@@ -1,0 +1,348 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { encoderApi, topicApi, type Question, type Topic } from "@/lib/api";
+import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
+import { Plus, Loader2 } from "lucide-react";
+
+export default function EncoderQuestionsPage() {
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pagination, setPagination] = useState({
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 0,
+  });
+
+  // Create question dialog state
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [newQuestion, setNewQuestion] = useState({
+    question_text: "",
+    question_type: "multiple_choice" as "multiple_choice" | "essay" | "blank" | "matching",
+    topic_id: 0 as number,
+    explanation: "",
+    answer: "",
+    points: 1,
+  });
+
+  const fetchQuestions = async (page = 1, search = "") => {
+    try {
+      setLoading(true);
+      setError(null);
+      
+      const data = await encoderApi.getMyQuestions();
+      
+      let filteredData = data as Question[];
+      if (search) {
+        filteredData = (data as Question[]).filter(
+          (q: Question) =>
+            q.question_text.toLowerCase().includes(search.toLowerCase()) ||
+            q.id.toString().includes(search)
+        );
+      }
+
+      const total = filteredData.length;
+      const totalPages = Math.ceil(total / pagination.limit);
+      const paginatedData = filteredData.slice(
+        (page - 1) * pagination.limit,
+        page * pagination.limit
+      );
+
+      setQuestions(paginatedData);
+      setPagination({ page, limit: pagination.limit, total, totalPages });
+    } catch (err: any) {
+      console.error("Failed to fetch questions:", err);
+      setError(err?.message || "Failed to load questions. Please try again.");
+      setQuestions([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchTopics = async () => {
+    try {
+      const data = await topicApi.getAll();
+      setTopics(data);
+    } catch (err) {
+      console.error("Failed to fetch topics:", err);
+    }
+  };
+
+  useEffect(() => {
+    fetchQuestions();
+    fetchTopics();
+  }, []);
+
+  const handleSearch = (query: string) => {
+    setSearchQuery(query);
+    fetchQuestions(1, query);
+  };
+
+  const handlePageChange = (page: number) => {
+    fetchQuestions(page, searchQuery);
+  };
+
+  const handleDelete = async (question: Question) => {
+    if (!confirm(`Are you sure you want to delete this question?`)) return;
+    
+    try {
+      await encoderApi.deleteQuestion(question.id);
+      toast.success("Question deleted");
+      fetchQuestions(pagination.page, searchQuery);
+    } catch (err) {
+      toast.error("Failed to delete question");
+    }
+  };
+
+  const handleCreateQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!newQuestion.question_text) {
+      toast.error("Please enter question text");
+      return;
+    }
+    
+    if (!newQuestion.topic_id) {
+      toast.error("Please select a topic");
+      return;
+    }
+    
+    try {
+      setIsCreating(true);
+      await encoderApi.createQuestion(newQuestion);
+      toast.success("Question created successfully!");
+      setIsCreateDialogOpen(false);
+      setNewQuestion({
+        question_text: "",
+        question_type: "multiple_choice",
+        topic_id: 0,
+        explanation: "",
+        answer: "",
+        points: 1,
+      });
+      fetchQuestions(pagination.page, searchQuery);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create question");
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  const columns: Column<Question>[] = [
+    {
+      key: "id",
+      header: "ID",
+      render: (q) => <span className="text-slate-500">#{q.id}</span>,
+    },
+    {
+      key: "question_text",
+      header: "Question",
+      render: (q) => (
+        <div className="max-w-md truncate font-medium text-slate-900">
+          {q.question_text}
+        </div>
+      ),
+    },
+    {
+      key: "question_type",
+      header: "Type",
+      render: (q) => (
+        <Badge variant="outline" className="capitalize">
+          {q.question_type.replace("_", " ")}
+        </Badge>
+      ),
+    },
+    {
+      key: "difficulty",
+      header: "Difficulty",
+      render: (q) => {
+        const colors: Record<string, string> = {
+          easy: "bg-green-100 text-green-700",
+          medium: "bg-yellow-100 text-yellow-700",
+          hard: "bg-red-100 text-red-700",
+        };
+        return (
+          <Badge className={colors[q.difficulty] || "bg-slate-100"}>
+            {q.difficulty}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (q) => {
+        const colors: Record<string, string> = {
+          approved: "bg-green-100 text-green-700",
+          pending: "bg-yellow-100 text-yellow-700",
+          rejected: "bg-red-100 text-red-700",
+        };
+        return (
+          <Badge className={colors[q.status] || "bg-slate-100"}>
+            {q.status}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      render: (q) => (
+        <div className="text-slate-600">
+          {q.created_at ? new Date(q.created_at).toLocaleDateString() : "-"}
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <AdminDataTable
+        title="My Questions"
+        description="Manage questions you've created"
+        columns={columns}
+        data={questions}
+        loading={loading}
+        error={error}
+        pagination={pagination}
+        onPageChange={handlePageChange}
+        onSearch={handleSearch}
+        searchPlaceholder="Search questions..."
+        onAdd={() => setIsCreateDialogOpen(true)}
+        addLabel="Add Question"
+        onDelete={handleDelete}
+        emptyMessage="No questions found"
+      />
+      
+      {/* Create Question Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <DialogTrigger asChild>
+          <Button className="ml-auto">
+            <Plus className="mr-2 h-4 w-4" />
+            Add Question
+          </Button>
+        </DialogTrigger>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create New Question</DialogTitle>
+            <DialogDescription>
+              Add a new question to the question bank.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateQuestion}>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="question_text">Question Text</Label>
+                <Textarea
+                  id="question_text"
+                  placeholder="Enter your question here"
+                  value={newQuestion.question_text}
+                  onChange={(e) => setNewQuestion({ ...newQuestion, question_text: e.target.value })}
+                  required
+                  rows={3}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="question_type">Question Type</Label>
+                  <select
+                    id="question_type"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={newQuestion.question_type}
+                    onChange={(e) => setNewQuestion({ ...newQuestion, question_type: e.target.value as any })}
+                  >
+                    <option value="multiple_choice">Multiple Choice</option>
+                    <option value="essay">Essay</option>
+                    <option value="blank">Fill in the Blank</option>
+                    <option value="matching">Matching</option>
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="topic">Topic</Label>
+                  <select
+                    id="topic"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={newQuestion.topic_id}
+                    onChange={(e) => setNewQuestion({ ...newQuestion, topic_id: Number(e.target.value) })}
+                    required
+                  >
+                    <option value={0}>Select a topic</option>
+                    {topics.map((topic) => (
+                      <option key={topic.id} value={topic.id}>
+                        {topic.topic_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="answer">Answer</Label>
+                <Input
+                  id="answer"
+                  placeholder="Correct answer"
+                  value={newQuestion.answer}
+                  onChange={(e) => setNewQuestion({ ...newQuestion, answer: e.target.value })}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="explanation">Explanation (Optional)</Label>
+                <Textarea
+                  id="explanation"
+                  placeholder="Explain why this is the correct answer"
+                  value={newQuestion.explanation}
+                  onChange={(e) => setNewQuestion({ ...newQuestion, explanation: e.target.value })}
+                  rows={2}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="points">Points</Label>
+                <Input
+                  id="points"
+                  type="number"
+                  min={1}
+                  value={newQuestion.points}
+                  onChange={(e) => setNewQuestion({ ...newQuestion, points: Number(e.target.value) })}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isCreating}>
+                {isCreating ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Creating...
+                  </>
+                ) : (
+                  "Create Question"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

@@ -1,0 +1,962 @@
+// API Service for Ofijan CMS Backend
+// Using Next.js proxy to avoid CORS issues
+// All API calls go through /api/ which is rewritten to the backend
+// Falls back to direct URL if proxy fails
+
+const PROXY_API_URL = "/api";
+const DIRECT_API_URL = "https://ofijan.barakaagroplc.com";
+
+// Auth token storage
+const getToken = () => {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem("token");
+  }
+  return null;
+};
+
+const setToken = (token: string) => {
+  if (typeof window !== "undefined") {
+    localStorage.setItem("token", token);
+  }
+};
+
+const removeToken = () => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("token");
+  }
+};
+
+// Cache options for Next.js fetch API
+interface FetchCacheOptions {
+  /**
+   * Cache mode for Next.js fetch
+   * - 'force-cache': Use cached data if available (default)
+   * - 'no-store': Don't cache, always fetch fresh data
+   * - 'no-cache': Cache but revalidate every time
+   * - 'only-if-cached': Only return cached data, don't fetch
+   * - 'reload': Bypass cache and fetch fresh data
+   */
+  cache?: RequestCache;
+  /**
+   * Revalidation time in seconds
+   * After this time, the cached data will be revalidated in the background
+   */
+  revalidate?: number;
+  /**
+   * Tags for cache invalidation
+   * Can be used to invalidate specific cached requests
+   */
+  tags?: string[];
+}
+
+// Cache presets for different data types
+const CACHE_PRESETS = {
+  // Static data that rarely changes (categories, etc.) - cache for 15 minutes
+  static: { cache: 'force-cache' as RequestCache, revalidate: 900 },
+  
+  // Semi-static data - cache for 5 minutes
+  semiStatic: { cache: 'force-cache' as RequestCache, revalidate: 300 },
+  
+  // Dynamic data - don't cache (user-specific, real-time)
+  dynamic: { cache: 'no-store' as RequestCache, revalidate: 0 },
+  
+  // User-specific data - cache briefly
+  userSpecific: { cache: 'no-store' as RequestCache, revalidate: 60 },
+};
+
+/**
+ * Helper function for making cached API requests
+ * @param endpoint - API endpoint
+ * @param options - Request options
+ * @param cacheMode - Cache preset to use ('static', 'semiStatic', 'dynamic', 'userSpecific')
+ */
+async function fetchApi<T>(
+  endpoint: string,
+  options: RequestInit = {},
+  cacheMode?: keyof typeof CACHE_PRESETS
+): Promise<T> {
+  const token = getToken();
+  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  
+  // console.log(`API Request: ${options.method || 'GET'} ${fullUrl}`);
+
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+    ...(token && { Authorization: `Bearer ${token}` }),
+    ...options.headers,
+  };
+
+  // Get cache options based on mode
+  const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
+
+  let response;
+  try {
+    response = await fetch(fullUrl, {
+      ...options,
+      headers,
+      // Add Next.js-specific caching options
+      next: {
+        revalidate: cacheOptions.revalidate,
+      },
+    });
+    console.log(`API Response: ${response.status} ${response.statusText}`);
+  } catch (networkError: any) {
+    // Network error (no connection, CORS, etc.)
+    console.error("Network error details:", networkError);
+    throw new Error(`Unable to connect to API server. Please verify the server is running and accessible.`);
+  }
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    console.error("API Error Response:", error);
+    
+    // Provide more detailed error message based on status code
+    let errorMessage: string;
+    
+    if (response.status === 401) {
+      // Unauthorized - token might be missing or invalid
+      errorMessage = "Authentication required. Please log in again.";
+      // Optionally redirect to login
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+      }
+    } else if (response.status === 403) {
+      errorMessage = "You don't have permission to access this resource.";
+    } else if (response.status === 404) {
+      errorMessage = "Resource not found. Please check if the API endpoint exists.";
+    } else if (response.status >= 500) {
+      errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
+    } else {
+      errorMessage = error.message || error.error || `API Error: ${response.status} ${response.statusText}`;
+    }
+    
+    throw new Error(errorMessage);
+  }
+
+  const data = await response.json();
+  return data.data || data;
+}
+
+// ============ AUTHENTICATION ============
+
+export interface LoginCredentials {
+  email: string;
+  password: string;
+}
+
+export interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "encoder";
+}
+
+export interface AuthResponse {
+  user: AuthUser;
+  token: string;
+}
+
+export const authApi = {
+  login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
+    const response = await fetch(`${PROXY_API_URL}/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(credentials),
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Login failed");
+    }
+    
+    const data = await response.json();
+    setToken(data.token);
+    return data;
+  },
+  
+  logout: async () => {
+    try {
+      await fetch(`${PROXY_API_URL}/logout`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getToken()}`,
+        },
+      });
+    } finally {
+      removeToken();
+    }
+  },
+  
+  getCurrentUser: async (): Promise<AuthUser> => {
+    return fetchApi<AuthUser>("/user");
+  },
+  
+  register: async (data: { name: string; email: string; password: string; role?: string }) => {
+    const response = await fetch(`${PROXY_API_URL}/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Registration failed");
+    }
+    
+    const result = await response.json();
+    setToken(result.token);
+    return result;
+  },
+};
+
+// Types for API responses
+export interface DashboardStats {
+  totalUsers: number;
+  totalQuestions: number;
+  totalExams: number;
+  totalQuizzes: number;
+  totalScholarships: number;
+  userGrowthPercentage: number;
+  questionGrowthPercentage: number;
+  examGrowthPercentage: number;
+  scholarshipGrowthPercentage: number;
+  userGrowth: { month: string; users: number }[];
+  examAttempts: { day: string; attempts: number }[];
+  submissions: { month: string; submissions: number }[];
+  recentActivity: Activity[];
+}
+
+export interface Activity {
+  id: number;
+  user: string;
+  action: string;
+  type: string;
+  time: string;
+  status: string;
+}
+
+export interface QuestionStats {
+  total: number;
+  approved: number;
+  pending: number;
+  rejected: number;
+  byDifficulty: { difficulty: string; count: number; color: string }[];
+  bySubject: { subject: string; total: number; approved: number; pending: number; rejected: number }[];
+}
+
+export interface ExamStats {
+  total: number;
+  active: number;
+  byCategory: { category: string; count: number }[];
+}
+
+export interface UserStats {
+  total: number;
+  active: number;
+  inactive: number;
+  byRole: { role: string; total: number; active: number; inactive: number }[];
+  growth: { month: string; users: number }[];
+}
+
+export interface TopicStats {
+  total: number;
+  active: number;
+  byDifficulty: { difficulty: string; count: number }[];
+}
+
+export interface CategoryStats {
+  total: number;
+  withExams: number;
+  withQuestions: number;
+}
+
+// ============ USER MANAGEMENT ============
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: "student" | "encoder" | "admin";
+  is_active: boolean;
+  must_change_password: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const userApi = {
+  getAll: () => fetchApi<User[]>("/users"),
+  getById: (id: string) => fetchApi<User>(`/users/${id}`),
+  create: (data: Partial<User> & { password: string }) =>
+    fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: string, data: Partial<User>) =>
+    fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
+  activate: (id: string) => fetchApi<User>(`/users/${id}/activate`, { method: "PUT" }),
+  deactivate: (id: string) => fetchApi<User>(`/users/${id}/deactivate`, { method: "PUT" }),
+  changePassword: (id: string, data: { current_password?: string; password: string; password_confirmation: string }) =>
+    fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
+};
+
+// ============ EXAM CATEGORIES ============
+
+export interface ExamCategory {
+  id: number;
+  category_name: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export const categoryApi = {
+  getAll: () => fetchApi<ExamCategory[]>("/exam-categories"),
+  getById: (id: number) => fetchApi<ExamCategory>(`/exam-categories/${id}`),
+  create: (data: Partial<ExamCategory>) =>
+    fetchApi<ExamCategory>("/exam-categories", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<ExamCategory>) =>
+    fetchApi<ExamCategory>(`/exam-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/exam-categories/${id}`, { method: "DELETE" }),
+  getStatistics: () => fetchApi<any>("/exam-categories/statistics"),
+  search: (query: string) => fetchApi<ExamCategory[]>(`/exam-categories/search?q=${query}`),
+  getByName: (name: string) => fetchApi<ExamCategory[]>(`/exam-categories/name/${name}`),
+  getWithTopicsQuestions: () => fetchApi<any>("/exam-categories/topics-questions"),
+  getDashboard: () => fetchApi<any>("/exam-categories/dashboard"),
+};
+
+// ============ TOPICS ============
+
+export interface Topic {
+  id: number;
+  topic_name: string;
+  category_id: number;
+  difficulty: "easy" | "medium" | "hard";
+  is_active: boolean;
+  tags?: string[];
+  created_at: string;
+}
+
+export const topicApi = {
+  getAll: () => fetchApi<Topic[]>("/topics"),
+  getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
+  create: (data: Partial<Topic>) =>
+    fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Topic>) =>
+    fetchApi<Topic>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
+  getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
+  getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
+  getActive: () => fetchApi<Topic[]>("/topics/active"),
+  search: (query: string) => fetchApi<Topic[]>(`/topics/search?q=${query}`),
+  getStatistics: () => fetchApi<any>("/topics/statistics"),
+  getDashboard: () => fetchApi<any>("/topics/dashboard"),
+  activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
+  deactivate: (id: number) => fetchApi<Topic>(`/topics/${id}/deactivate`, { method: "POST" }),
+  getWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
+  getAnalytics: (id: number) => fetchApi<any>(`/topics/${id}/analytics`),
+  getQuestions: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
+  getApprovedQuestions: (id: number) => fetchApi<any>(`/topics/${id}/questions/approved`),
+  getQuestionsByDifficulty: (id: number, difficulty: string) =>
+    fetchApi<any>(`/topics/${id}/questions/difficulty/${difficulty}`),
+};
+
+// ============ QUESTIONS ============
+
+export interface Question {
+  id: number;
+  question_text: string;
+  question_type: "multiple_choice" | "essay" | "blank" | "matching";
+  topic_id: number;
+  creator_id: number;
+  status: "pending" | "approved" | "rejected";
+  difficulty: "easy" | "medium" | "hard";
+  explanation?: string;
+  answer?: string;
+  points?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuestionWithOptions extends Question {
+  options: QuestionOption[];
+}
+
+export interface QuestionOption {
+  id: number;
+  question_id: number;
+  option_text: string;
+  is_correct: boolean;
+  order: number;
+}
+
+export const questionApi = {
+  // Admin endpoints
+  getAll: () => fetchApi<Question[]>("/questions"),
+  getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
+  create: (data: Partial<Question>) =>
+    fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Question>) =>
+    fetchApi<Question>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
+  approve: (id: number) => fetchApi<Question>(`/questions/${id}/approve`, { method: "PUT" }),
+  reject: (id: number) => fetchApi<Question>(`/questions/${id}/reject`, { method: "PUT" }),
+  
+  // Query endpoints
+  getByTopic: (topicId: number) => fetchApi<Question[]>(`/questions/topic/${topicId}`),
+  getByType: (type: string) => fetchApi<Question[]>(`/questions/type/${type}`),
+  getApproved: () => fetchApi<Question[]>("/questions/approved"),
+  getPending: () => fetchApi<Question[]>("/questions/pending"),
+  getByCreator: (creatorId: number) => fetchApi<Question[]>(`/questions/creator/${creatorId}`),
+  search: (query: string) => fetchApi<Question[]>(`/questions/search?q=${query}`),
+  getWithOptions: () => fetchApi<QuestionWithOptions[]>("/questions/with-options"),
+  getWithoutOptions: () => fetchApi<Question[]>("/questions/without-options"),
+  getStatistics: () => fetchApi<QuestionStats>("/questions/statistics"),
+  getRandom: (limit?: number) => fetchApi<Question[]>(`/questions/random${limit ? `?limit=${limit}` : ""}`),
+  getExamPrep: () => fetchApi<Question[]>("/questions/exam-prep"),
+  bulkApprove: (ids: number[]) => fetchApi<any>("/questions/bulk-approve", { method: "POST", body: JSON.stringify({ ids }) }),
+  bulkReject: (ids: number[]) => fetchApi<any>("/questions/bulk-reject", { method: "POST", body: JSON.stringify({ ids }) }),
+};
+
+// ============ QUESTION OPTIONS ============
+
+export const questionOptionApi = {
+  getAll: () => fetchApi<QuestionOption[]>("/question-options"),
+  getById: (id: number) => fetchApi<QuestionOption>(`/question-options/${id}`),
+  create: (data: Partial<QuestionOption>) =>
+    fetchApi<QuestionOption>("/question-options", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<QuestionOption>) =>
+    fetchApi<QuestionOption>(`/question-options/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/question-options/${id}`, { method: "DELETE" }),
+  getByQuestion: (questionId: number) => fetchApi<QuestionOption[]>(`/question-options/question/${questionId}`),
+  getCorrect: (questionId: number) => fetchApi<QuestionOption[]>(`/question-options/correct/${questionId}`),
+  getIncorrect: (questionId: number) => fetchApi<QuestionOption[]>(`/question-options/incorrect/${questionId}`),
+  getForExam: (questionId: number) => fetchApi<QuestionOption[]>(`/question-options/exam/${questionId}`),
+  search: (query: string) => fetchApi<QuestionOption[]>(`/question-options/search?q=${query}`),
+  validate: (questionId: number) => fetchApi<any>(`/question-options/validate/${questionId}`),
+  getWithImages: () => fetchApi<any>("/question-options/with-images"),
+  bulkCreate: (options: Partial<QuestionOption>[]) =>
+    fetchApi<any>("/question-options/bulk-create", { method: "POST", body: JSON.stringify({ options }) }),
+  bulkDelete: (ids: number[]) =>
+    fetchApi<any>("/question-options/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) }),
+  setCorrect: (questionId: number, optionId: number) =>
+    fetchApi<any>("/question-options/set-correct", { method: "POST", body: JSON.stringify({ question_id: questionId, option_id: optionId }) }),
+};
+
+// ============ EXAMS ============
+
+export interface Exam {
+  id: number;
+  exam_title: string;
+  description?: string;
+  category_id: number;
+  creator_id: number;
+  exam_type: "test" | "practice" | "gaming";
+  is_active: boolean;
+  total_time: number;
+  points_per_question?: number;
+  passing_score?: number;
+  created_at: string;
+}
+
+export const examApi = {
+  getAll: () => fetchApi<Exam[]>("/exams"),
+  getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
+  create: (data: Partial<Exam>) =>
+    fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Exam>) =>
+    fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+  getStatistics: () => fetchApi<ExamStats>("/exams/statistics"),
+  search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
+  getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
+  getByType: (type: string) => fetchApi<Exam[]>(`/exams/type/${type}`),
+  getAvailable: () => fetchApi<Exam[]>("/exams/available"),
+  getDashboard: () => fetchApi<any>("/exams/dashboard"),
+  getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
+  getQuestions: (id: number) => fetchApi<any>(`/exams/${id}/questions`),
+  getQuestionsByTopic: (examId: number, topicId: number) =>
+    fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
+  getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
+};
+
+// ============ EXAM QUESTIONS ============
+
+export interface ExamQuestion {
+  id: number;
+  exam_id: number;
+  question_id: number;
+  order: number;
+  points: number;
+}
+
+export const examQuestionApi = {
+  getAll: () => fetchApi<ExamQuestion[]>("/exam-questions"),
+  getById: (id: number) => fetchApi<ExamQuestion>(`/exam-questions/${id}`),
+  create: (data: Partial<ExamQuestion>) =>
+    fetchApi<ExamQuestion>("/exam-questions", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<ExamQuestion>) =>
+    fetchApi<ExamQuestion>(`/exam-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/exam-questions/${id}`, { method: "DELETE" }),
+};
+
+// ============ EXAM ATTEMPTS ============
+
+export interface ExamAttempt {
+  id: number;
+  exam_id: number;
+  student_id: number;
+  started_at: string;
+  submitted_at?: string;
+  score?: number;
+  status: "ongoing" | "submitted" | "abandoned";
+}
+
+export interface ExamAttemptResult {
+  attempt: ExamAttempt;
+  answers: any[];
+  correct_count: number;
+  incorrect_count: number;
+  total_questions: number;
+}
+
+export const examAttemptApi = {
+  getAll: () => fetchApi<ExamAttempt[]>("/exam-attempts"),
+  getById: (id: number) => fetchApi<ExamAttempt>(`/exam-attempts/${id}`),
+  start: (examId: number) =>
+    fetchApi<ExamAttempt>("/exam-attempts/start", { method: "POST", body: JSON.stringify({ exam_id: examId }) }),
+  submit: (id: number, answers: any[]) =>
+    fetchApi<any>(`/exam-attempts/${id}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),
+  abandon: (id: number) => fetchApi<ExamAttempt>(`/exam-attempts/${id}/abandon`, { method: "POST" }),
+  getResult: (id: number) => fetchApi<ExamAttemptResult>(`/exam-attempts/${id}/result`),
+  getByStudent: (studentId: number) => fetchApi<ExamAttempt[]>(`/exam-attempts/student/${studentId}`),
+  getByExam: (examId: number) => fetchApi<ExamAttempt[]>(`/exam-attempts/exam/${examId}`),
+  getOngoing: () => fetchApi<ExamAttempt[]>("/exam-attempts/ongoing"),
+  getExamStatistics: (examId: number) => fetchApi<any>(`/exam-attempts/statistics/${examId}`),
+  getStudentPerformance: (studentId: number) => fetchApi<any>(`/exam-attempts/performance/${studentId}`),
+};
+
+// ============ DAILY QUIZZES ============
+
+export interface DailyQuiz {
+  id: number;
+  title: string;
+  category_id: number;
+  topic_id?: number;
+  scheduled_date: string;
+  is_published: boolean;
+  created_at: string;
+}
+
+export const dailyQuizApi = {
+  getAll: () => fetchApi<DailyQuiz[]>("/daily-quizzes"),
+  getById: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}`),
+  create: (data: Partial<DailyQuiz>) =>
+    fetchApi<DailyQuiz>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<DailyQuiz>) =>
+    fetchApi<DailyQuiz>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
+  getToday: () => fetchApi<DailyQuiz[]>("/daily-quizzes/today"),
+  getByDateRange: (start: string, end: string) =>
+    fetchApi<DailyQuiz[]>(`/daily-quizzes/by-date-range?start=${start}&end=${end}`),
+  getByCategory: (categoryId: number) => fetchApi<DailyQuiz[]>(`/daily-quizzes/category/${categoryId}`),
+  getByTopic: (topicId: number) => fetchApi<DailyQuiz[]>(`/daily-quizzes/topic/${topicId}`),
+  getStatistics: () => fetchApi<any>("/daily-quizzes/statistics"),
+  createFromExam: (examId: number) =>
+    fetchApi<DailyQuiz>("/daily-quizzes/from-exam", { method: "POST", body: JSON.stringify({ exam_id: examId }) }),
+  createFromTopic: (topicId: number) =>
+    fetchApi<DailyQuiz>("/daily-quizzes/from-topic", { method: "POST", body: JSON.stringify({ topic_id: topicId }) }),
+  publish: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}/publish`, { method: "POST" }),
+  sendTelegram: (id: number) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, { method: "POST" }),
+  getAvailableQuestions: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/available-questions`),
+  createQuestions: (quizId: number, data: any) =>
+    fetchApi<any>(`/daily-quizzes/${quizId}/create-questions`, { method: "POST", body: JSON.stringify(data) }),
+  addQuestions: (quizId: number, questionIds: number[]) =>
+    fetchApi<any>(`/daily-quizzes/${quizId}/add-questions`, { method: "POST", body: JSON.stringify({ question_ids: questionIds }) }),
+  submitQuiz: (quizId: number, answers: any[]) =>
+    fetchApi<any>(`/daily-quizzes/${quizId}/submit`, { method: "POST", body: JSON.stringify({ answers }) }),
+  getLeaderboard: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/leaderboard`),
+};
+
+// ============ DAILY QUIZ QUESTIONS ============
+
+export interface DailyQuizQuestion {
+  id: number;
+  daily_quiz_id: number;
+  question_id: number;
+  order: number;
+}
+
+export const dailyQuizQuestionApi = {
+  getAll: () => fetchApi<DailyQuizQuestion[]>("/daily-quiz-questions"),
+  getById: (id: number) => fetchApi<DailyQuizQuestion>(`/daily-quiz-questions/${id}`),
+  create: (data: Partial<DailyQuizQuestion>) =>
+    fetchApi<DailyQuizQuestion>("/daily-quiz-questions", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<DailyQuizQuestion>) =>
+    fetchApi<DailyQuizQuestion>(`/daily-quiz-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/daily-quiz-questions/${id}`, { method: "DELETE" }),
+  getByQuiz: (quizId: number) => fetchApi<DailyQuizQuestion[]>(`/daily-quiz-questions/quiz/${quizId}`),
+};
+
+// ============ SCHOLARSHIP TYPES ============
+
+export interface ScholarshipType {
+  id: number;
+  type_name: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export const scholarshipTypeApi = {
+  getAll: () => fetchApi<ScholarshipType[]>("/scholarship-types"),
+  getById: (id: number) => fetchApi<ScholarshipType>(`/scholarship-types/${id}`),
+  create: (data: Partial<ScholarshipType>) =>
+    fetchApi<ScholarshipType>("/scholarship-types", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<ScholarshipType>) =>
+    fetchApi<ScholarshipType>(`/scholarship-types/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/scholarship-types/${id}`, { method: "DELETE" }),
+  activate: (id: number) => fetchApi<ScholarshipType>(`/scholarship-types/${id}/activate`, { method: "PUT" }),
+  deactivate: (id: number) => fetchApi<ScholarshipType>(`/scholarship-types/${id}/deactivate`, { method: "PUT" }),
+  getActive: () => fetchApi<ScholarshipType[]>("/scholarship-types/active"),
+  getWithScholarships: () => fetchApi<any>("/scholarship-types/with-scholarships"),
+  search: (query: string) => fetchApi<ScholarshipType[]>(`/scholarship-types/search?q=${query}`),
+  getStatistics: () => fetchApi<any>("/scholarship-types/statistics"),
+  getDashboard: () => fetchApi<any>("/scholarship-types/dashboard"),
+  getByStatus: (status: string) => fetchApi<ScholarshipType[]>(`/scholarship-types/status/${status}`),
+};
+
+// ============ SCHOLARSHIPS ============
+
+export interface Scholarship {
+  id: number;
+  scholarship_name: string;
+  description: string;
+  type_id: number;
+  amount: number;
+  deadline: string;
+  requirements: string;
+  education_level?: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export const scholarshipApi = {
+  getAll: () => fetchApi<Scholarship[]>("/scholarships"),
+  getById: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}`),
+  create: (data: Partial<Scholarship>) =>
+    fetchApi<Scholarship>("/scholarships", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Scholarship>) =>
+    fetchApi<Scholarship>(`/scholarships/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/scholarships/${id}`, { method: "DELETE" }),
+  activate: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}/activate`, { method: "PUT" }),
+  deactivate: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}/deactivate`, { method: "PUT" }),
+};
+
+// ============ TELEGRAM CAMPAIGNS ============
+
+export interface TelegramCampaign {
+  id: number;
+  title: string;
+  campaign_type: "scholarship" | "quiz" | "exam" | "announcement";
+  target_audience: "all" | "students" | "premium";
+  message: string;
+  scheduled_at?: string;
+  sent_at?: string;
+  status: "draft" | "scheduled" | "sent" | "failed";
+  created_by: number;
+}
+
+export const telegramCampaignApi = {
+  getAll: () => fetchApi<TelegramCampaign[]>("/telegram-campaigns"),
+  getById: (id: number) => fetchApi<TelegramCampaign>(`/telegram-campaigns/${id}`),
+  create: (data: Partial<TelegramCampaign>) =>
+    fetchApi<TelegramCampaign>("/telegram-campaigns", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<TelegramCampaign>) =>
+    fetchApi<TelegramCampaign>(`/telegram-campaigns/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/telegram-campaigns/${id}`, { method: "DELETE" }),
+  getByType: (type: string) => fetchApi<TelegramCampaign[]>(`/telegram-campaigns/type/${type}`),
+  getByAudience: (audience: string) => fetchApi<TelegramCampaign[]>(`/telegram-campaigns/audience/${audience}`),
+  getActive: () => fetchApi<TelegramCampaign[]>("/telegram-campaigns/active"),
+  getScheduled: () => fetchApi<TelegramCampaign[]>("/telegram-campaigns/scheduled"),
+  getSent: () => fetchApi<TelegramCampaign[]>("/telegram-campaigns/sent"),
+  getByCreator: (creatorId: number) => fetchApi<TelegramCampaign[]>(`/telegram-campaigns/creator/${creatorId}`),
+  search: (query: string) => fetchApi<TelegramCampaign[]>(`/telegram-campaigns/search?q=${query}`),
+  getStatistics: () => fetchApi<any>("/telegram-campaigns/statistics"),
+  getDashboard: () => fetchApi<any>("/telegram-campaigns/dashboard"),
+  send: (id: number) => fetchApi<any>(`/telegram-campaigns/${id}/send`, { method: "POST" }),
+  schedule: (id: number, scheduledAt: string) =>
+    fetchApi<any>(`/telegram-campaigns/${id}/schedule`, { method: "POST", body: JSON.stringify({ scheduled_at: scheduledAt }) }),
+  cancel: (id: number) => fetchApi<any>(`/telegram-campaigns/${id}/cancel`, { method: "POST" }),
+  duplicate: (id: number) => fetchApi<TelegramCampaign>(`/telegram-campaigns/${id}/duplicate`, { method: "POST" }),
+};
+
+// ============ ADS ============
+
+export interface Ad {
+  id: number;
+  title: string;
+  description?: string;
+  image_url?: string;
+  link_url?: string;
+  is_active: boolean;
+  start_date?: string;
+  end_date?: string;
+}
+
+export const adApi = {
+  getAll: () => fetchApi<Ad[]>("/ads"),
+  getById: (id: number) => fetchApi<Ad>(`/ads/${id}`),
+  create: (data: Partial<Ad>) =>
+    fetchApi<Ad>("/ads", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Ad>) =>
+    fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
+};
+
+// ============ LEADERBOARD ============
+
+export interface Leaderboard {
+  id: number;
+  user_id: number;
+  score: number;
+  rank: number;
+  period_start: string;
+  period_end: string;
+}
+
+export const leaderboardApi = {
+  getAll: () => fetchApi<Leaderboard[]>("/leaderboard"),
+  getById: (id: number) => fetchApi<Leaderboard>(`/leaderboard/${id}`),
+  create: (data: Partial<Leaderboard>) =>
+    fetchApi<Leaderboard>("/leaderboard", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Leaderboard>) =>
+    fetchApi<Leaderboard>(`/leaderboard/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/leaderboard/${id}`, { method: "DELETE" }),
+  getByDateRange: (start: string, end: string) =>
+    fetchApi<Leaderboard[]>(`/leaderboard/date-range?start=${start}&end=${end}`),
+  getDaily: () => fetchApi<Leaderboard[]>("/leaderboard/daily"),
+  getWeekly: () => fetchApi<Leaderboard[]>("/leaderboard/weekly"),
+  getMonthly: () => fetchApi<Leaderboard[]>("/leaderboard/monthly"),
+  getTop: (limit?: number) => fetchApi<Leaderboard[]>(`/leaderboard/top${limit ? `?limit=${limit}` : ""}`),
+};
+
+// ============ FEEDBACK ============
+
+export interface Feedback {
+  id: number;
+  user_id: number;
+  subject: string;
+  message: string;
+  status: "pending" | "reviewed" | "resolved";
+  created_at: string;
+}
+
+export const feedbackApi = {
+  getAll: () => fetchApi<Feedback[]>("/feedback"),
+  getById: (id: number) => fetchApi<Feedback>(`/feedback/${id}`),
+  create: (data: Partial<Feedback>) =>
+    fetchApi<Feedback>("/feedback", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Feedback>) =>
+    fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }),
+  updateStatus: (id: number, status: string) =>
+    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+};
+
+// ============ STUDENT ACTIVITY LOGS ============
+
+export interface StudentActivityLog {
+  id: number;
+  student_id: number;
+  activity_type: string;
+  description: string;
+  session_id?: string;
+  created_at: string;
+}
+
+export const studentActivityLogApi = {
+  getAll: () => fetchApi<StudentActivityLog[]>("/student-activity-logs"),
+  getById: (id: number) => fetchApi<StudentActivityLog>(`/student-activity-logs/${id}`),
+  create: (data: Partial<StudentActivityLog>) =>
+    fetchApi<StudentActivityLog>("/student-activity-logs", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<StudentActivityLog>) =>
+    fetchApi<StudentActivityLog>(`/student-activity-logs/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/student-activity-logs/${id}`, { method: "DELETE" }),
+  getByStudent: (studentId: number) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/student/${studentId}`),
+  getByType: (type: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/type/${type}`),
+  getByDateRange: (start: string, end: string) =>
+    fetchApi<StudentActivityLog[]>(`/student-activity-logs/date-range?start=${start}&end=${end}`),
+  getRecent: (limit?: number) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
+  getBySession: (sessionId: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/session/${sessionId}`),
+  search: (query: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/search?q=${query}`),
+  getStatistics: () => fetchApi<any>("/student-activity-logs/statistics"),
+  getStudentSummary: (studentId: number) => fetchApi<any>(`/student-activity-logs/student/${studentId}/summary`),
+  getDashboard: () => fetchApi<any>("/student-activity-logs/dashboard"),
+};
+
+// ============ BLOG / POSTS ============
+
+export interface Post {
+  id: number;
+  title: string;
+  slug: string;
+  content: string;
+  excerpt?: string;
+  featured_image?: string;
+  category_id: number;
+  author_id: number;
+  status: "draft" | "published";
+  published_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PostCategory {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export interface PostTag {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+export const blogApi = {
+  // Posts
+  getPosts: () => fetchApi<Post[]>("/posts"),
+  getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
+  getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
+  createPost: (data: Partial<Post>) =>
+    fetchApi<Post>("/posts", { method: "POST", body: JSON.stringify(data) }),
+  updatePost: (id: number, data: Partial<Post>) =>
+    fetchApi<Post>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
+  
+  // Categories
+  getCategories: () => fetchApi<PostCategory[]>("/categories"),
+  getCategoryById: (id: number) => fetchApi<PostCategory>(`/categories/${id}`),
+  createCategory: (data: Partial<PostCategory>) =>
+    fetchApi<PostCategory>("/categories", { method: "POST", body: JSON.stringify(data) }),
+  updateCategory: (id: number, data: Partial<PostCategory>) =>
+    fetchApi<PostCategory>(`/categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCategory: (id: number) => fetchApi<void>(`/categories/${id}`, { method: "DELETE" }),
+  
+  // Tags
+  getTags: () => fetchApi<PostTag[]>("/tags"),
+  getTagById: (id: number) => fetchApi<PostTag>(`/tags/${id}`),
+  createTag: (data: Partial<PostTag>) =>
+    fetchApi<PostTag>("/tags", { method: "POST", body: JSON.stringify(data) }),
+  updateTag: (id: number, data: Partial<PostTag>) =>
+    fetchApi<PostTag>(`/tags/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteTag: (id: number) => fetchApi<void>(`/tags/${id}`, { method: "DELETE" }),
+  
+  // Media
+  addMedia: (postId: number, data: any) =>
+    fetchApi<any>(`/posts/${postId}/media`, { method: "POST", body: JSON.stringify(data) }),
+  updateMedia: (id: number, data: any) =>
+    fetchApi<any>(`/post-media/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteMedia: (id: number) => fetchApi<void>(`/post-media/${id}`, { method: "DELETE" }),
+};
+
+// ============ CONTENT VIEWING (SHARED) ============
+
+export const contentApi = {
+  getQuestions: () => fetchApi<any[]>("/content/questions"),
+  getQuestionOptions: () => fetchApi<any[]>("/content/question-options"),
+  getExams: () => fetchApi<any[]>("/content/exams"),
+  getExamQuestions: () => fetchApi<any[]>("/content/exam-questions"),
+  getDailyQuizzes: () => fetchApi<any[]>("/content/daily-quizzes"),
+  getDailyQuizQuestions: () => fetchApi<any[]>("/content/daily-quiz-questions"),
+};
+
+// ============ ADMIN DASHBOARD ============
+
+export const adminApi = {
+  getDashboard: () => fetchApi<DashboardStats>("/admin/dashboard"),
+  getStats: () => fetchApi<any>("/admin/stats"),
+  getAdminDashboard: () => fetchApi<any>("/admin/dashboard"),
+  getQuestionStats: () => fetchApi<QuestionStats>("/questions/statistics"),
+  getExamStats: () => fetchApi<ExamStats>("/exams/statistics"),
+  getUserStats: () => fetchApi<UserStats>("/users"),
+  getTopicStats: () => fetchApi<TopicStats>("/topics/statistics"),
+  getCategoryStats: () => fetchApi<CategoryStats>("/exam-categories/statistics"),
+  getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
+  getActivityLogs: (limit?: number) => fetchApi<any>(`/student-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
+  getCategories: () => fetchApi<any>("/exam-categories"),
+  getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
+  getTopics: () => fetchApi<any>("/topics"),
+  getTopicsWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
+  
+  // Feature Settings
+  getFeatureSettings: () => fetchApi<any>("/admin/feature-settings"),
+  createFeatureSetting: (data: any) => fetchApi<any>("/admin/feature-settings", { method: "POST", body: JSON.stringify(data) }),
+  updateFeatureSetting: (id: number, data: any) => fetchApi<any>(`/admin/feature-settings/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteFeatureSetting: (id: number) => fetchApi<void>(`/admin/feature-settings/${id}`, { method: "DELETE" }),
+  toggleFeature: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/toggle`, { method: "POST" }),
+  setFeaturePremium: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/set-premium`, { method: "POST" }),
+  setFeatureFree: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/set-free`, { method: "POST" }),
+  seedDefaultFeatures: () => fetchApi<any>("/admin/feature-settings/seed-defaults", { method: "POST" }),
+  
+  // Payment Settings
+  getPaymentSettings: () => fetchApi<any>("/admin/payment-settings"),
+  createPaymentSetting: (data: any) => fetchApi<any>("/admin/payment-settings", { method: "POST", body: JSON.stringify(data) }),
+  updatePaymentSetting: (id: number, data: any) => fetchApi<any>(`/admin/payment-settings/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deletePaymentSetting: (id: number) => fetchApi<void>(`/admin/payment-settings/${id}`, { method: "DELETE" }),
+};
+
+// ============ ENCODER DASHBOARD ============
+
+export const encoderApi = {
+  getDashboard: () => fetchApi<any>("/encoder/dashboard"),
+  getMyQuestions: () => fetchApi<any>("/content/questions"),
+  getMyExams: () => fetchApi<any>("/content/exams"),
+  getMyQuizzes: () => fetchApi<any>("/content/daily-quizzes"),
+  getPendingQuestions: () => fetchApi<any>("/questions/pending"),
+  getExamAttempts: () => fetchApi<any>("/exam-attempts"),
+  getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
+  
+  // Encoder can create/update/delete
+  createQuestion: (data: any) => fetchApi<any>("/questions", { method: "POST", body: JSON.stringify(data) }),
+  updateQuestion: (id: number, data: any) => fetchApi<any>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteQuestion: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
+  
+  createExam: (data: any) => fetchApi<any>("/exams", { method: "POST", body: JSON.stringify(data) }),
+  updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteExam: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+  
+  createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
+  updateQuiz: (id: number, data: any) => fetchApi<any>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteQuiz: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
+  
+  // Blog management
+  createPost: (data: any) => fetchApi<any>("/posts", { method: "POST", body: JSON.stringify(data) }),
+  updatePost: (id: number, data: any) => fetchApi<any>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
+};
+
+// Export default
+export default {
+  user: userApi,
+  category: categoryApi,
+  topic: topicApi,
+  question: questionApi,
+  questionOption: questionOptionApi,
+  exam: examApi,
+  examQuestion: examQuestionApi,
+  examAttempt: examAttemptApi,
+  dailyQuiz: dailyQuizApi,
+  dailyQuizQuestion: dailyQuizQuestionApi,
+  scholarshipType: scholarshipTypeApi,
+  scholarship: scholarshipApi,
+  telegramCampaign: telegramCampaignApi,
+  ad: adApi,
+  leaderboard: leaderboardApi,
+  feedback: feedbackApi,
+  studentActivityLog: studentActivityLogApi,
+  blog: blogApi,
+  content: contentApi,
+  admin: adminApi,
+  encoder: encoderApi,
+};

@@ -1,0 +1,279 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Loader2,
+  Plus,
+  Search,
+  MoreVertical,
+  Edit,
+  Trash2,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+} from "lucide-react";
+
+export interface Column<T> {
+  key: string;
+  header: string;
+  render?: (item: T) => React.ReactNode;
+  sortable?: boolean;
+}
+
+export interface PaginationInfo {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+interface AdminDataTableProps<T> {
+  title: string;
+  description?: string;
+  columns: Column<T>[];
+  data: T[];
+  loading: boolean;
+  error?: string | null;
+  pagination?: PaginationInfo;
+  onPageChange?: (page: number) => void;
+  onSearch?: (query: string) => void;
+  searchPlaceholder?: string;
+  onAdd?: () => void;
+  addLabel?: string;
+  onView?: (item: T) => void;
+  onEdit?: (item: T) => void;
+  onDelete?: (item: T) => void;
+  actions?: Array<{
+    label: string;
+    onClick: (item: T) => void;
+    icon?: React.ElementType;
+  }>;
+  emptyMessage?: string;
+}
+
+export function AdminDataTable<T extends { id: string | number }>({
+  title,
+  description,
+  columns,
+  data,
+  loading,
+  error,
+  pagination,
+  onPageChange,
+  onSearch,
+  searchPlaceholder = "Search...",
+  onAdd,
+  addLabel = "Add New",
+  onView,
+  onEdit,
+  onDelete,
+  actions,
+  emptyMessage = "No data found",
+}: AdminDataTableProps<T>) {
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const handleSearch = () => {
+    onSearch?.(searchQuery);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleSearch();
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{title}</h1>
+          {description && (
+            <p className="text-slate-500 mt-1">{description}</p>
+          )}
+        </div>
+        {onAdd && (
+          <Button onClick={onAdd} className="mt-4 sm:mt-0">
+            <Plus className="h-4 w-4 mr-2" />
+            {addLabel}
+          </Button>
+        )}
+      </div>
+
+      {/* Search & Filters */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        {onSearch && (
+          <div className="relative flex-1 max-w-md">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              type="search"
+              placeholder={searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={handleKeyDown}
+              className="pl-10"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Content */}
+      <Card className="shadow-sm border-slate-200/60">
+        {loading ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm text-slate-500">Loading...</p>
+            </div>
+          </CardContent>
+        ) : error ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <p className="text-red-500">{error}</p>
+          </CardContent>
+        ) : data.length === 0 ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <p className="text-slate-500">{emptyMessage}</p>
+          </CardContent>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50/50">
+                    {columns.map((column) => (
+                      <TableHead
+                        key={column.key}
+                        className="font-semibold text-slate-700"
+                      >
+                        {column.header}
+                      </TableHead>
+                    ))}
+                    {(onView || onEdit || onDelete || actions) && (
+                      <TableHead className="w-20">Actions</TableHead>
+                    )}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.map((item, index) => (
+                    <TableRow
+                      key={item.id}
+                      className="hover:bg-slate-50/50 transition-colors"
+                    >
+                      {columns.map((column) => (
+                        <TableCell key={column.key}>
+                          {column.render
+                            ? column.render(item)
+                            : (item as any)[column.key]}
+                        </TableCell>
+                      ))}
+                      {(onView || onEdit || onDelete || actions) && (
+                        <TableCell>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {onView && (
+                                <DropdownMenuItem onClick={() => onView(item)}>
+                                  <Eye className="h-4 w-4 mr-2" />
+                                  View
+                                </DropdownMenuItem>
+                              )}
+                              {onEdit && (
+                                <DropdownMenuItem onClick={() => onEdit(item)}>
+                                  <Edit className="h-4 w-4 mr-2" />
+                                  Edit
+                                </DropdownMenuItem>
+                              )}
+                              {actions?.map((action, i) => (
+                                <DropdownMenuItem
+                                  key={i}
+                                  onClick={() => action.onClick(item)}
+                                >
+                                  {action.icon && (
+                                    <action.icon className="h-4 w-4 mr-2" />
+                                  )}
+                                  {action.label}
+                                </DropdownMenuItem>
+                              ))}
+                              {onDelete && (
+                                <DropdownMenuItem
+                                  onClick={() => onDelete(item)}
+                                  className="text-red-600"
+                                >
+                                  <Trash2 className="h-4 w-4 mr-2" />
+                                  Delete
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </TableCell>
+                      )}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination */}
+            {pagination && pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200">
+                <div className="text-sm text-slate-500">
+                  Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)}{" "}
+                  of {pagination.total} results
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onPageChange?.(pagination.page - 1)}
+                    disabled={pagination.page <= 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-slate-600">
+                    Page {pagination.page} of {pagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onPageChange?.(pagination.page + 1)}
+                    disabled={pagination.page >= pagination.totalPages}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+    </div>
+  );
+}

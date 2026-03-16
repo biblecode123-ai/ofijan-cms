@@ -1,0 +1,222 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+import { GraduationCap, Loader2, Eye, EyeOff } from "lucide-react";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { login, isAuthenticated, isLoading: authLoading, initializeAuth } = useAuthStore();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  // Initialize auth on mount
+  useEffect(() => {
+    initializeAuth();
+  }, [initializeAuth]);
+
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (!authLoading && isAuthenticated) {
+      // Redirect based on user role
+      const userRole = useAuthStore.getState()?.user?.role;
+      if (userRole === "encoder") {
+        router.push("/encoder/dashboard");
+      } else {
+        router.push("/admin/dashboard");
+      }
+    }
+  }, [authLoading, isAuthenticated, router]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!email || !password) {
+      toast.error("Please enter email and password");
+      return;
+    }
+
+    setLoading(true);
+    
+    try {
+      // Use proxy for API calls to avoid CORS issues
+      // Try local proxy first, then fall back to direct URL
+      let API_BASE_URL = "/api";
+      let response;
+      
+      try {
+        // Make login API request through proxy
+        response = await fetch(`${API_BASE_URL}/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, password }),
+        });
+      } catch (proxyError) {
+        // If proxy fails, try direct API URL
+        console.log("Proxy failed, trying direct API...");
+        response = await fetch(`https://ofijan.barakaagroplc.com/api/login`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ email, password }),
+        });
+      }
+
+      let data;
+      try {
+        data = await response.json();
+      } catch {
+        // Response was not valid JSON
+        throw new Error("Invalid response from server. Please try again later.");
+      }
+
+      if (!response.ok) {
+        throw new Error(data.message || "Login failed");
+      }
+
+      // Store token
+      if (typeof window !== "undefined") {
+        localStorage.setItem("token", data.token);
+        localStorage.setItem("user", JSON.stringify(data.user));
+      }
+
+      // Login with user data
+      login(data.user);
+      
+      toast.success("Login successful!");
+      
+      // Check if user must change password
+      if (data.user.must_change_password) {
+        router.replace("/change-password");
+        return;
+      }
+      
+      // Redirect based on role (use replace to avoid back button issues)
+      if (data.user.role === "admin") {
+        router.replace("/admin/dashboard");
+      } else if (data.user.role === "encoder") {
+        router.replace("/encoder/dashboard");
+      } else {
+        router.replace("/");
+      }
+    } catch (error: any) {
+      console.error("Login error:", error);
+      toast.error(error.message || "Login failed. Please check your credentials.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Demo login handler - DISABLED for production API
+  // Use real credentials to log in
+  const handleDemoLogin = (role: "admin" | "encoder") => {
+    toast.error("Please use your real credentials to log in.");
+  };
+
+  if (authLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+      <div className="w-full max-w-md">
+        {/* Logo */}
+        <div className="flex items-center justify-center gap-2 mb-8">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white font-bold text-xl">
+            <GraduationCap className="h-6 w-6" />
+          </div>
+          <span className="text-2xl font-bold text-slate-900">Ofijan CMS</span>
+        </div>
+
+        <Card className="shadow-lg border-slate-200/60">
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl font-bold">Welcome Back</CardTitle>
+            <CardDescription>
+              Sign in to access your dashboard
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="email" className="text-sm font-medium text-slate-700">
+                  Email
+                </label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="Enter your email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  disabled={loading}
+                  className="h-11"
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <label htmlFor="password" className="text-sm font-medium text-slate-700">
+                  Password
+                </label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    placeholder="Enter your password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    disabled={loading}
+                    className="h-11 pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    {showPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full h-11"
+                disabled={loading}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Signing in...
+                  </>
+                ) : (
+                  "Sign In"
+                )}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <footer className="text-center text-sm text-slate-500 mt-6">
+          <p>© 2024 Ofijan CMS. All rights reserved.</p>
+          <p className="mt-1">Powered by Ofijan Educational Platform</p>
+        </footer>
+      </div>
+    </div>
+  );
+}
