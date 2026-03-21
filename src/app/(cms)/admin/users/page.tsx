@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -17,13 +19,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2, Power, PowerOff } from "lucide-react";
+import { Plus, Loader2, Power, PowerOff, Users, Shield, Edit3, GraduationCap } from "lucide-react";
+
+type UserRole = "admin" | "encoder" | "student";
 
 export default function AdminUsersPage() {
-  const [users, setUsers] = useState<User[]>([]);
+  const router = useRouter();
+  const [allUsers, setAllUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState<UserRole>("student");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -39,40 +45,37 @@ export default function AdminUsersPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "encoder" as "admin" | "encoder",
+    role: "student" as UserRole,
+    must_change_password: true,
   });
 
-  const fetchUsers = async (page = 1, search = "") => {
+  // Filter users by role
+  const getUsersByRole = (role: UserRole) => {
+    let filtered = allUsers.filter(user => user.role === role);
+    
+    if (searchQuery) {
+      filtered = filtered.filter(
+        (user) =>
+          user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          user.email.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+    
+    return filtered;
+  };
+
+  const fetchUsers = async () => {
     try {
       setLoading(true);
       setError(null);
       
       const data = await userApi.getAll();
-      
-      let filteredData = data;
-      if (search) {
-        filteredData = data.filter(
-          (user) =>
-            user.name.toLowerCase().includes(search.toLowerCase()) ||
-            user.email.toLowerCase().includes(search.toLowerCase())
-        );
-      }
-
-      const total = filteredData.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = filteredData.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
-      );
-
-      setUsers(paginatedData);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
+      setAllUsers(data || []);
     } catch (err: any) {
       console.error("Failed to fetch users:", err);
-      // Show more specific error message
       const errorMessage = err?.message || "Failed to load users. Please check your connection.";
       setError(errorMessage);
-      setUsers([]);
+      setAllUsers([]);
     } finally {
       setLoading(false);
     }
@@ -84,11 +87,6 @@ export default function AdminUsersPage() {
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
-    fetchUsers(1, query);
-  };
-
-  const handlePageChange = (page: number) => {
-    fetchUsers(page, searchQuery);
   };
 
   const handleDeleteUser = async (user: User) => {
@@ -97,7 +95,7 @@ export default function AdminUsersPage() {
     try {
       await userApi.delete(user.id);
       toast.success("User deleted successfully");
-      fetchUsers(pagination.page, searchQuery);
+      fetchUsers();
     } catch (err) {
       toast.error("Failed to delete user");
     }
@@ -112,7 +110,7 @@ export default function AdminUsersPage() {
         await userApi.activate(user.id);
         toast.success("User activated successfully");
       }
-      fetchUsers(pagination.page, searchQuery);
+      fetchUsers();
     } catch (err) {
       toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
     }
@@ -146,9 +144,10 @@ export default function AdminUsersPage() {
         email: "",
         password: "",
         password_confirmation: "",
-        role: "encoder",
+        role: "student",
+        must_change_password: true,
       });
-      fetchUsers(pagination.page, searchQuery);
+      fetchUsers();
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
     } finally {
@@ -168,23 +167,6 @@ export default function AdminUsersPage() {
       key: "email",
       header: "Email",
       render: (user) => <div className="text-slate-600">{user.email}</div>,
-    },
-    {
-      key: "role",
-      header: "Role",
-      render: (user) => (
-        <Badge
-          variant={
-            user.role === "admin"
-              ? "default"
-              : user.role === "encoder"
-              ? "secondary"
-              : "outline"
-          }
-        >
-          {user.role}
-        </Badge>
-      ),
     },
     {
       key: "is_active",
@@ -226,118 +208,201 @@ export default function AdminUsersPage() {
     },
   ];
 
+  const roleConfig = {
+    admin: {
+      label: "Admins",
+      icon: Shield,
+      description: "System administrators with full access",
+      color: "bg-red-500",
+    },
+    encoder: {
+      label: "Encoders",
+      icon: Edit3,
+      description: "Content creators who can manage questions and exams",
+      color: "bg-blue-500",
+    },
+    student: {
+      label: "Students",
+      icon: GraduationCap,
+      description: "Users who can take exams and quizzes",
+      color: "bg-green-500",
+    },
+  };
+
+  const currentUsers = getUsersByRole(activeTab);
+  const total = currentUsers.length;
+  const totalPages = Math.ceil(total / pagination.limit);
+  const paginatedData = currentUsers.slice(
+    (pagination.page - 1) * pagination.limit,
+    pagination.page * pagination.limit
+  );
+
   return (
     <>
-      <AdminDataTable
-        title="Users"
-        description="Manage system users and their roles"
-        columns={columns}
-        data={users}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onSearch={handleSearch}
-        searchPlaceholder="Search users..."
-        onAdd={() => setIsCreateDialogOpen(true)}
-        addLabel="Create User"
-        onDelete={handleDeleteUser}
-        emptyMessage="No users found"
-      />
-      
-      {/* Create User Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogTrigger asChild>
-          <Button className="ml-auto">
-            <Plus className="mr-2 h-4 w-4" />
-            Create User
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create New User</DialogTitle>
-            <DialogDescription>
-              Create a new admin or encoder account. Students can register themselves through the public registration page.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateUser}>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="name">Full Name</Label>
-                <Input
-                  id="name"
-                  placeholder="John Doe"
-                  value={newUser.name}
-                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                  required
-                />
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Users</h1>
+          <p className="text-slate-500">Manage system users and their roles</p>
+        </div>
+        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="mr-2 h-4 w-4" />
+              Create User
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Create New User</DialogTitle>
+              <DialogDescription>
+                Create a new admin or encoder account. Students can register themselves through the public registration page.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleCreateUser}>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="name">Full Name</Label>
+                  <Input
+                    id="name"
+                    placeholder="John Doe"
+                    value={newUser.name}
+                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    placeholder="john@example.com"
+                    value={newUser.email}
+                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="role">Role</Label>
+                  <select
+                    id="role"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={newUser.role}
+                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
+                  >
+                    <option value="student">Student</option>
+                    <option value="encoder">Encoder</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+                <div className="flex items-center space-x-2 py-2">
+                  <input
+                    type="checkbox"
+                    id="must_change_password"
+                    className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                    checked={newUser.must_change_password}
+                    onChange={(e) => setNewUser({ ...newUser, must_change_password: e.target.checked })}
+                  />
+                  <Label htmlFor="must_change_password" className="text-sm font-normal cursor-pointer">
+                    User must change password on first login
+                  </Label>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="Minimum 8 characters"
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                    required
+                    minLength={8}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="password_confirmation">Confirm Password</Label>
+                  <Input
+                    id="password_confirmation"
+                    type="password"
+                    placeholder="Confirm password"
+                    value={newUser.password_confirmation}
+                    onChange={(e) => setNewUser({ ...newUser, password_confirmation: e.target.value })}
+                    required
+                    minLength={8}
+                  />
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="john@example.com"
-                  value={newUser.email}
-                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="role">Role</Label>
-                <select
-                  id="role"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={newUser.role}
-                  onChange={(e) => setNewUser({ ...newUser, role: e.target.value as "admin" | "encoder" })}
-                >
-                  <option value="admin">Admin</option>
-                  <option value="encoder">Encoder</option>
-                </select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="Minimum 8 characters"
-                  value={newUser.password}
-                  onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                  required
-                  minLength={8}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password_confirmation">Confirm Password</Label>
-                <Input
-                  id="password_confirmation"
-                  type="password"
-                  placeholder="Confirm password"
-                  value={newUser.password_confirmation}
-                  onChange={(e) => setNewUser({ ...newUser, password_confirmation: e.target.value })}
-                  required
-                  minLength={8}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create User"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isCreating}>
+                  {isCreating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Creating...
+                    </>
+                  ) : (
+                    "Create User"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Search */}
+      <div className="mb-6">
+        <Input
+          placeholder="Search users..."
+          value={searchQuery}
+          onChange={(e) => handleSearch(e.target.value)}
+          className="max-w-md"
+        />
+      </div>
+
+      {/* Role Tabs */}
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as UserRole)}>
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="admin" className="flex items-center gap-2">
+            <Shield className="h-4 w-4" />
+            Admins ({allUsers.filter(u => u.role === "admin").length})
+          </TabsTrigger>
+          <TabsTrigger value="encoder" className="flex items-center gap-2">
+            <Edit3 className="h-4 w-4" />
+            Encoders ({allUsers.filter(u => u.role === "encoder").length})
+          </TabsTrigger>
+          <TabsTrigger value="student" className="flex items-center gap-2">
+            <GraduationCap className="h-4 w-4" />
+            Students ({allUsers.filter(u => u.role === "student").length})
+          </TabsTrigger>
+        </TabsList>
+
+        {(Object.keys(roleConfig) as UserRole[]).map((role) => (
+          <TabsContent key={role} value={role} className="mt-6">
+            <AdminDataTable
+              title={roleConfig[role].label}
+              description={roleConfig[role].description}
+              columns={columns}
+              data={role === activeTab ? paginatedData : []}
+              loading={loading}
+              error={error}
+              pagination={{
+                ...pagination,
+                total,
+                totalPages,
+              }}
+              onPageChange={(page) => setPagination({ ...pagination, page })}
+              onSearch={handleSearch}
+              searchPlaceholder={`Search ${roleConfig[role].label.toLowerCase()}...`}
+              onAdd={undefined}
+              addLabel=""
+              onDelete={handleDeleteUser}
+              emptyMessage={`No ${roleConfig[role].label.toLowerCase()} found`}
+            />
+          </TabsContent>
+        ))}
+      </Tabs>
     </>
   );
 }

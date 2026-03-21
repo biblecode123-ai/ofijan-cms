@@ -193,7 +193,7 @@ export default function AdminScholarshipsPage() {
       header: "Amount",
       render: (s) => (
         <span className="font-medium text-green-600">
-          ${s.amount.toLocaleString()}
+          ${s.amount ? s.amount.toLocaleString() : '0'}
         </span>
       ),
     },

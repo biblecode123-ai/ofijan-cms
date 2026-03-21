@@ -2,63 +2,20 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { memo } from "react";
+import { memo, useState } from "react";
 import { cn } from "@/lib/utils";
-import { useAuthStore, UserRole } from "@/store/auth-store";
+import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import {
-  LayoutDashboard,
-  Users,
-  FileQuestion,
-  FileText,
-  ClipboardCheck,
-  GraduationCap,
-  BookOpen,
-  Send,
-  Trophy,
-  Zap,
-  Megaphone,
-  Settings,
-  CreditCard,
-  BarChart,
-  Bookmark,
   ChevronLeft,
   Menu,
+  LogOut,
 } from "lucide-react";
-import { useState } from "react";
-
-interface SidebarItem {
-  title: string;
-  href: string;
-  icon: React.ElementType;
-  roles?: UserRole[];
-}
-
-const adminMenuItems: SidebarItem[] = [
-  { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
-  { title: "Users", href: "/admin/users", icon: Users },
-  { title: "Questions", href: "/admin/questions", icon: FileQuestion },
-  { title: "Exams", href: "/admin/exams", icon: FileText },
-  { title: "Quizzes", href: "/admin/quizzes", icon: ClipboardCheck },
-  { title: "Scholarships", href: "/admin/scholarships", icon: GraduationCap },
-  { title: "Blog", href: "/admin/blog", icon: BookOpen },
-  { title: "Telegram Campaigns", href: "/admin/telegram", icon: Send },
-  { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-  { title: "Student Activity", href: "/admin/activities", icon: Zap },
-  { title: "Ads", href: "/admin/ads", icon: Megaphone },
-  { title: "Feature Settings", href: "/admin/settings/features", icon: Settings },
-  { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
-  { title: "Analytics", href: "/admin/analytics", icon: BarChart },
-];
-
-const encoderMenuItems: SidebarItem[] = [
-  { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
-  { title: "Questions", href: "/encoder/questions", icon: FileQuestion },
-  { title: "Exams", href: "/encoder/exams", icon: FileText },
-  { title: "Quizzes", href: "/encoder/quizzes", icon: ClipboardCheck },
-  { title: "Blog", href: "/encoder/blog", icon: BookOpen },
-  { title: "Content Library", href: "/encoder/library", icon: Bookmark },
-];
+import { SidebarSection } from "./sidebar-section";
+import {
+  adminSidebarConfig,
+  encoderSidebarConfig,
+} from "./sidebar-config";
 
 interface SidebarProps {
   className?: string;
@@ -66,10 +23,10 @@ interface SidebarProps {
 
 export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
   const pathname = usePathname();
-  const { user } = useAuthStore();
+  const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
 
-  const menuItems = user?.role === "admin" ? adminMenuItems : encoderMenuItems;
+  const menuConfig = user?.role === "admin" ? adminSidebarConfig : encoderSidebarConfig;
 
   return (
     <>
@@ -86,13 +43,13 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 h-screen bg-primary text-white transition-all duration-300",
-          collapsed ? "w-16" : "w-60",
+          "fixed left-0 top-0 z-40 h-screen transition-all duration-300 ease-in-out flex flex-col bg-slate-950/95 backdrop-blur-md text-white border-r border-white/5 shadow-2xl",
+          collapsed ? "w-20" : "w-64",
           className
         )}
       >
         {/* Logo */}
-        <div className="flex h-16 items-center justify-between border-b border-primary/20 px-4">
+        <div className="flex h-20 items-center justify-between border-b border-white/5 px-6 shrink-0 bg-white/[0.02]">
           {!collapsed && (
             <Link href="/" className="flex items-center gap-2">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-primary font-bold">
@@ -101,15 +58,22 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
               <span className="text-lg font-semibold">Ofijan CMS</span>
             </Link>
           )}
+          {collapsed && (
+            <Link href="/" className="flex items-center justify-center flex-1">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white text-primary font-bold">
+                O
+              </div>
+            </Link>
+          )}
           <Button
             variant="ghost"
             size="icon"
-            className="text-white hover:bg-white/10"
+            className="text-white/50 hover:text-white hover:bg-white/10 rounded-full h-8 w-8"
             onClick={() => setCollapsed(!collapsed)}
           >
             <ChevronLeft
               className={cn(
-                "h-5 w-5 transition-transform",
+                "h-4 w-4 transition-transform duration-300",
                 collapsed && "rotate-180"
               )}
             />
@@ -117,42 +81,57 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
         </div>
 
         {/* Navigation */}
-        <nav className="flex flex-col gap-1 p-2">
-          {menuItems.map((item) => {
-            const isActive = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-white/20 text-white"
-                    : "text-white/70 hover:bg-white/10 hover:text-white",
-                  collapsed && "justify-center px-2"
-                )}
-              >
-                <item.icon className="h-5 w-5 shrink-0" />
-                {!collapsed && <span>{item.title}</span>}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto p-2">
+          {menuConfig.map((section, index) => (
+            <SidebarSection
+              key={index}
+              section={section}
+              collapsed={collapsed}
+            />
+          ))}
         </nav>
 
         {/* User Info */}
-        {!collapsed && user && (
-          <div className="absolute bottom-0 left-0 right-0 border-t border-primary/20 p-4">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-sm font-medium">
-                {user.name.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 overflow-hidden">
-                <p className="truncate text-sm font-medium">{user.name}</p>
-                <p className="truncate text-xs text-white/60">{user.role}</p>
+        <div className="shrink-0 border-t border-white/5 bg-white/[0.02]">
+          {!collapsed && user && (
+            <div className="p-4">
+              <div className="flex items-center gap-3 p-2 rounded-xl bg-white/[0.03] border border-white/5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-primary to-indigo-400 text-white text-sm font-bold shadow-lg">
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <p className="truncate text-sm font-semibold">{user.name}</p>
+                  <p className="truncate text-[10px] text-white/40 uppercase tracking-widest font-bold font-mono">{user.role}</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={logout}
+                  className="text-white/40 hover:text-red-400 hover:bg-red-400/10 h-8 w-8"
+                  title="Logout"
+                >
+                  <LogOut className="h-4 w-4" />
+                </Button>
               </div>
             </div>
-          </div>
-        )}
+          )}
+          {collapsed && user && (
+            <div className="flex flex-col items-center gap-4 py-6">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-to-tr from-primary to-indigo-400 text-white text-sm font-bold shadow-lg" title={user.name}>
+                {user.name.charAt(0).toUpperCase()}
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={logout}
+                className="text-white/40 hover:text-red-400 hover:bg-red-400/10 h-8 w-8"
+                title="Logout"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* Mobile Overlay */}

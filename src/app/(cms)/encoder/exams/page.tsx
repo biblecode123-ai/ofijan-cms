@@ -39,7 +39,7 @@ export default function EncoderExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_type: "practice" as "test" | "practice" | "gaming",
+    exam_type: "practice" as "practice" | "mock" | "live",
     total_time: 60,
     points_per_question: 1,
   });
@@ -288,9 +288,9 @@ export default function EncoderExamsPage() {
                   value={newExam.exam_type}
                   onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
                 >
-                  <option value="test">Test</option>
                   <option value="practice">Practice</option>
-                  <option value="gaming">Gaming</option>
+                  <option value="mock">Mock</option>
+                  <option value="live">Live</option>
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">

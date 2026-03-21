@@ -4,14 +4,28 @@
 // Falls back to direct URL if proxy fails
 
 const PROXY_API_URL = "/api";
-const DIRECT_API_URL = "https://ofijan.barakaagroplc.com";
+const DIRECT_API_URL = "http://localhost:8000";
+// ALWAYS use proxy to avoid CORS issues and ensure consistency
+const API_URL = PROXY_API_URL;
 
-// Auth token storage
+// Auth token storage - with better error handling for SSR
 const getToken = () => {
-  if (typeof window !== "undefined") {
-    return localStorage.getItem("token");
+  if (typeof window === "undefined") {
+    // Server-side - no token available
+    console.log("[API] Running on server, no token available");
+    return null;
   }
-  return null;
+  try {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      console.log("[API] No token found in localStorage");
+      return null;
+    }
+    return token;
+  } catch (error) {
+    console.error("[API] Error accessing localStorage:", error);
+    return null;
+  }
 };
 
 const setToken = (token: string) => {
@@ -76,15 +90,28 @@ async function fetchApi<T>(
   cacheMode?: keyof typeof CACHE_PRESETS
 ): Promise<T> {
   const token = getToken();
-  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  // Use proxy URL - it will forward to Laravel backend
+  const fullUrl = `${API_URL}${endpoint}`;
   
-  // console.log(`API Request: ${options.method || 'GET'} ${fullUrl}`);
+  // Debug: Log token presence
+  if (token) {
+    console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: present`);
+  } else {
+    console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: MISSING`);
+  }
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
-    ...(token && { Authorization: `Bearer ${token}` }),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
+
+  // Debug: Log what headers are being sent
+  console.log(`[API] Token extracted: ${token ? 'YES' : 'NO'}`);
+  if (token) {
+    console.log(`[API] Token value: ${token.substring(0, 20)}...`);
+    console.log(`[API] Full Authorization header: Bearer ${token.substring(0, 30)}...`);
+  }
 
   // Get cache options based on mode
   const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
@@ -135,7 +162,13 @@ async function fetchApi<T>(
   }
 
   const data = await response.json();
-  return data.data || data;
+  // Handle API responses that wrap data in a 'data' property
+  // Laravel APIs typically wrap collections in { data: [...] }
+  // If data.data exists and is truthy, return it (handles both arrays and objects)
+  if (data && data.data) {
+    return data.data;
+  }
+  return data;
 }
 
 // ============ AUTHENTICATION ============
@@ -159,25 +192,38 @@ export interface AuthResponse {
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    const response = await fetch(`${PROXY_API_URL}/login`, {
+    console.log(`[Login] Attempting login to: ${API_URL}/login`);
+    const response = await fetch(`${API_URL}/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(credentials),
     });
     
+    console.log(`[Login] Response status: ${response.status}`);
+    
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
+      console.log(`[Login] Error response:`, error);
       throw new Error(error.message || "Login failed");
     }
     
     const data = await response.json();
-    setToken(data.token);
-    return data;
+    console.log(`[Login] Success response:`, JSON.stringify(data).substring(0, 200));
+    // API returns { success, message, data: { user, token } }
+    const token = data.data?.token || data.token;
+    const userData = data.data?.user || data.user;
+    console.log(`[Login] Token received: ${token ? 'YES' : 'NO'}`);
+    if (token) {
+      console.log(`[Login] Token value: ${token.substring(0, 20)}...`);
+    }
+    setToken(token);
+    console.log(`[Login] Token saved to localStorage: ${token ? 'YES' : 'NO'}`);
+    return { user: userData, token };
   },
   
   logout: async () => {
     try {
-      await fetch(`${PROXY_API_URL}/logout`, {
+      await fetch(`${API_URL}/logout`, {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
@@ -194,7 +240,7 @@ export const authApi = {
   },
   
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
-    const response = await fetch(`${PROXY_API_URL}/register`, {
+    const response = await fetch(`${API_URL}/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
@@ -206,12 +252,39 @@ export const authApi = {
     }
     
     const result = await response.json();
-    setToken(result.token);
-    return result;
+    // API returns { success, message, data: { user, token } }
+    const token = result.data?.token || result.token;
+    const userData = result.data?.user || result.user;
+    setToken(token);
+    return { user: userData, token };
   },
 };
 
 // Types for API responses
+// Admin Dashboard - uses snake_case to match API response
+export interface AdminDashboardData {
+  total_users: number;
+  total_questions: number;
+  total_exams: number;
+  total_categories: number;
+  active_students: number;
+  pending_questions: number;
+  total_exam_attempts: number;
+  completed_attempts: number;
+}
+
+// Admin Stats - growth percentages
+export interface AdminStatsData {
+  success: boolean;
+  data: {
+    total_users: { count: number; percentage: number; vs_last_month: number };
+    total_questions: { count: number; percentage: number; vs_last_month: number };
+    active_exams: { count: number; percentage: number; vs_last_month: number };
+    scholarships: { count: number; percentage: number; vs_last_month: number };
+  };
+}
+
+// Legacy DashboardStats for backwards compatibility
 export interface DashboardStats {
   totalUsers: number;
   totalQuestions: number;
@@ -303,7 +376,8 @@ export const userApi = {
 
 export interface ExamCategory {
   id: number;
-  category_name: string;
+  name?: string;
+  category_name?: string;
   description?: string;
   is_active: boolean;
   created_at: string;
@@ -324,11 +398,48 @@ export const categoryApi = {
   getDashboard: () => fetchApi<any>("/exam-categories/dashboard"),
 };
 
+// Exam Types API - fetch from database or use defaults
+interface ExamType {
+  id: number;
+  name: string;
+  description?: string;
+  is_active: boolean;
+}
+
+// Default exam types (fallback if API doesn't exist)
+const DEFAULT_EXAM_TYPES = [
+  { id: 1, name: "practice", description: "Practice exams for learning", is_active: true },
+  { id: 2, name: "mock", description: "Mock exams simulating real tests", is_active: true },
+  { id: 3, name: "live", description: "Live competitive exams", is_active: true },
+];
+
+export const examTypeApi = {
+  getAll: async (): Promise<ExamType[]> => {
+    try {
+      const data = await fetchApi<ExamType[]>("/exam-types");
+      return data || DEFAULT_EXAM_TYPES;
+    } catch (error) {
+      // If API doesn't exist, return default types
+      console.log("Using default exam types (API not available)");
+      return DEFAULT_EXAM_TYPES;
+    }
+  },
+  getActive: async (): Promise<ExamType[]> => {
+    try {
+      const data = await fetchApi<ExamType[]>("/exam-types/active");
+      return data || DEFAULT_EXAM_TYPES;
+    } catch (error) {
+      return DEFAULT_EXAM_TYPES.filter(t => t.is_active);
+    }
+  },
+};
+
 // ============ TOPICS ============
 
 export interface Topic {
   id: number;
-  topic_name: string;
+  name?: string;
+  topic_name?: string;
   category_id: number;
   difficulty: "easy" | "medium" | "hard";
   is_active: boolean;
@@ -366,7 +477,10 @@ export interface Question {
   id: number;
   question_text: string;
   question_type: "multiple_choice" | "essay" | "blank" | "matching";
-  topic_id: number;
+  exam_id: number;
+  topic_id?: number;
+  exam?: Exam;
+  topic?: Topic;
   creator_id: number;
   status: "pending" | "approved" | "rejected";
   difficulty: "easy" | "medium" | "hard";
@@ -391,7 +505,7 @@ export interface QuestionOption {
 
 export const questionApi = {
   // Admin endpoints
-  getAll: () => fetchApi<Question[]>("/questions"),
+  getAll: () => fetchApi<Question[]>("/content/questions"),
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
@@ -449,8 +563,9 @@ export interface Exam {
   exam_title: string;
   description?: string;
   category_id: number;
+  category?: ExamCategory;
   creator_id: number;
-  exam_type: "test" | "practice" | "gaming";
+  exam_type: "normal" | "gaming";
   is_active: boolean;
   total_time: number;
   points_per_question?: number;
@@ -458,7 +573,48 @@ export interface Exam {
   created_at: string;
 }
 
+// Public exam interface for students
+export interface PublicExam {
+  id: number;
+  exam_title: string;
+  category_id: number;
+  category_name?: string;
+  category?: ExamCategory;
+  exam_type: "normal" | "gaming";
+  total_time: number;
+  points_per_question: number;
+  total_questions?: number;
+  created_at: string;
+}
+
+// Exam with questions for taking exams
+export interface ExamWithQuestions extends Exam {
+  questions: ExamQuestionDetail[];
+}
+
+export interface ExamQuestionDetail {
+  id: number;
+  question_id: number;
+  question_text: string;
+  question_type: string;
+  question_image?: string;
+  options: QuestionOption[];
+  points: number;
+  order: number;
+}
+
+// Exam attempt interfaces
+export interface ExamStartResponse {
+  id: number;
+  exam_id: number;
+  student_id: number;
+  mode: string;
+  status: string;
+  start_time: string;
+}
+
 export const examApi = {
+  // ============ BASIC CRUD ============
   getAll: () => fetchApi<Exam[]>("/exams"),
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
   create: (data: Partial<Exam>) =>
@@ -466,17 +622,51 @@ export const examApi = {
   update: (id: number, data: Partial<Exam>) =>
     fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
-  getStatistics: () => fetchApi<ExamStats>("/exams/statistics"),
+  
+  // ============ QUERY & FILTER ============
+  getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
   getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
   getByType: (type: string) => fetchApi<Exam[]>(`/exams/type/${type}`),
   getAvailable: () => fetchApi<Exam[]>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
+  
+  // ============ EXAM QUESTIONS ============
   getQuestions: (id: number) => fetchApi<any>(`/exams/${id}/questions`),
   getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
+  getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
+  getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
+  
+  // ============ PUBLIC EXAM ENDPOINTS (For Students) ============
+  // These endpoints allow students to browse and take exams without authentication
+  getPublicExams: () => fetchApi<PublicExam[]>("/exams/public"),
+  getPublicCategories: () => fetchApi<any[]>("/exams/public/categories"),
+  getPublicExamsByCategory: (categoryId: number) => 
+    fetchApi<PublicExam[]>(`/exams/public/category/${categoryId}`),
+  getPublicExamDetails: (id: number) => fetchApi<ExamWithQuestions>(`/exams/public/${id}`),
+  getPublicExamQuestions: (id: number) => fetchApi<any>(`/exams/public/${id}/questions`),
+  
+  // Start and submit exam attempts
+  startPublicExam: (examId: number, mode: string = "practice") =>
+    fetchApi<ExamStartResponse>(`/exams/public/${examId}/start`, { 
+      method: "POST", 
+      body: JSON.stringify({ mode }) 
+    }),
+  submitPublicExam: (attemptId: number, answers: any[]) =>
+    fetchApi<any>(`/exams/public/attempt/${attemptId}/submit`, { 
+      method: "POST", 
+      body: JSON.stringify({ answers }) 
+    }),
+  
+  // ============ DELTA SYNC ============
+  syncExams: (lastSyncTime?: string) => 
+    fetchApi<any>("/exams/sync", { 
+      method: "POST", 
+      body: JSON.stringify({ last_sync_time: lastSyncTime }) 
+    }),
 };
 
 // ============ EXAM QUESTIONS ============
@@ -874,9 +1064,9 @@ export const contentApi = {
 // ============ ADMIN DASHBOARD ============
 
 export const adminApi = {
-  getDashboard: () => fetchApi<DashboardStats>("/admin/dashboard"),
-  getStats: () => fetchApi<any>("/admin/stats"),
-  getAdminDashboard: () => fetchApi<any>("/admin/dashboard"),
+  getDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
+  getStats: () => fetchApi<AdminStatsData>("/admin/stats"),
+  getAdminDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
   getQuestionStats: () => fetchApi<QuestionStats>("/questions/statistics"),
   getExamStats: () => fetchApi<ExamStats>("/exams/statistics"),
   getUserStats: () => fetchApi<UserStats>("/users"),

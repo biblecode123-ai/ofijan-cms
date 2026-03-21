@@ -101,64 +101,126 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
+  const [apiStatus, setApiStatus] = useState<{ connected: boolean; message: string } | null>(null);
 
   useEffect(() => {
     async function fetchDashboardData() {
       try {
         setLoading(true);
+        setError(null);
         
-        // Fetch data from multiple API endpoints in parallel
-        const [
-          usersResponse,
-          questionsResponse,
-          examsResponse,
-          scholarshipsResponse,
-          quizzesResponse,
-          dashboardResponse,
-          categoriesResponse,
-        ] = await Promise.allSettled([
-          userApi.getAll(),
-          questionApi.getAll(),
-          examApi.getAll(),
-          scholarshipApi.getAll(),
-          dailyQuizApi.getAll(),
-          adminApi.getDashboard(),
-          categoryApi.getAll(),
-        ]);
+        // First, test if API is accessible
+        let apiConnected = false;
+        const apiBaseUrl = '/api';
+        try {
+          console.log("Testing API connection to:", apiBaseUrl);
+          const testResponse = await fetch(`${apiBaseUrl}/user`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json' }
+          });
+          apiConnected = testResponse.ok || testResponse.status === 401; // 401 is ok - means API is reachable
+          console.log("API test result:", testResponse.status, testResponse.statusText);
+        } catch (e: any) {
+          console.error("API connectivity test failed:", e);
+          apiConnected = false;
+        }
+        
+        if (!apiConnected) {
+          setApiStatus({ connected: false, message: "Cannot connect to API server. Please check your network connection and ensure the Laravel backend is running at https://ofijan.barakaagroplc.com" });
+        } else {
+          setApiStatus({ connected: true, message: "Connected to API via proxy" });
+        }
+        
+        // Fetch admin dashboard stats (uses snake_case from API)
+        let dashboardDataFromApi: any = null;
+        let statsDataFromApi: any = null;
+        
+        try {
+          dashboardDataFromApi = await adminApi.getDashboard();
+          console.log("Admin dashboard response:", dashboardDataFromApi);
+        } catch (e: any) {
+          console.error("Admin dashboard failed:", e);
+          // If we couldn't connect before, show the error
+          if (!apiConnected) {
+            setError(e.message || "Unable to connect to API server");
+          }
+        }
 
-        // Get totals from API responses
-        const users = usersResponse.status === 'fulfilled' ? (usersResponse.value as any[]) || [] : [];
-        const questions = questionsResponse.status === 'fulfilled' ? (questionsResponse.value as any[]) || [] : [];
-        const exams = examsResponse.status === 'fulfilled' ? (examsResponse.value as any[]) || [] : [];
-        const totalExams = exams.length;
-        const totalScholarships = scholarshipsResponse.status === 'fulfilled' ? (scholarshipsResponse.value as any[])?.length || 0 : 0;
-        const totalQuizzes = quizzesResponse.status === 'fulfilled' ? (quizzesResponse.value as any[])?.length || 0 : 0;
-        const categories = categoriesResponse.status === 'fulfilled' ? (categoriesResponse.value as any[]) || [] : [];
+        // Fetch stats for growth percentages
+        try {
+          statsDataFromApi = await adminApi.getStats();
+          console.log("Admin stats response:", statsDataFromApi);
+        } catch (e: any) {
+          console.error("Admin stats failed:", e);
+        }
 
-        // Get dashboard data if available
-        const dashboardDataFromApi = dashboardResponse.status === 'fulfilled' ? dashboardResponse.value as any : null;
+        // Fetch all counts sequentially with error handling
+        let usersCount = 0;
+        let questionsCount = 0;
+        let examsCount = 0;
+        let scholarshipsCount = 0;
+        let quizzesCount = 0;
+        let categoriesCount = 0;
+        let allExams: any[] = [];
+        let allCategories: any[] = [];
+        let allQuestions: any[] = [];
+        
+        try {
+          const users = await userApi.getAll();
+          usersCount = Array.isArray(users) ? users.length : 0;
+        } catch (e) { console.error("Get users failed:", e); }
+        
+        try {
+          allQuestions = await questionApi.getAll();
+          questionsCount = Array.isArray(allQuestions) ? allQuestions.length : 0;
+        } catch (e) { console.error("Get questions failed:", e); }
+        
+        try {
+          allExams = await examApi.getAll();
+          examsCount = Array.isArray(allExams) ? allExams.length : 0;
+        } catch (e) { console.error("Get exams failed:", e); }
+        
+        try {
+          const scholarships = await scholarshipApi.getAll();
+          scholarshipsCount = Array.isArray(scholarships) ? scholarships.length : 0;
+        } catch (e) { console.error("Get scholarships failed:", e); }
+        
+        try {
+          const quizzes = await dailyQuizApi.getAll();
+          quizzesCount = Array.isArray(quizzes) ? quizzes.length : 0;
+        } catch (e) { console.error("Get quizzes failed:", e); }
+        
+        try {
+          allCategories = await categoryApi.getAll();
+          categoriesCount = Array.isArray(allCategories) ? allCategories.length : 0;
+        } catch (e) { console.error("Get categories failed:", e); }
 
-        // Calculate exam by category
-        const examByCategoryData = calculateExamsByCategory(exams, categories);
+        // Calculate stats
+        const examByCategoryData = calculateExamsByCategory(allExams, allCategories);
+        const questionApprovalData = calculateQuestionStats(allQuestions);
+        const questionDifficultyData = calculateDifficultyStats(allQuestions);
 
-        // Calculate question stats from questions data
-        const questionApprovalData = calculateQuestionStats(questions);
-        const questionDifficultyData = calculateDifficultyStats(questions);
+        // Get growth percentages from stats API response
+        const userGrowth = statsDataFromApi?.data?.total_users?.percentage || statsDataFromApi?.data?.total_users?.vs_last_month || 0;
+        const questionGrowth = statsDataFromApi?.data?.total_questions?.percentage || statsDataFromApi?.data?.total_questions?.vs_last_month || 0;
+        const examGrowth = statsDataFromApi?.data?.active_exams?.percentage || statsDataFromApi?.data?.active_exams?.vs_last_month || 0;
+        const scholarshipGrowth = statsDataFromApi?.data?.scholarships?.percentage || statsDataFromApi?.data?.scholarships?.vs_last_month || 0;
 
-        // Build dashboard data from API responses
+        // Build dashboard data - using snake_case from API
         const dashboardData: DashboardData = {
           stats: {
-            totalUsers: dashboardDataFromApi?.totalUsers || users.length || 0,
-            totalQuestions: dashboardDataFromApi?.totalQuestions || questions.length || 0,
-            activeExams: dashboardDataFromApi?.totalExams || totalExams || 0,
-            totalScholarships: dashboardDataFromApi?.totalScholarships || totalScholarships || 0,
-            totalQuizzes: dashboardDataFromApi?.totalQuizzes || totalQuizzes || 0,
-            userGrowth: dashboardDataFromApi?.userGrowthPercentage || 0,
-            questionGrowth: dashboardDataFromApi?.questionGrowthPercentage || 0,
-            examGrowth: dashboardDataFromApi?.examGrowthPercentage || 0,
-            scholarshipGrowth: dashboardDataFromApi?.scholarshipGrowthPercentage || 0,
+            // Use API response with snake_case, fallback to manual counts
+            totalUsers: dashboardDataFromApi?.total_users ?? usersCount ?? 0,
+            totalQuestions: dashboardDataFromApi?.total_questions ?? questionsCount ?? 0,
+            activeExams: dashboardDataFromApi?.total_exams ?? examsCount ?? 0,
+            totalScholarships: scholarshipsCount || 0,
+            totalQuizzes: quizzesCount || 0,
+            userGrowth: userGrowth,
+            questionGrowth: questionGrowth,
+            examGrowth: examGrowth,
+            scholarshipGrowth: scholarshipGrowth,
           },
-          userGrowthData: dashboardDataFromApi?.userGrowth || [
+          userGrowthData: [
             { month: "Jan", users: 0 },
             { month: "Feb", users: 0 },
             { month: "Mar", users: 0 },
@@ -166,7 +228,7 @@ export default function AdminDashboard() {
             { month: "May", users: 0 },
             { month: "Jun", users: 0 },
           ],
-          examAttemptsData: dashboardDataFromApi?.examAttempts || [
+          examAttemptsData: [
             { day: "Mon", attempts: 0 },
             { day: "Tue", attempts: 0 },
             { day: "Wed", attempts: 0 },
@@ -178,7 +240,7 @@ export default function AdminDashboard() {
           questionApprovalData,
           questionDifficultyData,
           examByCategoryData,
-          monthlySubmissionsData: dashboardDataFromApi?.submissions || [
+          monthlySubmissionsData: [
             { month: "Jan", submissions: 0 },
             { month: "Feb", submissions: 0 },
             { month: "Mar", submissions: 0 },
@@ -195,35 +257,23 @@ export default function AdminDashboard() {
           recentActivity: [],
         };
 
-        // Try to get activity logs from multiple sources
+        // Try to get activity logs
         try {
           let activityLogs: any[] = [];
-          
-          // Try student activity logs first
           try {
             const logs = await studentActivityLogApi.getRecent(10);
             if (logs && Array.isArray(logs) && logs.length > 0) {
               activityLogs = logs;
             }
-          } catch (e) {
-            console.log("Could not fetch student activity logs");
-          }
+          } catch (e) { console.log("Could not fetch student activity logs"); }
           
-          // If no logs, try encoder dashboard
           if (activityLogs.length === 0) {
             try {
               const encoderDashboard = await encoderApi.getDashboard();
               if (encoderDashboard?.recent_activities) {
                 activityLogs = encoderDashboard.recent_activities;
               }
-            } catch (e) {
-              console.log("Could not fetch encoder dashboard");
-            }
-          }
-          
-          // If still no logs, try admin dashboard
-          if (activityLogs.length === 0 && dashboardDataFromApi?.recentActivity) {
-            activityLogs = dashboardDataFromApi.recentActivity;
+            } catch (e) { console.log("Could not fetch encoder dashboard"); }
           }
 
           if (activityLogs.length > 0) {
@@ -232,18 +282,16 @@ export default function AdminDashboard() {
               user: log.user_name || log.user?.name || log.name || log.student?.name || "Unknown User",
               action: log.activity_type || log.description || log.action || log.activity || "performed an action",
               type: log.activity_type || log.type || "activity",
-              time: formatTimeAgo(log.created_at || log.created_at),
+              time: formatTimeAgo(log.created_at),
               status: log.status || "pending",
             }));
           }
-        } catch (e) {
-          console.log("Could not fetch activity logs from any source");
-        }
+        } catch (e) { console.log("Could not fetch activity logs"); }
 
         setData(dashboardData);
       } catch (err: any) {
         console.error("Failed to fetch dashboard data:", err);
-        const errorMessage = err?.message || "Failed to load dashboard data. Please check your connection.";
+        const errorMessage = err?.message || "Failed to load dashboard data.";
         setError(errorMessage);
         setData(null);
       } finally {
@@ -314,55 +362,40 @@ export default function AdminDashboard() {
 
   // Helper to calculate exams by category
   const calculateExamsByCategory = (exams: any[], categories: any[]) => {
-    // Ethiopian exam categories
-    const examCategoryNames = [
-      "Grade 6 Exam",
-      "Grade 8 Model Exam", 
-      "Grade 8 Ministry Exam",
-      "Grade 12 Model Exam",
-      "GRADE 12 EUEE",
-      "Coc Exam",
-      "Exit Exam",
-      "Mock Exam",
-      "Exit Model Exam",
-      "GAT",
-      "Job Question"
+    // Dynamic category colors for fetched categories
+    const dynamicColors = [
+      "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
+      "#EC4899", "#14B8A6", "#F97316", "#6366F1", "#84CC16", "#06B6D4"
     ];
 
-    const categoryColors: { [key: string]: string } = {
-      "Grade 6 Exam": "#3B82F6",
-      "Grade 8 Model Exam": "#10B981",
-      "Grade 8 Ministry Exam": "#F59E0B",
-      "Grade 12 Model Exam": "#EF4444",
-      "GRADE 12 EUEE": "#8B5CF6",
-      "Coc Exam": "#EC4899",
-      "Exit Exam": "#14B8A6",
-      "Mock Exam": "#F97316",
-      "Exit Model Exam": "#6366F1",
-      "GAT": "#84CC16",
-      "Job Question": "#06B6D4",
-    };
-
+    // If no exams, show available categories from database with 0 count
     if (exams.length === 0) {
-      return examCategoryNames.slice(0, 5).map(name => ({
-        category: name,
-        count: 0,
-        color: categoryColors[name] || "#64748B",
-      }));
+      if (categories.length > 0) {
+        return categories.slice(0, 5).map((cat: any, index: number) => ({
+          category: cat.name || cat.category_name || 'Unnamed Category',
+          count: 0,
+          color: dynamicColors[index % dynamicColors.length],
+        }));
+      }
+      return [
+        { category: "No Categories", count: 0, color: "#64748B" }
+      ];
     }
 
     // Create category map for easy lookup
     const categoryMap = new Map();
-    categories.forEach((cat: any) => {
-      categoryMap.set(cat.id, cat);
+    const categoryColorMap = new Map();
+    categories.forEach((cat: any, index: number) => {
+      const catName = cat.name || cat.category_name || 'Unnamed Category';
+      categoryMap.set(cat.id, catName);
+      categoryColorMap.set(catName, dynamicColors[index % dynamicColors.length]);
     });
 
     // Group exams by category
     const examCounts: { [key: string]: number } = {};
     exams.forEach((exam: any) => {
       const categoryId = exam.category_id;
-      const category = categoryMap.get(categoryId);
-      let categoryName = category?.name || category?.category_name || 'Uncategorized';
+      const categoryName = categoryMap.get(categoryId) || 'Uncategorized';
       
       if (!examCounts[categoryName]) {
         examCounts[categoryName] = 0;
@@ -370,24 +403,28 @@ export default function AdminDashboard() {
       examCounts[categoryName]++;
     });
 
-    // If we have data from API, use it; otherwise show categories with 0
+    // If we have data from API, use it
     if (Object.keys(examCounts).length > 0) {
       return Object.entries(examCounts)
-        .map(([category, count]) => ({
+        .map(([category, count], index) => ({
           category,
           count,
-          color: categoryColors[category] || "#64748B",
+          color: categoryColorMap.get(category) || dynamicColors[index % dynamicColors.length],
         }))
         .sort((a, b) => b.count - a.count)
         .slice(0, 5);
     }
 
-    // Return known categories with 0 counts
-    return examCategoryNames.slice(0, 5).map(name => ({
-      category: name,
-      count: 0,
-      color: categoryColors[name] || "#64748B",
-    }));
+    // Return categories from database with 0 counts if no exams exist
+    if (categories.length > 0) {
+      return categories.slice(0, 5).map((cat: any, index: number) => ({
+        category: cat.name || cat.category_name || 'Unnamed Category',
+        count: 0,
+        color: dynamicColors[index % dynamicColors.length],
+      }));
+    }
+
+    return [{ category: "No Data", count: 0, color: "#64748B" }];
   };
 
   const stats = data ? [
@@ -490,9 +527,29 @@ export default function AdminDashboard() {
   if (error && !data) {
     return (
       <div className="flex h-[400px] items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <p className="text-red-500">{error}</p>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
+        <div className="flex flex-col items-center gap-4 max-w-md text-center">
+          <div className="rounded-full bg-red-100 p-4">
+            <XCircle className="h-8 w-8 text-red-500" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900">Unable to Connect to API</h3>
+            <p className="text-sm text-slate-500 mt-2">{error}</p>
+          </div>
+          <div className="bg-slate-50 p-4 rounded-lg text-left w-full">
+            <p className="text-xs font-medium text-slate-700 mb-2">Troubleshooting steps:</p>
+            <ol className="text-xs text-slate-600 list-decimal list-inside space-y-1">
+              <li>Check if the Laravel backend is running at <span className="font-mono text-blue-600">https://ofijan.barakaagroplc.com</span> (API proxy handles CORS)</li>
+              <li>Verify CORS is configured on the Laravel backend</li>
+              <li>Check your internet connection</li>
+              <li>Try accessing the API directly in your browser</li>
+            </ol>
+          </div>
+          <div className="flex gap-2">
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+            <Button variant="outline" onClick={() => window.open('/api/user', '_blank')}>
+              Test API Connection
+            </Button>
+          </div>
         </div>
       </div>
     );
@@ -500,6 +557,28 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
+      {/* API Connection Status */}
+      {apiStatus && (
+        <div className={`flex items-center gap-2 px-4 py-2 rounded-lg ${apiStatus.connected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+          {apiStatus.connected ? (
+            <CheckCircle className="h-4 w-4" />
+          ) : (
+            <XCircle className="h-4 w-4" />
+          )}
+          <span className="text-sm font-medium">{apiStatus.message}</span>
+          {!apiStatus.connected && (
+            <Button 
+              variant="link" 
+              size="sm" 
+              className="ml-auto h-auto p-0 text-amber-700 underline"
+              onClick={() => window.open('/api/user', '_blank')}
+            >
+              Test API
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Page Header */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -516,16 +595,46 @@ export default function AdminDashboard() {
       {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {allStats.map((stat, index) => (
-          <StatsCard
-            key={index}
-            title={stat.title}
-            value={stat.value}
-            change={stat.change}
-            icon={stat.icon}
-            iconColor={stat.iconColor}
-          />
+          <div key={index} className="relative">
+            <StatsCard
+              title={stat.title}
+              value={stat.value}
+              change={stat.change}
+              icon={stat.icon}
+              iconColor={stat.iconColor}
+            />
+            {stat.value === '0' && apiStatus?.connected && (
+              <div className="absolute top-2 right-2">
+                <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded">No data</span>
+              </div>
+            )}
+          </div>
         ))}
       </div>
+      
+      {/* No Data Warning */}
+      {data && apiStatus?.connected && data.stats.totalUsers === 0 && data.stats.totalQuestions === 0 && data.stats.activeExams === 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="flex items-start gap-3">
+            <FileQuestion className="h-5 w-5 text-blue-500 mt-0.5" />
+            <div>
+              <h3 className="font-medium text-blue-900">No Data in Database</h3>
+              <p className="text-sm text-blue-700 mt-1">
+                The dashboard shows 0 because there's no data in the database yet. 
+                Start by creating categories, questions, and exams to see statistics here.
+              </p>
+              <div className="flex gap-2 mt-3">
+                <Button size="sm" variant="outline" onClick={() => window.location.href = '/admin/questions/new'}>
+                  Create Question
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => window.location.href = '/admin/exams/new'}>
+                  Create Exam
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Charts Section */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

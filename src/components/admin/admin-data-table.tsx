@@ -59,6 +59,8 @@ interface AdminDataTableProps<T> {
   searchPlaceholder?: string;
   onAdd?: () => void;
   addLabel?: string;
+  customAdd?: React.ReactNode;
+  onCustomAdd?: () => void;
   onView?: (item: T) => void;
   onEdit?: (item: T) => void;
   onDelete?: (item: T) => void;
@@ -83,6 +85,8 @@ export function AdminDataTable<T extends { id: string | number }>({
   searchPlaceholder = "Search...",
   onAdd,
   addLabel = "Add New",
+  customAdd,
+  onCustomAdd,
   onView,
   onEdit,
   onDelete,
@@ -111,12 +115,19 @@ export function AdminDataTable<T extends { id: string | number }>({
             <p className="text-slate-500 mt-1">{description}</p>
           )}
         </div>
-        {onAdd && (
-          <Button onClick={onAdd} className="mt-4 sm:mt-0">
-            <Plus className="h-4 w-4 mr-2" />
-            {addLabel}
-          </Button>
-        )}
+        <div className="flex gap-2 mt-4 sm:mt-0">
+          {customAdd && (
+            <Button onClick={onCustomAdd} variant="outline">
+              {customAdd}
+            </Button>
+          )}
+          {onAdd && (
+            <Button onClick={onAdd}>
+              <Plus className="h-4 w-4 mr-2" />
+              {addLabel}
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Search & Filters */}

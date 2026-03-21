@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { questionApi, topicApi, type Question, type Topic } from "@/lib/api";
+import { questionApi, topicApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { Plus, Loader2 } from "lucide-react";
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -39,6 +40,7 @@ export default function AdminQuestionsPage() {
   const [newQuestion, setNewQuestion] = useState({
     question_text: "",
     question_type: "multiple_choice" as "multiple_choice" | "essay" | "blank" | "matching",
+    exam_id: 0 as number,
     topic_id: 0 as number,
     explanation: "",
     answer: "",
@@ -79,6 +81,15 @@ export default function AdminQuestionsPage() {
     }
   };
 
+  const fetchExams = async () => {
+    try {
+      const data = await examApi.getAll();
+      setExams(data);
+    } catch (err) {
+      console.error("Failed to fetch exams:", err);
+    }
+  };
+
   const fetchTopics = async () => {
     try {
       const data = await topicApi.getAll();
@@ -91,6 +102,7 @@ export default function AdminQuestionsPage() {
   useEffect(() => {
     fetchQuestions();
     fetchTopics();
+    fetchExams();
   }, []);
 
   const handleSearch = (query: string) => {
@@ -142,8 +154,8 @@ export default function AdminQuestionsPage() {
       return;
     }
     
-    if (!newQuestion.topic_id) {
-      toast.error("Please select a topic");
+    if (!newQuestion.exam_id) {
+      toast.error("Please select an exam");
       return;
     }
     
@@ -155,6 +167,7 @@ export default function AdminQuestionsPage() {
       setNewQuestion({
         question_text: "",
         question_type: "multiple_choice",
+        exam_id: 0,
         topic_id: 0,
         explanation: "",
         answer: "",
@@ -173,6 +186,15 @@ export default function AdminQuestionsPage() {
       key: "id",
       header: "ID",
       render: (q) => <span className="text-slate-500">#{q.id}</span>,
+    },
+    {
+      key: "exam_id",
+      header: "Exam",
+      render: (q) => (
+        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+          {exams.find(e => e.id === (q.exam_id || q.exam?.id))?.exam_title || q.exam?.exam_title || `ID: ${q.exam_id || "N/A"}`}
+        </Badge>
+      ),
     },
     {
       key: "question_text",
@@ -308,18 +330,34 @@ export default function AdminQuestionsPage() {
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="topic">Topic</Label>
+                  <Label htmlFor="exam">Exam *</Label>
+                  <select
+                    id="exam"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={newQuestion.exam_id}
+                    onChange={(e) => setNewQuestion({ ...newQuestion, exam_id: Number(e.target.value) })}
+                    required
+                  >
+                    <option value={0}>Select an exam</option>
+                    {exams.map((exam) => (
+                      <option key={exam.id} value={exam.id}>
+                        {exam.exam_title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="topic">Topic (Optional)</Label>
                   <select
                     id="topic"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={newQuestion.topic_id}
-                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setNewQuestion({ ...newQuestion, topic_id: Number(e.target.value) })}
-                    required
+                    onChange={(e) => setNewQuestion({ ...newQuestion, topic_id: Number(e.target.value) })}
                   >
                     <option value={0}>Select a topic</option>
                     {topics.map((topic) => (
                       <option key={topic.id} value={topic.id}>
-                        {topic.topic_name}
+                        {topic.name || topic.topic_name}
                       </option>
                     ))}
                   </select>

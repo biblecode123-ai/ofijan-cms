@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { authApi } from "@/lib/api";
 
 export type UserRole = "admin" | "encoder" | "student";
 
@@ -43,7 +44,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ user, isAuthenticated: true, isLoading: false });
   },
   
-  logout: () => {
+  logout: async () => {
+    try {
+      await authApi.logout();
+    } catch (e) {
+      // Continue with local cleanup even if API fails
+    }
     if (typeof window !== "undefined") {
       localStorage.removeItem("user");
       localStorage.removeItem("token");

@@ -17,7 +17,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter } from "lucide-react";
+
+// Extended exam interface with statistics
+export interface ExamWithStats extends Exam {
+  total_questions?: number;
+  total_attempts?: number;
+  average_score?: number;
+}
 
 export default function AdminExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
@@ -25,6 +32,9 @@ export default function AdminExamsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<number | "">("");
+  const [typeFilter, setTypeFilter] = useState<string>("");
+  const [examStats, setExamStats] = useState<any>(null);
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -39,25 +49,42 @@ export default function AdminExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_type: "practice" as "test" | "practice" | "gaming",
+    exam_type: "normal" as "normal" | "gaming",
     total_time: 60,
     points_per_question: 1,
   });
 
-  const fetchExams = async (page = 1, search = "") => {
+  // Edit exam dialog state
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingExam, setEditingExam] = useState<Exam | null>(null);
+  const [isUpdating, setIsUpdating] = useState(false);
+
+  const fetchExams = async (page = 1, search = "", categoryId?: number, examType?: string) => {
     try {
       setLoading(true);
       setError(null);
       
-      const data = await examApi.getAll();
+      let data: Exam[];
+      
+      // Use search API if search query exists
+      if (search) {
+        data = await examApi.search(search);
+      } else if (categoryId) {
+        data = await examApi.getByCategory(categoryId);
+      } else if (examType) {
+        data = await examApi.getByType(examType);
+      } else {
+        data = await examApi.getAll();
+      }
       
       let filteredData = data;
-      if (search) {
-        filteredData = data.filter(
-          (e) =>
-            e.exam_title.toLowerCase().includes(search.toLowerCase()) ||
-            e.id.toString().includes(search)
-        );
+      
+      // Apply additional client-side filters
+      if (categoryId && search) {
+        filteredData = data.filter((e) => e.category_id === categoryId);
+      }
+      if (examType && filteredData.length > 0) {
+        filteredData = filteredData.filter((e) => e.exam_type === examType);
       }
 
       const total = filteredData.length;
@@ -78,6 +105,15 @@ export default function AdminExamsPage() {
     }
   };
 
+  const fetchExamStats = async () => {
+    try {
+      const stats = await examApi.getStatistics();
+      setExamStats(stats);
+    } catch (err) {
+      console.error("Failed to fetch exam stats:", err);
+    }
+  };
+
   const fetchCategories = async () => {
     try {
       const data = await categoryApi.getAll();
@@ -90,15 +126,81 @@ export default function AdminExamsPage() {
   useEffect(() => {
     fetchExams();
     fetchCategories();
+    fetchExamStats();
   }, []);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
+    setCategoryFilter("");
+    setTypeFilter("");
     fetchExams(1, query);
   };
 
+  const handleCategoryFilter = (categoryId: number | "") => {
+    setCategoryFilter(categoryId);
+    setSearchQuery("");
+    setTypeFilter("");
+    if (categoryId) {
+      fetchExams(1, "", categoryId);
+    } else {
+      fetchExams(1);
+    }
+  };
+
+  const handleTypeFilter = (examType: string) => {
+    setTypeFilter(examType);
+    setSearchQuery("");
+    setCategoryFilter("");
+    if (examType) {
+      fetchExams(1, "", undefined, examType);
+    } else {
+      fetchExams(1);
+    }
+  };
+
+  const handleClearFilters = () => {
+    setSearchQuery("");
+    setCategoryFilter("");
+    setTypeFilter("");
+    fetchExams(1);
+  };
+
   const handlePageChange = (page: number) => {
-    fetchExams(page, searchQuery);
+    fetchExams(page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+  };
+
+  const handleEdit = (exam: Exam) => {
+    setEditingExam(exam);
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateExam = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!editingExam) return;
+    
+    if (!editingExam.exam_title) {
+      toast.error("Please enter an exam title");
+      return;
+    }
+    
+    if (!editingExam.category_id) {
+      toast.error("Please select a category");
+      return;
+    }
+    
+    try {
+      setIsUpdating(true);
+      await examApi.update(editingExam.id, editingExam);
+      toast.success("Exam updated successfully!");
+      setIsEditDialogOpen(false);
+      setEditingExam(null);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update exam");
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   const handleDelete = async (exam: Exam) => {
@@ -107,7 +209,9 @@ export default function AdminExamsPage() {
     try {
       await examApi.delete(exam.id);
       toast.success("Exam deleted successfully");
-      fetchExams(pagination.page, searchQuery);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+      // Refresh stats after deletion
+      fetchExamStats();
     } catch (err) {
       toast.error("Failed to delete exam");
     }
@@ -140,11 +244,12 @@ export default function AdminExamsPage() {
         exam_title: "",
         description: "",
         category_id: 0,
-        exam_type: "practice",
+        exam_type: "normal",
         total_time: 60,
         points_per_question: 1,
       });
-      fetchExams(pagination.page, searchQuery);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+      fetchExamStats(); // Refresh stats after creation
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
     } finally {
@@ -163,6 +268,15 @@ export default function AdminExamsPage() {
       header: "Title",
       render: (e) => (
         <div className="font-medium text-slate-900">{e.exam_title}</div>
+      ),
+    },
+    {
+      key: "category_id",
+      header: "Category",
+      render: (e) => (
+        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+          {e.category?.name || e.category?.category_name || `ID: ${e.category_id}`}
+        </Badge>
       ),
     },
     {
@@ -198,11 +312,26 @@ export default function AdminExamsPage() {
       ),
     },
     {
-      key: "created_at",
-      header: "Created",
+      key: "actions",
+      header: "Actions",
       render: (e) => (
-        <div className="text-slate-600">
-          {e.created_at ? new Date(e.created_at).toLocaleDateString() : "-"}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleEdit(e)}
+            className="h-8 w-8 p-0"
+          >
+            <Edit className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => handleDelete(e)}
+            className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
         </div>
       ),
     },
@@ -210,6 +339,62 @@ export default function AdminExamsPage() {
 
   return (
     <>
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <div className="text-sm text-slate-500">Total Exams</div>
+          <div className="text-2xl font-bold text-slate-900">{examStats?.total || exams.length || 0}</div>
+        </div>
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <div className="text-sm text-slate-500">Active Exams</div>
+          <div className="text-2xl font-bold text-green-600">{examStats?.active || 0}</div>
+        </div>
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <div className="text-sm text-slate-500">Categories</div>
+          <div className="text-2xl font-bold text-blue-600">{categories.length}</div>
+        </div>
+      </div>
+
+      {/* Filter Bar */}
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search exams..."
+            value={searchQuery}
+            onChange={(e) => handleSearch(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+        <select
+          className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+          value={categoryFilter}
+          onChange={(e) => handleCategoryFilter(e.target.value ? Number(e.target.value) : "")}
+        >
+          <option value="">All Categories</option>
+          {categories.map((cat) => (
+            <option key={cat.id} value={cat.id}>
+              {cat.name || cat.category_name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+          value={typeFilter}
+          onChange={(e) => handleTypeFilter(e.target.value)}
+        >
+          <option value="">All Types</option>
+          <option value="practice">Practice</option>
+          <option value="mock">Mock</option>
+          <option value="live">Live</option>
+        </select>
+        {(searchQuery || categoryFilter || typeFilter) && (
+          <Button variant="outline" onClick={handleClearFilters}>
+            Clear Filters
+          </Button>
+        )}
+      </div>
+
       <AdminDataTable
         title="Exams"
         description="Manage exam library"
@@ -226,6 +411,121 @@ export default function AdminExamsPage() {
         onDelete={handleDelete}
         emptyMessage="No exams found"
       />
+      
+      {/* Edit Exam Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Exam</DialogTitle>
+            <DialogDescription>
+              Update exam details.
+            </DialogDescription>
+          </DialogHeader>
+          {editingExam && (
+            <form onSubmit={handleUpdateExam}>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_exam_title">Exam Title</Label>
+                  <Input
+                    id="edit_exam_title"
+                    placeholder="Enter exam title"
+                    value={editingExam.exam_title}
+                    onChange={(e) => setEditingExam({ ...editingExam, exam_title: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_description">Description (Optional)</Label>
+                  <Input
+                    id="edit_description"
+                    placeholder="Enter exam description"
+                    value={editingExam.description || ""}
+                    onChange={(e) => setEditingExam({ ...editingExam, description: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_category">Category</Label>
+                  <select
+                    id="edit_category"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={editingExam.category_id}
+                    onChange={(e) => setEditingExam({ ...editingExam, category_id: Number(e.target.value) })}
+                    required
+                  >
+                    <option value={0}>Select a category</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name || cat.category_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_exam_type">Exam Type</Label>
+                  <select
+                    id="edit_exam_type"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={editingExam.exam_type}
+                    onChange={(e) => setEditingExam({ ...editingExam, exam_type: e.target.value as any })}
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="gaming">Gaming</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_total_time">Total Time (min)</Label>
+                    <Input
+                      id="edit_total_time"
+                      type="number"
+                      min={1}
+                      value={editingExam.total_time}
+                      onChange={(e) => setEditingExam({ ...editingExam, total_time: Number(e.target.value) })}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_points">Points per Question</Label>
+                    <Input
+                      id="edit_points"
+                      type="number"
+                      min={1}
+                      value={editingExam.points_per_question || 1}
+                      onChange={(e) => setEditingExam({ ...editingExam, points_per_question: Number(e.target.value) })}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="edit_is_active"
+                    checked={editingExam.is_active}
+                    onChange={(e) => setEditingExam({ ...editingExam, is_active: e.target.checked })}
+                    className="h-4 w-4"
+                  />
+                  <Label htmlFor="edit_is_active" className="text-sm font-normal">Active</Label>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isUpdating}>
+                  {isUpdating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    "Update Exam"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
       
       {/* Create Exam Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -267,7 +567,7 @@ export default function AdminExamsPage() {
                 <Label htmlFor="category">Category</Label>
                 <select
                   id="category"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                   value={newExam.category_id}
                   onChange={(e) => setNewExam({ ...newExam, category_id: Number(e.target.value) })}
                   required
@@ -275,7 +575,7 @@ export default function AdminExamsPage() {
                   <option value={0}>Select a category</option>
                   {categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.category_name}
+                      {cat.name || cat.category_name}
                     </option>
                   ))}
                 </select>
@@ -284,12 +584,11 @@ export default function AdminExamsPage() {
                 <Label htmlFor="exam_type">Exam Type</Label>
                 <select
                   id="exam_type"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                   value={newExam.exam_type}
                   onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
                 >
-                  <option value="test">Test</option>
-                  <option value="practice">Practice</option>
+                  <option value="normal">Normal</option>
                   <option value="gaming">Gaming</option>
                 </select>
               </div>

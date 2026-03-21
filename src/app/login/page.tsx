@@ -51,60 +51,72 @@ export default function LoginPage() {
       let API_BASE_URL = "/api";
       let response;
       
-      try {
-        // Make login API request through proxy
-        response = await fetch(`${API_BASE_URL}/login`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ email, password }),
-        });
-      } catch (proxyError) {
-        // If proxy fails, try direct API URL
-        console.log("Proxy failed, trying direct API...");
-        response = await fetch(`https://ofijan.barakaagroplc.com/api/login`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ email, password }),
-        });
-      }
+      // Make login API request through proxy
+    response = await fetch(`/api/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password }),
+    });
 
       let data;
+      
+      // First check if response is OK before parsing JSON
+      // This avoids the "body stream already read" error
+      const contentType = response.headers.get("content-type") || "";
+      
+      if (!response.ok) {
+        // Try to get error message from response
+        if (contentType.includes("application/json")) {
+          data = await response.json();
+          throw new Error(data.message || `Login failed (${response.status})`);
+        } else {
+          // Response is likely HTML error page
+          const responseText = await response.text();
+          console.error("[Login] Error response:", response.status, responseText.substring(0, 500));
+          throw new Error(`Server error (${response.status}). Please try again later.`);
+        }
+      }
+      
+      // Response is OK, parse JSON
+      if (!contentType.includes("application/json")) {
+        const responseText = await response.text();
+        console.error("[Login] Non-JSON response:", responseText.substring(0, 500));
+        throw new Error("Invalid response format from server.");
+      }
+      
       try {
         data = await response.json();
-      } catch {
-        // Response was not valid JSON
-        throw new Error("Invalid response from server. Please try again later.");
+      } catch (e) {
+        console.error("[Login] Failed to parse JSON response");
+        throw new Error("Invalid JSON response from server.");
       }
 
-      if (!response.ok) {
-        throw new Error(data.message || "Login failed");
-      }
-
-      // Store token
+      // Store token - API returns { success, message, data: { user, token } }
       if (typeof window !== "undefined") {
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
+        const token = data.data?.token || data.token;
+        const user = data.data?.user || data.user;
+        localStorage.setItem("token", token);
+        localStorage.setItem("user", JSON.stringify(user));
       }
 
       // Login with user data
-      login(data.user);
+      const user = data.data?.user || data.user;
+      login(user);
       
       toast.success("Login successful!");
       
       // Check if user must change password
-      if (data.user.must_change_password) {
+      if (user.must_change_password) {
         router.replace("/change-password");
         return;
       }
       
       // Redirect based on role (use replace to avoid back button issues)
-      if (data.user.role === "admin") {
+      if (user.role === "admin") {
         router.replace("/admin/dashboard");
-      } else if (data.user.role === "encoder") {
+      } else if (user.role === "encoder") {
         router.replace("/encoder/dashboard");
       } else {
         router.replace("/");
