@@ -22,6 +22,7 @@ import { toast } from "sonner";
 import { Plus, Loader2, Power, PowerOff, Users, Shield, Edit3, GraduationCap } from "lucide-react";
 
 type UserRole = "admin" | "encoder" | "student";
+type UserTab = UserRole | "premium";
 
 export default function AdminUsersPage() {
   const router = useRouter();
@@ -29,7 +30,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<UserRole>("student");
+  const [activeTab, setActiveTab] = useState<UserTab>("student");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -49,9 +50,15 @@ export default function AdminUsersPage() {
     must_change_password: true,
   });
 
-  // Filter users by role
-  const getUsersByRole = (role: UserRole) => {
-    let filtered = allUsers.filter(user => user.role === role);
+  // Filter users by role or premium status
+  const getUsersByRole = (tab: UserTab) => {
+    let filtered = allUsers;
+    
+    if (tab === "premium") {
+      filtered = allUsers.filter(user => user.is_premium);
+    } else {
+      filtered = allUsers.filter(user => user.role === tab);
+    }
     
     if (searchQuery) {
       filtered = filtered.filter(
@@ -160,7 +167,14 @@ export default function AdminUsersPage() {
       key: "name",
       header: "Name",
       render: (user) => (
-        <div className="font-medium text-slate-900">{user.name}</div>
+        <div className="flex items-center gap-2 font-medium text-slate-900">
+          {user.name}
+          {user.is_premium && (
+            <div className="flex items-center justify-center h-4 w-4 bg-amber-100 rounded-full" title="Premium User">
+              <Plus className="h-3 w-3 text-amber-600 rotate-45" /> 
+            </div>
+          )}
+        </div>
       ),
     },
     {
@@ -226,6 +240,12 @@ export default function AdminUsersPage() {
       icon: GraduationCap,
       description: "Users who can take exams and quizzes",
       color: "bg-green-500",
+    },
+    premium: {
+      label: "Premium Users",
+      icon: Users,
+      description: "Users with premium subscription and full access",
+      color: "bg-amber-500",
     },
   };
 
@@ -363,7 +383,7 @@ export default function AdminUsersPage() {
 
       {/* Role Tabs */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as UserRole)}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="admin" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
             Admins ({allUsers.filter(u => u.role === "admin").length})
@@ -376,15 +396,19 @@ export default function AdminUsersPage() {
             <GraduationCap className="h-4 w-4" />
             Students ({allUsers.filter(u => u.role === "student").length})
           </TabsTrigger>
+          <TabsTrigger value="premium" className="flex items-center gap-2">
+            <Plus className="h-4 w-4 text-amber-500 rotate-45" />
+            Premium ({allUsers.filter(u => u.is_premium).length})
+          </TabsTrigger>
         </TabsList>
 
-        {(Object.keys(roleConfig) as UserRole[]).map((role) => (
-          <TabsContent key={role} value={role} className="mt-6">
+        {(Object.keys(roleConfig) as UserTab[]).map((tab) => (
+          <TabsContent key={tab} value={tab} className="mt-6">
             <AdminDataTable
-              title={roleConfig[role].label}
-              description={roleConfig[role].description}
+              title={roleConfig[tab].label}
+              description={roleConfig[tab].description}
               columns={columns}
-              data={role === activeTab ? paginatedData : []}
+              data={tab === activeTab ? paginatedData : []}
               loading={loading}
               error={error}
               pagination={{
@@ -394,11 +418,11 @@ export default function AdminUsersPage() {
               }}
               onPageChange={(page) => setPagination({ ...pagination, page })}
               onSearch={handleSearch}
-              searchPlaceholder={`Search ${roleConfig[role].label.toLowerCase()}...`}
+              searchPlaceholder={`Search ${roleConfig[tab].label.toLowerCase()}...`}
               onAdd={undefined}
               addLabel=""
               onDelete={handleDeleteUser}
-              emptyMessage={`No ${roleConfig[role].label.toLowerCase()} found`}
+              emptyMessage={`No ${roleConfig[tab].label.toLowerCase()} found`}
             />
           </TabsContent>
         ))}

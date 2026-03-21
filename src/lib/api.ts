@@ -100,8 +100,22 @@ async function fetchApi<T>(
     console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: MISSING`);
   }
 
+  // Helper to extract cookie value
+  let xsrfToken = null;
+  if (typeof document !== 'undefined') {
+    const value = `; ${document.cookie}`;
+    const parts = value.split(`; XSRF-TOKEN=`);
+    if (parts.length === 2) {
+      const token = parts.pop()?.split(';').shift();
+      if (token) xsrfToken = decodeURIComponent(token);
+    }
+  }
+
   const headers: HeadersInit = {
     "Content-Type": "application/json",
+    "Accept": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+    ...(xsrfToken ? { "X-XSRF-TOKEN": xsrfToken } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
@@ -121,6 +135,7 @@ async function fetchApi<T>(
     response = await fetch(fullUrl, {
       ...options,
       headers,
+      credentials: 'include',
       // Add Next.js-specific caching options
       next: {
         revalidate: cacheOptions.revalidate,
@@ -153,9 +168,21 @@ async function fetchApi<T>(
     } else if (response.status === 404) {
       errorMessage = "Resource not found. Please check if the API endpoint exists.";
     } else if (response.status >= 500) {
-      errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
+      if (error && (error.error || error.message)) {
+        errorMessage = `Server error (${response.status}): ${error.error || error.message}`;
+      } else {
+        errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
+      }
     } else {
-      errorMessage = error.message || error.error || `API Error: ${response.status} ${response.statusText}`;
+      if (response.status === 422 && error && error.errors) {
+        // Handle Laravel validation errors specifically
+        const validationMessages = Object.entries(error.errors)
+          .map(([field, messages]: [string, any]) => `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`)
+          .join(' | ');
+        errorMessage = `Validation failed: ${validationMessages}`;
+      } else {
+        errorMessage = error.message || error.error || `API Error: ${response.status} ${response.statusText}`;
+      }
     }
     
     throw new Error(errorMessage);
@@ -195,7 +222,12 @@ export const authApi = {
     console.log(`[Login] Attempting login to: ${API_URL}/login`);
     const response = await fetch(`${API_URL}/login`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { 
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Requested-With": "XMLHttpRequest"
+      },
+      credentials: 'include',
       body: JSON.stringify(credentials),
     });
     
@@ -353,6 +385,8 @@ export interface User {
   email: string;
   role: "student" | "encoder" | "admin";
   is_active: boolean;
+  is_premium: boolean;
+  premium_expires_at?: string;
   must_change_password: boolean;
   created_at: string;
   updated_at: string;
@@ -487,6 +521,13 @@ export interface Question {
   explanation?: string;
   answer?: string;
   points?: number;
+  question_image?: string;
+  images?: Array<{
+    id: number;
+    url: string;
+    image_url: string;
+    sort_order: number;
+  }>;
   created_at: string;
   updated_at: string;
 }
@@ -548,8 +589,8 @@ export const questionOptionApi = {
   search: (query: string) => fetchApi<QuestionOption[]>(`/question-options/search?q=${query}`),
   validate: (questionId: number) => fetchApi<any>(`/question-options/validate/${questionId}`),
   getWithImages: () => fetchApi<any>("/question-options/with-images"),
-  bulkCreate: (options: Partial<QuestionOption>[]) =>
-    fetchApi<any>("/question-options/bulk-create", { method: "POST", body: JSON.stringify({ options }) }),
+  bulkCreate: (questionId: number, options: Partial<QuestionOption>[]) =>
+    fetchApi<any>("/question-options/bulk-create", { method: "POST", body: JSON.stringify({ question_id: questionId, options }) }),
   bulkDelete: (ids: number[]) =>
     fetchApi<any>("/question-options/bulk-delete", { method: "POST", body: JSON.stringify({ ids }) }),
   setCorrect: (questionId: number, optionId: number) =>
@@ -571,6 +612,15 @@ export interface Exam {
   points_per_question?: number;
   passing_score?: number;
   created_at: string;
+  exam_questions?: ExamQuestionReference[];
+}
+
+export interface ExamQuestionReference {
+  id: number;
+  question_id: number;
+  order_number: number;
+  points: number;
+  question?: QuestionWithOptions;
 }
 
 // Public exam interface for students
@@ -589,18 +639,7 @@ export interface PublicExam {
 
 // Exam with questions for taking exams
 export interface ExamWithQuestions extends Exam {
-  questions: ExamQuestionDetail[];
-}
-
-export interface ExamQuestionDetail {
-  id: number;
-  question_id: number;
-  question_text: string;
-  question_type: string;
-  question_image?: string;
-  options: QuestionOption[];
-  points: number;
-  order: number;
+  exam_questions: ExamQuestionReference[];
 }
 
 // Exam attempt interfaces
@@ -633,7 +672,7 @@ export const examApi = {
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
   
   // ============ EXAM QUESTIONS ============
-  getQuestions: (id: number) => fetchApi<any>(`/exams/${id}/questions`),
+  getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
   getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
@@ -687,6 +726,12 @@ export const examQuestionApi = {
   update: (id: number, data: Partial<ExamQuestion>) =>
     fetchApi<ExamQuestion>(`/exam-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exam-questions/${id}`, { method: "DELETE" }),
+  batchAddQuestions: (examId: number, questionIds: number[]) =>
+    fetchApi<any>("/exam-questions/batch", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
+  batchRemoveQuestions: (examId: number, questionIds: number[]) =>
+    fetchApi<any>("/exam-questions/batch-remove", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
+  reorderQuestions: (examId: number, questionOrders: { question_id: number, order: number }[]) =>
+    fetchApi<any>("/exam-questions/reorder", { method: "POST", body: JSON.stringify({ exam_id: examId, question_orders: questionOrders }) }),
 };
 
 // ============ EXAM ATTEMPTS ============

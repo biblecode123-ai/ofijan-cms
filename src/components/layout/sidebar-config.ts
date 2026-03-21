@@ -74,24 +74,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Question Management",
-        items: [
-          {
-            title: "Questions",
-            href: "/admin/questions",
-            icon: FileQuestion,
-            children: [
-              { title: "Browse Questions", href: "/admin/questions", icon: List },
-              { title: "Create Question", href: "/admin/questions/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Quiz Management",
         items: [
           {
@@ -210,24 +192,6 @@ export const encoderSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/encoder/exams", icon: List },
               { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Question Management",
-        items: [
-          {
-            title: "Questions",
-            href: "/encoder/questions",
-            icon: FileQuestion,
-            children: [
-              { title: "Browse Questions", href: "/encoder/questions", icon: List },
-              { title: "Create Question", href: "/encoder/questions/create", icon: PlusCircle },
             ],
           },
         ],

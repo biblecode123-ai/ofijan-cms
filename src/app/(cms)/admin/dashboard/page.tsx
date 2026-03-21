@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -98,6 +99,7 @@ interface MonthlySubmissionsData {
 }
 
 export default function AdminDashboard() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DashboardData | null>(null);
@@ -471,7 +473,6 @@ export default function AdminDashboard() {
   ] : stats;
 
   const quickActions = [
-    { label: "Create Question", icon: Plus, href: "/admin/questions/new", color: "bg-violet-500 hover:bg-violet-600" },
     { label: "Create Exam", icon: FileText, href: "/admin/exams/new", color: "bg-amber-500 hover:bg-amber-600" },
     { label: "Publish Quiz", icon: Upload, href: "/admin/quizzes/new", color: "bg-blue-500 hover:bg-blue-600" },
     { label: "Add Scholarship", icon: GraduationCap, href: "/admin/scholarships/new", color: "bg-emerald-500 hover:bg-emerald-600" },
@@ -624,11 +625,8 @@ export default function AdminDashboard() {
                 Start by creating categories, questions, and exams to see statistics here.
               </p>
               <div className="flex gap-2 mt-3">
-                <Button size="sm" variant="outline" onClick={() => window.location.href = '/admin/questions/new'}>
-                  Create Question
-                </Button>
-                <Button size="sm" variant="outline" onClick={() => window.location.href = '/admin/exams/new'}>
-                  Create Exam
+                <Button size="sm" variant="outline" onClick={() => router.push('/admin/exams')}>
+                  Manage Exams
                 </Button>
               </div>
             </div>

@@ -1,0 +1,357 @@
+"use client";
+
+import React, { useEffect, useState, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { examApi, questionApi, examQuestionApi, type ExamWithQuestions, type ExamQuestionReference } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { 
+  ChevronLeft, 
+  Loader2, 
+  FileQuestion, 
+  CheckCircle2, 
+  AlertCircle,
+  HelpCircle,
+  BookOpen,
+  Pencil,
+  Plus,
+  Trash2,
+  BarChart3,
+  Users,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+interface QuestionAnalytics {
+  question_id: number;
+  total_attempts: number;
+  correct_answers: number;
+  wrong_answers: number;
+  skipped_answers: number;
+  difficulty_index: number;
+  difficulty_classification: string;
+}
+
+function getDifficultyConfig(classification: string) {
+  switch (classification) {
+    case "very easy":
+      return { label: "Very Easy", color: "text-emerald-700 bg-emerald-50 border-emerald-200", bar: "bg-emerald-500" };
+    case "easy":
+      return { label: "Easy", color: "text-green-700 bg-green-50 border-green-200", bar: "bg-green-500" };
+    case "medium":
+      return { label: "Medium", color: "text-amber-700 bg-amber-50 border-amber-200", bar: "bg-amber-500" };
+    case "difficult":
+      return { label: "Difficult", color: "text-orange-700 bg-orange-50 border-orange-200", bar: "bg-orange-500" };
+    case "very difficult":
+      return { label: "Very Difficult", color: "text-red-700 bg-red-50 border-red-200", bar: "bg-red-500" };
+    default:
+      return { label: "No Data", color: "text-slate-500 bg-slate-50 border-slate-200", bar: "bg-slate-300" };
+  }
+}
+
+export default function ExamQuestionsViewPage() {
+  const params = useParams();
+  const router = useRouter();
+  const examId = Number(params.id);
+  
+  const [exam, setExam] = useState<ExamWithQuestions | null>(null);
+  const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const [examData, analyticsData] = await Promise.allSettled([
+        examApi.getQuestions(examId),
+        examApi.getQuestionAnalytics(examId),
+      ]);
+
+      if (examData.status === "fulfilled") {
+        setExam(examData.value);
+      } else {
+        throw new Error("Failed to load exam questions");
+      }
+
+      if (analyticsData.status === "fulfilled" && analyticsData.value?.questions) {
+        const map: Record<number, QuestionAnalytics> = {};
+        for (const q of analyticsData.value.questions) {
+          map[q.question_id] = q;
+        }
+        setAnalytics(map);
+      }
+    } catch (err: any) {
+      console.error("Failed to fetch exam questions:", err);
+      setError(err?.message || "Failed to load exam questions");
+    } finally {
+      setLoading(false);
+    }
+  }, [examId]);
+
+  useEffect(() => {
+    if (examId) fetchData();
+  }, [examId, fetchData]);
+
+  const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
+    if (!confirm("Are you sure you want to delete this question? This will permanently remove it.")) return;
+    try {
+      setDeletingId(examQuestionId);
+      await examQuestionApi.delete(examQuestionId);
+      await questionApi.delete(questionId);
+      toast.success("Question deleted successfully");
+      fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete question");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !exam) {
+    return (
+      <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
+        <div className="rounded-full bg-red-50 p-3 text-red-600">
+          <AlertCircle className="h-6 w-6" />
+        </div>
+        <div className="text-center">
+          <h3 className="text-lg font-semibold">Error Loading Exam</h3>
+          <p className="text-slate-500">{error || "Exam not found"}</p>
+        </div>
+        <Button onClick={() => router.back()}>Go Back</Button>
+      </div>
+    );
+  }
+
+  const questions = (exam.exam_questions || (exam as any).examQuestions || []) as ExamQuestionReference[];
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button variant="outline" size="icon" onClick={() => router.back()}>
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{exam.exam_title}</h1>
+            <p className="text-slate-500">Manage questions for this exam</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
+            <FileQuestion className="mr-2 h-4 w-4" />
+            Upload Excel
+          </Button>
+          <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Question
+          </Button>
+          <Badge variant="outline" className="capitalize">{exam.exam_type}</Badge>
+          <Badge variant="secondary">{questions.length} Questions</Badge>
+        </div>
+      </div>
+
+      {/* Question List */}
+      <div className="space-y-4">
+        {questions.length > 0 ? (
+          questions
+            .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
+            .map((eq, index) => {
+              const question = eq.question;
+              if (!question) return null;
+
+              const qId = eq.question_id || question.id || 0;
+              const a = analytics[qId];
+              const diffConfig = a ? getDifficultyConfig(a.difficulty_classification) : null;
+              const correctRate = a && a.total_attempts > 0
+                ? Math.round((a.correct_answers / a.total_attempts) * 100) : null;
+              const isDeleting = deletingId === eq.id;
+
+              return (
+                <div 
+                  key={eq.id} 
+                  className={cn(
+                    "rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md",
+                    isDeleting && "opacity-50 pointer-events-none"
+                  )}
+                >
+                  {/* Question Header */}
+                  <div className="flex items-start justify-between gap-4 p-4 pb-3">
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      {/* Question Number */}
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">
+                        {index + 1}
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-900 leading-relaxed">
+                          {question.question_text}
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                          {question.topic && (
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                              <BookOpen className="h-3 w-3" />
+                              {question.topic.topic_name}
+                            </span>
+                          )}
+                          <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">
+                            {(question.question_type || "").replace("_", " ")}
+                          </Badge>
+                          {diffConfig && (
+                            <Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}>
+                              <BarChart3 className="h-2.5 w-2.5 mr-0.5" />
+                              {diffConfig.label}
+                              {correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200"
+                        onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}
+                      >
+                        <Pencil className="h-3.5 w-3.5 mr-1" />
+                        Edit
+                      </Button>
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
+                        onClick={() => handleDeleteQuestion(eq.id, qId)}
+                        disabled={isDeleting}
+                      >
+                        {isDeleting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <>
+                            <Trash2 className="h-3.5 w-3.5 mr-1" />
+                            Delete
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Question Image */}
+                  {question.question_image && (
+                    <div className="px-4 pb-2">
+                      <div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200">
+                        <img src={question.question_image} alt="Question" className="h-full w-full object-contain" />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Options List */}
+                  {question.options && question.options.length > 0 && (
+                    <div className="px-4 pb-3">
+                      <div className="space-y-1.5">
+                        {question.options.map((opt, optIdx) => (
+                          <div 
+                            key={opt.id} 
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
+                              opt.is_correct 
+                                ? "bg-green-50 border border-green-200" 
+                                : "bg-slate-50 border border-transparent"
+                            )}
+                          >
+                            {opt.is_correct ? (
+                              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-green-600" />
+                            ) : (
+                              <span className="flex h-4.5 w-4.5 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">
+                                {String.fromCharCode(65 + optIdx)}
+                              </span>
+                            )}
+                            <span className={cn(
+                              opt.is_correct ? "text-green-800 font-medium" : "text-slate-600"
+                            )}>
+                              {opt.option_text}
+                            </span>
+                            {opt.is_correct && (
+                              <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">
+                                ✓ Correct
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Simple Answer (for non-MCQ) */}
+                  {(!question.options || question.options.length === 0) && question.answer && (
+                    <div className="px-4 pb-3">
+                      <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
+                        <span className="text-green-800 font-medium">Answer: {question.answer}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Explanation */}
+                  {question.explanation && (
+                    <div className="px-4 pb-3">
+                      <div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600">
+                        <HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
+                        <span>{question.explanation}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Analytics Bar */}
+                  {a && a.total_attempts > 0 && (
+                    <div className="px-4 pb-3">
+                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
+                        <Users className="h-3 w-3" />
+                        <span>{a.total_attempts} attempts</span>
+                        <span>•</span>
+                        <span className="text-green-600">{a.correct_answers} correct</span>
+                        <span>•</span>
+                        <span className="text-red-500">{a.wrong_answers} wrong</span>
+                        {a.skipped_answers > 0 && (
+                          <>
+                            <span>•</span>
+                            <span>{a.skipped_answers} skipped</span>
+                          </>
+                        )}
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1">
+                          <div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} />
+                          <div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} />
+                          <div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })
+        ) : (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-10">
+              <FileQuestion className="h-10 w-10 text-slate-300 mb-4" />
+              <p className="text-slate-500 mb-4">No questions found for this exam.</p>
+              <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
+                <Plus className="mr-2 h-4 w-4" /> Add Your First Question
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}

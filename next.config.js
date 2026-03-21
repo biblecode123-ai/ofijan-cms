@@ -31,7 +31,7 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: 'https://ofijan.barakaagroplc.com/api/:path*',
+        destination: `${process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ofijan.barakaagroplc.com'}/api/:path*`,
       },
     ];
   },
