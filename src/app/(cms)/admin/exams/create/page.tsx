@@ -29,6 +29,8 @@ interface ExamFormData {
   description?: string;
   category_id: number;
   exam_type: string;
+  is_daily_quiz: boolean;
+  quiz_date: string;
   total_time: number;
   points_per_question: number | null;
 }
@@ -43,7 +45,9 @@ export default function CreateExamPage() {
     exam_title: "",
     description: "",
     category_id: 0,
-    exam_type: "normal" as const,
+    exam_type: "normal",
+    is_daily_quiz: false,
+    quiz_date: "",
     total_time: 60,
     points_per_question: 1,
   });
@@ -90,9 +94,15 @@ export default function CreateExamPage() {
     }
 
     // Validate exam_type is one of the allowed values
-    const validExamTypes = ["normal", "gaming"] as const;
-    if (!validExamTypes.includes(formData.exam_type as typeof validExamTypes[number])) {
+    const validExamTypes = ["normal", "gaming", "daily_quiz"];
+    if (!validExamTypes.includes(formData.exam_type)) {
       toast.error("Invalid exam type. Please select a valid exam type.");
+      return;
+    }
+
+    // If daily_quiz, require quiz_date
+    if (formData.exam_type === "daily_quiz" && !formData.quiz_date) {
+      toast.error("Please select a quiz date for daily quiz exams.");
       return;
     }
 
@@ -104,7 +114,9 @@ export default function CreateExamPage() {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: formData.category_id,
-        exam_type: formData.exam_type as "normal" | "gaming",
+        exam_type: formData.exam_type as "normal" | "gaming" | "daily_quiz",
+        is_daily_quiz: formData.exam_type === "daily_quiz" || formData.is_daily_quiz,
+        quiz_date: formData.exam_type === "daily_quiz" ? formData.quiz_date : undefined,
         total_time: formData.total_time,
         points_per_question: formData.points_per_question || undefined,
       };
@@ -205,14 +217,38 @@ export default function CreateExamPage() {
                       id="exam_type"
                       className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                       value={formData.exam_type}
-                      onChange={(e) => handleInputChange("exam_type", e.target.value)}
+                      onChange={(e) => {
+                        const type = e.target.value;
+                        handleInputChange("exam_type", type);
+                        if (type === "daily_quiz") {
+                          handleInputChange("is_daily_quiz", true);
+                        } else {
+                          handleInputChange("is_daily_quiz", false);
+                        }
+                      }}
                       required
                     >
                       <option value="normal">Normal</option>
                       <option value="gaming">Gaming</option>
+                      <option value="daily_quiz">Daily Quiz</option>
                     </select>
                   </div>
                 </div>
+
+                {/* Quiz Date - Only show for daily_quiz */}
+                {formData.exam_type === "daily_quiz" && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="quiz_date">Quiz Date <span className="text-red-500">*</span></Label>
+                    <Input
+                      id="quiz_date"
+                      type="date"
+                      value={formData.quiz_date}
+                      onChange={(e) => handleInputChange("quiz_date", e.target.value)}
+                      required={formData.exam_type === "daily_quiz"}
+                    />
+                    <p className="text-xs text-slate-500">Schedule the date for this daily quiz</p>
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -289,6 +325,14 @@ export default function CreateExamPage() {
                     {formData.exam_type}
                   </span>
                 </div>
+                {formData.exam_type === "daily_quiz" && formData.quiz_date && (
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Quiz Date</span>
+                    <span className="text-sm text-slate-900">
+                      {new Date(formData.quiz_date).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Duration</span>
                   <span className="font-medium text-slate-900">{formData.total_time} min</span>

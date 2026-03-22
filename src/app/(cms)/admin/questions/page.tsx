@@ -18,7 +18,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Sparkles } from "lucide-react";
+import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { aiService } from "@/lib/ai-service";
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -45,6 +47,11 @@ export default function AdminQuestionsPage() {
     explanation: "",
     answer: "",
     points: 1,
+  });
+
+  const [aiLoading, setAiLoading] = useState({
+    question_text: false,
+    explanation: false,
   });
 
   const fetchQuestions = async (page = 1, search = "") => {
@@ -181,6 +188,29 @@ export default function AdminQuestionsPage() {
     }
   };
 
+  const handleEnhance = async (field: 'question_text' | 'explanation') => {
+    const currentText = newQuestion[field];
+    if (!currentText || currentText.trim().length < 5) {
+      toast.error(`Please enter some ${field.replace('_', ' ')} first`);
+      return;
+    }
+
+    try {
+      setAiLoading(prev => ({ ...prev, [field]: true }));
+      const response = await aiService.enhanceContent(currentText, 'question');
+      if (response.success) {
+        setNewQuestion(prev => ({ ...prev, [field]: response.content }));
+        toast.success(`${field.replace('_', ' ')} enhanced with AI!`);
+      } else {
+        toast.error(response.error || "AI enhancement failed");
+      }
+    } catch (error) {
+      toast.error("An unexpected error occurred during AI enhancement");
+    } finally {
+      setAiLoading(prev => ({ ...prev, [field]: false }));
+    }
+  };
+
   const columns: Column<Question>[] = [
     {
       key: "id",
@@ -200,9 +230,10 @@ export default function AdminQuestionsPage() {
       key: "question_text",
       header: "Question",
       render: (q) => (
-        <div className="max-w-md truncate font-medium text-slate-900">
-          {q.question_text}
-        </div>
+        <div 
+          className="max-w-md truncate font-medium text-slate-900"
+          dangerouslySetInnerHTML={{ __html: q.question_text }}
+        />
       ),
     },
     {
@@ -304,14 +335,25 @@ export default function AdminQuestionsPage() {
           <form onSubmit={handleCreateQuestion}>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
-                <Label htmlFor="question_text">Question Text</Label>
-                <Textarea
-                  id="question_text"
-                  placeholder="Enter your question here"
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="question_text">Question Text</Label>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => handleEnhance('question_text')}
+                    disabled={aiLoading.question_text}
+                    className="h-7 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10"
+                  >
+                    <Sparkles className={`h-3 w-3 ${aiLoading.question_text ? 'animate-pulse' : ''}`} />
+                    {aiLoading.question_text ? "Enhancing..." : "AI Assist"}
+                  </Button>
+                </div>
+                <RichTextEditor
                   value={newQuestion.question_text}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNewQuestion({ ...newQuestion, question_text: e.target.value })}
-                  required
-                  rows={3}
+                  onChange={(val) => setNewQuestion({ ...newQuestion, question_text: val })}
+                  placeholder="Enter your question here (supports rich text and math formulas)"
+                  className="mb-0 h-[200px]"
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
@@ -373,13 +415,25 @@ export default function AdminQuestionsPage() {
                 />
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="explanation">Explanation (Optional)</Label>
-                <Textarea
-                  id="explanation"
-                  placeholder="Explain why this is the correct answer"
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="explanation">Explanation (Optional)</Label>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => handleEnhance('explanation')}
+                    disabled={aiLoading.explanation}
+                    className="h-7 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10"
+                  >
+                    <Sparkles className={`h-3 w-3 ${aiLoading.explanation ? 'animate-pulse' : ''}`} />
+                    {aiLoading.explanation ? "Enhancing..." : "AI Assist"}
+                  </Button>
+                </div>
+                <RichTextEditor
                   value={newQuestion.explanation}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setNewQuestion({ ...newQuestion, explanation: e.target.value })}
-                  rows={2}
+                  onChange={(val) => setNewQuestion({ ...newQuestion, explanation: val })}
+                  placeholder="Explain why this is the correct answer"
+                  className="mb-0 h-[150px]"
                 />
               </div>
               <div className="grid gap-2">

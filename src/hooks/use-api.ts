@@ -15,6 +15,7 @@ import {
   type User,
   type Scholarship,
   type DailyQuiz,
+  type DailyQuizCreatePayload,
   type Leaderboard,
   type DashboardStats
 } from "@/lib/api";
@@ -685,7 +686,7 @@ export function useCreateQuiz() {
   const queryClient = useQueryClient();
   
   return useMutation({
-    mutationFn: (data: Partial<DailyQuiz>) => dailyQuizApi.create(data),
+    mutationFn: (data: DailyQuizCreatePayload) => dailyQuizApi.create(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.quizzes });
       queryClient.invalidateQueries({ queryKey: queryKeys.quizStats });

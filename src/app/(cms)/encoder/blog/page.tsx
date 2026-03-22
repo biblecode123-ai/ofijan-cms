@@ -5,8 +5,10 @@ import { blogApi, type Post } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { useRouter } from "next/navigation";
 
 export default function EncoderBlogPage() {
+  const router = useRouter();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,7 +25,8 @@ export default function EncoderBlogPage() {
       setLoading(true);
       setError(null);
       
-      const data = await blogApi.getPosts();
+      const result = await blogApi.getAll();
+      const data = Array.isArray(result) ? result : (result as any)?.data || [];
       
       let filteredData = data as Post[];
       if (search) {
@@ -36,10 +39,9 @@ export default function EncoderBlogPage() {
 
       const total = filteredData.length;
       const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = filteredData.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
-      );
+      const paginatedData = Array.isArray(filteredData) 
+        ? filteredData.slice((page - 1) * pagination.limit, page * pagination.limit)
+        : [];
 
       setPosts(paginatedData);
       setPagination({ page, limit: pagination.limit, total, totalPages });
@@ -138,8 +140,9 @@ export default function EncoderBlogPage() {
       onPageChange={handlePageChange}
       onSearch={handleSearch}
       searchPlaceholder="Search posts..."
-      onAdd={() => {}}
+      onAdd={() => router.push("/encoder/blog/create")}
       addLabel="Create Post"
+      onEdit={(p) => router.push(`/encoder/blog/${p.id}/edit`)}
       onDelete={handleDelete}
       emptyMessage="No blog posts found"
     />

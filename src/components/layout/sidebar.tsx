@@ -43,7 +43,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 h-screen transition-all duration-300 ease-in-out flex flex-col bg-slate-950/95 backdrop-blur-md text-white border-r border-white/5 shadow-2xl",
+          "fixed left-0 top-0 z-40 h-screen transition-all duration-300 ease-in-out flex flex-col bg-[#4F46E5] text-white shadow-2xl",
           collapsed ? "w-20" : "w-64",
           className
         )}

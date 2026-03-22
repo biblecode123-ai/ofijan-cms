@@ -60,7 +60,9 @@ export default function AdminExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_type: "normal" as "normal" | "gaming",
+    exam_type: "normal" as "normal" | "gaming" | "daily_quiz",
+    is_daily_quiz: false,
+    quiz_date: "",
     total_time: 60,
     points_per_question: 1,
   });
@@ -268,6 +270,8 @@ export default function AdminExamsPage() {
         description: "",
         category_id: 0,
         exam_type: "normal",
+        is_daily_quiz: false,
+        quiz_date: "",
         total_time: 60,
         points_per_question: 1,
       });
@@ -424,9 +428,9 @@ export default function AdminExamsPage() {
             onChange={(e) => handleTypeFilter(e.target.value)}
           >
             <option value="">All Types</option>
-            <option value="practice">Practice</option>
-            <option value="mock">Mock</option>
-            <option value="live">Live</option>
+            <option value="normal">Normal</option>
+            <option value="gaming">Gaming</option>
+            <option value="daily_quiz">Daily Quiz</option>
           </select>
           {(searchQuery || categoryFilter || typeFilter) && (
             <Button variant="outline" onClick={handleClearFilters}>
@@ -509,12 +513,25 @@ export default function AdminExamsPage() {
                     id="edit_exam_type"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={editingExam.exam_type}
-                    onChange={(e) => setEditingExam({ ...editingExam, exam_type: e.target.value as any })}
+                    onChange={(e) => setEditingExam({ ...editingExam, exam_type: e.target.value as any, is_daily_quiz: e.target.value === "daily_quiz" })}
                   >
                     <option value="normal">Normal</option>
                     <option value="gaming">Gaming</option>
+                    <option value="daily_quiz">Daily Quiz</option>
                   </select>
                 </div>
+
+                {editingExam.exam_type === "daily_quiz" && (
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_quiz_date">Quiz Date</Label>
+                    <Input
+                      id="edit_quiz_date"
+                      type="date"
+                      value={editingExam.quiz_date || ""}
+                      onChange={(e) => setEditingExam({ ...editingExam, quiz_date: e.target.value })}
+                    />
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="edit_total_time">Total Time (min)</Label>
@@ -629,12 +646,25 @@ export default function AdminExamsPage() {
                   id="exam_type"
                   className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                   value={newExam.exam_type}
-                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
+                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any, is_daily_quiz: e.target.value === "daily_quiz" })}
                 >
                   <option value="normal">Normal</option>
                   <option value="gaming">Gaming</option>
+                  <option value="daily_quiz">Daily Quiz</option>
                 </select>
               </div>
+
+              {newExam.exam_type === "daily_quiz" && (
+                <div className="grid gap-2">
+                  <Label htmlFor="quiz_date">Quiz Date</Label>
+                  <Input
+                    id="quiz_date"
+                    type="date"
+                    value={newExam.quiz_date || ""}
+                    onChange={(e) => setNewExam({ ...newExam, quiz_date: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="total_time">Total Time (min)</Label>

@@ -70,6 +70,7 @@ interface AdminDataTableProps<T> {
     icon?: React.ElementType;
   }>;
   emptyMessage?: string;
+  filters?: React.ReactNode;
 }
 
 export function AdminDataTable<T extends { id: string | number }>({
@@ -92,6 +93,7 @@ export function AdminDataTable<T extends { id: string | number }>({
   onDelete,
   actions,
   emptyMessage = "No data found",
+  filters,
 }: AdminDataTableProps<T>) {
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -143,6 +145,11 @@ export function AdminDataTable<T extends { id: string | number }>({
               onKeyDown={handleKeyDown}
               className="pl-10"
             />
+          </div>
+        )}
+        {filters && (
+          <div className="flex gap-2">
+            {filters}
           </div>
         )}
       </div>

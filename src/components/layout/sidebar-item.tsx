@@ -45,8 +45,8 @@ export function SidebarItem({
           className={cn(
             "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
             isChildActive
-              ? "bg-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]"
-              : "text-white/50 hover:bg-white/5 hover:text-white",
+              ? "bg-[#8B5CF6] text-white shadow-lg"
+              : "text-white/70 hover:bg-[#8B5CF6]/30 hover:text-white",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
@@ -54,10 +54,7 @@ export function SidebarItem({
           {isChildActive && !collapsed && (
             <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-primary shadow-[0_0_10px_rgba(var(--primary),0.5)]" />
           )}
-          <Icon className={cn(
-            "h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110",
-            isChildActive ? "text-primary" : "text-inherit"
-          )} />
+          <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
           {!collapsed && (
             <>
               <span className="flex-1 text-left">{title}</span>
@@ -83,8 +80,8 @@ export function SidebarItem({
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200",
                     isChildItemActive
-                      ? "text-primary bg-primary/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.05)]"
-                      : "text-white/40 hover:text-white hover:bg-white/5"
+                      ? "text-white bg-[#8B5CF6]/30"
+                      : "text-white/60 hover:text-white hover:bg-[#8B5CF6]/20"
                   )}
                 >
                   <span>{child.title}</span>
@@ -103,31 +100,28 @@ export function SidebarItem({
       className={cn(
         "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
         isActive
-          ? "bg-white/10 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.1)]"
-          : "text-white/50 hover:bg-white/5 hover:text-white",
+          ? "bg-[#8B5CF6] text-white shadow-lg"
+          : "text-white/70 hover:bg-[#8B5CF6]/30 hover:text-white",
         collapsed && "justify-center px-0 w-12 h-12 mx-auto"
       )}
       title={collapsed ? title : undefined}
     >
       {isActive && !collapsed && (
-        <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-primary shadow-[0_0_10px_rgba(var(--primary),0.5)]" />
+        <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-white/30" />
       )}
-      <Icon className={cn(
-        "h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110",
-        isActive ? "text-primary" : "text-inherit"
-      )} />
+      <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
       {!collapsed && (
         <>
           <span className="flex-1">{title}</span>
           {badge && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/20 text-primary px-1.5 text-[10px] font-bold">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 text-white px-1.5 text-[10px] font-bold">
               {badge}
             </span>
           )}
         </>
       )}
       {isActive && collapsed && (
-        <div className="absolute right-0 top-1/4 h-1/2 w-1 rounded-l-full bg-primary" />
+        <div className="absolute right-0 top-1/4 h-1/2 w-1 rounded-l-full bg-white/30" />
       )}
     </Link>
   );

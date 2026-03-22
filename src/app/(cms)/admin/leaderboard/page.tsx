@@ -6,39 +6,38 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { 
-  Trophy, 
-  Medal, 
-  Crown, 
-  TrendingUp, 
-  Calendar, 
-  Users,
+import {
+  Trophy,
+  Medal,
+  Crown,
+  TrendingUp,
+  Calendar,
   Loader2,
-  RefreshCw
+  RefreshCw,
+  Star,
+  Zap,
+  Target,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type LeaderboardPeriod = "daily" | "weekly" | "monthly" | "all";
 
-interface LeaderboardEntry extends Leaderboard {
-  user_name?: string;
-  user_email?: string;
-}
-
 export default function AdminLeaderboardPage() {
-  const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
+  const [leaderboardData, setLeaderboardData] = useState<Leaderboard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activePeriod, setActivePeriod] = useState<LeaderboardPeriod>("weekly");
+  const [activePeriod, setActivePeriod] = useState<LeaderboardPeriod>("daily");
   const [refreshing, setRefreshing] = useState(false);
+  const [stats, setStats] = useState<any>(null);
 
   const fetchLeaderboard = async (period: LeaderboardPeriod) => {
     try {
       setLoading(true);
       setError(null);
-      
-      let data: LeaderboardEntry[];
-      
+
+      let data: Leaderboard[];
+
       switch (period) {
         case "daily":
           data = await leaderboardApi.getDaily();
@@ -50,13 +49,15 @@ export default function AdminLeaderboardPage() {
           data = await leaderboardApi.getMonthly();
           break;
         default:
-          data = await leaderboardApi.getAll();
+          data = await leaderboardApi.getAllTime();
       }
-      
-      // Sort by rank
-      data.sort((a, b) => a.rank - b.rank);
-      
-      setLeaderboardData(data);
+
+      // Normalize: ensure rank is present
+      const sorted = (data || [])
+        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+        .map((entry, idx) => ({ ...entry, rank: entry.rank || idx + 1 }));
+
+      setLeaderboardData(sorted);
     } catch (err: any) {
       console.error("Failed to fetch leaderboard:", err);
       setError(err.message || "Failed to load leaderboard");
@@ -66,67 +67,103 @@ export default function AdminLeaderboardPage() {
     }
   };
 
+  const fetchStats = async () => {
+    try {
+      const data = await leaderboardApi.getStatistics();
+      setStats(data);
+    } catch {
+      // Non-critical
+    }
+  };
+
   useEffect(() => {
     fetchLeaderboard(activePeriod);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePeriod]);
+
+  useEffect(() => {
+    fetchStats();
+  }, []);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     await fetchLeaderboard(activePeriod);
+    await fetchStats();
     setRefreshing(false);
   };
 
-  const getRankIcon = (rank: number) => {
-    switch (rank) {
-      case 1:
-        return <Crown className="h-5 w-5 text-yellow-500" />;
-      case 2:
-        return <Medal className="h-5 w-5 text-gray-400" />;
-      case 3:
-        return <Medal className="h-5 w-5 text-amber-600" />;
-      default:
-        return <span className="text-sm font-medium text-slate-600">#{rank}</span>;
-    }
-  };
+  const getUserName = (entry: Leaderboard) =>
+    entry.student?.name || entry.user_name || `Student #${entry.student_id || entry.user_id}`;
 
-  const getRankBadge = (rank: number) => {
-    switch (rank) {
-      case 1:
-        return "bg-yellow-100 text-yellow-800 border-yellow-300";
-      case 2:
-        return "bg-gray-100 text-gray-800 border-gray-300";
-      case 3:
-        return "bg-amber-100 text-amber-800 border-amber-300";
-      default:
-        return "bg-slate-100 text-slate-800 border-slate-300";
-    }
-  };
+  const getUserEmail = (entry: Leaderboard) =>
+    entry.student?.email || entry.user_email || "";
 
   const getPeriodLabel = (period: LeaderboardPeriod) => {
     switch (period) {
       case "daily":
-        return "Today's Top Performers";
+        return "Today's Winners";
       case "weekly":
-        return "This Week's Top Performers";
+        return "This Week's Champions";
       case "monthly":
-        return "This Month's Top Performers";
+        return "Monthly Top Performers";
       default:
-        return "All Time Leaderboard";
+        return "All-Time Legends";
     }
   };
+
+  const getPeriodDescription = (period: LeaderboardPeriod) => {
+    switch (period) {
+      case "daily":
+        return "Students who earned the most points from quizzes today";
+      case "weekly":
+        return "Top performers this week based on accumulated quiz points";
+      case "monthly":
+        return "Monthly champions with the highest quiz scores";
+      default:
+        return "All-time highest scorers across all quizzes";
+    }
+  };
+
+  // Stats cards
+  const statsCards = [
+    {
+      label: "Total Entries",
+      value: stats?.total_entries ?? "—",
+      icon: <Target className="h-5 w-5 text-blue-500" />,
+      bg: "bg-blue-50 border-blue-100",
+    },
+    {
+      label: "Avg Score",
+      value: stats?.average_score ?? "—",
+      icon: <TrendingUp className="h-5 w-5 text-green-500" />,
+      bg: "bg-green-50 border-green-100",
+    },
+    {
+      label: "Avg Time",
+      value: stats?.average_time ? `${Math.round(stats.average_time / 60)}m` : "—",
+      icon: <Clock className="h-5 w-5 text-orange-500" />,
+      bg: "bg-orange-50 border-orange-100",
+    },
+    {
+      label: "Top Performers",
+      value: stats?.top_performers?.length ?? "—",
+      icon: <Star className="h-5 w-5 text-yellow-500" />,
+      bg: "bg-yellow-50 border-yellow-100",
+    },
+  ];
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Leaderboard</h1>
-          <p className="text-slate-500 mt-1">
-            Track student performance and rankings across different time periods
+          <h1 className="text-3xl font-bold tracking-tight">🏆 Leaderboard</h1>
+          <p className="text-muted-foreground mt-1">
+            Track quiz performance — winners are ranked by points earned from correct answers
           </p>
         </div>
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           onClick={handleRefresh}
           disabled={refreshing}
         >
@@ -139,16 +176,31 @@ export default function AdminLeaderboardPage() {
         </Button>
       </div>
 
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {statsCards.map((s, i) => (
+          <Card key={i} className={cn("border", s.bg)}>
+            <CardContent className="flex items-center gap-3 p-4">
+              {s.icon}
+              <div>
+                <p className="text-xs text-muted-foreground">{s.label}</p>
+                <p className="text-xl font-bold">{s.value}</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
       {/* Period Tabs */}
-      <Tabs 
-        defaultValue="weekly" 
+      <Tabs
+        defaultValue="daily"
         value={activePeriod}
         onValueChange={(value: string) => setActivePeriod(value as LeaderboardPeriod)}
         className="w-full"
       >
-        <TabsList className="grid w-full grid-cols-4 lg:w-[500px]">
+        <TabsList className="grid w-full grid-cols-4 lg:w-[600px]">
           <TabsTrigger value="daily" className="flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
+            <Zap className="h-4 w-4" />
             <span className="hidden sm:inline">Daily</span>
           </TabsTrigger>
           <TabsTrigger value="weekly" className="flex items-center gap-2">
@@ -161,200 +213,238 @@ export default function AdminLeaderboardPage() {
           </TabsTrigger>
           <TabsTrigger value="all" className="flex items-center gap-2">
             <Trophy className="h-4 w-4" />
-            <span className="hidden sm:inline">All Time</span>
+            <span className="hidden sm:inline">Lifetime</span>
           </TabsTrigger>
         </TabsList>
 
-        {/* Daily Leaderboard */}
-        <TabsContent value="daily" className="mt-6">
-          <LeaderboardContent
-            title={getPeriodLabel("daily")}
-            data={leaderboardData}
-            loading={loading}
-            error={error}
-            getRankIcon={getRankIcon}
-            getRankBadge={getRankBadge}
-          />
-        </TabsContent>
+        {(["daily", "weekly", "monthly", "all"] as LeaderboardPeriod[]).map((period) => (
+          <TabsContent key={period} value={period} className="mt-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Trophy className="h-5 w-5 text-yellow-500" />
+                  {getPeriodLabel(period)}
+                </CardTitle>
+                <CardDescription>{getPeriodDescription(period)}</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                  </div>
+                ) : error ? (
+                  <div className="py-12 text-center">
+                    <p className="text-red-500">{error}</p>
+                  </div>
+                ) : leaderboardData.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12">
+                    <Trophy className="h-12 w-12 text-slate-300 mb-4" />
+                    <p className="text-muted-foreground">No leaderboard data for this period yet</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Data appears here when students participate in quizzes
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    {/* Top 3 Podium */}
+                    {leaderboardData.length >= 3 && (
+                      <div className="flex justify-center items-end gap-3 sm:gap-6 mb-8 pt-4">
+                        {/* 2nd Place */}
+                        <PodiumCard
+                          entry={leaderboardData[1]}
+                          place={2}
+                          getUserName={getUserName}
+                          color="gray"
+                        />
+                        {/* 1st Place */}
+                        <PodiumCard
+                          entry={leaderboardData[0]}
+                          place={1}
+                          getUserName={getUserName}
+                          color="yellow"
+                        />
+                        {/* 3rd Place */}
+                        <PodiumCard
+                          entry={leaderboardData[2]}
+                          place={3}
+                          getUserName={getUserName}
+                          color="amber"
+                        />
+                      </div>
+                    )}
 
-        {/* Weekly Leaderboard */}
-        <TabsContent value="weekly" className="mt-6">
-          <LeaderboardContent
-            title={getPeriodLabel("weekly")}
-            data={leaderboardData}
-            loading={loading}
-            error={error}
-            getRankIcon={getRankIcon}
-            getRankBadge={getRankBadge}
-          />
-        </TabsContent>
-
-        {/* Monthly Leaderboard */}
-        <TabsContent value="monthly" className="mt-6">
-          <LeaderboardContent
-            title={getPeriodLabel("monthly")}
-            data={leaderboardData}
-            loading={loading}
-            error={error}
-            getRankIcon={getRankIcon}
-            getRankBadge={getRankBadge}
-          />
-        </TabsContent>
-
-        {/* All Time Leaderboard */}
-        <TabsContent value="all" className="mt-6">
-          <LeaderboardContent
-            title={getPeriodLabel("all")}
-            data={leaderboardData}
-            loading={loading}
-            error={error}
-            getRankIcon={getRankIcon}
-            getRankBadge={getRankBadge}
-          />
-        </TabsContent>
+                    {/* Full Table */}
+                    <div className="border rounded-lg overflow-hidden">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/50">
+                          <tr>
+                            <th className="text-left p-3 font-medium">Rank</th>
+                            <th className="text-left p-3 font-medium">Student</th>
+                            <th className="text-right p-3 font-medium">Points</th>
+                            <th className="text-right p-3 font-medium hidden sm:table-cell">Correct</th>
+                            <th className="text-right p-3 font-medium hidden md:table-cell">Accuracy</th>
+                            <th className="text-right p-3 font-medium hidden md:table-cell">Time</th>
+                            <th className="text-right p-3 font-medium hidden lg:table-cell">Grade</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {leaderboardData.map((entry, idx) => (
+                            <tr
+                              key={entry.id || idx}
+                              className={cn(
+                                "border-t transition-colors",
+                                entry.rank <= 3
+                                  ? "bg-yellow-50/50 hover:bg-yellow-50"
+                                  : "hover:bg-muted/30"
+                              )}
+                            >
+                              <td className="p-3">
+                                <div className="flex items-center gap-1">
+                                  {entry.rank === 1 && <Crown className="h-4 w-4 text-yellow-500" />}
+                                  {entry.rank === 2 && <Medal className="h-4 w-4 text-gray-400" />}
+                                  {entry.rank === 3 && <Medal className="h-4 w-4 text-amber-600" />}
+                                  {entry.rank > 3 && (
+                                    <span className="text-muted-foreground ml-1">#{entry.rank}</span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-3">
+                                <div>
+                                  <p className="font-medium truncate max-w-[150px]">
+                                    {getUserName(entry)}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground truncate max-w-[150px]">
+                                    {getUserEmail(entry)}
+                                  </p>
+                                </div>
+                              </td>
+                              <td className="p-3 text-right">
+                                <Badge
+                                  className={cn(
+                                    entry.rank === 1
+                                      ? "bg-yellow-100 text-yellow-800"
+                                      : entry.rank === 2
+                                      ? "bg-gray-100 text-gray-800"
+                                      : entry.rank === 3
+                                      ? "bg-amber-100 text-amber-800"
+                                      : "bg-slate-100 text-slate-800"
+                                  )}
+                                >
+                                  {Number(entry.score || 0).toLocaleString()} pts
+                                </Badge>
+                              </td>
+                              <td className="p-3 text-right hidden sm:table-cell text-muted-foreground">
+                                {entry.correct_answers ?? "—"}/{entry.total_questions ?? "—"}
+                              </td>
+                              <td className="p-3 text-right hidden md:table-cell">
+                                {entry.accuracy_rate != null ? (
+                                  <span
+                                    className={cn(
+                                      "font-medium",
+                                      Number(entry.accuracy_rate) >= 80
+                                        ? "text-green-600"
+                                        : Number(entry.accuracy_rate) >= 60
+                                        ? "text-yellow-600"
+                                        : "text-red-600"
+                                    )}
+                                  >
+                                    {Number(entry.accuracy_rate).toFixed(0)}%
+                                  </span>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                              <td className="p-3 text-right hidden md:table-cell text-muted-foreground">
+                                {entry.time_taken_formatted || (entry.time_taken ? formatTime(entry.time_taken) : "—")}
+                              </td>
+                              <td className="p-3 text-right hidden lg:table-cell">
+                                {entry.performance_grade ? (
+                                  <Badge variant="outline">{entry.performance_grade}</Badge>
+                                ) : (
+                                  <span className="text-muted-foreground">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+        ))}
       </Tabs>
     </div>
   );
 }
 
-// Separate component for leaderboard content to reduce re-renders
-function LeaderboardContent({
-  title,
-  data,
-  loading,
-  error,
-  getRankIcon,
-  getRankBadge,
+// Podium component
+function PodiumCard({
+  entry,
+  place,
+  getUserName,
+  color,
 }: {
-  title: string;
-  data: LeaderboardEntry[];
-  loading: boolean;
-  error: string | null;
-  getRankIcon: (rank: number) => React.ReactNode;
-  getRankBadge: (rank: number) => string;
+  entry: Leaderboard;
+  place: number;
+  getUserName: (e: Leaderboard) => string;
+  color: "yellow" | "gray" | "amber";
 }) {
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-12">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        </CardContent>
-      </Card>
-    );
-  }
+  const sizes = {
+    1: { circle: "w-20 h-20", text: "text-sm font-bold", height: "h-24" },
+    2: { circle: "w-16 h-16", text: "text-sm font-medium", height: "h-16" },
+    3: { circle: "w-16 h-16", text: "text-sm font-medium", height: "h-12" },
+  }[place]!;
 
-  if (error) {
-    return (
-      <Card>
-        <CardContent className="py-12 text-center">
-          <p className="text-red-500">{error}</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const colors = {
+    yellow: { border: "border-yellow-400", bg: "bg-yellow-50", bar: "bg-yellow-400", text: "text-yellow-800" },
+    gray: { border: "border-gray-300", bg: "bg-gray-50", bar: "bg-gray-300", text: "text-gray-700" },
+    amber: { border: "border-amber-400", bg: "bg-amber-50", bar: "bg-amber-400", text: "text-amber-800" },
+  }[color];
 
-  if (data.length === 0) {
-    return (
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center py-12">
-          <Trophy className="h-12 w-12 text-slate-300 mb-4" />
-          <p className="text-slate-500">No leaderboard data available for this period</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const placeLabel = place === 1 ? "🥇" : place === 2 ? "🥈" : "🥉";
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Trophy className="h-5 w-5 text-yellow-500" />
-          {title}
-        </CardTitle>
-        <CardDescription>
-          Showing {data.length} {data.length === 1 ? "student" : "students"}
-        </CardDescription>
-      </CardHeader>
-      <CardContent>
-        {/* Top 3 Podium */}
-        {data.length >= 3 && (
-          <div className="flex justify-center items-end gap-4 mb-8">
-            {/* Second Place */}
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-full bg-gray-100 border-4 border-gray-300 flex items-center justify-center mb-2">
-                <span className="text-xl font-bold text-gray-600">2</span>
-              </div>
-              <p className="text-sm font-medium text-slate-700">
-                {data[1]?.user_name || `User #${data[1]?.user_id}`}
-              </p>
-              <Badge variant="outline" className="mt-1">
-                {data[1]?.score?.toLocaleString()} pts
-              </Badge>
-            </div>
-            
-            {/* First Place */}
-            <div className="flex flex-col items-center">
-              <div className="w-20 h-20 rounded-full bg-yellow-50 border-4 border-yellow-400 flex items-center justify-center mb-2 shadow-lg">
-                <Crown className="h-8 w-8 text-yellow-500" />
-              </div>
-              <p className="text-sm font-bold text-slate-900">
-                {data[0]?.user_name || `User #${data[0]?.user_id}`}
-              </p>
-              <Badge className="mt-1 bg-yellow-100 text-yellow-800 border-yellow-300">
-                {data[0]?.score?.toLocaleString()} pts
-              </Badge>
-            </div>
-            
-            {/* Third Place */}
-            <div className="flex flex-col items-center">
-              <div className="w-16 h-16 rounded-full bg-amber-50 border-4 border-amber-300 flex items-center justify-center mb-2">
-                <span className="text-xl font-bold text-amber-600">3</span>
-              </div>
-              <p className="text-sm font-medium text-slate-700">
-                {data[2]?.user_name || `User #${data[2]?.user_id}`}
-              </p>
-              <Badge variant="outline" className="mt-1">
-                {data[2]?.score?.toLocaleString()} pts
-              </Badge>
-            </div>
-          </div>
+    <div className="flex flex-col items-center" style={{ order: place === 1 ? 0 : place === 2 ? -1 : 1 }}>
+      <div
+        className={cn(
+          sizes.circle,
+          "rounded-full border-4 flex items-center justify-center mb-2 shadow-md",
+          colors.border,
+          colors.bg
         )}
-
-        {/* Full Leaderboard Table */}
-        <div className="space-y-2">
-          {data.map((entry, index) => (
-            <div
-              key={entry.id || index}
-              className={cn(
-                "flex items-center gap-4 p-3 rounded-lg transition-colors",
-                entry.rank <= 3 ? "bg-slate-50" : "hover:bg-slate-50"
-              )}
-            >
-              {/* Rank */}
-              <div className="w-10 flex justify-center">
-                {getRankIcon(entry.rank)}
-              </div>
-              
-              {/* User Info */}
-              <div className="flex-1 min-w-0">
-                <p className="font-medium text-slate-900 truncate">
-                  {entry.user_name || `User #${entry.user_id}`}
-                </p>
-                {entry.user_email && (
-                  <p className="text-sm text-slate-500 truncate">{entry.user_email}</p>
-                )}
-              </div>
-              
-              {/* Score */}
-              <div className="text-right">
-                <Badge className={getRankBadge(entry.rank)}>
-                  {entry.score?.toLocaleString()} pts
-                </Badge>
-              </div>
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
+      >
+        {place === 1 ? (
+          <Crown className="h-8 w-8 text-yellow-500" />
+        ) : (
+          <span className="text-2xl">{placeLabel}</span>
+        )}
+      </div>
+      <p className={cn(sizes.text, "text-center truncate max-w-[100px]")}>
+        {getUserName(entry)}
+      </p>
+      <Badge className={cn("mt-1", `bg-${color}-100`, colors.text)}>
+        {Number(entry.score || 0).toLocaleString()} pts
+      </Badge>
+      {entry.accuracy_rate != null && (
+        <p className="text-xs text-muted-foreground mt-1">
+          {Number(entry.accuracy_rate).toFixed(0)}% accuracy
+        </p>
+      )}
+      {/* Podium bar */}
+      <div className={cn("w-20 rounded-t-lg mt-2", sizes.height, colors.bar)} />
+    </div>
   );
+}
+
+// Helper
+function formatTime(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  if (m < 60) return `${m}m ${s}s`;
+  const h = Math.floor(m / 60);
+  return `${h}h ${m % 60}m`;
 }

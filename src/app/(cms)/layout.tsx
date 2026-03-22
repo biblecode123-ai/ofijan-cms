@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { Footer } from "@/components/layout/footer";
 import { Loader2 } from "lucide-react";
 
 export default function CMSLayout({
@@ -86,11 +87,12 @@ export default function CMSLayout({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 flex">
       <Sidebar />
-      <div className="pl-60 transition-all duration-300">
+      <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
         <Header />
-        <main className="p-6">{children}</main>
+        <main className="flex-1 p-6">{children}</main>
+        <Footer />
       </div>
     </div>
   );

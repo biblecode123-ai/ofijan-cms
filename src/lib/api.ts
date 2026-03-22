@@ -606,8 +606,10 @@ export interface Exam {
   category_id: number;
   category?: ExamCategory;
   creator_id: number;
-  exam_type: "normal" | "gaming";
+  exam_type: "normal" | "gaming" | "daily_quiz";
   is_active: boolean;
+  is_daily_quiz?: boolean;
+  quiz_date?: string;
   total_time: number;
   points_per_question?: number;
   passing_score?: number;
@@ -630,7 +632,9 @@ export interface PublicExam {
   category_id: number;
   category_name?: string;
   category?: ExamCategory;
-  exam_type: "normal" | "gaming";
+  exam_type: "normal" | "gaming" | "daily_quiz";
+  is_daily_quiz?: boolean;
+  quiz_date?: string;
   total_time: number;
   points_per_question: number;
   total_questions?: number;
@@ -670,6 +674,13 @@ export const examApi = {
   getAvailable: () => fetchApi<Exam[]>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
+  
+  // ============ DAILY QUIZ EXAMS ============
+  getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
+  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, { 
+    method: "POST", 
+    body: JSON.stringify({ user_ids: userIds }) 
+  }),
   
   // ============ EXAM QUESTIONS ============
   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
@@ -777,15 +788,42 @@ export interface DailyQuiz {
   title: string;
   category_id: number;
   topic_id?: number;
-  scheduled_date: string;
+  scheduled_date?: string;
+  quiz_date?: string;
+  number_of_questions?: number;
+  total_time?: number;
   is_published: boolean;
+  source_type?: 'exam' | 'topic' | 'new_question' | 'manual';
+  source_id?: number;
+  created_by?: number;
   created_at: string;
+  daily_quiz_questions?: Array<{
+    id: number;
+    question_id: number;
+    question?: {
+      id: number;
+      question_text: string;
+      question_type: string;
+    }
+  }>;
+}
+
+export interface DailyQuizCreatePayload {
+  title: string;
+  category_id: number;
+  quiz_date?: string;
+  number_of_questions?: number;
+  total_time?: number;
+  source_type?: 'exam' | 'topic' | 'new_question' | 'manual';
+  source_id?: number;
+  question_ids?: number[];
+  is_manual?: boolean;
 }
 
 export const dailyQuizApi = {
   getAll: () => fetchApi<DailyQuiz[]>("/daily-quizzes"),
   getById: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}`),
-  create: (data: Partial<DailyQuiz>) =>
+  create: (data: DailyQuizCreatePayload) =>
     fetchApi<DailyQuiz>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<DailyQuiz>) =>
     fetchApi<DailyQuiz>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -801,7 +839,10 @@ export const dailyQuizApi = {
   createFromTopic: (topicId: number) =>
     fetchApi<DailyQuiz>("/daily-quizzes/from-topic", { method: "POST", body: JSON.stringify({ topic_id: topicId }) }),
   publish: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}/publish`, { method: "POST" }),
-  sendTelegram: (id: number) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, { method: "POST" }),
+  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, { 
+    method: "POST", 
+    body: JSON.stringify({ user_ids: userIds }) 
+  }),
   getAvailableQuestions: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/available-questions`),
   createQuestions: (quizId: number, data: any) =>
     fetchApi<any>(`/daily-quizzes/${quizId}/create-questions`, { method: "POST", body: JSON.stringify(data) }),
@@ -864,15 +905,34 @@ export const scholarshipTypeApi = {
 
 export interface Scholarship {
   id: number;
-  scholarship_name: string;
+  title: string;
   description: string;
-  type_id: number;
-  amount: number;
+  country?: string;
   deadline: string;
-  requirements: string;
-  education_level?: string;
+  application_link: string;
+  scholarship_type_id: number;
+  created_by: number;
   is_active: boolean;
+  requirements?: string;
+  benefits?: string;
+  amount?: number;
+  currency?: string;
+  status?: string;
+  max_applicants?: number;
+  contact_email?: string;
+  contact_phone?: string;
+  education_level?: string;
+  is_fully_funded?: boolean;
+  image?: string;
   created_at: string;
+  updated_at?: string;
+  // Computed / loaded
+  is_expired?: boolean;
+  days_until_deadline?: number;
+  deadline_status?: string;
+  scholarship_type?: ScholarshipType;
+  type?: { id: number; type_name: string; description?: string };
+  creator?: { id: number; name: string; email?: string };
 }
 
 export const scholarshipApi = {
@@ -885,7 +945,13 @@ export const scholarshipApi = {
   delete: (id: number) => fetchApi<void>(`/scholarships/${id}`, { method: "DELETE" }),
   activate: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}/activate`, { method: "PUT" }),
   deactivate: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}/deactivate`, { method: "PUT" }),
+  sendTelegram: (id: number, userIds?: number[]) =>
+    fetchApi<{ success: boolean; message: string }>(`/scholarships/${id}/send-telegram`, {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds || [] }),
+    }),
 };
+
 
 // ============ TELEGRAM CAMPAIGNS ============
 
@@ -948,32 +1014,6 @@ export const adApi = {
   delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
 };
 
-// ============ LEADERBOARD ============
-
-export interface Leaderboard {
-  id: number;
-  user_id: number;
-  score: number;
-  rank: number;
-  period_start: string;
-  period_end: string;
-}
-
-export const leaderboardApi = {
-  getAll: () => fetchApi<Leaderboard[]>("/leaderboard"),
-  getById: (id: number) => fetchApi<Leaderboard>(`/leaderboard/${id}`),
-  create: (data: Partial<Leaderboard>) =>
-    fetchApi<Leaderboard>("/leaderboard", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<Leaderboard>) =>
-    fetchApi<Leaderboard>(`/leaderboard/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/leaderboard/${id}`, { method: "DELETE" }),
-  getByDateRange: (start: string, end: string) =>
-    fetchApi<Leaderboard[]>(`/leaderboard/date-range?start=${start}&end=${end}`),
-  getDaily: () => fetchApi<Leaderboard[]>("/leaderboard/daily"),
-  getWeekly: () => fetchApi<Leaderboard[]>("/leaderboard/weekly"),
-  getMonthly: () => fetchApi<Leaderboard[]>("/leaderboard/monthly"),
-  getTop: (limit?: number) => fetchApi<Leaderboard[]>(`/leaderboard/top${limit ? `?limit=${limit}` : ""}`),
-};
 
 // ============ FEEDBACK ============
 
@@ -1042,6 +1082,7 @@ export interface Post {
   author_id: number;
   status: "draft" | "published";
   published_at?: string;
+  references?: string;
   created_at: string;
   updated_at: string;
 }
@@ -1058,9 +1099,43 @@ export interface PostTag {
   slug: string;
 }
 
+// Image upload response interface
+export interface ImageUploadResponse {
+  url: string;
+  path?: string;
+  filename?: string;
+}
+
+// Helper function to upload image file
+async function uploadImageFile(file: File): Promise<ImageUploadResponse> {
+  const token = getToken();
+  const formData = new FormData();
+  formData.append('image', file);
+  
+  const response = await fetch(`${API_URL}/upload/image`, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Authorization': token ? `Bearer ${token}` : '',
+    },
+    body: formData,
+    credentials: 'include',
+  });
+  
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}));
+    throw new Error(error.message || error.error || 'Failed to upload image');
+  }
+  
+  const data = await response.json();
+  // Handle response that wraps data in a 'data' property
+  return data.data || data;
+}
+
 export const blogApi = {
   // Posts
   getPosts: () => fetchApi<Post[]>("/posts"),
+  getAll: () => fetchApi<Post[]>("/posts?per_page=1000"),
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
   getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
   createPost: (data: Partial<Post>) =>
@@ -1086,6 +1161,9 @@ export const blogApi = {
   updateTag: (id: number, data: Partial<PostTag>) =>
     fetchApi<PostTag>(`/tags/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteTag: (id: number) => fetchApi<void>(`/tags/${id}`, { method: "DELETE" }),
+  
+  // Image Upload
+  uploadImage: uploadImageFile,
   
   // Media
   addMedia: (postId: number, data: any) =>
@@ -1134,11 +1212,23 @@ export const adminApi = {
   setFeatureFree: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/set-free`, { method: "POST" }),
   seedDefaultFeatures: () => fetchApi<any>("/admin/feature-settings/seed-defaults", { method: "POST" }),
   
-  // Payment Settings
+  // Payment Settings & Management
   getPaymentSettings: () => fetchApi<any>("/admin/payment-settings"),
   createPaymentSetting: (data: any) => fetchApi<any>("/admin/payment-settings", { method: "POST", body: JSON.stringify(data) }),
   updatePaymentSetting: (id: number, data: any) => fetchApi<any>(`/admin/payment-settings/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePaymentSetting: (id: number) => fetchApi<void>(`/admin/payment-settings/${id}`, { method: "DELETE" }),
+  
+  // Payment Approval
+  getAllPayments: () => fetchApi<any>("/admin/payments"),
+  getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
+  approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
+  rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),
+  
+  // Subscription Control
+  makeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/make-premium`, { method: "POST" }),
+  removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
+  giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
+  getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
 };
 
 // ============ ENCODER DASHBOARD ============
@@ -1169,6 +1259,77 @@ export const encoderApi = {
   createPost: (data: any) => fetchApi<any>("/posts", { method: "POST", body: JSON.stringify(data) }),
   updatePost: (id: number, data: any) => fetchApi<any>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
+};
+
+// ============ LEADERBOARD ============
+
+export interface Leaderboard {
+  id: number;
+  student_id: number;
+  exam_id?: number;
+  quiz_id?: number;
+  score: number;
+  rank: number;
+  time_taken?: number;
+  leaderboard_type: string;
+  accuracy_rate?: number;
+  mode?: string;
+  correct_answers?: number;
+  total_questions?: number;
+  created_at: string;
+  updated_at?: string;
+  // Resource computed fields
+  is_top_performer?: boolean;
+  is_winner?: boolean;
+  time_taken_formatted?: string;
+  accuracy_percentage?: string;
+  leaderboard_type_label?: string;
+  rank_badge?: { type: string; label: string; color: string; css_class: string };
+  performance_level?: string;
+  performance_grade?: string;
+  speed_rating?: string;
+  // Relationships
+  student?: { id: number; name: string; email?: string; profile_image?: string; telegram_username?: string };
+  exam?: { id: number; exam_title: string; exam_type?: string };
+  // Aliases used by frontend
+  user_id?: number;
+  user_name?: string;
+  user_email?: string;
+}
+
+export const leaderboardApi = {
+  getAll: () => fetchApi<Leaderboard[]>("/leaderboards"),
+  getById: (id: number) => fetchApi<Leaderboard>(`/leaderboards/${id}`),
+  create: (data: Partial<Leaderboard>) =>
+    fetchApi<Leaderboard>("/leaderboards", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Leaderboard>) =>
+    fetchApi<Leaderboard>(`/leaderboards/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/leaderboards/${id}`, { method: "DELETE" }),
+  // Period-based
+  getDaily: () => fetchApi<Leaderboard[]>("/leaderboards/period/daily"),
+  getWeekly: () => fetchApi<Leaderboard[]>("/leaderboards/period/weekly"),
+  getMonthly: () => fetchApi<Leaderboard[]>("/leaderboards/period/monthly"),
+  getAllTime: () => fetchApi<Leaderboard[]>("/leaderboards/period/all-time"),
+  // Exam specific
+  getByExam: (examId: number) => fetchApi<Leaderboard[]>(`/leaderboards/exam/${examId}`),
+  // User positions
+  getUserPositions: (userId: number) => fetchApi<any>(`/leaderboards/user/${userId}/positions`),
+  // Generate from attempts
+  generate: (data: { exam_id: number; leaderboard_type: string }) =>
+    fetchApi<any>("/leaderboards/generate", { method: "POST", body: JSON.stringify(data) }),
+  // Statistics & analytics
+  getStatistics: () => fetchApi<any>("/leaderboards/statistics"),
+  getTopPerformers: (limit?: number, type?: string) => {
+    const params = new URLSearchParams();
+    if (limit) params.append("limit", limit.toString());
+    if (type) params.append("leaderboard_type", type);
+    return fetchApi<Leaderboard[]>(`/leaderboards/top-performers?${params.toString()}`);
+  },
+  getByDateRange: (startDate: string, endDate: string, type?: string) => {
+    const params = new URLSearchParams({ start_date: startDate, end_date: endDate });
+    if (type) params.append("leaderboard_type", type);
+    return fetchApi<Leaderboard[]>(`/leaderboards/date-range?${params.toString()}`);
+  },
 };
 
 // Export default
