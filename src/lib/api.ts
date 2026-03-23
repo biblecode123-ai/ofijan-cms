@@ -1081,11 +1081,68 @@ export const adApi = {
     const result = await response.json();
     return result.data || result;
   },
-  update: (id: number, data: Partial<Ad>) =>
-    fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  update: async (id: number, data: any) => {
+    // Check if we have media files or media to delete - use FormData if so
+    const hasMedia = data.media && data.media.length > 0;
+    const hasMediaToDelete = data.media_to_delete && data.media_to_delete.length > 0;
+    
+    if (hasMedia || hasMediaToDelete) {
+      const formData = new FormData();
+      
+      // Add all regular fields
+      Object.keys(data).forEach((key) => {
+        if (key === "media") {
+          if (Array.isArray(data.media)) {
+            data.media.forEach((file: File) => {
+              formData.append("media[]", file);
+            });
+          }
+        } else if (key === "media_to_delete") {
+          if (Array.isArray(data.media_to_delete)) {
+            data.media_to_delete.forEach((mediaId: number) => {
+              formData.append("media_to_delete[]", mediaId.toString());
+            });
+          }
+        } else if (data[key] !== undefined && data[key] !== null) {
+          formData.append(key, data[key]);
+        }
+      });
+
+      const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null;
+      const response = await fetch(`${API_URL}/ads/${id}`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: formData,
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.message || "Failed to update advertisement");
+      }
+      const result = await response.json();
+      return result.data || result;
+    }
+    
+    // Otherwise use regular JSON update
+    return fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) });
+  },
   delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
   toggleActive: (id: number) => fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }),
   getStatistics: () => fetchApi<any>("/ads/statistics"),
+  
+  // Additional utility methods
+  deleteMedia: (adId: number, mediaId: number) => 
+    fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }),
+  
+  // Get active ads for public display
+  getActive: () => fetchApi<Ad[]>("/ads/active"),
+  
+  // Get ads by placement
+  getByPlacement: (placement: string) => fetchApi<Ad[]>(`/ads/placement/${placement}`),
 };
 
 
