@@ -938,8 +938,38 @@ export interface Scholarship {
 export const scholarshipApi = {
   getAll: () => fetchApi<Scholarship[]>("/scholarships"),
   getById: (id: number) => fetchApi<Scholarship>(`/scholarships/${id}`),
-  create: (data: Partial<Scholarship>) =>
-    fetchApi<Scholarship>("/scholarships", { method: "POST", body: JSON.stringify(data) }),
+  create: async (data: any) => {
+    const formData = new FormData();
+    Object.keys(data).forEach((key) => {
+      if (key === "images") {
+        if (Array.isArray(data.images)) {
+          data.images.forEach((file: File) => {
+            formData.append("images[]", file);
+          });
+        }
+      } else if (data[key] !== undefined && data[key] !== null) {
+        formData.append(key, data[key]);
+      }
+    });
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/scholarships`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create scholarship");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
   update: (id: number, data: Partial<Scholarship>) =>
     fetchApi<Scholarship>(`/scholarships/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/scholarships/${id}`, { method: "DELETE" }),
