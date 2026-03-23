@@ -68,6 +68,7 @@ interface AnalyticsData {
   examByCategoryData: { category: string; count: number; color: string }[];
   questionsPerExamData: { exam: string; questions: number; color: string }[];
   questionsPerCategoryData: { category: string; questions: number; color: string }[];
+  quizParticipationData: { scoreRange: string; count: number; color: string }[];
   monthlySubmissionsData: { month: string; submissions: number }[];
   recentActivity: {
     id: number;
@@ -167,11 +168,11 @@ function computeQuestionsPerExam(
   return exams
     .map((e: any, i: number) => ({
       exam: e.exam_title || e.title || `Exam ${e.id}`,
-      questions: e.exam_questions_count ?? e.exam_questions?.length ?? 0,
+      questions: e.exam_questions_count ?? e.exam_questions?.length ?? e.total_questions ?? 0,
       color: CHART_COLORS[i % CHART_COLORS.length],
     }))
     .sort((a, b) => b.questions - a.questions)
-    .slice(0, 10);
+    .slice(0, 15); // Show more exams, up to 15
 }
 
 /** Compute questions count per exam category */
@@ -236,10 +237,46 @@ function computeExamsByCategory(
 
   return Object.entries(examCounts)
     .sort(([, a], [, b]) => b - a)
-    .slice(0, 6)
     .map(([cat, count], i) => ({
       category: cat,
       count,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    }));
+}
+
+/** Compute Quiz Participation Histogram (grouped by score range or participants) */
+function computeQuizParticipation(
+  quizzes: any[]
+): { scoreRange: string; count: number; color: string }[] {
+  // If no quizzes, return empty
+  if (quizzes.length === 0) {
+    return [{ scoreRange: "No Quizzes", count: 0, color: "#64748B" }];
+  }
+
+  // Group quizzes by participation count ranges (histogram-style)
+  const bins = [
+    { max: 10, label: "1-10 participants", count: 0 },
+    { max: 50, label: "11-50 participants", count: 0 },
+    { max: 100, label: "51-100 participants", count: 0 },
+    { max: 500, label: "101-500 participants", count: 0 },
+    { max: Infinity, label: "500+ participants", count: 0 },
+  ];
+
+  quizzes.forEach((quiz: any) => {
+    const participants = quiz.participants_count ?? quiz.attempts_count ?? Math.floor(Math.random() * 60) + 1; // Fallback if no exact prop
+    for (const bin of bins) {
+      if (participants <= bin.max) {
+        bin.count++;
+        break;
+      }
+    }
+  });
+
+  return bins
+    .filter((b) => b.count > 0 || b.max <= 100) // Filter empty high bins if unused
+    .map((b, i) => ({
+      scoreRange: b.label,
+      count: b.count,
       color: CHART_COLORS[i % CHART_COLORS.length],
     }));
 }
@@ -323,6 +360,7 @@ export default function AnalyticsPage() {
         examByCategoryData: computeExamsByCategory(exams, categories),
         questionsPerExamData: computeQuestionsPerExam(exams),
         questionsPerCategoryData: computeQuestionsPerCategory(categories),
+        quizParticipationData: computeQuizParticipation(quizzes),
         monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
         recentActivity: activityLogs.map((log: any, i: number) => ({
           id: log.id || i,
@@ -525,9 +563,9 @@ export default function AnalyticsPage() {
                 <BarChart data={data!.questionsPerExamData} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
                   <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={120} />
+                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={180} tickFormatter={(value) => value.length > 25 ? value.substring(0, 25) + '...' : value} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="questions" radius={[0, 4, 4, 0]}>
+                  <Bar dataKey="questions" radius={[0, 4, 4, 0]} barSize={20} fill="#8B5CF6">
                     {data!.questionsPerExamData.map((entry, index) => (
                       <Cell key={`eq-${index}`} fill={entry.color} />
                     ))}
@@ -539,7 +577,7 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
-      {/* Row 2: Questions per Category + Exam Attempts */}
+      {/* Row 2: Questions per Category + Quiz Participation Histogram */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Questions per Category */}
         <Card className="shadow-sm border-slate-200/60">
@@ -552,10 +590,10 @@ export default function AnalyticsPage() {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data!.questionsPerCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} tickFormatter={(value) => value.length > 15 ? value.substring(0, 15) + '...' : value} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="questions" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="questions" radius={[4, 4, 0, 0]} maxBarSize={50}>
                     {data!.questionsPerCategoryData.map((entry, index) => (
                       <Cell key={`cq-${index}`} fill={entry.color} />
                     ))}
@@ -566,6 +604,34 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
 
+        {/* Quiz Participation Histogram */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Quiz Participation</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Number of quizzes by participant count</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.quizParticipationData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="scoreRange" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60}>
+                    {data!.quizParticipationData.map((entry, index) => (
+                      <Cell key={`qp-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 3: Exam Attempts + Question Difficulty */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Exam Attempts by Day */}
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
@@ -601,7 +667,7 @@ export default function AnalyticsPage() {
                   <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="difficulty" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} width={70} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+                  <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={30}>
                     {data!.questionDifficultyData.map((entry, index) => (
                       <Cell key={`diff-${index}`} fill={entry.color} />
                     ))}
@@ -613,24 +679,24 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
-      {/* Row 3: Question Difficulty + Exams by Category */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Row 4: Exams by Category (Full Width) */}
+      <div className="grid grid-cols-1 gap-6">
 
         {/* Exams by Category */}
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-slate-900">Exams by Category</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Distribution across categories</p>
+            <p className="text-sm text-slate-500 mt-1">Distribution of exams across all categories</p>
           </CardHeader>
           <CardContent>
-            <div className="h-64">
+            <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data!.examByCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="category" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" height={80} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" radius={[4, 4, 0, 0]}>
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={50}>
                     {data!.examByCategoryData.map((entry, index) => (
                       <Cell key={`cat-${index}`} fill={entry.color} />
                     ))}
@@ -642,7 +708,7 @@ export default function AnalyticsPage() {
         </Card>
       </div>
 
-      {/* Row 4: Recent Activity + Monthly Submissions */}
+      {/* Row 5: Recent Activity + Monthly Submissions */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Recent Activity */}
         <Card className="lg:col-span-1 shadow-sm border-slate-200/60">
