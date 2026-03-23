@@ -67,13 +67,13 @@ interface FetchCacheOptions {
 const CACHE_PRESETS = {
   // Static data that rarely changes (categories, etc.) - cache for 15 minutes
   static: { cache: 'force-cache' as RequestCache, revalidate: 900 },
-  
+
   // Semi-static data - cache for 5 minutes
   semiStatic: { cache: 'force-cache' as RequestCache, revalidate: 300 },
-  
+
   // Dynamic data - don't cache (user-specific, real-time)
   dynamic: { cache: 'no-store' as RequestCache, revalidate: 0 },
-  
+
   // User-specific data - cache briefly
   userSpecific: { cache: 'no-store' as RequestCache, revalidate: 60 },
 };
@@ -92,7 +92,7 @@ async function fetchApi<T>(
   const token = getToken();
   // Use proxy URL - it will forward to Laravel backend
   const fullUrl = `${API_URL}${endpoint}`;
-  
+
   // Debug: Log token presence
   if (token) {
     console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: present`);
@@ -151,10 +151,10 @@ async function fetchApi<T>(
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     console.error("API Error Response:", error);
-    
+
     // Provide more detailed error message based on status code
     let errorMessage: string;
-    
+
     if (response.status === 401) {
       // Unauthorized - token might be missing or invalid
       errorMessage = "Authentication required. Please log in again.";
@@ -184,7 +184,7 @@ async function fetchApi<T>(
         errorMessage = error.message || error.error || `API Error: ${response.status} ${response.statusText}`;
       }
     }
-    
+
     throw new Error(errorMessage);
   }
 
@@ -222,7 +222,7 @@ export const authApi = {
     console.log(`[Login] Attempting login to: ${API_URL}/login`);
     const response = await fetch(`${API_URL}/login`, {
       method: "POST",
-      headers: { 
+      headers: {
         "Content-Type": "application/json",
         "Accept": "application/json",
         "X-Requested-With": "XMLHttpRequest"
@@ -230,15 +230,15 @@ export const authApi = {
       credentials: 'include',
       body: JSON.stringify(credentials),
     });
-    
+
     console.log(`[Login] Response status: ${response.status}`);
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       console.log(`[Login] Error response:`, error);
       throw new Error(error.message || "Login failed");
     }
-    
+
     const data = await response.json();
     console.log(`[Login] Success response:`, JSON.stringify(data).substring(0, 200));
     // API returns { success, message, data: { user, token } }
@@ -252,12 +252,12 @@ export const authApi = {
     console.log(`[Login] Token saved to localStorage: ${token ? 'YES' : 'NO'}`);
     return { user: userData, token };
   },
-  
+
   logout: async () => {
     try {
       await fetch(`${API_URL}/logout`, {
         method: "POST",
-        headers: { 
+        headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${getToken()}`,
         },
@@ -266,23 +266,23 @@ export const authApi = {
       removeToken();
     }
   },
-  
+
   getCurrentUser: async (): Promise<AuthUser> => {
     return fetchApi<AuthUser>("/user");
   },
-  
+
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
     const response = await fetch(`${API_URL}/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     });
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(error.message || "Registration failed");
     }
-    
+
     const result = await response.json();
     // API returns { success, message, data: { user, token } }
     const token = result.data?.token || result.token;
@@ -552,7 +552,7 @@ export const questionApi = {
   delete: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
   approve: (id: number) => fetchApi<Question>(`/questions/${id}/approve`, { method: "PUT" }),
   reject: (id: number) => fetchApi<Question>(`/questions/${id}/reject`, { method: "PUT" }),
-  
+
   // Query endpoints
   getByTopic: (topicId: number) => fetchApi<Question[]>(`/questions/topic/${topicId}`),
   getByType: (type: string) => fetchApi<Question[]>(`/questions/type/${type}`),
@@ -662,7 +662,7 @@ export const examApi = {
   update: (id: number, data: Partial<Exam>) =>
     fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
-  
+
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
@@ -671,14 +671,14 @@ export const examApi = {
   getAvailable: () => fetchApi<Exam[]>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
-  
+
   // ============ DAILY QUIZ EXAMS ============
   getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
-  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, { 
-    method: "POST", 
-    body: JSON.stringify({ user_ids: userIds }) 
+  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, {
+    method: "POST",
+    body: JSON.stringify({ user_ids: userIds })
   }),
-  
+
   // ============ EXAM QUESTIONS ============
   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
   getQuestionsByTopic: (examId: number, topicId: number) =>
@@ -686,33 +686,33 @@ export const examApi = {
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
-  
+
   // ============ PUBLIC EXAM ENDPOINTS (For Students) ============
   // These endpoints allow students to browse and take exams without authentication
   getPublicExams: () => fetchApi<PublicExam[]>("/exams/public"),
   getPublicCategories: () => fetchApi<any[]>("/exams/public/categories"),
-  getPublicExamsByCategory: (categoryId: number) => 
+  getPublicExamsByCategory: (categoryId: number) =>
     fetchApi<PublicExam[]>(`/exams/public/category/${categoryId}`),
   getPublicExamDetails: (id: number) => fetchApi<ExamWithQuestions>(`/exams/public/${id}`),
   getPublicExamQuestions: (id: number) => fetchApi<any>(`/exams/public/${id}/questions`),
-  
+
   // Start and submit exam attempts
   startPublicExam: (examId: number, mode: string = "practice") =>
-    fetchApi<ExamStartResponse>(`/exams/public/${examId}/start`, { 
-      method: "POST", 
-      body: JSON.stringify({ mode }) 
+    fetchApi<ExamStartResponse>(`/exams/public/${examId}/start`, {
+      method: "POST",
+      body: JSON.stringify({ mode })
     }),
   submitPublicExam: (attemptId: number, answers: any[]) =>
-    fetchApi<any>(`/exams/public/attempt/${attemptId}/submit`, { 
-      method: "POST", 
-      body: JSON.stringify({ answers }) 
+    fetchApi<any>(`/exams/public/attempt/${attemptId}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ answers })
     }),
-  
+
   // ============ DELTA SYNC ============
-  syncExams: (lastSyncTime?: string) => 
-    fetchApi<any>("/exams/sync", { 
-      method: "POST", 
-      body: JSON.stringify({ last_sync_time: lastSyncTime }) 
+  syncExams: (lastSyncTime?: string) =>
+    fetchApi<any>("/exams/sync", {
+      method: "POST",
+      body: JSON.stringify({ last_sync_time: lastSyncTime })
     }),
 };
 
@@ -836,9 +836,9 @@ export const dailyQuizApi = {
   createFromTopic: (topicId: number) =>
     fetchApi<DailyQuiz>("/daily-quizzes/from-topic", { method: "POST", body: JSON.stringify({ topic_id: topicId }) }),
   publish: (id: number) => fetchApi<DailyQuiz>(`/daily-quizzes/${id}/publish`, { method: "POST" }),
-  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, { 
-    method: "POST", 
-    body: JSON.stringify({ user_ids: userIds }) 
+  sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/daily-quizzes/${id}/send-telegram`, {
+    method: "POST",
+    body: JSON.stringify({ user_ids: userIds })
   }),
   getAvailableQuestions: (quizId: number) => fetchApi<any>(`/daily-quizzes/${quizId}/available-questions`),
   createQuestions: (quizId: number, data: any) =>
@@ -1085,10 +1085,10 @@ export const adApi = {
     // Check if we have media files or media to delete - use FormData if so
     const hasMedia = data.media && data.media.length > 0;
     const hasMediaToDelete = data.media_to_delete && data.media_to_delete.length > 0;
-    
+
     if (hasMedia || hasMediaToDelete) {
       const formData = new FormData();
-      
+
       // Add all regular fields
       Object.keys(data).forEach((key) => {
         if (key === "media") {
@@ -1126,21 +1126,21 @@ export const adApi = {
       const result = await response.json();
       return result.data || result;
     }
-    
+
     // Otherwise use regular JSON update
     return fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) });
   },
   delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
   toggleActive: (id: number) => fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }),
   getStatistics: () => fetchApi<any>("/ads/statistics"),
-  
+
   // Additional utility methods
-  deleteMedia: (adId: number, mediaId: number) => 
+  deleteMedia: (adId: number, mediaId: number) =>
     fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }),
-  
+
   // Get active ads for public display
   getActive: () => fetchApi<Ad[]>("/ads/active"),
-  
+
   // Get ads by placement
   getByPlacement: (placement: string) => fetchApi<Ad[]>(`/ads/placement/${placement}`),
 };
@@ -1242,7 +1242,7 @@ async function uploadImageFile(file: File): Promise<ImageUploadResponse> {
   const token = getToken();
   const formData = new FormData();
   formData.append('image', file);
-  
+
   const response = await fetch(`${API_URL}/upload/image`, {
     method: 'POST',
     headers: {
@@ -1252,12 +1252,12 @@ async function uploadImageFile(file: File): Promise<ImageUploadResponse> {
     body: formData,
     credentials: 'include',
   });
-  
+
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
     throw new Error(error.message || error.error || 'Failed to upload image');
   }
-  
+
   const data = await response.json();
   // Handle response that wraps data in a 'data' property
   return data.data || data;
@@ -1274,7 +1274,7 @@ export const blogApi = {
   updatePost: (id: number, data: Partial<Post>) =>
     fetchApi<Post>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
-  
+
   // Categories
   getCategories: () => fetchApi<PostCategory[]>("/categories"),
   getCategoryById: (id: number) => fetchApi<PostCategory>(`/categories/${id}`),
@@ -1283,7 +1283,7 @@ export const blogApi = {
   updateCategory: (id: number, data: Partial<PostCategory>) =>
     fetchApi<PostCategory>(`/categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteCategory: (id: number) => fetchApi<void>(`/categories/${id}`, { method: "DELETE" }),
-  
+
   // Tags
   getTags: () => fetchApi<PostTag[]>("/tags"),
   getTagById: (id: number) => fetchApi<PostTag>(`/tags/${id}`),
@@ -1292,10 +1292,10 @@ export const blogApi = {
   updateTag: (id: number, data: Partial<PostTag>) =>
     fetchApi<PostTag>(`/tags/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteTag: (id: number) => fetchApi<void>(`/tags/${id}`, { method: "DELETE" }),
-  
+
   // Image Upload
   uploadImage: uploadImageFile,
-  
+
   // Media
   addMedia: (postId: number, data: any) =>
     fetchApi<any>(`/posts/${postId}/media`, { method: "POST", body: JSON.stringify(data) }),
@@ -1332,7 +1332,7 @@ export const adminApi = {
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
   getTopics: () => fetchApi<any>("/topics"),
   getTopicsWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
-  
+
   // Feature Settings
   getFeatureSettings: () => fetchApi<any>("/admin/feature-settings"),
   createFeatureSetting: (data: any) => fetchApi<any>("/admin/feature-settings", { method: "POST", body: JSON.stringify(data) }),
@@ -1342,19 +1342,19 @@ export const adminApi = {
   setFeaturePremium: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/set-premium`, { method: "POST" }),
   setFeatureFree: (id: number) => fetchApi<any>(`/admin/feature-settings/${id}/set-free`, { method: "POST" }),
   seedDefaultFeatures: () => fetchApi<any>("/admin/feature-settings/seed-defaults", { method: "POST" }),
-  
+
   // Payment Settings & Management
   getPaymentSettings: () => fetchApi<any>("/admin/payment-settings"),
   createPaymentSetting: (data: any) => fetchApi<any>("/admin/payment-settings", { method: "POST", body: JSON.stringify(data) }),
   updatePaymentSetting: (id: number, data: any) => fetchApi<any>(`/admin/payment-settings/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePaymentSetting: (id: number) => fetchApi<void>(`/admin/payment-settings/${id}`, { method: "DELETE" }),
-  
+
   // Payment Approval
   getAllPayments: () => fetchApi<any>("/admin/payments"),
   getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
   approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
   rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),
-  
+
   // Subscription Control
   makeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/make-premium`, { method: "POST" }),
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
@@ -1372,20 +1372,20 @@ export const encoderApi = {
   getPendingQuestions: () => fetchApi<any>("/questions/pending"),
   getExamAttempts: () => fetchApi<any>("/exam-attempts"),
   getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
-  
+
   // Encoder can create/update/delete
   createQuestion: (data: any) => fetchApi<any>("/questions", { method: "POST", body: JSON.stringify(data) }),
   updateQuestion: (id: number, data: any) => fetchApi<any>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteQuestion: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
-  
+
   createExam: (data: any) => fetchApi<any>("/exams", { method: "POST", body: JSON.stringify(data) }),
   updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteExam: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
-  
+
   createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
   updateQuiz: (id: number, data: any) => fetchApi<any>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteQuiz: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
-  
+
   // Blog management
   createPost: (data: any) => fetchApi<any>("/posts", { method: "POST", body: JSON.stringify(data) }),
   updatePost: (id: number, data: any) => fetchApi<any>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -1436,6 +1436,11 @@ export const leaderboardApi = {
   update: (id: number, data: Partial<Leaderboard>) =>
     fetchApi<Leaderboard>(`/leaderboards/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/leaderboards/${id}`, { method: "DELETE" }),
+  getTop: (limit?: number) => {
+    const params = new URLSearchParams();
+    if (limit) params.append("limit", limit.toString());
+    return fetchApi<Leaderboard[]>(`/leaderboards/top?${params.toString()}`);
+  },
   // Period-based
   getDaily: () => fetchApi<Leaderboard[]>("/leaderboards/period/daily"),
   getWeekly: () => fetchApi<Leaderboard[]>("/leaderboards/period/weekly"),

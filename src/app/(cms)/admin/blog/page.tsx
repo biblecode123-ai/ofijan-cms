@@ -24,14 +24,14 @@ export default function AdminBlogPage() {
     try {
       setLoading(true);
       setError(null);
-      
+
       const result = await blogApi.getAll();
       const data = Array.isArray(result) ? result : (result as any)?.data || [];
-      
+
       let filteredData = data;
       if (search) {
         filteredData = data.filter(
-          (p) =>
+          (p: Post) =>
             p.title.toLowerCase().includes(search.toLowerCase()) ||
             p.slug.toLowerCase().includes(search.toLowerCase())
         );
@@ -39,7 +39,7 @@ export default function AdminBlogPage() {
 
       const total = filteredData.length;
       const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = Array.isArray(filteredData) 
+      const paginatedData = Array.isArray(filteredData)
         ? filteredData.slice((page - 1) * pagination.limit, page * pagination.limit)
         : [];
 
@@ -69,7 +69,7 @@ export default function AdminBlogPage() {
 
   const handleDelete = async (post: Post) => {
     if (!confirm(`Are you sure you want to delete "${post.title}"?`)) return;
-    
+
     try {
       await blogApi.deletePost(post.id);
       toast.success("Post deleted successfully");
