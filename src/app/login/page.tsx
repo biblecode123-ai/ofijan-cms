@@ -16,11 +16,19 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [rateLimited, setRateLimited] = useState(false);
+  const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
 
-  // Initialize auth on mount
+  // Initialize auth on mount - only on client side
   useEffect(() => {
     initializeAuth();
   }, [initializeAuth]);
+
+  // Fix hydration mismatch - suppress the bis_skin_checked warning
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -67,6 +75,38 @@ export default function LoginPage() {
       const contentType = response.headers.get("content-type") || "";
       
       if (!response.ok) {
+        // Check for rate limiting (429)
+        if (response.status === 429) {
+          // Try to get retry-after from headers
+          const retryAfter = response.headers.get("Retry-After") || response.headers.get("X-RateLimit-Reset");
+          let seconds = 60; // default
+          
+          if (retryAfter) {
+            seconds = parseInt(retryAfter, 10);
+            if (isNaN(seconds)) {
+              // If it's a timestamp, calculate seconds
+              seconds = Math.max(0, Math.ceil((new Date(retryAfter).getTime() - Date.now()) / 1000));
+            }
+          }
+          
+          setRateLimited(true);
+          setRateLimitSeconds(seconds);
+          
+          // Start countdown
+          const interval = setInterval(() => {
+            setRateLimitSeconds(prev => {
+              if (prev <= 1) {
+                clearInterval(interval);
+                setRateLimited(false);
+                return 0;
+              }
+              return prev - 1;
+            });
+          }, 1000);
+          
+          throw new Error(`Too many login attempts. Please try again in ${seconds} seconds.`);
+        }
+        
         // Try to get error message from response
         if (contentType.includes("application/json")) {
           data = await response.json();
@@ -209,13 +249,15 @@ export default function LoginPage() {
               <Button
                 type="submit"
                 className="w-full h-11"
-                disabled={loading}
+                disabled={loading || rateLimited}
               >
                 {loading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     Signing in...
                   </>
+                ) : rateLimited ? (
+                  <>Please wait {rateLimitSeconds}s...</>
                 ) : (
                   "Sign In"
                 )}
