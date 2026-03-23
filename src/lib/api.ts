@@ -307,13 +307,10 @@ export interface AdminDashboardData {
 
 // Admin Stats - growth percentages
 export interface AdminStatsData {
-  success: boolean;
-  data: {
-    total_users: { count: number; percentage: number; vs_last_month: number };
-    total_questions: { count: number; percentage: number; vs_last_month: number };
-    active_exams: { count: number; percentage: number; vs_last_month: number };
-    scholarships: { count: number; percentage: number; vs_last_month: number };
-  };
+  total_users: { count: number; percentage: number; vs_last_month: string };
+  total_questions: { count: number; percentage: number; vs_last_month: string };
+  active_exams: { count: number; percentage: number; vs_last_month: string };
+  scholarships: { count: number; percentage: number; vs_last_month: string };
 }
 
 // Legacy DashboardStats for backwards compatibility
@@ -1023,25 +1020,72 @@ export const telegramCampaignApi = {
 
 // ============ ADS ============
 
+export interface AdMedia {
+  id: number;
+  ad_id: number;
+  url: string;
+  media_type: "image" | "video";
+  caption?: string;
+  sort_order: number;
+}
+
 export interface Ad {
   id: number;
   title: string;
-  description?: string;
-  image_url?: string;
-  link_url?: string;
+  description: string;
+  ad_type: "banner" | "popup" | "video" | "text";
+  media_url?: string;
+  placement: "header" | "sidebar" | "footer" | "content";
+  start_date: string;
+  expiration_date: string;
   is_active: boolean;
-  start_date?: string;
-  end_date?: string;
+  slideshow_timer?: number;
+  is_slideshow: boolean;
+  media?: AdMedia[];
+  created_at?: string;
+  updated_at?: string;
 }
 
 export const adApi = {
   getAll: () => fetchApi<Ad[]>("/ads"),
   getById: (id: number) => fetchApi<Ad>(`/ads/${id}`),
-  create: (data: Partial<Ad>) =>
-    fetchApi<Ad>("/ads", { method: "POST", body: JSON.stringify(data) }),
+  create: async (data: any) => {
+    const formData = new FormData();
+    Object.keys(data).forEach((key) => {
+      if (key === "media") {
+        if (Array.isArray(data.media)) {
+          data.media.forEach((file: File) => {
+            formData.append("media[]", file);
+          });
+        }
+      } else if (data[key] !== undefined && data[key] !== null) {
+        formData.append(key, data[key]);
+      }
+    });
+
+    const token = typeof window !== 'undefined' ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/ads`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create advertisement");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
   update: (id: number, data: Partial<Ad>) =>
     fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
+  toggleActive: (id: number) => fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }),
+  getStatistics: () => fetchApi<any>("/ads/statistics"),
 };
 
 

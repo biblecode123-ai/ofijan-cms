@@ -58,44 +58,9 @@ export default function EncoderDashboard() {
         setLoading(true);
         setError(null);
 
-        // Fetch all data from encoder API endpoints
-        const [
-          myQuestions,
-          myExams,
-          myQuizzes,
-          pendingQuestions,
-        ] = await Promise.allSettled([
-          encoderApi.getMyQuestions(),
-          encoderApi.getMyExams(),
-          encoderApi.getMyQuizzes(),
-          encoderApi.getPendingQuestions(),
-        ]);
-
-        // Process API responses
-        const questions = myQuestions.status === 'fulfilled' ? (myQuestions.value as any[]) || [] : [];
-        const exams = myExams.status === 'fulfilled' ? (myExams.value as any[]) || [] : [];
-        const quizzes = myQuizzes.status === 'fulfilled' ? (myQuizzes.value as any[]) || [] : [];
-        const pending = pendingQuestions.status === 'fulfilled' ? (pendingQuestions.value as any[]) || [] : [];
-
-        // Build dashboard data from API responses
-        const dashboardData: EncoderDashboardData = {
-          stats: {
-            questionsCreated: questions.length,
-            examsCreated: exams.length,
-            quizzesCreated: quizzes.length,
-            pendingApprovals: pending.length,
-          },
-          recentContent: buildRecentContent(questions, exams, quizzes),
-          productivityData: buildProductivityData(questions, exams, quizzes, pending),
-          contentTypeDistribution: [
-            { type: "Questions", count: questions.length, color: "#8B5CF6" },
-            { type: "Exams", count: exams.length, color: "#F59E0B" },
-            { type: "Quizzes", count: quizzes.length, color: "#3B82F6" },
-          ],
-          monthlyCreationData: [], // Empty if no historical data available
-        };
-
-        setData(dashboardData);
+        // Fetch data from the new consolidated encoder dashboard endpoint
+        const response = await encoderApi.getDashboard();
+        setData(response);
       } catch (err) {
         console.error("Failed to fetch encoder dashboard data:", err);
         setError("Failed to load dashboard data. Please check your connection and try again.");
@@ -106,52 +71,6 @@ export default function EncoderDashboard() {
 
     fetchDashboardData();
   }, []);
-
-  const buildRecentContent = (
-    questions: any[],
-    exams: any[],
-    quizzes: any[]
-  ) => {
-    const allContent = [
-      ...questions.slice(0, 3).map((q: any) => ({
-        id: q.id,
-        title: q.question_text?.substring(0, 40) + "..." || "Question",
-        type: "question",
-        status: q.status || "pending",
-        createdAt: formatDate(q.created_at),
-      })),
-      ...exams.slice(0, 2).map((e: any) => ({
-        id: e.id,
-        title: e.title || "Exam",
-        type: "exam",
-        status: e.status || "pending",
-        createdAt: formatDate(e.created_at),
-      })),
-      ...quizzes.slice(0, 2).map((q: any) => ({
-        id: q.id,
-        title: q.title || "Quiz",
-        type: "quiz",
-        status: q.status || "pending",
-        createdAt: formatDate(q.created_at),
-      })),
-    ];
-
-    return allContent.length > 0 ? allContent : [];
-  };
-
-  const buildProductivityData = (
-    questions: any[],
-    exams: any[],
-    quizzes: any[],
-    pending: any[]
-  ) => {
-    return [
-      { label: "Questions Created", value: questions.length, target: 50, percentage: Math.min(100, Math.round((questions.length / 50) * 100)) },
-      { label: "Exams Created", value: exams.length, target: 20, percentage: Math.min(100, Math.round((exams.length / 20) * 100)) },
-      { label: "Quizzes Published", value: quizzes.length, target: 30, percentage: Math.min(100, Math.round((quizzes.length / 30) * 100)) },
-      { label: "Pending Reviews", value: pending.length, target: 10, percentage: pending.length === 0 ? 100 : Math.max(0, 100 - (pending.length * 10)) },
-    ];
-  };
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return "Recently";
@@ -187,11 +106,11 @@ export default function EncoderDashboard() {
       iconColor: "bg-orange-500",
     },
     {
-      title: "Quizzes Created",
-      value: data.stats.quizzesCreated.toString(),
+      title: "Posts Written",
+      value: (data.stats as any).postsCreated?.toString() || "0",
       change: 0,
-      icon: ClipboardCheck,
-      iconColor: "bg-blue-500",
+      icon: BookOpen,
+      iconColor: "bg-emerald-500",
     },
     {
       title: "Pending Approvals",
@@ -203,15 +122,16 @@ export default function EncoderDashboard() {
   ] : [];
 
   const quickActions = [
-    { label: "Create Question", icon: Plus, href: "/encoder/questions/new" },
-    { label: "Create Exam", icon: FileText, href: "/encoder/exams/new" },
-    { label: "Create Quiz", icon: FileText, href: "/encoder/quizzes/new" },
-    { label: "Write Blog Post", icon: BookOpen, href: "/encoder/blog/new" },
+    { label: "Create Question", icon: Plus, href: "/admin/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
+    { label: "Create Exam", icon: FileText, href: "/admin/exams/create", iconColor: "text-orange-600", bgColor: "bg-orange-50" },
+    { label: "Generate Quiz", icon: ClipboardCheck, href: "/admin/daily-quizzes", iconColor: "text-blue-600", bgColor: "bg-blue-50" },
+    { label: "Write Blog Post", icon: BookOpen, href: "/admin/posts/create", iconColor: "text-emerald-600", bgColor: "bg-emerald-50" },
   ];
 
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "approved":
+      case "published":
         return <Badge variant="success">Approved</Badge>;
       case "rejected":
         return <Badge variant="destructive">Rejected</Badge>;
@@ -222,10 +142,10 @@ export default function EncoderDashboard() {
 
   if (loading) {
     return (
-      <div className="flex h-[400px] items-center justify-center">
-        <div className="flex flex-col items-center gap-2">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-slate-500">Loading dashboard...</p>
+      <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-10 w-10 animate-spin text-[#4F46E5]" />
+          <p className="text-sm font-medium text-slate-500">Loading your workspace...</p>
         </div>
       </div>
     );
@@ -233,46 +153,77 @@ export default function EncoderDashboard() {
 
   if (error) {
     return (
-      <div className="flex h-[400px] items-center justify-center">
-        <div className="flex flex-col items-center gap-2">
-          <AlertCircle className="h-8 w-8 text-red-500" />
-          <p className="text-red-500">{error}</p>
-          <Button onClick={() => window.location.reload()}>Retry</Button>
-        </div>
+      <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
+        <Card className="max-w-md border-0 shadow-lg p-6 text-center">
+          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+          <h3 className="text-lg font-semibold text-slate-900">Dashboard Unreachable</h3>
+          <p className="text-sm text-slate-500 mt-2">{error}</p>
+          <Button className="mt-6 bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl" onClick={() => window.location.reload()}>
+            Try Again
+          </Button>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-8 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
+      {/* Welcome Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Encoder Dashboard</h1>
-          <p className="text-slate-500">Welcome back! Here's your productivity overview.</p>
+          <h1 className="text-3xl font-bold text-slate-900">Encoder Workspace</h1>
+          <p className="text-slate-500 mt-1">Ready to create some amazing content today?</p>
         </div>
+        <div className="flex items-center gap-3">
+          <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2">
+            <Plus className="h-4 w-4" />
+            New Content
+          </Button>
+        </div>
+      </div>
+
+      {/* Quick Actions at Top - More Prominent */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {quickActions.map((action, index) => (
+          <Button 
+            key={index} 
+            variant="outline" 
+            className={`h-24 flex flex-col items-center justify-center gap-2 rounded-2xl border-0 shadow-sm hover:shadow-md transition-all duration-300 ${action.bgColor} border border-transparent hover:border-slate-200`}
+            onClick={() => window.location.href = action.href}
+          >
+            <div className={`p-2 rounded-xl bg-white shadow-sm ${action.iconColor}`}>
+              <action.icon className="h-6 w-6" />
+            </div>
+            <span className="font-semibold text-slate-700">{action.label}</span>
+          </Button>
+        ))}
       </div>
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((stat, index) => (
-          <StatsCard
-            key={index}
-            title={stat.title}
-            value={stat.value}
-            change={stat.change}
-            icon={stat.icon}
-            iconColor={stat.iconColor}
-          />
+          <Card key={index} className="border-0 shadow-sm rounded-2xl overflow-hidden hover:shadow-md transition-shadow">
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-slate-500 mb-1">{stat.title}</p>
+                  <p className="text-3xl font-bold text-slate-900">{stat.value}</p>
+                </div>
+                <div className={`p-3 rounded-xl ${stat.iconColor} text-white`}>
+                  <stat.icon className="h-6 w-6" />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         ))}
       </div>
 
       {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Content Distribution Pie Chart */}
-        <Card>
+        <Card className="lg:col-span-1 border-0 shadow-sm rounded-2xl">
           <CardHeader>
-            <CardTitle className="text-lg font-semibold">Content Distribution</CardTitle>
+            <CardTitle className="text-lg font-bold text-slate-900">Content Mix</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="h-72">
@@ -283,53 +234,68 @@ export default function EncoderDashboard() {
                       data={data?.contentTypeDistribution || []}
                       cx="50%"
                       cy="50%"
-                      outerRadius={100}
+                      innerRadius={60}
+                      outerRadius={90}
                       paddingAngle={5}
                       dataKey="count"
-                      label={({ type, count }) => `${type}: ${count}`}
                     >
                       {(data?.contentTypeDistribution || []).map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
-                    <Tooltip />
+                    <Tooltip 
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                    />
                   </PieChart>
                 </ResponsiveContainer>
               ) : (
                 <div className="flex h-full items-center justify-center text-slate-400">
-                  No content data available
+                  <div className="text-center">
+                    <BarChart className="h-10 w-10 mx-auto mb-2 opacity-20" />
+                    <p className="text-sm">No activity yet</p>
+                  </div>
                 </div>
               )}
+            </div>
+            <div className="mt-4 flex flex-wrap justify-center gap-4">
+              {data?.contentTypeDistribution?.map((item, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <div className="h-3 w-3 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span className="text-xs font-medium text-slate-600">{item.type}</span>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
 
         {/* Productivity Progress */}
-        <Card>
+        <Card className="lg:col-span-2 border-0 shadow-sm rounded-2xl">
           <CardHeader>
-            <CardTitle className="text-lg font-semibold">Productivity Progress</CardTitle>
+            <CardTitle className="text-lg font-bold text-slate-900">Workload Milestone</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-6">
+            <div className="space-y-8">
               {(data?.productivityData || []).map((item, index) => (
                 <div key={index}>
                   <div className="mb-2 flex items-center justify-between">
-                    <span className="text-sm font-medium text-slate-700">
-                      {item.label}
-                    </span>
-                    <span className="text-sm text-slate-500">
+                    <div className="flex flex-col">
+                      <span className="text-sm font-bold text-slate-800">
+                        {item.label}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        Monthly target tracker
+                      </span>
+                    </div>
+                    <span className="text-sm font-bold text-[#4F46E5] bg-[#4F46E5]/10 px-2 py-1 rounded-lg">
                       {item.value} / {item.target}
                     </span>
                   </div>
-                  <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div className="h-4 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
-                      className="h-full rounded-full bg-primary transition-all duration-500"
+                      className="h-full rounded-full bg-gradient-to-r from-[#4F46E5] to-[#8B5CF6] transition-all duration-1000"
                       style={{ width: `${item.percentage}%` }}
                     />
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">
-                    {item.percentage}% complete
-                  </p>
                 </div>
               ))}
             </div>
@@ -338,60 +304,53 @@ export default function EncoderDashboard() {
       </div>
 
       {/* Recent Content Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold">Recent Content</CardTitle>
+      <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
+        <CardHeader className="bg-white border-b border-slate-50">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-lg font-bold text-slate-900">My Recent Items</CardTitle>
+            <Button variant="ghost" size="sm" className="text-[#4F46E5] font-semibold hover:bg-slate-50 rounded-lg">
+              View Activity Log
+            </Button>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {data?.recentContent && data.recentContent.length > 0 ? (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200">
-                    <th className="pb-3 text-left font-semibold text-slate-700">Title</th>
-                    <th className="pb-3 text-left font-semibold text-slate-700">Type</th>
-                    <th className="pb-3 text-left font-semibold text-slate-700">Status</th>
-                    <th className="pb-3 text-right font-semibold text-slate-700">Created</th>
+                  <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                    <th className="py-4 px-6 text-left">Title & Identification</th>
+                    <th className="py-4 px-6 text-left">Resource Type</th>
+                    <th className="py-4 px-6 text-left">Approval Status</th>
+                    <th className="py-4 px-6 text-right">Last Modified</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-slate-100">
                   {data.recentContent.map((content) => (
-                    <tr key={content.id} className="border-b border-slate-100 last:border-0">
-                      <td className="py-3 font-medium text-slate-900 truncate max-w-[200px]">{content.title}</td>
-                      <td className="py-3">
-                        <Badge variant="outline" className="capitalize">
-                          {content.type}
+                    <tr key={content.id} className="hover:bg-slate-50/50 transition-colors group">
+                      <td className="py-4 px-6">
+                        <span className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition-colors">{content.title}</span>
+                      </td>
+                      <td className="py-4 px-6">
+                        <Badge variant="outline" className="bg-white border-slate-200 text-slate-600 font-medium capitalize">
+                          {content.type === 'post' ? 'Blog Post' : content.type}
                         </Badge>
                       </td>
-                      <td className="py-3">{getStatusBadge(content.status)}</td>
-                      <td className="py-3 text-right text-slate-500">{content.createdAt}</td>
+                      <td className="py-4 px-6">{getStatusBadge(content.status)}</td>
+                      <td className="py-4 px-6 text-right text-slate-500 font-medium">{formatDate(content.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="flex h-32 items-center justify-center text-slate-400">
-              No recent content. Start creating content to see it here!
+            <div className="flex flex-col h-48 items-center justify-center text-slate-400 gap-2">
+              <div className="p-4 rounded-full bg-slate-50">
+                <Plus className="h-6 w-6 opacity-20" />
+              </div>
+              <p className="text-sm font-medium">Your items will appear here as you create them.</p>
             </div>
           )}
-        </CardContent>
-      </Card>
-
-      {/* Quick Actions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg font-semibold">Quick Actions</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap gap-3">
-            {quickActions.map((action, index) => (
-              <Button key={index} variant="outline" className="gap-2">
-                <action.icon className="h-4 w-4" />
-                {action.label}
-              </Button>
-            ))}
-          </div>
         </CardContent>
       </Card>
     </div>

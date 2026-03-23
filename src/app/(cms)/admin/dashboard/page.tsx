@@ -47,13 +47,10 @@ interface DashboardData {
 }
 
 interface StatsData {
-  success: boolean;
-  data: {
-    total_users: { count: number; percentage: number; vs_last_month: number };
-    total_questions: { count: number; percentage: number; vs_last_month: number };
-    active_exams: { count: number; percentage: number; vs_last_month: number };
-    scholarships: { count: number; percentage: number; vs_last_month: number };
-  };
+  total_users: { count: number; percentage: number; vs_last_month: string };
+  total_questions: { count: number; percentage: number; vs_last_month: string };
+  active_exams: { count: number; percentage: number; vs_last_month: string };
+  scholarships: { count: number; percentage: number; vs_last_month: string };
 }
 
 interface ActivityLog {
@@ -243,9 +240,9 @@ export default function AdminDashboard() {
 
   // Get stats values
   const totalStudents = dashboardData?.total_users || users.length || 0;
-  const activeExams = dashboardData?.total_exams || exams.filter((e: any) => e.is_active).length || exams.length || 0;
-  const userGrowth = statsData?.data?.total_users?.percentage || statsData?.data?.total_users?.vs_last_month || 0;
-  const examGrowth = statsData?.data?.active_exams?.percentage || statsData?.data?.active_exams?.vs_last_month || 0;
+  const totalExams = dashboardData?.total_exams || exams.length || 0;
+  const userGrowth = statsData?.total_users?.percentage || 0;
+  const examGrowth = statsData?.active_exams?.percentage || 0;
 
   if (loading) {
     return (
@@ -344,8 +341,8 @@ export default function AdminDashboard() {
             gradient="bg-gradient-to-br from-[#4F46E5] to-[#7C3AED]"
           />
           <KPICard
-            title="Active Exams"
-            value={activeExams.toString()}
+            title="Total Exams"
+            value={totalExams.toLocaleString()}
             change={examGrowth}
             icon={FileText}
             gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
@@ -353,7 +350,7 @@ export default function AdminDashboard() {
           <KPICard
             title="Total Questions"
             value={(dashboardData?.total_questions || 0).toLocaleString()}
-            change={statsData?.data?.total_questions?.percentage || 0}
+            change={statsData?.total_questions?.percentage || 0}
             icon={FileText}
             gradient="bg-gradient-to-br from-[#F59E0B] to-[#D97706]"
           />
@@ -473,8 +470,12 @@ export default function AdminDashboard() {
                     </defs>
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-4xl font-bold text-slate-900">{totalStudents > 0 ? '98.5' : '0'}%</span>
-                    <span className="text-sm text-slate-500">Active</span>
+                    <span className="text-4xl font-bold text-slate-900">
+                      {totalStudents > 0 
+                        ? ((dashboardData?.active_students || 0) / totalStudents * 100).toFixed(1) 
+                        : '0'}%
+                    </span>
+                    <span className="text-sm text-slate-500">Active Students</span>
                   </div>
                 </div>
                 
