@@ -106,16 +106,29 @@ function ActivityBadge({ status }: { status: string }) {
     case "completed":
     case "success":
     case "approved":
+    case "exam_complete":
+    case "quiz_submit":
       return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 rounded-full"><CheckCircle className="h-3 w-3 mr-1" />Completed</Badge>;
     case "pending":
     case "ongoing":
-      return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 rounded-full"><Clock className="h-3 w-3 mr-1" />Pending</Badge>;
+    case "exam_start":
+    case "quiz_start":
+      return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 rounded-full"><Clock className="h-3 w-3 mr-1" />Started</Badge>;
+    case "login":
+    case "registration":
+      return <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 rounded-full"><CheckCircle className="h-3 w-3 mr-1" />Event</Badge>;
+    case "post_creation":
+    case "scholarship_creation":
+      return <Badge className="bg-indigo-100 text-indigo-700 hover:bg-indigo-100 rounded-full"><Activity className="h-3 w-3 mr-1" />Created</Badge>;
     case "failed":
     case "rejected":
     case "abandoned":
+    case "exam_abandoned":
       return <Badge className="bg-rose-100 text-rose-700 hover:bg-rose-100 rounded-full"><AlertCircle className="h-3 w-3 mr-1" />Failed</Badge>;
+    case "logout":
+      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 rounded-full"><Clock className="h-3 w-3 mr-1" />Logout</Badge>;
     default:
-      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 rounded-full">{status}</Badge>;
+      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 rounded-full">{status.replace('_', ' ')}</Badge>;
   }
 }
 
