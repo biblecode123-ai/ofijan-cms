@@ -313,6 +313,24 @@ export interface AdminStatsData {
   scholarships: { count: number; percentage: number; vs_last_month: string };
 }
 
+// Detailed Analytics - temporal and categorical
+export interface DetailedAnalyticsData {
+  attempts: {
+    daily: number;
+    weekly: number;
+    monthly: number;
+    lifetime: number;
+  };
+  categories: Array<{
+    id: number;
+    name: string;
+    exam_count: number;
+    question_count: number;
+    student_engagement: number;
+    total_attempts: number;
+  }>;
+}
+
 // Legacy DashboardStats for backwards compatibility
 export interface DashboardStats {
   totalUsers: number;
@@ -1320,6 +1338,8 @@ export const contentApi = {
 export const adminApi = {
   getDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
   getStats: () => fetchApi<AdminStatsData>("/admin/stats"),
+  getDetailedAnalytics: () => fetchApi<DetailedAnalyticsData>("/admin/detailed-analytics"),
+  getRecentActivity: () => fetchApi<Activity[]>("/admin/recent-activity"),
   getAdminDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
   getQuestionStats: () => fetchApi<QuestionStats>("/questions/statistics"),
   getExamStats: () => fetchApi<ExamStats>("/exams/statistics"),
