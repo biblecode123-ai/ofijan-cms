@@ -74,7 +74,7 @@ interface KPICardProps {
 
 function KPICard({ title, value, change, icon: Icon, gradient }: KPICardProps) {
   const isPositive = change !== undefined && change > 0;
-  
+
   return (
     <Card className="relative overflow-hidden rounded-xl border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white">
       <div className={`absolute inset-0 opacity-5 ${gradient}`} />
@@ -138,7 +138,7 @@ function formatTimeAgo(dateString: string): string {
   const date = new Date(dateString);
   const now = new Date();
   const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-  
+
   if (seconds < 60) return "Just now";
   if (seconds < 3600) return `${Math.floor(seconds / 60)} mins ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
@@ -156,6 +156,17 @@ export default function AdminDashboard() {
   const [users, setUsers] = useState<any[]>([]);
   const [exams, setExams] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notificationCount, setNotificationCount] = useState(3);
+  const [notifications, setNotifications] = useState([
+    { id: 1, message: "New user registered", time: "2 minutes ago" },
+    { id: 2, message: "Exam published", time: "15 minutes ago" },
+    { id: 3, message: "Scholarship application received", time: "1 hour ago" },
+  ]);
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState("");
+  const [itemsPerPage, setItemsPerPage] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [studentActivities, setStudentActivities] = useState<any[]>([]);
 
   // Close sidebar on outside click (mobile)
   useEffect(() => {
@@ -220,34 +231,34 @@ export default function AdminDashboard() {
   const calculateUserGrowthData = () => {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const currentMonth = new Date().getMonth();
-    
+
     const last6Months: string[] = [];
     for (let i = 5; i >= 0; i--) {
       const monthIndex = (currentMonth - i + 12) % 12;
       last6Months.push(months[monthIndex]);
     }
-    
+
     const result = last6Months.map(month => ({
       month,
       students: 0,
       engagement: Math.floor(Math.random() * 30) + 70,
     }));
-    
+
     if (!users || users.length === 0) return result;
-    
+
     users.forEach((user: any) => {
       const createdAt = user.created_at;
       if (!createdAt) return;
-      
+
       const userDate = new Date(createdAt);
       const userMonth = months[userDate.getMonth()];
       const monthIndex = last6Months.indexOf(userMonth);
-      
+
       if (monthIndex !== -1) {
         result[monthIndex].students++;
       }
     });
-    
+
     return result;
   };
 
@@ -317,7 +328,7 @@ export default function AdminDashboard() {
           {/* Right Section */}
           <div className="flex items-center gap-3">
             {/* Notification Bell */}
-            <Button variant="ghost" size="icon" className="relative rounded-xl">
+            <Button variant="ghost" size="icon" className="relative rounded-xl" onClick={() => setNotificationOpen(!notificationOpen)}>
               <Bell className="h-5 w-5 text-slate-600" />
               <span className="absolute top-1 right-1 h-2.5 w-2.5 bg-red-500 rounded-full border-2 border-white" />
             </Button>
@@ -325,16 +336,67 @@ export default function AdminDashboard() {
             {/* User Profile Dropdown */}
             <div className="flex items-center gap-3 pl-3 border-l border-slate-200">
               <div className="hidden sm:block text-right">
-                <p className="text-sm font-semibold text-slate-900">Admin User</p>
-                <p className="text-xs text-slate-500">Chief Technology Officer</p>
               </div>
               <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-[#4F46E5] to-[#8B5CF6] flex items-center justify-center text-white font-bold shadow-lg">
-                AU
               </div>
             </div>
           </div>
         </div>
       </header>
+
+      {/* Notification Dropdown */}
+      <div className="fixed top-16 right-4 z-50 w-64">
+        <div className={`relative z-50 ${notificationOpen ? 'block' : 'hidden'}`}>
+          <div className="bg-white rounded-lg shadow-lg border border-slate-200">
+            <div className="px-4 py-3 border-b border-slate-200">
+              <p className="font-semibold text-slate-900">Notifications</p>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="float-right text-slate-500 hover:text-slate-700"
+                onClick={() => setNotificationOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="space-y-2">
+              {notifications.map((notification) => (
+                <div key={notification.id} className="px-4 py-3 hover:bg-slate-50 transition-colors">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-slate-900">{notification.message}</p>
+                      <p className="text-xs text-slate-500">{notification.time}</p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {notifications.length === 0 && (
+                <div className="px-4 py-4 text-center text-slate-500">
+                  No notifications
+                </div>
+              )}
+            </div>
+            <div className="px-4 py-3 border-t border-slate-200">
+              <Button
+                className="w-full text-left text-sm font-medium text-[#4F46E5]"
+                onClick={() => {
+                  // Mark all as read
+                  setNotificationCount(0);
+                }}
+              >
+                Mark all as read
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Main Dashboard Content */}
       <main className="p-4 md:p-6 lg:p-8">
@@ -399,12 +461,12 @@ export default function AdminDashboard() {
                   <AreaChart data={calculateUserGrowthData()}>
                     <defs>
                       <linearGradient id="colorStudents" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#4F46E5" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#4F46E5" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="colorEngagement" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#10B981" stopOpacity={0}/>
+                        <stop offset="5%" stopColor="#10B981" stopOpacity={0.3} />
+                        <stop offset="95%" stopColor="#10B981" stopOpacity={0} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -484,14 +546,14 @@ export default function AdminDashboard() {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center">
                     <span className="text-4xl font-bold text-slate-900">
-                      {totalStudents > 0 
-                        ? ((dashboardData?.active_students || 0) / totalStudents * 100).toFixed(1) 
+                      {totalStudents > 0
+                        ? ((dashboardData?.active_students || 0) / totalStudents * 100).toFixed(1)
                         : '0'}%
                     </span>
                     <span className="text-sm text-slate-500">Active Students</span>
                   </div>
                 </div>
-                
+
                 {/* Additional Stats */}
                 <div className="grid grid-cols-2 gap-4 w-full mt-6">
                   <div className="text-center p-3 bg-slate-50 rounded-xl">
@@ -536,8 +598,8 @@ export default function AdminDashboard() {
                 <tbody>
                   {recentActivity.length > 0 ? (
                     recentActivity.map((activity, index) => (
-                      <tr 
-                        key={activity.id} 
+                      <tr
+                        key={activity.id}
                         className={`border-b border-slate-50 hover:bg-slate-50/50 transition-colors ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/30'}`}
                       >
                         <td className="py-4 px-4">
