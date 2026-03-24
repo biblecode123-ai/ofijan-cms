@@ -51,9 +51,9 @@ export default function StudentActivitiesPage() {
       if (data) {
         setStats({
           total: data.total_activities || 0,
-          today: data.activities_by_type?.find((t: any) => t.activity_type === 'login')?.count || 0, // Fallback placeholder
-          examsStarted: data.activities_by_type?.find((t: any) => t.activity_type.includes('exam_start'))?.count || 0,
-          quizzesCompleted: data.activities_by_type?.find((t: any) => t.activity_type.includes('quiz_submit'))?.count || 0
+          today: data.today_activities || 0,
+          examsStarted: data.exams_started || 0,
+          quizzesCompleted: data.quizzes_done || 0
         });
       }
     } catch (error) {
