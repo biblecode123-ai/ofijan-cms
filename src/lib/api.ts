@@ -732,6 +732,14 @@ export const examApi = {
       method: "POST",
       body: JSON.stringify({ last_sync_time: lastSyncTime })
     }),
+
+  // ============ EXAM STATUS ============
+  activate: (id: number) =>
+    fetchApi<any>(`/exams/${id}/activate`, { method: "POST" }),
+  deactivate: (id: number) =>
+    fetchApi<any>(`/exams/${id}/deactivate`, { method: "POST" }),
+  toggleStatus: (id: number) =>
+    fetchApi<any>(`/exams/${id}/toggle-status`, { method: "POST" }),
 };
 
 // ============ EXAM QUESTIONS ============

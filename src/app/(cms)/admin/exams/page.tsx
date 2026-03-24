@@ -397,11 +397,11 @@ export default function AdminExamsPage() {
       </div>
 
       {/* Category Tabs */}
-      <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-6">
-        <div className="flex items-center justify-between mb-4">
+      <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
+        <div className="flex items-center justify-between">
           <TabsList className="bg-slate-100 p-1 flex-wrap h-auto">
             <TabsTrigger value="all" className="px-4 py-2">
-              All Exams
+              All Categories
             </TabsTrigger>
             {categories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
@@ -410,40 +410,36 @@ export default function AdminExamsPage() {
             ))}
           </TabsList>
         </div>
+      </Tabs>
 
-        {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input
-              placeholder="Search exams..."
-              value={searchQuery}
-              onChange={(e) => handleSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <select
-            className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-            value={typeFilter}
-            onChange={(e) => handleTypeFilter(e.target.value)}
-          >
-            <option value="">All Types</option>
-            <option value="normal">Normal</option>
-            <option value="gaming">Gaming</option>
-            <option value="daily_quiz">Daily Quiz</option>
-          </select>
+      {/* Exam Type Tabs */}
+      <Tabs 
+        value={typeFilter || "all"} 
+        onValueChange={(val) => handleTypeFilter(val === "all" ? "" : val)} 
+        className="mb-6"
+      >
+        <div className="flex items-center justify-between">
+          <TabsList className="bg-slate-100 p-1">
+            <TabsTrigger value="all" className="px-4 py-2 flex items-center gap-2">
+              <ListFilter className="h-4 w-4" />
+              All Types
+            </TabsTrigger>
+            <TabsTrigger value="normal" className="px-4 py-2">Normal</TabsTrigger>
+            <TabsTrigger value="gaming" className="px-4 py-2">Gaming</TabsTrigger>
+            <TabsTrigger value="daily_quiz" className="px-4 py-2">Daily Quiz</TabsTrigger>
+          </TabsList>
           {(searchQuery || categoryFilter || typeFilter) && (
-            <Button variant="outline" onClick={handleClearFilters}>
+            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
               Clear Filters
             </Button>
           )}
         </div>
 
-        <TabsContent value={activeTab} className="mt-0">
+        <TabsContent value={typeFilter || "all"} className="mt-4">
           <AdminDataTable
-            title={activeTab === "all" ? "All Exams" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
-            description="Manage exam library"
-            columns={columns}
+            title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
+            description={`Showing ${typeFilter || 'all'} exams`}
+            columns={columns.filter(col => col.key !== 'points_per_question' && col.key !== 'actions')}
             data={exams}
             loading={loading}
             error={error}
@@ -453,8 +449,10 @@ export default function AdminExamsPage() {
             searchPlaceholder="Search exams..."
             onAdd={() => setIsCreateDialogOpen(true)}
             addLabel="Create Exam"
+            onEdit={handleEdit}
+            onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
             onDelete={handleDelete}
-            emptyMessage="No exams found"
+            emptyMessage="No exams found matching your filters"
           />
         </TabsContent>
       </Tabs>
