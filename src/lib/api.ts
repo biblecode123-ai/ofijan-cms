@@ -1333,8 +1333,7 @@ export const contentApi = {
   getDailyQuizQuestions: () => fetchApi<any[]>("/content/daily-quiz-questions"),
 };
 
-// ============ ADMIN DASHBOARD ============
-
+// ============ ADMIN DASHBOARD API ============
 export const adminApi = {
   getDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
   getStats: () => fetchApi<AdminStatsData>("/admin/stats"),
@@ -1380,7 +1379,7 @@ export const adminApi = {
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
-};
+} as const;
 
 // ============ ENCODER DASHBOARD ============
 
