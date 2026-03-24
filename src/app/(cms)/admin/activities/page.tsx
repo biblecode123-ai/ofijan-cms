@@ -325,7 +325,6 @@ export default function StudentActivitiesPage() {
           Reset All
         </Button>
       </div>
- village
 
       <AdminDataTable
         title="Activity Logs"
