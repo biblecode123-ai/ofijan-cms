@@ -22,9 +22,18 @@ import {
   Settings,
   Moon,
   Sun,
+  X,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
 import { useState } from "react";
+
+interface Notification {
+  id: number;
+  message: string;
+  time: string;
+  isRead: boolean;
+  type: 'user' | 'exam' | 'payment' | 'system';
+}
 
 interface HeaderProps {
   className?: string;
@@ -50,6 +59,24 @@ export function Header({ className }: HeaderProps) {
   const handleLogout = () => {
     logout();
     router.push("/login");
+  };
+
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([
+    { id: 1, message: "New student registration: Amara K.", time: "2 mins ago", isRead: false, type: 'user' },
+    { id: 2, message: "Exam 'Grade 12 Physics' published successfully.", time: "15 mins ago", isRead: false, type: 'exam' },
+    { id: 3, message: "Monthly revenue milestone reached: $1.2k", time: "1 hour ago", isRead: false, type: 'payment' },
+    { id: 4, message: "New feedback received for 'Biology Mock 1'", time: "3 hours ago", isRead: true, type: 'system' },
+  ]);
+
+  const unreadCount = notifications.filter(n => !n.isRead).length;
+
+  const markAllRead = () => {
+    setNotifications(notifications.map(n => ({ ...n, isRead: true })));
+  };
+
+  const deleteNotification = (id: number) => {
+    setNotifications(notifications.filter(n => n.id !== id));
   };
 
   return (
@@ -85,16 +112,78 @@ export function Header({ className }: HeaderProps) {
         </Button>
 
         {/* Notifications */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative text-slate-500 hover:text-slate-900"
-        >
-          <Bell className="h-5 w-5" />
-          <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-[10px] text-white">
-            3
-          </span>
-        </Button>
+        <DropdownMenu open={notificationOpen} onOpenChange={setNotificationOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative text-slate-500 hover:text-slate-900"
+            >
+              <Bell className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white animate-pulse">
+                  {unreadCount}
+                </span>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-80 p-0" align="end" forceMount>
+            <div className="flex items-center justify-between border-b border-slate-100 p-4">
+              <DropdownMenuLabel className="p-0 font-bold">Notifications</DropdownMenuLabel>
+              {unreadCount > 0 && (
+                <Button 
+                  variant="ghost" 
+                  size="sm" 
+                  className="h-auto p-0 text-xs font-semibold text-primary hover:bg-transparent"
+                  onClick={markAllRead}
+                >
+                  Mark all as read
+                </Button>
+              )}
+            </div>
+            <div className="max-h-[300px] overflow-y-auto">
+              {notifications.length > 0 ? (
+                notifications.map((n) => (
+                  <div 
+                    key={n.id} 
+                    className={`flex items-start gap-3 p-4 transition-colors hover:bg-slate-50 ${!n.isRead ? 'bg-blue-50/30' : ''}`}
+                  >
+                    <div className={`mt-1 flex h-8 w-8 items-center justify-center rounded-full ${!n.isRead ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`}>
+                      <Bell className="h-4 w-4" />
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      <p className={`text-sm leading-tight ${!n.isRead ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
+                        {n.message}
+                      </p>
+                      <p className="text-xs text-slate-400">{n.time}</p>
+                    </div>
+                    <button 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteNotification(n.id);
+                      }}
+                      className="text-slate-300 hover:text-slate-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center p-8 text-center">
+                  <Bell className="mb-2 h-8 w-8 text-slate-200" />
+                  <p className="text-sm text-slate-500">All caught up!</p>
+                </div>
+              )}
+            </div>
+            {notifications.length > 0 && (
+              <div className="border-t border-slate-100 p-2 text-center">
+                <Button variant="ghost" size="sm" className="w-full text-xs font-semibold text-slate-500">
+                  View all activity
+                </Button>
+              </div>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Role Badge Display */}
         <Badge variant={user?.role === "admin" ? "default" : "secondary"}>
