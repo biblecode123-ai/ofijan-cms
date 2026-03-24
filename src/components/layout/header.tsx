@@ -74,7 +74,7 @@ export function Header({ className }: HeaderProps) {
       if (response && response.data) {
         setNotifications(response.data);
       }
-      
+
       const countRes = await notificationApi.getUnreadCount();
       if (countRes) {
         setUnreadCount(countRes.unread_count);
@@ -87,7 +87,7 @@ export function Header({ className }: HeaderProps) {
   useEffect(() => {
     if (user) {
       fetchNotifications();
-      
+
       // Optional: Refresh count every 2 minutes
       const interval = setInterval(fetchNotifications, 120000);
       return () => clearInterval(interval);
@@ -169,9 +169,9 @@ export function Header({ className }: HeaderProps) {
             <div className="flex items-center justify-between border-b border-slate-100 p-4">
               <DropdownMenuLabel className="p-0 font-bold">Notifications</DropdownMenuLabel>
               {unreadCount > 0 && (
-                <Button 
-                  variant="ghost" 
-                  size="sm" 
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className="h-auto p-0 text-xs font-semibold text-primary hover:bg-transparent"
                   onClick={markAllRead}
                 >
@@ -182,8 +182,8 @@ export function Header({ className }: HeaderProps) {
             <div className="max-h-[300px] overflow-y-auto">
               {notifications.length > 0 ? (
                 notifications.map((n) => (
-                  <div 
-                    key={n.id} 
+                  <div
+                    key={n.id}
                     onClick={() => !n.is_read && markAsRead(n.id)}
                     className={`flex items-start gap-3 p-4 transition-colors hover:bg-slate-50 cursor-pointer ${!n.is_read ? 'bg-blue-50/30' : ''}`}
                   >
@@ -197,7 +197,7 @@ export function Header({ className }: HeaderProps) {
                       <p className="text-xs text-slate-500 leading-snug">{n.message}</p>
                       <p className="text-[10px] text-slate-400">{n.time_ago}</p>
                     </div>
-                    <button 
+                    <button
                       onClick={(e) => {
                         e.stopPropagation();
                         deleteNotification(n.id);
