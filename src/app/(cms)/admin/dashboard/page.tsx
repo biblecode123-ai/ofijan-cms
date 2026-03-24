@@ -311,26 +311,15 @@ export default function AdminDashboard() {
             {isSidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </Button>
 
-          {/* Search Bar */}
-          <div className="flex-1 max-w-md mx-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <Input
-                type="text"
-                placeholder="Search students, exams, results..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-slate-50 border-slate-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-[#4F46E5] focus:ring-offset-0 h-10"
-              />
-            </div>
-          </div>
 
           {/* Right Section */}
           <div className="flex items-center gap-3">
             {/* Notification Bell */}
             <Button variant="ghost" size="icon" className="relative rounded-xl" onClick={() => setNotificationOpen(!notificationOpen)}>
               <Bell className="h-5 w-5 text-slate-600" />
-              <span className="absolute top-1 right-1 h-2.5 w-2.5 bg-red-500 rounded-full border-2 border-white" />
+              {notificationCount > 0 && (
+                <span className="absolute top-1 right-1 h-2.5 w-2.5 bg-red-500 rounded-full border-2 border-white" />
+              )}
             </Button>
 
             {/* User Profile Dropdown */}
