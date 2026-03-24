@@ -1252,6 +1252,20 @@ export const notificationApi = {
 
 // ============ BLOG / POSTS ============
 
+export interface Author {
+  id: number;
+  name: string;
+  email: string;
+  avatar?: string;
+  bio?: string;
+}
+
+export interface PostTag {
+  id: number;
+  name: string;
+  slug: string;
+}
+
 export interface Post {
   id: number;
   title: string;
@@ -1260,21 +1274,22 @@ export interface Post {
   excerpt?: string;
   featured_image?: string;
   category_id: number;
+  category?: PostCategory;
   author_id: number;
+  author?: Author;
   status: "draft" | "published";
   published_at?: string;
   references?: string;
   created_at: string;
   updated_at: string;
+  // Additional properties for detail view
+  read_time?: number;
+  tags?: PostTag[];
+  view_count?: number;
+  comment_count?: number;
 }
 
 export interface PostCategory {
-  id: number;
-  name: string;
-  slug: string;
-}
-
-export interface PostTag {
   id: number;
   name: string;
   slug: string;
@@ -1352,6 +1367,14 @@ export const blogApi = {
   updateMedia: (id: number, data: any) =>
     fetchApi<any>(`/post-media/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteMedia: (id: number) => fetchApi<void>(`/post-media/${id}`, { method: "DELETE" }),
+
+  // AI Features
+  generateSummary: (postId: number) =>
+    fetchApi<{ summary: string }>(`/posts/${postId}/ai/summary`, { method: "POST" }),
+  generateStudyQuestions: (postId: number) =>
+    fetchApi<{ questions: string[] }>(`/posts/${postId}/ai/questions`, { method: "POST" }),
+  askAI: (postId: number, question: string) =>
+    fetchApi<{ answer: string }>(`/posts/${postId}/ai/ask`, { method: "POST", body: JSON.stringify({ question }) }),
 };
 
 // ============ CONTENT VIEWING (SHARED) ============
