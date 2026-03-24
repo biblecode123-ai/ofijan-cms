@@ -207,9 +207,17 @@ export default function AdminDashboard() {
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
         setDashboardData(dashboard);
-        setStatsData(stats?.success ? stats.data : stats);
-        setDetailedAnalytics(detailed?.success ? detailed.data : detailed);
-        setRecentActivity(activity || []);
+        
+        // Handle potential wrapped response from Laravel/API
+        if (stats) {
+          setStatsData((stats as any).success ? (stats as any).data : stats);
+        }
+        
+        if (detailed) {
+          setDetailedAnalytics((detailed as any).success ? (detailed as any).data : detailed);
+        }
+        
+        setRecentActivity((activity || []) as any);
         setUsers(usersData || []);
         setExams(examsData || []);
 
