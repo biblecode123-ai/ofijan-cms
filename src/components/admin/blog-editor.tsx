@@ -387,7 +387,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     size="sm"
                     onClick={handleOptimizeTitle}
                     disabled={aiLoading || !formData.title}
-                    className="gap-2 text-primary border-primary/20 hover:bg-primary/5 h-8"
+                    className="gap-2 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
                   >
                     <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
                     {aiLoading ? "Optimizing..." : "AI Title"}
@@ -427,7 +427,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                       size="sm"
                       onClick={handleFixGrammar}
                       disabled={aiLoading || !formData.content}
-                      className="gap-1 text-primary border-primary/20 hover:bg-primary/5 h-8"
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
                       title="Fix Grammar & Spelling"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
@@ -439,7 +439,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                       size="sm"
                       onClick={handleValidateContent}
                       disabled={aiLoading || !formData.title || !formData.content}
-                      className="gap-1 text-primary border-primary/20 hover:bg-primary/5 h-8"
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
                       title="Validate Originality & Value"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
@@ -451,7 +451,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                       size="sm"
                       onClick={handleEnhanceContent}
                       disabled={aiLoading || !formData.content}
-                      className="gap-1 text-primary border-primary/20 hover:bg-primary/5 h-8"
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
                     >
                       <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
                       {aiLoading ? "Enhancing..." : "Enhance"}

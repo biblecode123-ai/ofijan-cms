@@ -4,6 +4,12 @@
 
 @layer base {
   :root {
+    /* Brand Colors - Change these to update brand theme */
+    /* Main Trade Color: #594fb6 (Purple/Violet) */
+    --tade-color: 252 59% 60%;
+    --tade-color-hover: 252 59% 50%;
+    --tade-color-light: 252 59% 90%;
+
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --card: 217 91% 29%;
@@ -42,6 +48,11 @@
   }
 
   .dark {
+    /* Brand Colors - Dark mode */
+    --tade-color: 252 59% 70%;
+    --tade-color-hover: 252 59% 60%;
+    --tade-color-light: 252 59% 25%;
+
     --background: 222.2 84% 4.9%;
     --foreground: 210 40% 98%;
     --card: 222.2 84% 4.9%;
