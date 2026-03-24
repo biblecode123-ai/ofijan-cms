@@ -25,14 +25,17 @@ import {
   X,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { notificationApi } from "@/lib/api";
 
 interface Notification {
   id: number;
+  title: string;
   message: string;
-  time: string;
-  isRead: boolean;
-  type: 'user' | 'exam' | 'payment' | 'system';
+  type: 'info' | 'success' | 'warning' | 'danger';
+  is_read: boolean;
+  time_ago: string;
+  data?: any;
 }
 
 interface HeaderProps {
@@ -62,21 +65,66 @@ export function Header({ className }: HeaderProps) {
   };
 
   const [notificationOpen, setNotificationOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([
-    { id: 1, message: "New student registration: Amara K.", time: "2 mins ago", isRead: false, type: 'user' },
-    { id: 2, message: "Exam 'Grade 12 Physics' published successfully.", time: "15 mins ago", isRead: false, type: 'exam' },
-    { id: 3, message: "Monthly revenue milestone reached: $1.2k", time: "1 hour ago", isRead: false, type: 'payment' },
-    { id: 4, message: "New feedback received for 'Biology Mock 1'", time: "3 hours ago", isRead: true, type: 'system' },
-  ]);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
 
-  const unreadCount = notifications.filter(n => !n.isRead).length;
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const response = await notificationApi.getAll();
+      if (response && response.data) {
+        setNotifications(response.data);
+      }
+      
+      const countRes = await notificationApi.getUnreadCount();
+      if (countRes) {
+        setUnreadCount(countRes.unread_count);
+      }
+    } catch (error) {
+      console.error("Failed to fetch notifications:", error);
+    }
+  }, []);
 
-  const markAllRead = () => {
-    setNotifications(notifications.map(n => ({ ...n, isRead: true })));
+  useEffect(() => {
+    if (user) {
+      fetchNotifications();
+      
+      // Optional: Refresh count every 2 minutes
+      const interval = setInterval(fetchNotifications, 120000);
+      return () => clearInterval(interval);
+    }
+  }, [user, fetchNotifications]);
+
+  const markAllRead = async () => {
+    try {
+      await notificationApi.markAllAsRead();
+      setNotifications(notifications.map(n => ({ ...n, is_read: true })));
+      setUnreadCount(0);
+    } catch (error) {
+      console.error("Failed to mark all as read:", error);
+    }
   };
 
-  const deleteNotification = (id: number) => {
-    setNotifications(notifications.filter(n => n.id !== id));
+  const markAsRead = async (id: number) => {
+    try {
+      await notificationApi.markAsRead(id);
+      setNotifications(notifications.map(n => n.id === id ? { ...n, is_read: true } : n));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+    } catch (error) {
+      console.error("Failed to mark as read:", error);
+    }
+  };
+
+  const deleteNotification = async (id: number) => {
+    try {
+      await notificationApi.delete(id);
+      const wasUnread = notifications.find(n => n.id === id)?.is_read === false;
+      setNotifications(notifications.filter(n => n.id !== id));
+      if (wasUnread) {
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      }
+    } catch (error) {
+      console.error("Failed to delete notification:", error);
+    }
   };
 
   return (
@@ -136,16 +184,18 @@ export function Header({ className }: HeaderProps) {
                 notifications.map((n) => (
                   <div 
                     key={n.id} 
-                    className={`flex items-start gap-3 p-4 transition-colors hover:bg-slate-50 ${!n.isRead ? 'bg-blue-50/30' : ''}`}
+                    onClick={() => !n.is_read && markAsRead(n.id)}
+                    className={`flex items-start gap-3 p-4 transition-colors hover:bg-slate-50 cursor-pointer ${!n.is_read ? 'bg-blue-50/30' : ''}`}
                   >
-                    <div className={`mt-1 flex h-8 w-8 items-center justify-center rounded-full ${!n.isRead ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`}>
+                    <div className={`mt-1 flex h-8 w-8 items-center justify-center rounded-full ${!n.is_read ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`}>
                       <Bell className="h-4 w-4" />
                     </div>
                     <div className="flex-1 space-y-1">
-                      <p className={`text-sm leading-tight ${!n.isRead ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
-                        {n.message}
+                      <p className={`text-sm leading-tight ${!n.is_read ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
+                        {n.title}
                       </p>
-                      <p className="text-xs text-slate-400">{n.time}</p>
+                      <p className="text-xs text-slate-500 leading-snug">{n.message}</p>
+                      <p className="text-[10px] text-slate-400">{n.time_ago}</p>
                     </div>
                     <button 
                       onClick={(e) => {

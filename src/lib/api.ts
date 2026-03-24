@@ -1241,6 +1241,15 @@ export const studentActivityLogApi = {
   getDashboard: () => fetchApi<any>("/student-activity-logs/dashboard"),
 };
 
+// ============ NOTIFICATIONS ============
+export const notificationApi = {
+  getAll: () => fetchApi<any>("/notifications"),
+  getUnreadCount: () => fetchApi<{ unread_count: number }>("/notifications/unread-count"),
+  markAsRead: (id: number) => fetchApi<any>(`/notifications/${id}/mark-as-read`, { method: "PUT" }),
+  markAllAsRead: () => fetchApi<any>("/notifications/mark-all-as-read", { method: "PUT" }),
+  delete: (id: number) => fetchApi<any>(`/notifications/${id}`, { method: "DELETE" }),
+};
+
 // ============ BLOG / POSTS ============
 
 export interface Post {
