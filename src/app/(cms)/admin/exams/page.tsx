@@ -303,77 +303,12 @@ export default function AdminExamsPage() {
       ),
     },
     {
-      key: "category_id",
-      header: "Category",
-      render: (e) => (
-        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-          {e.category?.name || e.category?.category_name || `ID: ${e.category_id}`}
-        </Badge>
-      ),
-    },
-    {
-      key: "exam_type",
-      header: "Type",
-      render: (e) => (
-        <Badge variant="outline" className="capitalize">
-          {e.exam_type}
-        </Badge>
-      ),
-    },
-    {
-      key: "total_time",
-      header: "Duration",
-      render: (e) => (
-        <span className="text-slate-600">{e.total_time} min</span>
-      ),
-    },
-    {
-      key: "points_per_question",
-      header: "Points",
-      render: (e) => (
-        <span className="text-slate-600">{e.points_per_question || 1}</span>
-      ),
-    },
-    {
       key: "is_active",
       header: "Status",
-      render: (e) => (
-        <Badge className={e.is_active ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-700"}>
-          {e.is_active ? "Active" : "Inactive"}
+      render: () => (
+        <Badge className="bg-green-100 text-green-700">
+          Active
         </Badge>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (e) => (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
-            className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-            title="View Questions"
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleEdit(e)}
-            className="h-8 w-8 p-0"
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDelete(e)}
-            className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
       ),
     },
   ];
@@ -439,7 +374,7 @@ export default function AdminExamsPage() {
           <AdminDataTable
             title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
             description={`Showing ${typeFilter || 'all'} exams`}
-            columns={columns.filter(col => col.key !== 'points_per_question' && col.key !== 'actions')}
+            columns={columns}
             data={exams}
             loading={loading}
             error={error}

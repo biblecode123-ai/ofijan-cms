@@ -1207,7 +1207,22 @@ export interface StudentActivityLog {
 }
 
 export const studentActivityLogApi = {
-  getAll: () => fetchApi<StudentActivityLog[]>("/student-activity-logs"),
+  getAll: (params?: { page?: number; limit?: number; start?: string; end?: string; type?: string; query?: string }) => {
+    const queryParams = new URLSearchParams();
+    if (params) {
+      if (params.page) {
+        queryParams.append("page", params.page.toString());
+        queryParams.append("paginate", "true");
+      }
+      if (params.limit) queryParams.append("per_page", params.limit.toString());
+      if (params.start) queryParams.append("start_date", params.start);
+      if (params.end) queryParams.append("end_date", params.end);
+      if (params.type) queryParams.append("activity_type", params.type);
+      if (params.query) queryParams.append("query", params.query);
+    }
+    const queryString = queryParams.toString();
+    return fetchApi<any>(`/student-activity-logs${queryString ? `?${queryString}` : ""}`);
+  },
   getById: (id: number) => fetchApi<StudentActivityLog>(`/student-activity-logs/${id}`),
   create: (data: Partial<StudentActivityLog>) =>
     fetchApi<StudentActivityLog>("/student-activity-logs", { method: "POST", body: JSON.stringify(data) }),
