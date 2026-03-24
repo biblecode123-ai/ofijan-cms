@@ -32,6 +32,7 @@ interface QuestionExplanationProps {
         isCorrect: boolean;
     }>;
     explanation?: string;
+    initialExplanation?: string;
     onRegenerate?: () => void;
 }
 
@@ -156,8 +157,8 @@ export function AIExplanation({
                                     variant={selectedLevel === level.id ? "default" : "outline"}
                                     size="sm"
                                     className={`gap-1 ${selectedLevel === level.id
-                                            ? "bg-violet-600 hover:bg-violet-700"
-                                            : "border-violet-200 hover:bg-violet-50"
+                                        ? "bg-violet-600 hover:bg-violet-700"
+                                        : "border-violet-200 hover:bg-violet-50"
                                         }`}
                                     onClick={() => {
                                         setSelectedLevel(level.id);
