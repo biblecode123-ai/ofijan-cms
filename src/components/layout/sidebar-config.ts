@@ -178,7 +178,6 @@ export const encoderSidebarConfig: SidebarConfig = [
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
-          { title: "Leaderboard", href: "/encoder/leaderboard", icon: Trophy },
         ],
       },
     ],
@@ -212,7 +211,24 @@ export const encoderSidebarConfig: SidebarConfig = [
             icon: ClipboardCheck,
             children: [
               { title: "Browse Quizzes", href: "/encoder/quizzes", icon: List },
-              { title: "Create Quiz", href: "/encoder/quizzes/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Scholarship Management",
+        items: [
+          {
+            title: "Scholarships",
+            href: "/encoder/scholarships",
+            icon: GraduationCap,
+            children: [
+              { title: "Browse Scholarships", href: "/encoder/scholarships", icon: List },
+              { title: "Create Scholarship", href: "/encoder/scholarships/create", icon: PlusCircle },
             ],
           },
         ],
@@ -233,7 +249,6 @@ export const encoderSidebarConfig: SidebarConfig = [
               { title: "Create Post", href: "/encoder/blog/create", icon: PlusCircle },
             ],
           },
-          { title: "Content Library", href: "/encoder/library", icon: Bookmark },
         ],
       },
     ],
