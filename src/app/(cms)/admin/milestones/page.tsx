@@ -527,7 +527,7 @@ export default function AdminMilestonesPage() {
             title="All Milestones"
             description="All encoder milestones"
             columns={columns}
-            data={activeTab === "all" ? paginatedData : []}
+            data={paginatedData}
             loading={loading}
             error={error}
             pagination={{
@@ -550,7 +550,7 @@ export default function AdminMilestonesPage() {
             title="Active Milestones"
             description="Currently running milestones"
             columns={columns}
-            data={activeTab === "active" ? paginatedData : []}
+            data={paginatedData}
             loading={loading}
             error={error}
             pagination={{
@@ -573,7 +573,7 @@ export default function AdminMilestonesPage() {
             title="Completed Milestones"
             description="Successfully achieved milestones"
             columns={columns}
-            data={activeTab === "completed" ? paginatedData : []}
+            data={paginatedData}
             loading={loading}
             error={error}
             pagination={{
@@ -596,7 +596,7 @@ export default function AdminMilestonesPage() {
             title="Failed Milestones"
             description="Missed target milestones"
             columns={columns}
-            data={activeTab === "failed" ? paginatedData : []}
+            data={paginatedData}
             loading={loading}
             error={error}
             pagination={{
