@@ -7,7 +7,6 @@ import {
   FileText,
   GraduationCap,
   BookOpen,
-  Send,
   Trophy,
   Zap,
   Megaphone,
@@ -86,6 +85,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Scholarships", href: "/admin/scholarships", icon: List },
               { title: "Create Scholarship", href: "/admin/scholarships/create", icon: PlusCircle },
+              { title: "Scholarship Preference", href: "/admin/scholarships/preferences", icon: Settings },
             ],
           },
         ],
@@ -115,15 +115,6 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Marketing",
         items: [
-          {
-            title: "Telegram Campaigns",
-            href: "/admin/telegram",
-            icon: Send,
-            children: [
-              { title: "Browse Campaigns", href: "/admin/telegram", icon: List },
-              { title: "Create Campaign", href: "/admin/telegram/create", icon: PlusCircle },
-            ],
-          },
           { title: "Ads", href: "/admin/ads", icon: Megaphone },
         ],
       },

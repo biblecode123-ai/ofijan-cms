@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { examApi, categoryApi, type ExamCategory, type Question } from "@/lib/api";
+import { examApi, categoryApi, topicApi, questionApi, type ExamCategory, type Question } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,7 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
       
+      // Try the topic-based exam API first (new API based on documentation)
       const data = await examApi.getTopicsWithCounts(categoryId || undefined);
       
       // Transform API response to topic summary
@@ -104,9 +105,37 @@ export default function AdminTopicsPage() {
       setTopics(paginatedData);
       setPagination({ page, limit: pagination.limit, total, totalPages });
     } catch (err: any) {
-      console.error("Failed to fetch topics:", err);
-      setError(err.message || "Failed to load topics");
-      setTopics([]);
+      console.warn("[Topics] Exam API failed, using fallback:", err.message);
+      
+      // Fallback: Use topicApi.getAll() if examApi fails
+      try {
+        const topicData = await topicApi.getAll();
+        const topicsList = Array.isArray(topicData) ? topicData : (topicData as any)?.data || [];
+        
+        const topicsData: TopicSummary[] = topicsList.map((t: any) => ({
+          id: t.id || t.topic_id,
+          topic_id: t.id || t.topic_id,
+          topic_name: t.topic_name || t.name || 'Unknown Topic',
+          total_questions: t.questions_count || 0,
+          total_exams: 0,
+          top_position: undefined,
+        }));
+
+        // Paginate
+        const total = topicsData.length;
+        const totalPages = Math.ceil(total / pagination.limit);
+        const paginatedData = topicsData.slice(
+          (page - 1) * pagination.limit,
+          page * pagination.limit
+        );
+
+        setTopics(paginatedData);
+        setPagination({ page, limit: pagination.limit, total, totalPages });
+      } catch (fallbackErr: any) {
+        console.error("Failed to fetch topics (fallback also failed):", fallbackErr);
+        setError(fallbackErr.message || "Failed to load topics. Please ensure the API endpoints are configured.");
+        setTopics([]);
+      }
     } finally {
       setLoading(false);
     }
@@ -139,23 +168,39 @@ export default function AdminTopicsPage() {
     try {
       setDetailLoading(true);
       
-      // Fetch questions for this topic
-      const data = await examApi.getExamQuestionsByTopic(topic.topic_id, selectedCategory || undefined);
-      
-      // Find the topic data
-      const topicData = data?.topics?.find((t: any) => t.topic_id === topic.topic_id);
-      
-      if (topicData) {
-        setSelectedTopic(topicData);
+      // Try to fetch questions for this topic using the new API
+      try {
+        const data = await examApi.getExamQuestionsByTopic(topic.topic_id, selectedCategory || undefined);
         
-        // Collect all questions from all exams
-        const allQuestions: any[] = [];
-        topicData.exams.forEach((exam: any) => {
-          if (exam.questions && exam.questions.length > 0) {
-            allQuestions.push(...exam.questions);
-          }
-        });
-        setQuestions(allQuestions);
+        // Find the topic data
+        const topicData = data?.topics?.find((t: any) => t.topic_id === topic.topic_id);
+        
+        if (topicData) {
+          setSelectedTopic(topicData);
+          
+          // Collect all questions from all exams
+          const allQuestions: any[] = [];
+          topicData.exams.forEach((exam: any) => {
+            if (exam.questions && exam.questions.length > 0) {
+              allQuestions.push(...exam.questions);
+            }
+          });
+          setQuestions(allQuestions);
+        } else {
+          setQuestions([]);
+        }
+      } catch (apiError: any) {
+        console.warn("[Topics] getExamQuestionsByTopic failed, trying fallback:", apiError.message);
+        
+        // Fallback: Get questions by topic using questionApi
+        try {
+          const questionsData = await questionApi.getByTopic(topic.topic_id);
+          const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+          setQuestions(questionsList);
+        } catch (fallbackError: any) {
+          console.error("Fallback also failed:", fallbackError);
+          setQuestions([]);
+        }
       }
     } catch (err: any) {
       console.error("Failed to fetch topic details:", err);

@@ -570,6 +570,48 @@ export default function AdminDashboard() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Topics Overview Section */}
+      {topicsData.length > 0 && (
+        <Card className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
+          <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4 flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base font-bold text-slate-900">Topics Overview</CardTitle>
+              <p className="text-xs text-slate-500">Question distribution across topics</p>
+            </div>
+            <Button 
+              variant="ghost" 
+              size="sm" 
+              className="text-xs font-bold text-primary"
+              onClick={() => window.location.href = '/admin/topics'}
+            >
+              View All Topics
+            </Button>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead>
+                  <tr className="bg-slate-50/20 text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-50">
+                    <th className="py-4 px-6">Topic Name</th>
+                    <th className="py-4 px-6">Questions</th>
+                    <th className="py-4 px-6">Exams</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-50">
+                  {topicsData.slice(0, 8).map((topic: any) => (
+                    <tr key={topic.id} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="py-4 px-6 text-sm font-bold text-slate-700">{topic.name}</td>
+                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{topic.question_count}</td>
+                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{topic.exam_count}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
