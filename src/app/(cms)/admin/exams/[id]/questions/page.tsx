@@ -2,11 +2,19 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, type ExamWithQuestions, type ExamQuestionReference } from "@/lib/api";
+import { examApi, questionApi, examQuestionApi, topicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   ChevronLeft, 
   Loader2, 
   FileQuestion, 
@@ -19,6 +27,8 @@ import {
   Trash2,
   BarChart3,
   Users,
+  FolderOpen,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -61,6 +71,15 @@ export default function ExamQuestionsViewPage() {
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
+  // Topic selector state
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const [topicQuestions, setTopicQuestions] = useState<Question[]>([]);
+  const [loadingTopicQuestions, setLoadingTopicQuestions] = useState(false);
+  const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
+  const [addingQuestions, setAddingQuestions] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -93,6 +112,79 @@ export default function ExamQuestionsViewPage() {
   useEffect(() => {
     if (examId) fetchData();
   }, [examId, fetchData]);
+
+  // Fetch topics for the selector
+  const fetchTopics = async () => {
+    try {
+      const topicsData = await topicApi.getAll();
+      setTopics(topicsData || []);
+    } catch (err) {
+      console.error("Failed to fetch topics:", err);
+    }
+  };
+
+  // Fetch questions by topic
+  const fetchQuestionsByTopic = async (topicId: number) => {
+    try {
+      setLoadingTopicQuestions(true);
+      const questions = await questionApi.getByTopic(topicId);
+      setTopicQuestions(questions || []);
+    } catch (err) {
+      console.error("Failed to fetch questions by topic:", err);
+      toast.error("Failed to load questions for this topic");
+    } finally {
+      setLoadingTopicQuestions(false);
+    }
+  };
+
+  // Open topic selector dialog
+  const handleOpenTopicSelector = async () => {
+    await fetchTopics();
+    setIsTopicDialogOpen(true);
+  };
+
+  // Handle topic selection change
+  const handleTopicChange = (topicId: number) => {
+    setSelectedTopicId(topicId);
+    if (topicId) {
+      fetchQuestionsByTopic(topicId);
+    } else {
+      setTopicQuestions([]);
+    }
+  };
+
+  // Toggle question selection
+  const toggleQuestionSelection = (questionId: number) => {
+    setSelectedQuestionIds(prev => 
+      prev.includes(questionId) 
+        ? prev.filter(id => id !== questionId)
+        : [...prev, questionId]
+    );
+  };
+
+  // Add selected questions to exam
+  const handleAddSelectedQuestions = async () => {
+    if (selectedQuestionIds.length === 0) {
+      toast.error("Please select at least one question");
+      return;
+    }
+
+    try {
+      setAddingQuestions(true);
+      await examQuestionApi.batchAddQuestions(examId, selectedQuestionIds);
+      toast.success(`${selectedQuestionIds.length} question(s) added to the exam!`);
+      setIsTopicDialogOpen(false);
+      setSelectedQuestionIds([]);
+      setSelectedTopicId(null);
+      setTopicQuestions([]);
+      fetchData();
+    } catch (err: any) {
+      console.error("Failed to add questions:", err);
+      toast.error(err.message || "Failed to add questions to exam");
+    } finally {
+      setAddingQuestions(false);
+    }
+  };
 
   const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
     if (!confirm("Are you sure you want to delete this question? This will permanently remove it.")) return;
@@ -151,6 +243,10 @@ export default function ExamQuestionsViewPage() {
           <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
             <FileQuestion className="mr-2 h-4 w-4" />
             Upload Excel
+          </Button>
+          <Button variant="outline" onClick={handleOpenTopicSelector}>
+            <FolderOpen className="mr-2 h-4 w-4" />
+            Add by Topic
           </Button>
           <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
             <Plus className="mr-2 h-4 w-4" />
@@ -352,6 +448,125 @@ export default function ExamQuestionsViewPage() {
           </Card>
         )}
       </div>
+
+      {/* Topic Selector Dialog */}
+      <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Add Questions by Topic</DialogTitle>
+            <DialogDescription>
+              Select a topic to view and add questions from that topic to this exam.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="flex-1 overflow-y-auto py-4">
+            {/* Topic Selection */}
+            <div className="mb-4">
+              <label className="text-sm font-medium text-slate-700 mb-2 block">Select Topic</label>
+              <select
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                value={selectedTopicId || ""}
+                onChange={(e) => handleTopicChange(Number(e.target.value))}
+              >
+                <option value="">Choose a topic...</option>
+                {topics.map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.topic_name || topic.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Questions List */}
+            {loadingTopicQuestions ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="ml-2 text-slate-500">Loading questions...</span>
+              </div>
+            ) : topicQuestions.length > 0 ? (
+              <div className="space-y-2">
+                <div className="text-sm text-slate-500 mb-2">
+                  {topicQuestions.length} question(s) available for this topic
+                </div>
+                {topicQuestions.map((q) => (
+                  <div
+                    key={q.id}
+                    onClick={() => toggleQuestionSelection(q.id)}
+                    className={cn(
+                      "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all",
+                      selectedQuestionIds.includes(q.id)
+                        ? "border-[#594fb6] bg-[#594fb6]/5"
+                        : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                    )}
+                  >
+                    <div className={cn(
+                      "h-5 w-5 rounded border flex items-center justify-center flex-shrink-0 mt-0.5",
+                      selectedQuestionIds.includes(q.id)
+                        ? "bg-[#594fb6] border-[#594fb6]"
+                        : "border-slate-300"
+                    )}>
+                      {selectedQuestionIds.includes(q.id) && (
+                        <Check className="h-3.5 w-3.5 text-white" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-900 line-clamp-2">
+                        {q.question_text}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Badge variant="outline" className="text-[10px] capitalize">
+                          {q.question_type?.replace("_", " ") || "MCQ"}
+                        </Badge>
+                        {q.difficulty && (
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {q.difficulty}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : selectedTopicId ? (
+              <div className="text-center py-8 text-slate-500">
+                No questions found for this topic
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                Please select a topic to view questions
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex-row justify-between items-center">
+            <div className="text-sm text-slate-500">
+              {selectedQuestionIds.length > 0 
+                ? `${selectedQuestionIds.length} question(s) selected`
+                : "No questions selected"
+              }
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setIsTopicDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button 
+                onClick={handleAddSelectedQuestions} 
+                disabled={selectedQuestionIds.length === 0 || addingQuestions}
+                className="bg-[#594fb6] hover:bg-[#594fb6]/90"
+              >
+                {addingQuestions ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Adding...
+                  </>
+                ) : (
+                  <>Add {selectedQuestionIds.length} Question(s)</>
+                )}
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
