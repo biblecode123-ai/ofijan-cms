@@ -449,10 +449,13 @@ export interface MilestoneCreatePayload {
   target_count: number;
   start_date: string;
   end_date: string;
+  period_start?: string;
+  period_end?: string;
 }
 
 export const milestoneApi = {
-  getAll: () => fetchApi<Milestone[]>("/milestones"),
+  getAll: (periodStart?: string, periodEnd?: string) => 
+    fetchApi<Milestone[]>(`/milestones?period_start=${periodStart || ''}&period_end=${periodEnd || ''}`),
   getById: (id: number) => fetchApi<Milestone>(`/milestones/${id}`),
   create: (data: MilestoneCreatePayload) =>
     fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }),

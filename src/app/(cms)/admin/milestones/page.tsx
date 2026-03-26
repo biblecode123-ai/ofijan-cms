@@ -26,7 +26,7 @@ type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
 
 const targetTypeConfig = {
-  questions: { label: "Questions", icon: FileQuestion, color: "bg-purple-500" },
+  questions: { label: "Questions", icon: FileQuestion, color: "bg-[#594fb6]" },
   exams: { label: "Exams", icon: FileText, color: "bg-orange-500" },
   quizzes: { label: "Quizzes", icon: ClipboardCheck, color: "bg-blue-500" },
   students: { label: "Students", icon: GraduationCap, color: "bg-green-500" },
@@ -63,6 +63,8 @@ export default function AdminMilestonesPage() {
     target_count: 10,
     start_date: new Date().toISOString().split("T")[0],
     end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+    period_start: new Date().toISOString().split("T")[0],
+    period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
   });
 
   const fetchEncoders = async () => {
@@ -78,7 +80,11 @@ export default function AdminMilestonesPage() {
     try {
       setLoading(true);
       setError(null);
-      const data = await milestoneApi.getAll();
+      // Get current month as default period
+      const now = new Date();
+      const periodStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
+      const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split("T")[0];
+      const data = await milestoneApi.getAll(periodStart, periodEnd);
       setMilestones(data || []);
     } catch (err: any) {
       console.error("Failed to fetch milestones:", err);
@@ -157,6 +163,8 @@ export default function AdminMilestonesPage() {
         target_count: 10,
         start_date: new Date().toISOString().split("T")[0],
         end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        period_start: new Date().toISOString().split("T")[0],
+        period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
       });
       fetchMilestones();
     } catch (err: any) {
@@ -177,8 +185,8 @@ export default function AdminMilestonesPage() {
       header: "Encoder",
       render: (milestone) => (
         <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-full bg-purple-100 flex items-center justify-center">
-            <Users className="h-4 w-4 text-purple-600" />
+          <div className="h-8 w-8 rounded-full bg-[#594fb6]/10 flex items-center justify-center">
+            <Users className="h-4 w-4 text-[#594fb6]" />
           </div>
           <div>
             <div className="font-medium text-slate-900">{milestone.encoder_name || "Unknown"}</div>
@@ -233,7 +241,7 @@ export default function AdminMilestonesPage() {
                   percentage >= 100
                     ? "bg-green-500"
                     : percentage >= 50
-                    ? "bg-purple-500"
+                    ? "bg-[#594fb6]"
                     : "bg-blue-500"
                 }`}
                 style={{ width: `${percentage}%` }}
@@ -310,7 +318,7 @@ export default function AdminMilestonesPage() {
         </div>
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
               <Plus className="mr-2 h-4 w-4" />
               Create Milestone
             </Button>
@@ -399,7 +407,7 @@ export default function AdminMilestonesPage() {
                       id="start_date"
                       type="date"
                       value={newMilestone.start_date}
-                      onChange={(e) => setNewMilestone({ ...newMilestone, start_date: e.target.value })}
+                      onChange={(e) => setNewMilestone({ ...newMilestone, start_date: e.target.value, period_start: e.target.value })}
                       required
                     />
                   </div>
@@ -409,7 +417,7 @@ export default function AdminMilestonesPage() {
                       id="end_date"
                       type="date"
                       value={newMilestone.end_date}
-                      onChange={(e) => setNewMilestone({ ...newMilestone, end_date: e.target.value })}
+                      onChange={(e) => setNewMilestone({ ...newMilestone, end_date: e.target.value, period_end: e.target.value })}
                       required
                     />
                   </div>
@@ -419,7 +427,7 @@ export default function AdminMilestonesPage() {
                 <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isCreating}>
+                <Button type="submit" disabled={isCreating} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
                   {isCreating ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -483,8 +491,8 @@ export default function AdminMilestonesPage() {
                 <p className="text-sm text-slate-500">Total</p>
                 <p className="text-2xl font-bold text-slate-900">{stats.total}</p>
               </div>
-              <div className="p-2 bg-purple-100 rounded-xl">
-                <Target className="h-5 w-5 text-purple-600" />
+              <div className="p-2 bg-[#594fb6]/10 rounded-xl">
+                <Target className="h-5 w-5 text-[#594fb6]" />
               </div>
             </div>
           </CardContent>
