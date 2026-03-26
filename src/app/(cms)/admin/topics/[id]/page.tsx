@@ -1,0 +1,341 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { topicApi, questionApi, examApi, categoryApi, type Topic, type Question } from "@/lib/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+import { 
+  ArrowLeft, 
+  Loader2, 
+  BookOpen, 
+  FileText, 
+  Tag,
+  List,
+  Grid
+} from "lucide-react";
+
+interface TopicQuestion {
+  question_id: number;
+  question_text: string;
+  question_type: string;
+  difficulty_level: string;
+  points: number;
+  exam_title?: string;
+  status?: string;
+}
+
+export default function TopicDetailPage() {
+  const params = useParams();
+  const router = useRouter();
+  const topicId = params?.id ? Number(params.id) : null;
+  
+  const [loading, setLoading] = useState(true);
+  const [topic, setTopic] = useState<Topic | null>(null);
+  const [questions, setQuestions] = useState<TopicQuestion[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  
+  // View mode
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+
+  useEffect(() => {
+    if (topicId) {
+      fetchTopicData();
+    }
+  }, [topicId]);
+
+  const fetchTopicData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      // Fetch topic details
+      const topicData = await topicApi.getById(topicId!);
+      setTopic(topicData);
+
+      // Fetch categories
+      const categoriesData = await categoryApi.getAll();
+      setCategories(categoriesData || []);
+
+      // Fetch questions for this topic using multiple methods
+      try {
+        // Try the exam API first (topic-based)
+        const examData = await examApi.getExamQuestionsByTopic(topicId!, undefined);
+        
+        if (examData?.topics && examData.topics.length > 0) {
+          const topicData = examData.topics.find((t: any) => t.topic_id === topicId);
+          
+          if (topicData && topicData.exams) {
+            const allQuestions: TopicQuestion[] = [];
+            topicData.exams.forEach((exam: any) => {
+              if (exam.questions && exam.questions.length > 0) {
+                exam.questions.forEach((q: any) => {
+                  allQuestions.push({
+                    question_id: q.question_id,
+                    question_text: q.question_text,
+                    question_type: q.question_type || 'multiple_choice',
+                    difficulty_level: q.difficulty_level || 'medium',
+                    points: q.points || 1,
+                    exam_title: exam.exam_title,
+                  });
+                });
+              }
+            });
+            setQuestions(allQuestions);
+            return;
+          }
+        }
+      } catch (examErr) {
+        console.warn("Exam API failed, trying question API:", examErr);
+      }
+
+      // Fallback: Get questions by topic
+      try {
+        const questionsData = await questionApi.getByTopic(topicId!);
+        const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+        
+        const formattedQuestions: TopicQuestion[] = questionsList.map((q: any) => ({
+          question_id: q.id || q.question_id,
+          question_text: q.question_text,
+          question_type: q.question_type || 'multiple_choice',
+          difficulty_level: q.difficulty_level || q.difficulty || 'medium',
+          points: q.points || 1,
+          exam_title: q.exam?.exam_title || q.exam_title,
+          status: q.status,
+        }));
+        
+        setQuestions(formattedQuestions);
+      } catch (qErr) {
+        console.error("Question API also failed:", qErr);
+        setQuestions([]);
+      }
+
+    } catch (err: any) {
+      console.error("Failed to fetch topic data:", err);
+      setError(err.message || "Failed to load topic details");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+          <p className="text-slate-500">Loading topic...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-4">
+          <Button variant="outline" onClick={() => router.push("/admin/topics")}>
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Topics
+          </Button>
+        </div>
+        <Card className="border-red-200 bg-red-50">
+          <CardContent className="p-6">
+            <p className="text-red-600">{error}</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button variant="outline" onClick={() => router.push("/admin/topics")}>
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Topics
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {topic?.topic_name || topic?.name || `Topic #${topicId}`}
+            </h1>
+            <p className="text-slate-500">
+              {questions.length} questions found
+              {topic?.category_id && categories.find(c => c.id === topic.category_id) && (
+                <span className="ml-2">
+                  • Category: {categories.find(c => c.id === topic.category_id)?.category_name || categories.find(c => c.id === topic.category_id)?.name}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+        
+        {/* View Mode Toggle */}
+        <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1">
+          <Button
+            variant={viewMode === 'list' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setViewMode('list')}
+            className={viewMode === 'list' ? 'bg-[#594fb6]' : ''}
+          >
+            <List className="h-4 w-4" />
+          </Button>
+          <Button
+            variant={viewMode === 'grid' ? 'default' : 'ghost'}
+            size="sm"
+            onClick={() => setViewMode('grid')}
+            className={viewMode === 'grid' ? 'bg-[#594fb6]' : ''}
+          >
+            <Grid className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Topic Info Card */}
+      {topic && (
+        <Card className="border-0 shadow-sm">
+          <CardContent className="p-4">
+            <div className="flex flex-wrap items-center gap-4">
+              {topic.category_id && (
+                <div className="flex items-center gap-2">
+                  <Tag className="h-4 w-4 text-slate-400" />
+                  <span className="text-sm text-slate-600">
+                    Category: {categories.find(c => c.id === topic.category_id)?.category_name || 'Unknown'}
+                  </span>
+                </div>
+              )}
+              {topic.difficulty && (
+                <Badge variant="outline" className="capitalize">
+                  Difficulty: {topic.difficulty}
+                </Badge>
+              )}
+              {topic.is_active !== undefined && (
+                <Badge className={topic.is_active ? 'bg-green-100 text-green-700' : 'bg-slate-100 text-slate-700'}>
+                  {topic.is_active ? 'Active' : 'Inactive'}
+                </Badge>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Questions Display */}
+      {questions.length === 0 ? (
+        <Card className="border-0 shadow-sm">
+          <CardContent className="flex flex-col items-center justify-center h-64 text-slate-400">
+            <BookOpen className="h-12 w-12 mb-4" />
+            <p className="text-lg font-medium">No questions found</p>
+            <p className="text-sm">This topic doesn't have any questions yet</p>
+          </CardContent>
+        </Card>
+      ) : viewMode === 'list' ? (
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="bg-white border-b border-slate-50">
+            <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-blue-500" />
+              Questions ({questions.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50/50">
+                  <tr>
+                    <th className="text-left p-3 font-medium">ID</th>
+                    <th className="text-left p-3 font-medium">Question</th>
+                    <th className="text-left p-3 font-medium">Type</th>
+                    <th className="text-left p-3 font-medium">Difficulty</th>
+                    <th className="text-right p-3 font-medium">Points</th>
+                    <th className="text-left p-3 font-medium">Source Exam</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {questions.map((q, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="p-3 text-slate-500">#{q.question_id}</td>
+                      <td className="p-3 font-medium text-slate-900 max-w-md">
+                        {q.question_text.length > 100 ? (
+                          <span title={q.question_text}>
+                            {q.question_text.substring(0, 100)}...
+                          </span>
+                        ) : (
+                          q.question_text
+                        )}
+                      </td>
+                      <td className="p-3">
+                        <Badge variant="outline" className="capitalize">
+                          {q.question_type?.replace('_', ' ') || 'multiple_choice'}
+                        </Badge>
+                      </td>
+                      <td className="p-3">
+                        {(() => {
+                          const diff = q.difficulty_level || 'medium';
+                          const colors: Record<string, string> = {
+                            easy: 'bg-green-100 text-green-700',
+                            medium: 'bg-yellow-100 text-yellow-700',
+                            hard: 'bg-red-100 text-red-700',
+                          };
+                          return (
+                            <Badge className={colors[diff] || colors.medium}>
+                              {diff}
+                            </Badge>
+                          );
+                        })()}
+                      </td>
+                      <td className="p-3 text-right text-slate-600">{q.points}</td>
+                      <td className="p-3 text-slate-500 text-sm">{q.exam_title || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {questions.map((q, idx) => (
+            <Card key={idx} className="border-0 shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="p-4 space-y-3">
+                <div className="flex items-start justify-between">
+                  <Badge variant="outline" className="capitalize text-xs">
+                    {q.question_type?.replace('_', ' ') || 'multiple_choice'}
+                  </Badge>
+                  <span className="text-xs text-slate-400">#{q.question_id}</span>
+                </div>
+                <p className="text-sm font-medium text-slate-900 line-clamp-3">
+                  {q.question_text}
+                </p>
+                <div className="flex items-center justify-between">
+                  {(() => {
+                    const diff = q.difficulty_level || 'medium';
+                    const colors: Record<string, string> = {
+                      easy: 'bg-green-100 text-green-700',
+                      medium: 'bg-yellow-100 text-yellow-700',
+                      hard: 'bg-red-100 text-red-700',
+                    };
+                    return (
+                      <Badge className={`${colors[diff] || colors.medium} text-xs`}>
+                        {diff}
+                      </Badge>
+                    );
+                  })()}
+                  <span className="text-xs text-slate-500">{q.points} pts</span>
+                </div>
+                {q.exam_title && (
+                  <div className="flex items-center gap-1 text-xs text-slate-400">
+                    <FileText className="h-3 w-3" />
+                    <span className="truncate">{q.exam_title}</span>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
