@@ -158,6 +158,7 @@ export default function AdminDashboard() {
   const [exams, setExams] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [questions, setQuestions] = useState<any[]>([]);
+  const [topicsData, setTopicsData] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
 
@@ -180,7 +181,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -213,6 +214,10 @@ export default function AdminDashboard() {
             console.error("Questions API error:", e);
             return [];
           }),
+          examApi.getTopicsWithCounts().catch((e: Error) => {
+            console.error("Topics API error:", e);
+            return null;
+          }),
         ]);
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
@@ -232,6 +237,17 @@ export default function AdminDashboard() {
         setExams(examsData || []);
         setCategories(categoriesData || []);
         setQuestions(questionsData || []);
+        
+        // Process topics data
+        if (topicsResponse && topicsResponse.topics) {
+          const processedTopics = topicsResponse.topics.map((t: any) => ({
+            id: t.topic_id,
+            name: t.topic_name,
+            question_count: t.exams.reduce((sum: number, e: any) => sum + (e.question_count || 0), 0),
+            exam_count: t.exams.length,
+          }));
+          setTopicsData(processedTopics);
+        }
 
       } catch (err: any) {
         console.error("Failed to fetch dashboard data:", err);
