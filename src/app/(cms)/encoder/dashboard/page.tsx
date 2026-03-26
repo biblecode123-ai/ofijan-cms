@@ -28,6 +28,7 @@ interface EncoderDashboardData {
     questionsCreated: number;
     examsCreated: number;
     quizzesCreated: number;
+    postsCreated?: number;
     pendingApprovals: number;
   };
   recentContent: { id: number; title: string; type: string; status: string; createdAt: string }[];
@@ -35,36 +36,6 @@ interface EncoderDashboardData {
   contentTypeDistribution: { type: string; count: number; color: string }[];
   monthlyCreationData: { month: string; questions: number; exams: number; quizzes: number }[];
 }
-
-// Default fallback data
-const fallbackData: EncoderDashboardData = {
-  stats: {
-    questionsCreated: 47,
-    examsCreated: 8,
-    quizzesCreated: 12,
-    pendingApprovals: 3,
-  },
-  recentContent: [
-    { id: 1, title: "Introduction to Physics", type: "exam", status: "approved", createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: 2, title: "Algebra Basics", type: "question", status: "pending", createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() },
-    { id: 3, title: "Chemistry Quiz", type: "quiz", status: "approved", createdAt: new Date().toISOString() },
-  ],
-  productivityData: [
-    { label: "Questions", value: 47, target: 50, percentage: 94 },
-    { label: "Exams", value: 8, target: 10, percentage: 80 },
-    { label: "Quizzes", value: 12, target: 15, percentage: 80 },
-  ],
-  contentTypeDistribution: [
-    { type: "Questions", count: 47, color: "#8B5CF6" },
-    { type: "Exams", count: 8, color: "#F97316" },
-    { type: "Quizzes", count: 12, color: "#3B82F6" },
-  ],
-  monthlyCreationData: [
-    { month: "Jan", questions: 12, exams: 2, quizzes: 3 },
-    { month: "Feb", questions: 15, exams: 2, quizzes: 4 },
-    { month: "Mar", questions: 20, exams: 4, quizzes: 5 },
-  ],
-};
 
 export default function EncoderDashboard() {
   const [loading, setLoading] = useState(true);
@@ -80,13 +51,13 @@ export default function EncoderDashboard() {
         if (response && typeof response === 'object' && (response as any).stats) {
           setData(response);
         } else {
-          // Use fallback mock data if API returns invalid data
-          setData(fallbackData);
+          // No data available - show empty state
+          setData(null);
         }
       } catch (err) {
         console.error("Failed to fetch encoder dashboard data:", err);
-        // Use fallback data on any error
-        setData(fallbackData);
+        // No data available - show empty state
+        setData(null);
       } finally {
         setLoading(false);
       }
@@ -113,32 +84,32 @@ export default function EncoderDashboard() {
     }
   };
 
-  const stats = data ? [
+  const stats = [
     {
       title: "Questions Created",
-      value: data.stats.questionsCreated.toString(),
+      value: data?.stats?.questionsCreated?.toString() || "0",
       icon: FileQuestion,
       iconColor: "bg-purple-500",
     },
     {
       title: "Exams Created",
-      value: data.stats.examsCreated.toString(),
+      value: data?.stats?.examsCreated?.toString() || "0",
       icon: FileText,
       iconColor: "bg-orange-500",
     },
     {
       title: "Posts Written",
-      value: (data.stats as any).postsCreated?.toString() || "0",
+      value: data?.stats?.postsCreated?.toString() || "0",
       icon: BookOpen,
       iconColor: "bg-emerald-500",
     },
     {
       title: "Pending Approvals",
-      value: data.stats.pendingApprovals.toString(),
+      value: data?.stats?.pendingApprovals?.toString() || "0",
       icon: Clock,
       iconColor: "bg-yellow-500",
     },
-  ] : [];
+  ];
 
   const quickActions = [
     { label: "Create Question", icon: Plus, href: "/encoder/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
