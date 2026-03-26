@@ -403,6 +403,56 @@ export const userApi = {
     fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
 };
 
+// ============ MILESTONES ============
+
+export interface Milestone {
+  id: number;
+  encoder_id: string;
+  encoder_name?: string;
+  encoder_email?: string;
+  title: string;
+  description?: string;
+  target_type: "questions" | "exams" | "quizzes" | "students";
+  target_count: number;
+  current_count: number;
+  start_date: string;
+  end_date: string;
+  status: "active" | "completed" | "failed";
+  is_achieved: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MilestoneCreatePayload {
+  encoder_id: string;
+  title: string;
+  description?: string;
+  target_type: "questions" | "exams" | "quizzes" | "students";
+  target_count: number;
+  start_date: string;
+  end_date: string;
+}
+
+export const milestoneApi = {
+  getAll: () => fetchApi<Milestone[]>("/milestones"),
+  getById: (id: number) => fetchApi<Milestone>(`/milestones/${id}`),
+  create: (data: MilestoneCreatePayload) =>
+    fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<MilestoneCreatePayload>) =>
+    fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }),
+  // Get milestones for a specific encoder
+  getByEncoder: (encoderId: string) => fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`),
+  // Get active milestones
+  getActive: () => fetchApi<Milestone[]>("/milestones/active"),
+  // Get completed milestones
+  getCompleted: () => fetchApi<Milestone[]>("/milestones/completed"),
+  // Mark milestone as achieved (manual override)
+  markAchieved: (id: number) => fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" }),
+  // Reset milestone progress
+  resetProgress: (id: number) => fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" }),
+};
+
 // ============ EXAM CATEGORIES ============
 
 export interface ExamCategory {

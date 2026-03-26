@@ -18,6 +18,7 @@ import {
   Bookmark,
   PlusCircle,
   List,
+  Target,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -47,6 +48,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
               { title: "Student Activity", href: "/admin/activities", icon: Zap },
+              { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
         ],
