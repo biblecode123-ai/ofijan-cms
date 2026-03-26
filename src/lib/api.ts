@@ -1615,4 +1615,5 @@ export default {
   content: contentApi,
   admin: adminApi,
   encoder: encoderApi,
+  milestone: milestoneApi,
 };
