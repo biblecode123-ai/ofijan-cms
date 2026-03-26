@@ -50,6 +50,11 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
+          {
+            title: "Topics",
+            href: "/admin/topics",
+            icon: Bookmark,
+          },
         ],
       },
     ],

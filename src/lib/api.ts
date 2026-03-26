@@ -798,6 +798,40 @@ export const examApi = {
     fetchApi<any>(`/exams/${id}/deactivate`, { method: "POST" }),
   toggleStatus: (id: number) =>
     fetchApi<any>(`/exams/${id}/toggle-status`, { method: "POST" }),
+
+  // ============ TOPIC-BASED EXAM CREATION ============
+  // Get topics with their question/exam counts
+  getTopicsWithCounts: (categoryId?: number) => {
+    const params = new URLSearchParams();
+    if (categoryId) params.append("category_id", categoryId.toString());
+    return fetchApi<any>(`/exams/topics-with-counts?${params.toString()}`);
+  },
+  // Get questions with same topic across all exams
+  getExamQuestionsByTopic: (topicId?: number, categoryId?: number) => {
+    const params = new URLSearchParams();
+    if (topicId) params.append("topic_id", topicId.toString());
+    if (categoryId) params.append("category_id", categoryId.toString());
+    return fetchApi<any>(`/exams/questions-by-topic?${params.toString()}`);
+  },
+  // Get questions by topic and category
+  getQuestionsByTopicAndCategory: (topicId: number, categoryId: number) => 
+    fetchApi<any>(`/exams/topic/${topicId}/category/${categoryId}/questions`),
+  // Create exam from selected questions
+  createExamFromQuestions: (data: {
+    question_ids: number[];
+    category_id: number;
+    exam_title?: string;
+    exam_type?: string;
+    total_time?: number;
+    points_per_question?: number;
+    is_active?: boolean;
+  }) => fetchApi<any>("/exams/from-questions", { method: "POST", body: JSON.stringify(data) }),
+  // Batch add questions to exam
+  batchAddQuestionsToExam: (examId: number, questionIds: number[]) =>
+    fetchApi<any>("/exam-questions/batch", { 
+      method: "POST", 
+      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) 
+    }),
 };
 
 // ============ EXAM QUESTIONS ============
