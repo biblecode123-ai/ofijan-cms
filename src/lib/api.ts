@@ -1573,15 +1573,28 @@ export const leaderboardApi = {
     if (limit) params.append("limit", limit.toString());
     return fetchApi<Leaderboard[]>(`/leaderboards/top?${params.toString()}`);
   },
-  // Period-based
+  // Period-based (matching new API documentation)
   getDaily: () => fetchApi<Leaderboard[]>("/leaderboards/period/daily"),
   getWeekly: () => fetchApi<Leaderboard[]>("/leaderboards/period/weekly"),
   getMonthly: () => fetchApi<Leaderboard[]>("/leaderboards/period/monthly"),
+  getYearly: () => fetchApi<Leaderboard[]>("/leaderboards/period/yearly"),
+  getLifetime: () => fetchApi<Leaderboard[]>("/leaderboards/period/lifetime"),
   getAllTime: () => fetchApi<Leaderboard[]>("/leaderboards/period/all-time"),
+  // Generate period leaderboard (Admin feature)
+  generatePeriod: (data: { leaderboard_type: string; period_date?: string }) =>
+    fetchApi<any>("/leaderboards/generate-period", { method: "POST", body: JSON.stringify(data) }),
   // Exam specific
   getByExam: (examId: number) => fetchApi<Leaderboard[]>(`/leaderboards/exam/${examId}`),
-  // User positions
+  // User statistics
+  getUserStatistics: (userId: number, leaderboardType?: string) => {
+    const params = new URLSearchParams();
+    if (leaderboardType) params.append("leaderboard_type", leaderboardType);
+    return fetchApi<any>(`/leaderboards/user/${userId}/statistics?${params.toString()}`);
+  },
+  // User positions across all leaderboard types
   getUserPositions: (userId: number) => fetchApi<any>(`/leaderboards/user/${userId}/positions`),
+  // Summary of all leaderboards
+  getSummary: () => fetchApi<any>("/leaderboards/summary"),
   // Generate from attempts
   generate: (data: { exam_id: number; leaderboard_type: string }) =>
     fetchApi<any>("/leaderboards/generate", { method: "POST", body: JSON.stringify(data) }),

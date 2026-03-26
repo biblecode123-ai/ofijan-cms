@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type LeaderboardPeriod = "daily" | "weekly" | "monthly" | "all";
+type LeaderboardPeriod = "daily" | "weekly" | "monthly" | "yearly" | "lifetime";
 
 export default function AdminLeaderboardPage() {
   const [leaderboardData, setLeaderboardData] = useState<Leaderboard[]>([]);
@@ -48,8 +48,14 @@ export default function AdminLeaderboardPage() {
         case "monthly":
           data = await leaderboardApi.getMonthly();
           break;
+        case "yearly":
+          data = await leaderboardApi.getYearly();
+          break;
+        case "lifetime":
+          data = await leaderboardApi.getLifetime();
+          break;
         default:
-          data = await leaderboardApi.getAllTime();
+          data = await leaderboardApi.getLifetime();
       }
 
       // Normalize: ensure rank is present
@@ -106,6 +112,10 @@ export default function AdminLeaderboardPage() {
         return "This Week's Champions";
       case "monthly":
         return "Monthly Top Performers";
+      case "yearly":
+        return "Yearly Leaders";
+      case "lifetime":
+        return "All-Time Legends";
       default:
         return "All-Time Legends";
     }
@@ -119,6 +129,10 @@ export default function AdminLeaderboardPage() {
         return "Top performers this week based on accumulated quiz points";
       case "monthly":
         return "Monthly champions with the highest quiz scores";
+      case "yearly":
+        return "Yearly top performers with highest accumulated scores";
+      case "lifetime":
+        return "All-time highest scorers across all quizzes";
       default:
         return "All-time highest scorers across all quizzes";
     }
@@ -198,7 +212,7 @@ export default function AdminLeaderboardPage() {
         onValueChange={(value: string) => setActivePeriod(value as LeaderboardPeriod)}
         className="w-full"
       >
-        <TabsList className="grid w-full grid-cols-4 lg:w-[600px]">
+        <TabsList className="grid w-full grid-cols-5 lg:w-[600px]">
           <TabsTrigger value="daily" className="flex items-center gap-2">
             <Zap className="h-4 w-4" />
             <span className="hidden sm:inline">Daily</span>
@@ -211,13 +225,17 @@ export default function AdminLeaderboardPage() {
             <Calendar className="h-4 w-4" />
             <span className="hidden sm:inline">Monthly</span>
           </TabsTrigger>
-          <TabsTrigger value="all" className="flex items-center gap-2">
+          <TabsTrigger value="yearly" className="flex items-center gap-2">
             <Trophy className="h-4 w-4" />
+            <span className="hidden sm:inline">Yearly</span>
+          </TabsTrigger>
+          <TabsTrigger value="lifetime" className="flex items-center gap-2">
+            <Crown className="h-4 w-4" />
             <span className="hidden sm:inline">Lifetime</span>
           </TabsTrigger>
         </TabsList>
 
-        {(["daily", "weekly", "monthly", "all"] as LeaderboardPeriod[]).map((period) => (
+        {(["daily", "weekly", "monthly", "yearly", "lifetime"] as LeaderboardPeriod[]).map((period) => (
           <TabsContent key={period} value={period} className="mt-6">
             <Card>
               <CardHeader>
