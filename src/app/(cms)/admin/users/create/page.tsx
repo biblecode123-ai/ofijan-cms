@@ -61,12 +61,20 @@ export default function CreateUserPage() {
 
     try {
       setLoading(true);
-      await userApi.create(formData);
+      const result = await userApi.create(formData);
+
+      // Verify we got a valid user back
+      if (!result || !result.id) {
+        throw new Error('Invalid response: User was not created');
+      }
+
       toast.success("User created successfully!");
       router.push("/admin/users");
     } catch (err: any) {
       console.error("Failed to create user:", err);
-      toast.error(err.message || "Failed to create user. Please try again.");
+      // Show more detailed error message
+      const errorMessage = err.message || "Failed to create user. Please try again.";
+      toast.error(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -141,11 +149,10 @@ export default function CreateUserPage() {
               <div className="grid grid-cols-2 gap-4">
                 {/* Admin Option */}
                 <label
-                  className={`flex flex-col items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${
-                    formData.role === "admin"
+                  className={`flex flex-col items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.role === "admin"
                       ? "border-primary bg-primary/5"
                       : "border-slate-200 hover:border-slate-300"
-                  }`}
+                    }`}
                 >
                   <input
                     type="radio"
@@ -164,11 +171,10 @@ export default function CreateUserPage() {
 
                 {/* Encoder Option */}
                 <label
-                  className={`flex flex-col items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${
-                    formData.role === "encoder"
+                  className={`flex flex-col items-center justify-center p-4 border-2 rounded-lg cursor-pointer transition-all ${formData.role === "encoder"
                       ? "border-primary bg-primary/5"
                       : "border-slate-200 hover:border-slate-300"
-                  }`}
+                    }`}
                 >
                   <input
                     type="radio"

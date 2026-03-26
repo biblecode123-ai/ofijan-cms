@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
+import React, { useState, useEffect, useCallback } from "react";
+import { AdminDataTable, Column, PaginationInfo } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   User, 
   Activity, 
@@ -18,7 +19,8 @@ import {
   History,
   TrendingUp,
   Users,
-  Target
+  Target,
+  Calendar as CalendarIcon
 } from "lucide-react";
 import { studentActivityLogApi, StudentActivityLog } from "@/lib/api";
 import { toast } from "sonner";
@@ -26,6 +28,16 @@ import { toast } from "sonner";
 export default function StudentActivitiesPage() {
   const [activities, setActivities] = useState<StudentActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
+  const [period, setPeriod] = useState("all");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [pagination, setPagination] = useState<PaginationInfo>({
+    page: 1,
+    limit: 15,
+    total: 0,
+    totalPages: 1
+  });
+
   const [stats, setStats] = useState({
     total: 0,
     today: 0,
@@ -33,35 +45,86 @@ export default function StudentActivitiesPage() {
     quizzesCompleted: 0
   });
 
-  const fetchActivities = async () => {
+  const fetchStats = async () => {
+    try {
+      const data = await studentActivityLogApi.getStatistics();
+      if (data) {
+        setStats({
+          total: data.total_activities || 0,
+          today: data.today_activities || 0,
+          examsStarted: data.exams_started || 0,
+          quizzesCompleted: data.quizzes_done || 0
+        });
+      }
+    } catch (error) {
+      console.error("Failed to fetch stats:", error);
+    }
+  };
+
+  const fetchActivities = useCallback(async (page = 1) => {
     try {
       setLoading(true);
-      const data = await studentActivityLogApi.getAll();
-      setActivities(data || []);
       
-      // Calculate basic stats for display
-      const today = new Date().toISOString().split('T')[0];
-      const todayActivities = data?.filter(a => a.created_at.startsWith(today)) || [];
-      const examsStarted = data?.filter(a => a.activity_type.toLowerCase().includes('exam_start')) || [];
-      const quizzesCompleted = data?.filter(a => a.activity_type.toLowerCase().includes('quiz_submit')) || [];
+      let start = "";
+      let end = "";
       
-      setStats({
-        total: data?.length || 0,
-        today: todayActivities.length,
-        examsStarted: examsStarted.length,
-        quizzesCompleted: quizzesCompleted.length
+      if (selectedDate) {
+        start = selectedDate;
+        end = selectedDate;
+      } else if (period !== "all") {
+        const today = new Date();
+        const endDate = today.toISOString().split('T')[0];
+        let startDate = new Date();
+        
+        if (period === "daily") {
+          startDate = today;
+        } else if (period === "weekly") {
+          startDate.setDate(today.getDate() - 7);
+        } else if (period === "monthly") {
+          startDate.setMonth(today.getMonth() - 1);
+        }
+        
+        start = startDate.toISOString().split('T')[0];
+        end = endDate;
+      }
+
+      const response = await studentActivityLogApi.getAll({
+        page,
+        limit: pagination.limit,
+        start,
+        end,
+        query: searchQuery
       });
+
+      // Handle paginated response
+      if (response && response.data) {
+        setActivities(response.data);
+        if (response.meta) {
+          setPagination({
+            page: response.meta.current_page,
+            limit: response.meta.per_page,
+            total: response.meta.total,
+            totalPages: response.meta.last_page
+          });
+        }
+      } else {
+        setActivities(response || []);
+      }
     } catch (error) {
       console.error("Failed to fetch activities:", error);
       toast.error("Failed to load student activities.");
     } finally {
       setLoading(false);
     }
-  };
+  }, [period, selectedDate, searchQuery, pagination.limit]);
 
   useEffect(() => {
-    fetchActivities();
+    fetchStats();
   }, []);
+
+  useEffect(() => {
+    fetchActivities(1);
+  }, [fetchActivities, period, selectedDate]);
 
   const columns: Column<StudentActivityLog>[] = [
     {
@@ -124,7 +187,6 @@ export default function StudentActivitiesPage() {
       label: "View Details",
       icon: Eye,
       onClick: (item: StudentActivityLog) => {
-        // Implement view details dialog or navigation
         toast.info(`Details for activity #${item.id}`);
       },
     },
@@ -198,18 +260,86 @@ export default function StudentActivitiesPage() {
         </Card>
       </div>
 
+      {/* Filters Section */}
+      <div className="flex flex-col lg:flex-row gap-6 items-end bg-white p-6 rounded-xl border border-slate-200 shadow-md">
+        <div className="flex-1 space-y-3 w-full">
+          <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <Filter className="h-4 w-4 text-primary" />
+            Time Period
+          </label>
+          <Tabs value={period} onValueChange={(v) => {
+            setPeriod(v);
+            setSelectedDate("");
+          }} className="w-full">
+            <TabsList className="grid grid-cols-4 w-full max-w-lg bg-slate-100/50 p-1">
+              <TabsTrigger value="daily" className="data-[state=active]:bg-white data-[state=active]:shadow-sm">Daily</TabsTrigger>
+              <TabsTrigger value="weekly" className="data-[state=active]:bg-white data-[state=active]:shadow-sm">Weekly</TabsTrigger>
+              <TabsTrigger value="monthly" className="data-[state=active]:bg-white data-[state=active]:shadow-sm">Monthly</TabsTrigger>
+              <TabsTrigger value="all" className="data-[state=active]:bg-white data-[state=active]:shadow-sm">Lifetime</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+
+        <div className="w-full lg:w-auto space-y-3">
+          <label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <CalendarIcon className="h-4 w-4 text-primary" />
+            Specific Day Search
+          </label>
+          <div className="flex gap-2">
+            <div className="relative flex-1 lg:w-[220px]">
+              <Input 
+                type="date"
+                className="w-full border-slate-200 focus:ring-primary h-10"
+                value={selectedDate}
+                onChange={(e) => {
+                  setSelectedDate(e.target.value);
+                }}
+              />
+            </div>
+            <Button 
+              onClick={() => {
+                if (selectedDate) {
+                  setPeriod("custom");
+                  fetchActivities(1);
+                } else {
+                  toast.error("Please select a date first");
+                }
+              }}
+              className="bg-primary hover:bg-primary/90 text-white shadow-sm h-10 px-4"
+            >
+              Search
+            </Button>
+          </div>
+        </div>
+
+        <Button 
+          variant="outline" 
+          onClick={() => {
+            setPeriod("all");
+            setSelectedDate("");
+            setSearchQuery("");
+            fetchActivities(1);
+          }}
+          className="text-slate-500 border-slate-200 hover:bg-slate-50 h-10"
+        >
+          Reset All
+        </Button>
+      </div>
+
       <AdminDataTable
-        title="Recent Activity Logs"
-        description="A detailed list of all actions performed by students on the platform."
+        title="Activity Logs"
+        description="A list of student activities on the platform."
         data={activities}
         columns={columns}
         actions={actions}
         loading={loading}
+        pagination={pagination}
+        onPageChange={(page) => fetchActivities(page)}
         onSearch={(query) => {
-          // Implement search if needed, currently fetching all
-          console.log("Searching for:", query);
+          setSearchQuery(query);
+          fetchActivities(1);
         }}
-        emptyMessage="No activity logs found."
+        emptyMessage="No activity logs found for the selected criteria."
       />
     </div>
   );

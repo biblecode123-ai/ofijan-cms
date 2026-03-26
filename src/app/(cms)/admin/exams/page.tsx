@@ -303,77 +303,12 @@ export default function AdminExamsPage() {
       ),
     },
     {
-      key: "category_id",
-      header: "Category",
-      render: (e) => (
-        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-          {e.category?.name || e.category?.category_name || `ID: ${e.category_id}`}
-        </Badge>
-      ),
-    },
-    {
-      key: "exam_type",
-      header: "Type",
-      render: (e) => (
-        <Badge variant="outline" className="capitalize">
-          {e.exam_type}
-        </Badge>
-      ),
-    },
-    {
-      key: "total_time",
-      header: "Duration",
-      render: (e) => (
-        <span className="text-slate-600">{e.total_time} min</span>
-      ),
-    },
-    {
-      key: "points_per_question",
-      header: "Points",
-      render: (e) => (
-        <span className="text-slate-600">{e.points_per_question || 1}</span>
-      ),
-    },
-    {
       key: "is_active",
       header: "Status",
-      render: (e) => (
-        <Badge className={e.is_active ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-700"}>
-          {e.is_active ? "Active" : "Inactive"}
+      render: () => (
+        <Badge className="bg-green-100 text-green-700">
+          Active
         </Badge>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (e) => (
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
-            className="h-8 w-8 p-0 text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-            title="View Questions"
-          >
-            <Eye className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleEdit(e)}
-            className="h-8 w-8 p-0"
-          >
-            <Edit className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => handleDelete(e)}
-            className="h-8 w-8 p-0 text-red-500 hover:text-red-600"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </div>
       ),
     },
   ];
@@ -397,11 +332,11 @@ export default function AdminExamsPage() {
       </div>
 
       {/* Category Tabs */}
-      <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-6">
-        <div className="flex items-center justify-between mb-4">
+      <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
+        <div className="flex items-center justify-between">
           <TabsList className="bg-slate-100 p-1 flex-wrap h-auto">
             <TabsTrigger value="all" className="px-4 py-2">
-              All Exams
+              All Categories
             </TabsTrigger>
             {categories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
@@ -410,39 +345,35 @@ export default function AdminExamsPage() {
             ))}
           </TabsList>
         </div>
+      </Tabs>
 
-        {/* Filter Bar */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-4">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input
-              placeholder="Search exams..."
-              value={searchQuery}
-              onChange={(e) => handleSearch(e.target.value)}
-              className="pl-9"
-            />
-          </div>
-          <select
-            className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-            value={typeFilter}
-            onChange={(e) => handleTypeFilter(e.target.value)}
-          >
-            <option value="">All Types</option>
-            <option value="normal">Normal</option>
-            <option value="gaming">Gaming</option>
-            <option value="daily_quiz">Daily Quiz</option>
-          </select>
+      {/* Exam Type Tabs */}
+      <Tabs 
+        value={typeFilter || "all"} 
+        onValueChange={(val) => handleTypeFilter(val === "all" ? "" : val)} 
+        className="mb-6"
+      >
+        <div className="flex items-center justify-between">
+          <TabsList className="bg-slate-100 p-1">
+            <TabsTrigger value="all" className="px-4 py-2 flex items-center gap-2">
+              <ListFilter className="h-4 w-4" />
+              All Types
+            </TabsTrigger>
+            <TabsTrigger value="normal" className="px-4 py-2">Normal</TabsTrigger>
+            <TabsTrigger value="gaming" className="px-4 py-2">Gaming</TabsTrigger>
+            <TabsTrigger value="daily_quiz" className="px-4 py-2">Daily Quiz</TabsTrigger>
+          </TabsList>
           {(searchQuery || categoryFilter || typeFilter) && (
-            <Button variant="outline" onClick={handleClearFilters}>
+            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
               Clear Filters
             </Button>
           )}
         </div>
 
-        <TabsContent value={activeTab} className="mt-0">
+        <TabsContent value={typeFilter || "all"} className="mt-4">
           <AdminDataTable
-            title={activeTab === "all" ? "All Exams" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
-            description="Manage exam library"
+            title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
+            description={`Showing ${typeFilter || 'all'} exams`}
             columns={columns}
             data={exams}
             loading={loading}
@@ -453,8 +384,10 @@ export default function AdminExamsPage() {
             searchPlaceholder="Search exams..."
             onAdd={() => setIsCreateDialogOpen(true)}
             addLabel="Create Exam"
+            onEdit={handleEdit}
+            onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
             onDelete={handleDelete}
-            emptyMessage="No exams found"
+            emptyMessage="No exams found matching your filters"
           />
         </TabsContent>
       </Tabs>

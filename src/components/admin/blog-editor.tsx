@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { 
-  Card, 
-  CardContent, 
-  CardHeader, 
+import {
+  Card,
+  CardContent,
+  CardHeader,
   CardTitle,
   CardDescription,
   CardFooter
@@ -14,28 +14,29 @@ import { Input } from "@/components/ui/input";
 import { Calendar } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { 
-  Select, 
-  SelectContent, 
-  SelectItem, 
-  SelectTrigger, 
-  SelectValue 
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { 
-  Plus, 
-  Save, 
-  ArrowLeft, 
-  Image as ImageIcon, 
-  Globe, 
-  Eye, 
+import {
+  Plus,
+  Save,
+  ArrowLeft,
+  Image as ImageIcon,
+  Globe,
+  Eye,
   Search,
   Check,
   Sparkles,
   Link,
   Type,
   FileText,
-  X
+  X,
+  RefreshCw
 } from "lucide-react";
 import { blogApi, type ImageUploadResponse } from "@/lib/api";
 import { PostCategory } from "@/lib/api";
@@ -55,7 +56,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<PostCategory[]>([]);
   const [tags, setTags] = useState<any[]>([]);
-  
+
   const [formData, setFormData] = useState<{
     title: string;
     slug: string;
@@ -91,6 +92,19 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   });
 
   const [aiLoading, setAiLoading] = useState(false);
+  const [originalValues, setOriginalValues] = useState<{
+    title: string;
+    content: string;
+    excerpt: string;
+    seo_title: string;
+    seo_description: string;
+  }>({
+    title: '',
+    content: '',
+    excerpt: '',
+    seo_title: '',
+    seo_description: '',
+  });
 
   const [previewMode, setPreviewMode] = useState(false);
 
@@ -104,11 +118,11 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           blogApi.getCategories(),
           blogApi.getTags()
         ]);
-        
+
         // Handle paginated responses from Laravel
         const cats = Array.isArray(catsResult) ? catsResult : (catsResult as any)?.data || [];
         const tgs = Array.isArray(tgsResult) ? tgsResult : (tgsResult as any)?.data || [];
-        
+
         setCategories(cats);
         setTags(tgs);
       } catch (error) {
@@ -121,11 +135,11 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
-    
+
     // Auto-generate slug from title if not manually edited
     if (name === "title" && !isEditing) {
-      setFormData(prev => ({ 
-        ...prev, 
+      setFormData(prev => ({
+        ...prev,
         slug: value.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '')
       }));
     }
@@ -141,7 +155,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
 
   const handleCategoryToggle = (id: number) => {
     setFormData(prev => {
-      const ids = prev.category_ids.includes(id) 
+      const ids = prev.category_ids.includes(id)
         ? prev.category_ids.filter((i: number): boolean => i !== id)
         : [...prev.category_ids, id];
       return { ...prev, category_ids: ids };
@@ -187,7 +201,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     try {
       setUploadingImage(true);
       const result: ImageUploadResponse = await blogApi.uploadImage(file);
-      
+
       // Set the uploaded image URL to the featured_image field
       const imageUrl = result.url || result.path || URL.createObjectURL(file);
       setFormData(prev => ({ ...prev, featured_image: imageUrl }));
@@ -215,15 +229,144 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
 
     try {
       setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, content: formData.content }));
+
       const response = await aiService.enhanceContent(formData.content, 'blog');
       if (response.success) {
         setFormData(prev => ({ ...prev, content: response.content }));
-        toast.success("Content enhanced with AI!");
+        toast.success("Content enhanced! Click Revert to undo.");
       } else {
         toast.error(response.error || "AI enhancement failed");
       }
     } catch (error) {
       toast.error("An unexpected error occurred during AI enhancement");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleOptimizeTitle = async () => {
+    if (!formData.title) {
+      toast.error("Please enter a title first");
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, title: formData.title }));
+
+      const response = await aiService.optimizeHeadline(formData.title, formData.content || '');
+      if (response.success && response.options && response.options.length > 0) {
+        const bestOption = response.options[0];
+        setFormData(prev => ({ ...prev, title: bestOption.headline }));
+        toast.success(`Title optimized! Score: ${bestOption.score}/100 - Click Revert to undo`);
+      } else {
+        toast.error(response.error || "Title optimization failed");
+      }
+    } catch (error) {
+      toast.error("An unexpected error occurred during title optimization");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleFixGrammar = async () => {
+    if (!formData.content) {
+      toast.error("Please enter some content first");
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, content: formData.content }));
+
+      const response = await aiService.fixGrammar(formData.content);
+      if (response.success) {
+        setFormData(prev => ({ ...prev, content: response.content }));
+        toast.success("Grammar corrected! Click Revert to undo.");
+      } else {
+        toast.error(response.error || "Grammar correction failed");
+      }
+    } catch (error) {
+      toast.error("An unexpected error occurred during grammar correction");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleValidateContent = async () => {
+    if (!formData.title || !formData.content) {
+      toast.error("Please enter title and content first");
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, content: formData.content }));
+
+      const response = await aiService.validateContent(formData.title, formData.content);
+      if (response.success) {
+        toast.success(`Validation complete! Originality: ${response.scores?.originality || 'N/A'}/100`);
+      } else {
+        toast.error(response.error || "Validation failed");
+      }
+    } catch (error) {
+      toast.error("An unexpected error occurred during validation");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleGenerateSEO = async () => {
+    if (!formData.title) {
+      toast.error("Please enter a title first");
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, seo_title: formData.seo_title }));
+
+      // Generate SEO title based on the main title
+      const seoTitle = formData.title.length > 60
+        ? formData.title.substring(0, 57) + "..."
+        : formData.title + " | Your Site Name";
+
+      setFormData(prev => ({ ...prev, seo_title: seoTitle }));
+      toast.success("SEO title generated!");
+    } catch (error) {
+      toast.error("Failed to generate SEO title");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleGenerateSEODescription = async () => {
+    if (!formData.content) {
+      toast.error("Please enter some content first");
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      // Save original before making changes
+      setOriginalValues(prev => ({ ...prev, seo_description: formData.seo_description }));
+
+      // Extract first 160 characters from content as description
+      const plainText = formData.content.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
+      const description = plainText.length > 160
+        ? plainText.substring(0, 157) + "..."
+        : plainText;
+
+      setFormData(prev => ({ ...prev, seo_description: description }));
+      toast.success("SEO description generated!");
+    } catch (error) {
+      toast.error("Failed to generate SEO description");
     } finally {
       setAiLoading(false);
     }
@@ -255,7 +398,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             {formData.excerpt || "No excerpt provided."}
           </p>
           <div className="whitespace-pre-wrap text-slate-700 leading-loose ql-editor" dangerouslySetInnerHTML={{ __html: formData.content || "No content written yet..." }} />
-          
+
           {formData.references && (
             <div className="mt-12 pt-8 border-t border-slate-100">
               <h3 className="text-xl font-bold text-slate-900 mb-4 flex items-center gap-2">
@@ -312,7 +455,37 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             </CardHeader>
             <CardContent className="space-y-6 pt-6">
               <div className="space-y-2">
-                <Label htmlFor="title" className="text-slate-700 font-semibold">Post Title</Label>
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="title" className="text-slate-700 font-semibold">Post Title</Label>
+                  <div className="flex gap-2 items-center">
+                    {originalValues.title && originalValues.title !== formData.title && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setFormData(prev => ({ ...prev, title: originalValues.title || '' }));
+                          toast.info("Title reverted to original");
+                        }}
+                        className="text-red-500 hover:text-red-700 h-7 px-2"
+                      >
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                        Revert
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleOptimizeTitle}
+                      disabled={aiLoading || !formData.title}
+                      className="gap-2 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                    >
+                      <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
+                      {aiLoading ? "AI Working..." : "AI Assist"}
+                    </Button>
+                  </div>
+                </div>
                 <Input
                   id="title"
                   name="title"
@@ -324,36 +497,61 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="slug" className="text-slate-700 font-semibold">URL Slug</Label>
-                <div className="flex gap-2 items-center">
-                  <span className="text-sm text-slate-400 font-mono">/blog/</span>
-                  <Input
-                    id="slug"
-                    name="slug"
-                    placeholder="post-url-slug"
-                    value={formData.slug}
-                    onChange={handleChange}
-                    required
-                    className="font-mono text-sm bg-slate-50 border-slate-200"
-                  />
-                </div>
-              </div>
-
               <div className="space-y-4">
                 <div className="flex justify-between items-center">
                   <Label htmlFor="content" className="text-slate-700 font-semibold">Content</Label>
-                  <Button 
-                    type="button" 
-                    variant="outline" 
-                    size="sm" 
-                    onClick={handleEnhanceContent}
-                    disabled={aiLoading}
-                    className="gap-2 text-primary border-primary/20 hover:bg-primary/5 h-8"
-                  >
-                    <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
-                    {aiLoading ? "AI Enhancing..." : "AI Assist"}
-                  </Button>
+                  <div className="flex gap-2 items-center">
+                    {originalValues.content && originalValues.content !== formData.content && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setFormData(prev => ({ ...prev, content: originalValues.content || '' }));
+                          toast.info("Content reverted to original");
+                        }}
+                        className="text-red-500 hover:text-red-700 h-7 px-2"
+                      >
+                        <RefreshCw className="h-3 w-3 mr-1" />
+                        Revert
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleFixGrammar}
+                      disabled={aiLoading || !formData.content}
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                      title="Fix Grammar & Spelling"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Grammar
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleValidateContent}
+                      disabled={aiLoading || !formData.title || !formData.content}
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                      title="Validate Originality & Value"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Validate
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleEnhanceContent}
+                      disabled={aiLoading || !formData.content}
+                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                    >
+                      <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
+                      {aiLoading ? "Enhancing..." : "Enhance"}
+                    </Button>
+                  </div>
                 </div>
                 <RichTextEditor
                   value={formData.content}
@@ -380,15 +578,28 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           </Card>
 
           <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-             <CardHeader className="bg-slate-50/50 border-b pb-4">
+            <CardHeader className="bg-slate-50/50 border-b pb-4">
               <div className="flex items-center gap-2">
                 <Globe className="h-4 w-4 text-blue-600" />
                 <CardTitle className="text-lg">SEO & Meta</CardTitle>
               </div>
             </CardHeader>
             <CardContent className="space-y-6 pt-6">
-               <div className="space-y-2">
-                <Label htmlFor="seo_title" className="text-slate-700">SEO Title (Optional)</Label>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="seo_title" className="text-slate-700">SEO Title (Optional)</Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleGenerateSEO}
+                    disabled={aiLoading || !formData.title}
+                    className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-7 text-xs"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    AI SEO
+                  </Button>
+                </div>
                 <Input
                   id="seo_title"
                   name="seo_title"
@@ -399,7 +610,20 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="seo_description" className="text-slate-700">Meta Description</Label>
+                <div className="flex justify-between items-center">
+                  <Label htmlFor="seo_description" className="text-slate-700">Meta Description</Label>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleGenerateSEODescription}
+                    disabled={aiLoading || !formData.content}
+                    className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-7 text-xs"
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    AI SEO
+                  </Button>
+                </div>
                 <Textarea
                   id="seo_description"
                   name="seo_description"
@@ -459,12 +683,12 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     <p className="text-[10px] text-slate-500">Show on homepage</p>
                   </div>
                 </div>
-                <Switch 
+                <Switch
                   checked={formData.is_featured}
                   onCheckedChange={handleToggleFeature}
                 />
               </div>
-              
+
               {/* Schedule Publication */}
               <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <div className="flex items-center gap-3">
@@ -476,18 +700,18 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     <p className="text-[10px] text-slate-500">Publish at a later date</p>
                   </div>
                 </div>
-                <Switch 
+                <Switch
                   checked={formData.is_scheduled}
                   onCheckedChange={(checked) => {
-                    setFormData(prev => ({ 
-                      ...prev, 
+                    setFormData(prev => ({
+                      ...prev,
                       is_scheduled: checked,
                       status: checked ? 'scheduled' : (prev.status === 'scheduled' ? 'draft' : prev.status)
                     }));
                   }}
                 />
               </div>
-              
+
               {/* Schedule Date/Time Picker - shown when scheduling is enabled */}
               {formData.is_scheduled && (
                 <div className="space-y-2">
@@ -519,10 +743,10 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 onChange={handleImageUpload}
                 className="hidden"
               />
-              
+
               <div className="space-y-2">
                 <Label className="text-slate-700 font-semibold">Featured Image</Label>
-                
+
                 {/* Upload Button */}
                 <Button
                   type="button"
@@ -543,24 +767,24 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     </>
                   )}
                 </Button>
-                
-                
-                
-                
-                
+
+
+
+
+
                 {formData.featured_image && (
                   <div className="mt-4 rounded-xl overflow-hidden shadow-inner bg-slate-100 relative group aspect-video">
                     <img src={formData.featured_image} alt="Preview" className="w-full h-full object-cover" />
                     <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                       <Button 
-                         variant="destructive" 
-                         size="sm" 
-                         className="h-8 gap-2"
-                         onClick={() => setFormData(p => ({ ...p, featured_image: '' }))}
-                       >
-                         <X className="h-3.5 w-3.5" />
-                         Remove
-                       </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        className="h-8 gap-2"
+                        onClick={() => setFormData(p => ({ ...p, featured_image: '' }))}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Remove
+                      </Button>
                     </div>
                   </div>
                 )}
@@ -585,7 +809,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     {cat.name}
                   </Badge>
                 ))}
-                
+
               </div>
             </CardContent>
           </Card>

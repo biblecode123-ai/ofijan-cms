@@ -22,9 +22,21 @@ import {
   Settings,
   Moon,
   Sun,
+  X,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { notificationApi } from "@/lib/api";
+
+interface Notification {
+  id: number;
+  title: string;
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'danger';
+  is_read: boolean;
+  time_ago: string;
+  data?: any;
+}
 
 interface HeaderProps {
   className?: string;
@@ -52,21 +64,74 @@ export function Header({ className }: HeaderProps) {
     router.push("/login");
   };
 
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const response = await notificationApi.getAll();
+      if (response && response.data) {
+        setNotifications(response.data);
+      }
+
+      const countRes = await notificationApi.getUnreadCount();
+      if (countRes) {
+        setUnreadCount(countRes.unread_count);
+      }
+    } catch (error) {
+      console.error("Failed to fetch notifications:", error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (user) {
+      fetchNotifications();
+
+      // Optional: Refresh count every 2 minutes
+      const interval = setInterval(fetchNotifications, 120000);
+      return () => clearInterval(interval);
+    }
+  }, [user, fetchNotifications]);
+
+  const markAllRead = async () => {
+    try {
+      await notificationApi.markAllAsRead();
+      setNotifications(notifications.map(n => ({ ...n, is_read: true })));
+      setUnreadCount(0);
+    } catch (error) {
+      console.error("Failed to mark all as read:", error);
+    }
+  };
+
+  const markAsRead = async (id: number) => {
+    try {
+      await notificationApi.markAsRead(id);
+      setNotifications(notifications.map(n => n.id === id ? { ...n, is_read: true } : n));
+      setUnreadCount(prev => Math.max(0, prev - 1));
+    } catch (error) {
+      console.error("Failed to mark as read:", error);
+    }
+  };
+
+  const deleteNotification = async (id: number) => {
+    try {
+      await notificationApi.delete(id);
+      const wasUnread = notifications.find(n => n.id === id)?.is_read === false;
+      setNotifications(notifications.filter(n => n.id !== id));
+      if (wasUnread) {
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      }
+    } catch (error) {
+      console.error("Failed to delete notification:", error);
+    }
+  };
+
   return (
     <header
       className={`sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6 ${className}`}
     >
-      {/* Search */}
-      <div className="flex flex-1 items-center gap-4">
-        <div className="relative max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            type="search"
-            placeholder="Search..."
-            className="w-full bg-slate-50 pl-10 focus:bg-white"
-          />
-        </div>
-      </div>
+      <div className="flex-1" />
 
       {/* Right Section */}
       <div className="flex items-center gap-3">
@@ -85,16 +150,80 @@ export function Header({ className }: HeaderProps) {
         </Button>
 
         {/* Notifications */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="relative text-slate-500 hover:text-slate-900"
-        >
-          <Bell className="h-5 w-5" />
-          <span className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-destructive text-[10px] text-white">
-            3
-          </span>
-        </Button>
+        <DropdownMenu open={notificationOpen} onOpenChange={setNotificationOpen}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative text-slate-500 hover:text-slate-900"
+            >
+              <Bell className="h-5 w-5" />
+              {unreadCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[10px] text-white animate-pulse">
+                  {unreadCount}
+                </span>
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent className="w-80 p-0" align="end" forceMount>
+            <div className="flex items-center justify-between border-b border-slate-100 p-4">
+              <DropdownMenuLabel className="p-0 font-bold">Notifications</DropdownMenuLabel>
+              {unreadCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto p-0 text-xs font-semibold text-primary hover:bg-transparent"
+                  onClick={markAllRead}
+                >
+                  Mark all as read
+                </Button>
+              )}
+            </div>
+            <div className="max-h-[300px] overflow-y-auto">
+              {notifications.length > 0 ? (
+                notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    onClick={() => !n.is_read && markAsRead(n.id)}
+                    className={`flex items-start gap-3 p-4 transition-colors hover:bg-slate-50 cursor-pointer ${!n.is_read ? 'bg-blue-50/30' : ''}`}
+                  >
+                    <div className={`mt-1 flex h-8 w-8 items-center justify-center rounded-full ${!n.is_read ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-400'}`}>
+                      <Bell className="h-4 w-4" />
+                    </div>
+                    <div className="flex-1 space-y-1">
+                      <p className={`text-sm leading-tight ${!n.is_read ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
+                        {n.title}
+                      </p>
+                      <p className="text-xs text-slate-500 leading-snug">{n.message}</p>
+                      <p className="text-[10px] text-slate-400">{n.time_ago}</p>
+                    </div>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteNotification(n.id);
+                      }}
+                      className="text-slate-300 hover:text-slate-600"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center p-8 text-center">
+                  <Bell className="mb-2 h-8 w-8 text-slate-200" />
+                  <p className="text-sm text-slate-500">All caught up!</p>
+                </div>
+              )}
+            </div>
+            {notifications.length > 0 && (
+              <div className="border-t border-slate-100 p-2 text-center">
+                <Button variant="ghost" size="sm" className="w-full text-xs font-semibold text-slate-500">
+                  View all activity
+                </Button>
+              </div>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Role Badge Display */}
         <Badge variant={user?.role === "admin" ? "default" : "secondary"}>
