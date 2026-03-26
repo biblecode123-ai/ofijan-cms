@@ -69,10 +69,21 @@ export default function AdminMilestonesPage() {
 
   const fetchEncoders = async () => {
     try {
-      const users = await userApi.getAll();
-      setEncoders(users.filter((u) => u.role === "encoder"));
+      console.log("[Milestones] Fetching encoders using getEncoders API...");
+      const encoders = await userApi.getEncoders();
+      console.log("[Milestones] Encoders:", encoders);
+      setEncoders(encoders);
     } catch (err) {
-      console.error("Failed to fetch encoders:", err);
+      console.error("[Milestones] Failed to fetch encoders:", err);
+      // Fallback: try getAll
+      try {
+        const response = await userApi.getAll();
+        let allUsers: User[] = Array.isArray(response) ? response : (response as any)?.data || [];
+        const encoderUsers = allUsers.filter((u) => u.role === "encoder");
+        setEncoders(encoderUsers);
+      } catch (fallbackErr) {
+        console.error("[Milestones] Fallback also failed:", fallbackErr);
+      }
     }
   };
 

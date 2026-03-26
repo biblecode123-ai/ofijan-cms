@@ -419,6 +419,11 @@ export const userApi = {
   deactivate: (id: string) => fetchApi<User>(`/users/${id}/deactivate`, { method: "PUT" }),
   changePassword: (id: string, data: { current_password?: string; password: string; password_confirmation: string }) =>
     fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
+  // Get all users with role info
+  getEncoders: async (): Promise<User[]> => {
+    const users = await fetchApi<User[]>("/users");
+    return users.filter((u) => u.role === "encoder");
+  },
 };
 
 // ============ MILESTONES ============
