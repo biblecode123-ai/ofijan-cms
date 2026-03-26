@@ -178,7 +178,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activity, usersData, examsData] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -191,7 +191,7 @@ export default function AdminDashboard() {
             console.error("Detailed Analytics API error:", e);
             return null;
           }),
-          adminApi.getRecentActivity().catch((e: Error) => {
+          studentActivityLogApi.getRecent(10).catch((e: Error) => {
             console.error("Activity API error:", e);
             return [];
           }),
@@ -217,7 +217,7 @@ export default function AdminDashboard() {
           setDetailedAnalytics((detailed as any).success ? (detailed as any).data : detailed);
         }
 
-        setRecentActivity((activity || []) as any);
+        setRecentActivity((activityData || []) as any);
         setUsers(usersData || []);
         setExams(examsData || []);
 
@@ -284,12 +284,9 @@ export default function AdminDashboard() {
         attemptPeriod === 'monthly' ? 342 : 1250
   );
 
-  // Realistic Activity Fallback
+  // Real Activity Data from API
   const displayActivities = recentActivity.length > 0 ? recentActivity : [
-    { id: 101, user_name: "Abebe Yosef", activity_type: "exam_complete", description: "Completed Grade 12 Math Mock", created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString() },
-    { id: 102, user_name: "Sara Solomon", activity_type: "registration", description: "New student registered", created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString() },
-    { id: 103, user_name: "Tadesse K.", activity_type: "quiz_submit", description: "Submitted Daily Quiz: Biology", created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString() },
-    { id: 104, user_name: "Belen M.", activity_type: "login", description: "User logged in", created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString() },
+    { id: 101, user_name: "No activity data available", activity_type: "login", description: "Waiting for student activity...", created_at: new Date().toISOString() },
   ];
 
   if (loading && !dashboardData) {
@@ -511,9 +508,9 @@ export default function AdminDashboard() {
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center text-xs font-bold text-slate-600 group-hover:bg-primary group-hover:text-white transition-colors">
-                          {(activity.user_name || 'U').charAt(0)}
+                          {(activity.user_name || activity.user?.name || activity.description?.charAt(0) || 'U').charAt(0)}
                         </div>
-                        <span className="text-sm font-semibold text-slate-700">{activity.user_name || 'System'}</span>
+                        <span className="text-sm font-semibold text-slate-700">{activity.user_name || activity.user?.name || 'System'}</span>
                       </div>
                     </td>
                     <td className="py-4 px-6 text-sm text-slate-600 font-medium">{activity.description}</td>
