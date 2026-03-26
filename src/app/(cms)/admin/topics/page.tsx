@@ -11,8 +11,6 @@ import { useRouter } from "next/navigation";
 import { 
   BookOpen, 
   FileText, 
-  Star,
-  Search,
   Eye,
   TrendingUp,
   BarChart,
@@ -87,11 +85,25 @@ export default function AdminTopicsPage() {
       
       // Use topic API with questions count - this returns real data from database
       const data = await topicApi.getWithQuestionsCount();
+      console.log("[Topics] API Response:", JSON.stringify(data, null, 2));
       
       // Transform API response to topic summary
       const topicsData: TopicSummary[] = (data || []).map((t: any) => {
-        const totalQuestions = t.questions_count || 0;
-        const totalExams = t.exams_count || 0;
+        // Handle multiple possible field names for question count
+        const totalQuestions = 
+          t.questions_count || 
+          t.question_count || 
+          t.total_questions || 
+          t.questions?.length || 
+          0;
+        
+        // Handle multiple possible field names for exam count
+        const totalExams = 
+          t.exams_count || 
+          t.exam_count || 
+          t.total_exams || 
+          t.exams?.length || 
+          0;
         
         // Calculate top position based on question count
         const topPosition = totalQuestions > 0 ? Math.max(1, 11 - Math.floor(totalQuestions / 5)) : undefined;
@@ -109,50 +121,55 @@ export default function AdminTopicsPage() {
       setAllTopics(topicsData);
       setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
     } catch (err: any) {
-      console.warn("[Topics] Exam API failed, using fallback:", err.message);
+      console.warn("[Topics] Primary API failed:", err.message);
+      console.log("[Topics] Trying fallback approach...");
       
-      // Fallback: Use topicApi.getAll() if the primary API fails
+      // Fallback: Use topicApi.getAll() + get counts from questions
       try {
+        // Get all topics
         const topicData = await topicApi.getAll();
         const topicsList = Array.isArray(topicData) ? topicData : (topicData as any)?.data || [];
+        console.log("[Topics] Fallback - Got topics:", topicsList.length);
         
-        // For fallback, we need to get question counts separately for each topic
-        // Or we can just show 0 for now
-        const topicsData: TopicSummary[] = await Promise.all(
-          topicsList.map(async (t: any) => {
-            // Try to get question count for this topic
-            let questionsCount = 0;
-            let examsCount = 0;
-            try {
-              const topicDetail: any = await topicApi.getById(t.id || t.topic_id);
-              questionsCount = topicDetail?.questions_count || 0;
-            } catch {
-              // If we can't get details, try the questions endpoint
-              try {
-                const questions = await topicApi.getQuestions(t.id || t.topic_id);
-                questionsCount = Array.isArray(questions) ? questions.length : (questions as any)?.data?.length || 0;
-              } catch {
-                questionsCount = 0;
-              }
-            }
-            
-            const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
-            
-            return {
-              id: t.id || t.topic_id,
-              topic_id: t.id || t.topic_id,
-              topic_name: t.topic_name || t.name || 'Unknown Topic',
-              total_questions: questionsCount,
-              total_exams: examsCount,
-              top_position: topPosition,
-            };
-          })
-        );
+        // Get all questions to calculate counts per topic
+        const questionsData = await examApi.getQuestions(0); // Get all questions
+        const allQuestions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+        console.log("[Topics] Fallback - Got questions:", allQuestions.length);
+        
+        // Get all exams to calculate exam counts per topic
+        const examsData = await examApi.getAll();
+        const allExams = Array.isArray(examsData) ? examsData : (examsData as any)?.data || [];
+        console.log("[Topics] Fallback - Got exams:", allExams.length);
+        
+        // Count questions and exams per topic
+        const topicsData: TopicSummary[] = topicsList.map((t: any) => {
+          const topicId = t.id || t.topic_id;
+          const questionsCount = allQuestions.filter((q: any) => 
+            q.topic_id === topicId || 
+            q.topic?.id === topicId
+          ).length;
+          
+          const examsCount = allExams.filter((e: any) => 
+            e.topic_id === topicId || 
+            e.topic?.id === topicId
+          ).length;
+          
+          const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
+          
+          return {
+            id: topicId,
+            topic_id: topicId,
+            topic_name: t.topic_name || t.name || 'Unknown Topic',
+            total_questions: questionsCount,
+            total_exams: examsCount,
+            top_position: topPosition,
+          };
+        });
 
         setAllTopics(topicsData);
         setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
       } catch (fallbackErr: any) {
-        console.error("Failed to fetch topics (fallback also failed):", fallbackErr);
+        console.error("[Topics] Fallback also failed:", fallbackErr);
         setError(fallbackErr.message || "Failed to load topics. Please ensure the API endpoints are configured.");
         setTopics([]);
         setAllTopics([]);
@@ -211,7 +228,7 @@ export default function AdminTopicsPage() {
       render: (topic) => (
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-blue-500" />
-          <span>{topic.total_questions}</span>
+          <span className="font-medium">{topic.total_questions}</span>
         </div>
       ),
     },
@@ -221,24 +238,8 @@ export default function AdminTopicsPage() {
       render: (topic) => (
         <div className="flex items-center gap-2">
           <FileText className="h-4 w-4 text-orange-500" />
-          <span>{topic.total_exams}</span>
+          <span className="font-medium">{topic.total_exams}</span>
         </div>
-      ),
-    },
-    {
-      key: "top_position",
-      header: "Top Position",
-      render: (topic) => (
-        topic.top_position ? (
-          <div className="flex items-center gap-2">
-            <Star className="h-4 w-4 text-yellow-500" />
-            <Badge variant="outline" className="text-yellow-700 bg-yellow-50">
-              #{topic.top_position}
-            </Badge>
-          </div>
-        ) : (
-          <span className="text-slate-400">—</span>
-        )
       ),
     },
   ];
@@ -351,21 +352,15 @@ export default function AdminTopicsPage() {
         loading={loading}
         error={error}
         pagination={pagination}
-        onPageChange={handlePageChange}
+        onPageChange={(page) => {
+          setPagination(prev => ({ ...prev, page }));
+        }}
         onView={handleTopicClick}
         emptyMessage="No topics found"
+        onSearch={(query) => handleSearchChange(query)}
+        searchPlaceholder="Search topics by name..."
         filters={
           <div className="flex items-center gap-3">
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Search topics..."
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                className="pl-9 w-64"
-              />
-            </div>
             {/* Category Filter */}
             <select
               className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
@@ -379,19 +374,8 @@ export default function AdminTopicsPage() {
                 </option>
               ))}
             </select>
-            {searchQuery && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => handleSearchChange("")}
-                className="text-slate-500"
-              >
-                Clear search
-              </Button>
-            )}
           </div>
         }
-        searchPlaceholder="Search topics by name..."
       />
     </div>
   );
