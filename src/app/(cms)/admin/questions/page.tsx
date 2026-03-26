@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { questionApi, topicApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,9 +19,22 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2, Sparkles } from "lucide-react";
+import { Plus, Loader2, Sparkles, FileQuestion, CheckCircle, Clock, XCircle } from "lucide-react";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { aiService } from "@/lib/ai-service";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 
 export default function AdminQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -288,8 +302,141 @@ export default function AdminQuestionsPage() {
     },
   ];
 
+  // Calculate question statistics for charts
+  const getQuestionStats = () => {
+    const total = questions.length;
+    const approved = questions.filter(q => q.status === 'approved').length;
+    const pending = questions.filter(q => q.status === 'pending').length;
+    const rejected = questions.filter(q => q.status === 'rejected').length;
+    const easy = questions.filter(q => q.difficulty === 'easy').length;
+    const medium = questions.filter(q => q.difficulty === 'medium').length;
+    const hard = questions.filter(q => q.difficulty === 'hard').length;
+
+    return { total, approved, pending, rejected, easy, medium, hard };
+  };
+
+  const questionStats = getQuestionStats();
+
+  // Chart data
+  const statusPieData = [
+    { name: 'Approved', value: questionStats.approved, color: '#10B981' },
+    { name: 'Pending', value: questionStats.pending, color: '#F59E0B' },
+    { name: 'Rejected', value: questionStats.rejected, color: '#EF4444' },
+  ].filter(d => d.value > 0);
+
+  const difficultyBarData = [
+    { name: 'Easy', value: questionStats.easy, fill: '#10B981' },
+    { name: 'Medium', value: questionStats.medium, fill: '#F59E0B' },
+    { name: 'Hard', value: questionStats.hard, fill: '#EF4444' },
+  ];
+
   return (
     <>
+      {/* Question Statistics Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-blue-100 text-xs font-medium">Total Questions</p>
+                <p className="text-2xl font-bold">{questionStats.total}</p>
+              </div>
+              <FileQuestion className="h-8 w-8 text-blue-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-green-100 text-xs font-medium">Approved</p>
+                <p className="text-2xl font-bold">{questionStats.approved}</p>
+              </div>
+              <CheckCircle className="h-8 w-8 text-green-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-amber-500 to-amber-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-amber-100 text-xs font-medium">Pending</p>
+                <p className="text-2xl font-bold">{questionStats.pending}</p>
+              </div>
+              <Clock className="h-8 w-8 text-amber-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-red-500 to-red-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-red-100 text-xs font-medium">Rejected</p>
+                <p className="text-2xl font-bold">{questionStats.rejected}</p>
+              </div>
+              <XCircle className="h-8 w-8 text-red-200" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Section */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-slate-700">Questions by Status</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={statusPieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                    label={({ name, value }) => `${name}: ${value}`}
+                    labelLine={false}
+                  >
+                    {statusPieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-slate-700">Questions by Difficulty</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={difficultyBarData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                  <YAxis tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                    {difficultyBarData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <AdminDataTable
         title="Questions"
         description="Manage question bank and approval"

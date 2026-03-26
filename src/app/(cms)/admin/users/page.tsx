@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,19 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Plus, Loader2, Power, PowerOff, Users, Shield, Edit3, GraduationCap } from "lucide-react";
+import {
+  PieChart,
+  Pie,
+  Cell,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+} from "recharts";
 
 type UserRole = "admin" | "encoder" | "student";
 type UserTab = UserRole | "premium";
@@ -257,8 +271,142 @@ export default function AdminUsersPage() {
     pagination.page * pagination.limit
   );
 
+  // Calculate user statistics for charts
+  const getUserStats = () => {
+    const total = allUsers.length;
+    const admins = allUsers.filter(u => u.role === 'admin').length;
+    const encoders = allUsers.filter(u => u.role === 'encoder').length;
+    const students = allUsers.filter(u => u.role === 'student').length;
+    const premium = allUsers.filter(u => u.is_premium).length;
+    const active = allUsers.filter(u => u.is_active).length;
+    const inactive = total - active;
+
+    return { total, admins, encoders, students, premium, active, inactive };
+  };
+
+  const userStats = getUserStats();
+
+  // Chart data
+  const rolePieData = [
+    { name: 'Students', value: userStats.students, color: '#10B981' },
+    { name: 'Encoders', value: userStats.encoders, color: '#3B82F6' },
+    { name: 'Admins', value: userStats.admins, color: '#EF4444' },
+  ].filter(d => d.value > 0);
+
+  const statusBarData = [
+    { name: 'Active', value: userStats.active, fill: '#10B981' },
+    { name: 'Inactive', value: userStats.inactive, fill: '#94A3B8' },
+  ];
+
   return (
     <>
+      {/* User Statistics Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-green-100 text-xs font-medium">Total Users</p>
+                <p className="text-2xl font-bold">{userStats.total}</p>
+              </div>
+              <Users className="h-8 w-8 text-green-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-blue-100 text-xs font-medium">Students</p>
+                <p className="text-2xl font-bold">{userStats.students}</p>
+              </div>
+              <GraduationCap className="h-8 w-8 text-blue-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-amber-500 to-amber-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-amber-100 text-xs font-medium">Premium</p>
+                <p className="text-2xl font-bold">{userStats.premium}</p>
+              </div>
+              <Shield className="h-8 w-8 text-amber-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-purple-100 text-xs font-medium">Active</p>
+                <p className="text-2xl font-bold">{userStats.active}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-purple-200">{Math.round((userStats.active / userStats.total) * 100) || 0}%</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Charts Section */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-slate-700">User Distribution by Role</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={rolePieData}
+                    cx="50%"
+                    cy="50%"
+                    innerRadius={50}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                    label={({ name, value }) => `${name}: ${value}`}
+                    labelLine={false}
+                  >
+                    {rolePieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-0 shadow-sm">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-slate-700">Active vs Inactive Users</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-48">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={statusBarData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" hide />
+                  <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} />
+                  <Tooltip />
+                  <Bar dataKey="value" radius={[0, 4, 4, 0]}>
+                    {statusBarData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Users</h1>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { topicApi, questionApi, examApi, categoryApi, type Topic, type Question } from "@/lib/api";
+import { topicApi, questionApi, categoryApi, type Topic, type Question } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,41 +60,10 @@ export default function TopicDetailPage() {
       const categoriesData = await categoryApi.getAll();
       setCategories(categoriesData || []);
 
-      // Fetch questions for this topic using multiple methods
+      // Fetch questions for this topic using proper API
       try {
-        // Try the exam API first (topic-based)
-        const examData = await examApi.getExamQuestionsByTopic(topicId!, undefined);
-        
-        if (examData?.topics && examData.topics.length > 0) {
-          const topicData = examData.topics.find((t: any) => t.topic_id === topicId);
-          
-          if (topicData && topicData.exams) {
-            const allQuestions: TopicQuestion[] = [];
-            topicData.exams.forEach((exam: any) => {
-              if (exam.questions && exam.questions.length > 0) {
-                exam.questions.forEach((q: any) => {
-                  allQuestions.push({
-                    question_id: q.question_id,
-                    question_text: q.question_text,
-                    question_type: q.question_type || 'multiple_choice',
-                    difficulty_level: q.difficulty_level || 'medium',
-                    points: q.points || 1,
-                    exam_title: exam.exam_title,
-                  });
-                });
-              }
-            });
-            setQuestions(allQuestions);
-            return;
-          }
-        }
-      } catch (examErr) {
-        console.warn("Exam API failed, trying question API:", examErr);
-      }
-
-      // Fallback: Get questions by topic
-      try {
-        const questionsData = await questionApi.getByTopic(topicId!);
+        // Use the topic's getQuestions method to fetch questions for this topic
+        const questionsData = await topicApi.getQuestions(topicId!);
         const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
         
         const formattedQuestions: TopicQuestion[] = questionsList.map((q: any) => ({
@@ -109,8 +78,28 @@ export default function TopicDetailPage() {
         
         setQuestions(formattedQuestions);
       } catch (qErr) {
-        console.error("Question API also failed:", qErr);
-        setQuestions([]);
+        console.error("Failed to fetch questions from topic API:", qErr);
+        
+        // Try fallback: question API
+        try {
+          const questionsData = await questionApi.getByTopic(topicId!);
+          const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+          
+          const formattedQuestions: TopicQuestion[] = questionsList.map((q: any) => ({
+            question_id: q.id || q.question_id,
+            question_text: q.question_text,
+            question_type: q.question_type || 'multiple_choice',
+            difficulty_level: q.difficulty_level || q.difficulty || 'medium',
+            points: q.points || 1,
+            exam_title: q.exam?.exam_title || q.exam_title,
+            status: q.status,
+          }));
+          
+          setQuestions(formattedQuestions);
+        } catch (fallbackErr) {
+          console.error("Question API also failed:", fallbackErr);
+          setQuestions([]);
+        }
       }
 
     } catch (err: any) {

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { examApi, categoryApi, topicApi, type ExamCategory } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,20 @@ import {
   FileText, 
   Star,
   Search,
-  Eye
+  Eye,
+  TrendingUp,
+  BarChart,
 } from "lucide-react";
+import {
+  BarChart as RechartsBarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Cell,
+} from "recharts";
 
 interface TopicSummary {
   id: number;
@@ -72,21 +85,21 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
       
-      // Try the topic-based exam API first (new API based on documentation)
-      const data = await examApi.getTopicsWithCounts(categoryId || undefined);
+      // Use topic API with questions count - this returns real data from database
+      const data = await topicApi.getWithQuestionsCount();
       
       // Transform API response to topic summary
-      const topicsData: TopicSummary[] = (data?.topics || []).map((t: any) => {
-        const totalQuestions = t.exams.reduce((sum: number, e: any) => sum + (e.question_count || 0), 0);
-        const totalExams = t.exams.length;
+      const topicsData: TopicSummary[] = (data || []).map((t: any) => {
+        const totalQuestions = t.questions_count || 0;
+        const totalExams = t.exams_count || 0;
         
         // Calculate top position based on question count
         const topPosition = totalQuestions > 0 ? Math.max(1, 11 - Math.floor(totalQuestions / 5)) : undefined;
         
         return {
-          id: t.topic_id,
-          topic_id: t.topic_id,
-          topic_name: t.topic_name,
+          id: t.id || t.topic_id,
+          topic_id: t.id || t.topic_id,
+          topic_name: t.topic_name || t.name || 'Unknown Topic',
           total_questions: totalQuestions,
           total_exams: totalExams,
           top_position: topPosition,
@@ -98,19 +111,43 @@ export default function AdminTopicsPage() {
     } catch (err: any) {
       console.warn("[Topics] Exam API failed, using fallback:", err.message);
       
-      // Fallback: Use topicApi.getAll() if examApi fails
+      // Fallback: Use topicApi.getAll() if the primary API fails
       try {
         const topicData = await topicApi.getAll();
         const topicsList = Array.isArray(topicData) ? topicData : (topicData as any)?.data || [];
         
-        const topicsData: TopicSummary[] = topicsList.map((t: any) => ({
-          id: t.id || t.topic_id,
-          topic_id: t.id || t.topic_id,
-          topic_name: t.topic_name || t.name || 'Unknown Topic',
-          total_questions: t.questions_count || 0,
-          total_exams: 0,
-          top_position: undefined,
-        }));
+        // For fallback, we need to get question counts separately for each topic
+        // Or we can just show 0 for now
+        const topicsData: TopicSummary[] = await Promise.all(
+          topicsList.map(async (t: any) => {
+            // Try to get question count for this topic
+            let questionsCount = 0;
+            let examsCount = 0;
+            try {
+              const topicDetail: any = await topicApi.getById(t.id || t.topic_id);
+              questionsCount = topicDetail?.questions_count || 0;
+            } catch {
+              // If we can't get details, try the questions endpoint
+              try {
+                const questions = await topicApi.getQuestions(t.id || t.topic_id);
+                questionsCount = Array.isArray(questions) ? questions.length : (questions as any)?.data?.length || 0;
+              } catch {
+                questionsCount = 0;
+              }
+            }
+            
+            const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
+            
+            return {
+              id: t.id || t.topic_id,
+              topic_id: t.id || t.topic_id,
+              topic_name: t.topic_name || t.name || 'Unknown Topic',
+              total_questions: questionsCount,
+              total_exams: examsCount,
+              top_position: topPosition,
+            };
+          })
+        );
 
         setAllTopics(topicsData);
         setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
@@ -206,9 +243,106 @@ export default function AdminTopicsPage() {
     },
   ];
 
+  // Calculate topic statistics for charts
+  const getTopicStats = () => {
+    const total = allTopics.length;
+    const totalQuestions = allTopics.reduce((sum, t) => sum + t.total_questions, 0);
+    const totalExams = allTopics.reduce((sum, t) => sum + t.total_exams, 0);
+    const activeTopics = allTopics.filter(t => t.total_questions > 0).length;
+    
+    return { total, totalQuestions, totalExams, activeTopics };
+  };
+
+  const topicStats = getTopicStats();
+
+  // Get top topics for chart (sorted by question count)
+  const topTopicsData = [...allTopics]
+    .sort((a, b) => b.total_questions - a.total_questions)
+    .slice(0, 8)
+    .map((t, idx) => ({
+      name: t.topic_name.length > 15 ? t.topic_name.substring(0, 15) + '...' : t.topic_name,
+      questions: t.total_questions,
+      exams: t.total_exams,
+      fill: idx < 3 ? '#594fb6' : idx < 5 ? '#8B5CF6' : '#A78BFA',
+    }));
+
   // Topic list view
   return (
     <div>
+      {/* Topic Statistics Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <Card className="bg-gradient-to-br from-[#594fb6] to-[#7C3AED] text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-purple-100 text-xs font-medium">Total Topics</p>
+                <p className="text-2xl font-bold">{topicStats.total}</p>
+              </div>
+              <BookOpen className="h-8 w-8 text-purple-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-blue-100 text-xs font-medium">Total Questions</p>
+                <p className="text-2xl font-bold">{topicStats.totalQuestions}</p>
+              </div>
+              <FileText className="h-8 w-8 text-blue-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-green-100 text-xs font-medium">Active Topics</p>
+                <p className="text-2xl font-bold">{topicStats.activeTopics}</p>
+              </div>
+              <TrendingUp className="h-8 w-8 text-green-200" />
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gradient-to-br from-orange-500 to-orange-600 text-white border-0">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-orange-100 text-xs font-medium">Total Exams</p>
+                <p className="text-2xl font-bold">{topicStats.totalExams}</p>
+              </div>
+              <BarChart className="h-8 w-8 text-orange-200" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Topics Chart */}
+      {topTopicsData.length > 0 && (
+        <Card className="border-0 shadow-sm mb-6">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-semibold text-slate-700">Top Topics by Question Count</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <RechartsBarChart data={topTopicsData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                  <XAxis type="number" tick={{ fontSize: 11 }} />
+                  <YAxis type="category" dataKey="name" width={120} tick={{ fontSize: 11 }} />
+                  <Tooltip />
+                  <Bar dataKey="questions" radius={[0, 4, 4, 0]}>
+                    {topTopicsData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.fill} />
+                    ))}
+                  </Bar>
+                </RechartsBarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <AdminDataTable
         title="Topics"
         description="Browse topics and their question distribution across exams"
