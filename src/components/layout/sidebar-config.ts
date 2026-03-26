@@ -47,9 +47,18 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
               { title: "Student Activity", href: "/admin/activities", icon: Zap },
               { title: "Milestones", href: "/admin/milestones", icon: Target },
-              { title: "Topics", href: "/admin/topics", icon: Bookmark },
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Content Management",
+        items: [
+          { title: "Topics", href: "/admin/topics", icon: Bookmark },
         ],
       },
     ],
