@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock } from "lucide-react";
+import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -66,6 +66,12 @@ export default function AdminMilestonesPage() {
     period_start: new Date().toISOString().split("T")[0],
     period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
   });
+
+  // Edit milestone dialog state
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editForm, setEditForm] = useState<Partial<MilestoneCreatePayload>>({});
 
   const fetchEncoders = async () => {
     try {
@@ -185,6 +191,57 @@ export default function AdminMilestonesPage() {
     }
   };
 
+  const handleEditMilestone = (milestone: Milestone) => {
+    setEditingMilestone(milestone);
+    setEditForm({
+      encoder_id: milestone.encoder_id,
+      title: milestone.title,
+      description: milestone.description || "",
+      target_type: milestone.target_type,
+      target_count: milestone.target_count,
+      start_date: milestone.start_date,
+      end_date: milestone.end_date,
+      period_start: milestone.start_date,
+      period_end: milestone.end_date,
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateMilestone = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!editingMilestone) return;
+
+    if (!editForm.encoder_id || !editForm.title || !editForm.target_count) {
+      toast.error("Please fill in all required fields");
+      return;
+    }
+
+    if (editForm.target_count <= 0) {
+      toast.error("Target count must be greater than 0");
+      return;
+    }
+
+    if (editForm.end_date && editForm.start_date && new Date(editForm.end_date) <= new Date(editForm.start_date)) {
+      toast.error("End date must be after start date");
+      return;
+    }
+
+    try {
+      setIsEditing(true);
+      await milestoneApi.update(editingMilestone.id, editForm);
+      toast.success("Milestone updated successfully!");
+      setIsEditDialogOpen(false);
+      setEditingMilestone(null);
+      setEditForm({});
+      fetchMilestones();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update milestone");
+    } finally {
+      setIsEditing(false);
+    }
+  };
+
   const getProgressPercentage = (milestone: Milestone) => {
     if (milestone.target_count === 0) return 0;
     return Math.min(100, Math.round((milestone.current_count / milestone.target_count) * 100));
@@ -291,6 +348,15 @@ export default function AdminMilestonesPage() {
       header: "Actions",
       render: (milestone) => (
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => handleEditMilestone(milestone)}
+            className="text-[#594fb6] hover:text-[#594fb6] hover:bg-[#594fb6]/10"
+          >
+            <Edit3 className="h-4 w-4 mr-1" />
+            Edit
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -446,6 +512,127 @@ export default function AdminMilestonesPage() {
                     </>
                   ) : (
                     "Create Milestone"
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+
+        {/* Edit Milestone Dialog */}
+        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Milestone</DialogTitle>
+              <DialogDescription>
+                Update the milestone details. Changes will take effect immediately.
+              </DialogDescription>
+            </DialogHeader>
+            <form onSubmit={handleUpdateMilestone}>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_encoder">Encoder</Label>
+                  <select
+                    id="edit_encoder"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={editForm.encoder_id || ""}
+                    onChange={(e) => setEditForm({ ...editForm, encoder_id: e.target.value })}
+                    required
+                  >
+                    <option value="">Select an encoder...</option>
+                    {encoders.map((encoder) => (
+                      <option key={encoder.id} value={encoder.id}>
+                        {encoder.name} ({encoder.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_title">Title</Label>
+                  <Input
+                    id="edit_title"
+                    placeholder="e.g., Monthly Question Target"
+                    value={editForm.title || ""}
+                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                    required
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_description">Description (Optional)</Label>
+                  <Textarea
+                    id="edit_description"
+                    placeholder="Describe the milestone goal..."
+                    value={editForm.description || ""}
+                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                    rows={2}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_target_type">Target Type</Label>
+                    <select
+                      id="edit_target_type"
+                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      value={editForm.target_type || "questions"}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, target_type: e.target.value as TargetType })
+                      }
+                    >
+                      <option value="questions">Questions</option>
+                      <option value="exams">Exams</option>
+                      <option value="quizzes">Quizzes</option>
+                      <option value="students">Students</option>
+                    </select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_target_count">Target Count</Label>
+                    <Input
+                      id="edit_target_count"
+                      type="number"
+                      min="1"
+                      value={editForm.target_count || 0}
+                      onChange={(e) =>
+                        setEditForm({ ...editForm, target_count: parseInt(e.target.value) || 0 })
+                      }
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_start_date">Start Date</Label>
+                    <Input
+                      id="edit_start_date"
+                      type="date"
+                      value={editForm.start_date || ""}
+                      onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value, period_start: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="edit_end_date">End Date</Label>
+                    <Input
+                      id="edit_end_date"
+                      type="date"
+                      value={editForm.end_date || ""}
+                      onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value, period_end: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isEditing} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
+                  {isEditing ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    "Save Changes"
                   )}
                 </Button>
               </DialogFooter>
