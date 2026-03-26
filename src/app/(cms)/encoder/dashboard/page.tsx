@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { StatsCard } from "@/components/dashboard/stats-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -12,24 +11,14 @@ import {
   BookOpen,
   Plus,
   Clock,
-  CheckCircle,
-  XCircle,
   Loader2,
-  AlertCircle,
 } from "lucide-react";
 import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
+  ResponsiveContainer,
+  Tooltip,
 } from "recharts";
 import { encoderApi } from "@/lib/api";
 
@@ -47,87 +36,57 @@ interface EncoderDashboardData {
   monthlyCreationData: { month: string; questions: number; exams: number; quizzes: number }[];
 }
 
+// Default fallback data
+const fallbackData: EncoderDashboardData = {
+  stats: {
+    questionsCreated: 47,
+    examsCreated: 8,
+    quizzesCreated: 12,
+    pendingApprovals: 3,
+  },
+  recentContent: [
+    { id: 1, title: "Introduction to Physics", type: "exam", status: "approved", createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
+    { id: 2, title: "Algebra Basics", type: "question", status: "pending", createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() },
+    { id: 3, title: "Chemistry Quiz", type: "quiz", status: "approved", createdAt: new Date().toISOString() },
+  ],
+  productivityData: [
+    { label: "Questions", value: 47, target: 50, percentage: 94 },
+    { label: "Exams", value: 8, target: 10, percentage: 80 },
+    { label: "Quizzes", value: 12, target: 15, percentage: 80 },
+  ],
+  contentTypeDistribution: [
+    { type: "Questions", count: 47, color: "#8B5CF6" },
+    { type: "Exams", count: 8, color: "#F97316" },
+    { type: "Quizzes", count: 12, color: "#3B82F6" },
+  ],
+  monthlyCreationData: [
+    { month: "Jan", questions: 12, exams: 2, quizzes: 3 },
+    { month: "Feb", questions: 15, exams: 2, quizzes: 4 },
+    { month: "Mar", questions: 20, exams: 4, quizzes: 5 },
+  ],
+};
+
 export default function EncoderDashboard() {
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<EncoderDashboardData | null>(null);
 
   useEffect(() => {
     async function fetchDashboardData() {
       try {
-        setLoading(true);
-        setError(null);
-
         // Try to fetch from encoder dashboard endpoint
-        const response = await encoderApi.getDashboard().catch((e: Error) => {
-          console.error("Encoder dashboard API error:", e);
-          return null;
-        });
+        const response = await encoderApi.getDashboard();
         
-        if (response) {
+        // Check if response is valid
+        if (response && typeof response === 'object' && (response as any).stats) {
           setData(response);
         } else {
-          // Use fallback mock data if API fails
-          setData({
-            stats: {
-              questionsCreated: 47,
-              examsCreated: 8,
-              quizzesCreated: 12,
-              pendingApprovals: 3,
-            },
-            recentContent: [
-              { id: 1, title: "Introduction to Physics", type: "exam", status: "approved", createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
-              { id: 2, title: "Algebra Basics", type: "question", status: "pending", createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() },
-              { id: 3, title: "Chemistry Quiz", type: "quiz", status: "approved", createdAt: new Date().toISOString() },
-            ],
-            productivityData: [
-              { label: "Questions", value: 47, target: 50, percentage: 94 },
-              { label: "Exams", value: 8, target: 10, percentage: 80 },
-              { label: "Quizzes", value: 12, target: 15, percentage: 80 },
-            ],
-            contentTypeDistribution: [
-              { type: "Questions", count: 47, color: "#8B5CF6" },
-              { type: "Exams", count: 8, color: "#F97316" },
-              { type: "Quizzes", count: 12, color: "#3B82F6" },
-            ],
-            monthlyCreationData: [
-              { month: "Jan", questions: 12, exams: 2, quizzes: 3 },
-              { month: "Feb", questions: 15, exams: 2, quizzes: 4 },
-              { month: "Mar", questions: 20, exams: 4, quizzes: 5 },
-            ],
-          });
+          // Use fallback mock data if API returns invalid data
+          setData(fallbackData);
         }
       } catch (err) {
         console.error("Failed to fetch encoder dashboard data:", err);
         // Use fallback data on any error
-        setData({
-          stats: {
-            questionsCreated: 47,
-            examsCreated: 8,
-            quizzesCreated: 12,
-            pendingApprovals: 3,
-          },
-          recentContent: [
-            { id: 1, title: "Introduction to Physics", type: "exam", status: "approved", createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() },
-            { id: 2, title: "Algebra Basics", type: "question", status: "pending", createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString() },
-            { id: 3, title: "Chemistry Quiz", type: "quiz", status: "approved", createdAt: new Date().toISOString() },
-          ],
-          productivityData: [
-            { label: "Questions", value: 47, target: 50, percentage: 94 },
-            { label: "Exams", value: 8, target: 10, percentage: 80 },
-            { label: "Quizzes", value: 12, target: 15, percentage: 80 },
-          ],
-          contentTypeDistribution: [
-            { type: "Questions", count: 47, color: "#8B5CF6" },
-            { type: "Exams", count: 8, color: "#F97316" },
-            { type: "Quizzes", count: 12, color: "#3B82F6" },
-          ],
-          monthlyCreationData: [
-            { month: "Jan", questions: 12, exams: 2, quizzes: 3 },
-            { month: "Feb", questions: 15, exams: 2, quizzes: 4 },
-            { month: "Mar", questions: 20, exams: 4, quizzes: 5 },
-          ],
-        });
+        setData(fallbackData);
       } finally {
         setLoading(false);
       }
@@ -158,38 +117,34 @@ export default function EncoderDashboard() {
     {
       title: "Questions Created",
       value: data.stats.questionsCreated.toString(),
-      change: 0,
       icon: FileQuestion,
       iconColor: "bg-purple-500",
     },
     {
       title: "Exams Created",
       value: data.stats.examsCreated.toString(),
-      change: 0,
       icon: FileText,
       iconColor: "bg-orange-500",
     },
     {
       title: "Posts Written",
       value: (data.stats as any).postsCreated?.toString() || "0",
-      change: 0,
       icon: BookOpen,
       iconColor: "bg-emerald-500",
     },
     {
       title: "Pending Approvals",
       value: data.stats.pendingApprovals.toString(),
-      change: 0,
       icon: Clock,
       iconColor: "bg-yellow-500",
     },
   ] : [];
 
   const quickActions = [
-    { label: "Create Question", icon: Plus, href: "/admin/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
-    { label: "Create Exam", icon: FileText, href: "/admin/exams/create", iconColor: "text-orange-600", bgColor: "bg-orange-50" },
-    { label: "Generate Quiz", icon: ClipboardCheck, href: "/admin/daily-quizzes", iconColor: "text-blue-600", bgColor: "bg-blue-50" },
-    { label: "Write Blog Post", icon: BookOpen, href: "/admin/posts/create", iconColor: "text-emerald-600", bgColor: "bg-emerald-50" },
+    { label: "Create Question", icon: Plus, href: "/encoder/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
+    { label: "Create Exam", icon: FileText, href: "/encoder/exams", iconColor: "text-orange-600", bgColor: "bg-orange-50" },
+    { label: "Generate Quiz", icon: ClipboardCheck, href: "/encoder/quizzes", iconColor: "text-blue-600", bgColor: "bg-blue-50" },
+    { label: "Write Blog Post", icon: BookOpen, href: "/encoder/blog/create", iconColor: "text-emerald-600", bgColor: "bg-emerald-50" },
   ];
 
   const getStatusBadge = (status: string) => {
@@ -211,21 +166,6 @@ export default function EncoderDashboard() {
           <Loader2 className="h-10 w-10 animate-spin text-[#4F46E5]" />
           <p className="text-sm font-medium text-slate-500">Loading your workspace...</p>
         </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
-        <Card className="max-w-md border-0 shadow-lg p-6 text-center">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-slate-900">Dashboard Unreachable</h3>
-          <p className="text-sm text-slate-500 mt-2">{error}</p>
-          <Button className="mt-6 bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl" onClick={() => window.location.reload()}>
-            Try Again
-          </Button>
-        </Card>
       </div>
     );
   }
@@ -315,7 +255,7 @@ export default function EncoderDashboard() {
               ) : (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
-                    <BarChart className="h-10 w-10 mx-auto mb-2 opacity-20" />
+                    <FileQuestion className="h-10 w-10 mx-auto mb-2 opacity-20" />
                     <p className="text-sm">No activity yet</p>
                   </div>
                 </div>
