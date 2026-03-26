@@ -32,7 +32,7 @@ import {
   AreaChart,
   Area,
 } from "recharts";
-import { adminApi, userApi, examApi, studentActivityLogApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi } from "@/lib/api";
 
 // Types
 interface DashboardData {
@@ -156,6 +156,8 @@ export default function AdminDashboard() {
   const [recentActivity, setRecentActivity] = useState<ActivityLog[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [exams, setExams] = useState<any[]>([]);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
 
@@ -178,7 +180,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -203,6 +205,14 @@ export default function AdminDashboard() {
             console.error("Exams API error:", e);
             return [];
           }),
+          categoryApi.getAll().catch((e: Error) => {
+            console.error("Categories API error:", e);
+            return [];
+          }),
+          questionApi.getAll().catch((e: Error) => {
+            console.error("Questions API error:", e);
+            return [];
+          }),
         ]);
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
@@ -220,6 +230,8 @@ export default function AdminDashboard() {
         setRecentActivity((activityData || []) as any);
         setUsers(usersData || []);
         setExams(examsData || []);
+        setCategories(categoriesData || []);
+        setQuestions(questionsData || []);
 
       } catch (err: any) {
         console.error("Failed to fetch dashboard data:", err);
@@ -273,9 +285,35 @@ export default function AdminDashboard() {
   const totalStudents = dashboardData?.total_users || users.length || 1042; // Fallback to realistic total
   const totalExams = dashboardData?.total_exams || exams.length || 86;
   const activeExams = exams.filter((exam: any) => exam.is_active === true || exam.is_active === 1 || exam.is_active === '1').length || Math.floor(totalExams * 0.85);
-  const totalCategories = dashboardData?.total_categories || 12;
+  const totalCategories = dashboardData?.total_categories || categories.length || 12;
   const userGrowth = statsData?.total_users?.percentage || 12.5; // Realistic fallback
   const examGrowth = statsData?.active_exams?.percentage || 8.2;
+
+  // Calculate category exam and question counts from real data
+  const getCategoryStats = () => {
+    if (categories.length === 0) return [];
+    
+    return categories.map((cat: any) => {
+      const categoryExams = exams.filter((exam: any) => 
+        exam.category_id === cat.id || exam.category_id === cat.category_id
+      );
+      const categoryQuestions = questions.filter((q: any) => 
+        q.category_id === cat.id || q.topic?.category_id === cat.id
+      );
+      
+      return {
+        id: cat.id,
+        name: cat.name || cat.category_name || 'Unnamed Category',
+        exam_count: categoryExams.length,
+        question_count: categoryQuestions.length,
+      };
+    }).sort((a, b) => b.question_count - a.question_count);
+  };
+
+  const categoryStats = getCategoryStats();
+
+  // Handle empty state
+  const hasRealData = categoryStats.length > 0 || (detailedAnalytics?.categories && detailedAnalytics.categories.length > 0);
 
   // Temporal attempts mapping
   const currentAttempts = detailedAnalytics?.attempts?.[attemptPeriod] || (
@@ -410,21 +448,14 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent className="pt-6 px-0">
             <div className="space-y-1">
-              {(detailedAnalytics?.categories && detailedAnalytics.categories.length > 0 ? detailedAnalytics.categories : [
-                { id: 'math', name: 'Grade 12 Model Exam', student_engagement: 520, total_attempts: 1450 },
-                { id: 'sci', name: 'Grade 8 Model Exam', student_engagement: 380, total_attempts: 920 },
-                { id: 'soc', name: 'Exit Exam', student_engagement: 290, total_attempts: 610 },
-                { id: 'lang', name: 'Exit Model Exam', student_engagement: 240, total_attempts: 580 },
-                { id: 'gat', name: 'GAT', student_engagement: 180, total_attempts: 420 },
-                { id: 'coc', name: 'Coc Exam', student_engagement: 150, total_attempts: 340 },
-              ]).slice(0, 6).map((category: any) => (
+              {(detailedAnalytics?.categories && detailedAnalytics.categories.length > 0 ? detailedAnalytics.categories : categoryStats).slice(0, 6).map((category: any) => (
                 <div key={category.id || category.name} className="px-6 py-3 hover:bg-slate-50 transition-colors flex items-center justify-between group">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-bold text-slate-700">{category.name || category.category_name}</span>
-                    <span className="text-xs text-slate-400 font-medium">{category.student_engagement} unique students</span>
+                    <span className="text-xs text-slate-400 font-medium">{category.student_engagement || category.exam_count} unique students</span>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm font-black text-slate-900">{category.total_attempts}</div>
+                    <div className="text-sm font-black text-slate-900">{category.total_attempts || category.exam_count}</div>
                     <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Attempts</div>
                   </div>
                 </div>
@@ -457,21 +488,14 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {(detailedAnalytics?.categories && detailedAnalytics.categories.length > 0 ? detailedAnalytics.categories : [
-                  { id: 'g8', name: 'Grade 8 Model Exam', exam_count: 12, question_count: 450 },
-                  { id: 'g12', name: 'Grade 12 Model Exam', exam_count: 15, question_count: 620 },
-                  { id: 'coc', name: 'Coc Exam', exam_count: 8, question_count: 280 },
-                  { id: 'exit', name: 'Exit Exam', exam_count: 10, question_count: 350 },
-                  { id: 'exitm', name: 'Exit Model Exam', exam_count: 14, question_count: 480 },
-                  { id: 'gat', name: 'GAT', exam_count: 6, question_count: 120 },
-                ]).map((cat: any) => (
+                {(detailedAnalytics?.categories && detailedAnalytics.categories.length > 0 ? detailedAnalytics.categories : categoryStats).map((cat: any) => (
                   <tr key={cat.id || cat.name} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-4 px-6 text-sm font-bold text-slate-700">{cat.name || cat.category_name}</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.exam_count} Exams</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.question_count} Questions</td>
+                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.exam_count || cat.exam_count || 0} Exams</td>
+                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.question_count || 0} Questions</td>
                     <td className="py-4 px-6 text-right">
                       <Badge variant="secondary" className="bg-slate-100 text-slate-500 rounded-lg text-[10px] font-bold">
-                        {cat.question_count > 500 ? 'Rich Content' : 'Expanding'}
+                        {(cat.question_count || 0) > 500 ? 'Rich Content' : 'Expanding'}
                       </Badge>
                     </td>
                   </tr>

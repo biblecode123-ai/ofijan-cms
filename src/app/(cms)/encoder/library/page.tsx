@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { contentApi } from "@/lib/api";
+import { contentApi, categoryApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export default function EncoderLibraryPage() {
     quizzes: 0,
     posts: 0,
   });
+  const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,28 +35,42 @@ export default function EncoderLibraryPage() {
       try {
         setLoading(true);
         
-        const [questions, exams, quizzes, posts] = await Promise.all([
+        const [questions, exams, quizzes, posts, categoriesData] = await Promise.all([
           contentApi.getQuestions(),
           contentApi.getExams(),
           contentApi.getDailyQuizzes(),
           contentApi.getQuestions(), // Using questions as posts placeholder
+          categoryApi.getAll().catch(() => []),
         ]);
 
         setStats({
           questions: (questions as any[])?.length || 0,
           exams: (exams as any[])?.length || 0,
           quizzes: (quizzes as any[])?.length || 0,
-          posts: (questions as any[])?.length || 0,
+          posts: (posts as any[])?.length || 0,
         });
+
+        // Calculate category counts from real data
+        const questionsList = (questions as any[]) || [];
+        const categoryMap = new Map();
+        
+        questionsList.forEach((q: any) => {
+          const catId = q.topic?.category_id || q.category_id;
+          if (catId) {
+            const existing = categoryMap.get(catId) || 0;
+            categoryMap.set(catId, existing + 1);
+          }
+        });
+
+        // Map categories with counts
+        const categoriesWithCounts = (categoriesData || []).map((cat: any) => ({
+          ...cat,
+          count: categoryMap.get(cat.id) || 0,
+        })).sort((a: any, b: any) => b.count - a.count);
+
+        setCategories(categoriesWithCounts);
       } catch (err) {
         console.error("Failed to fetch content stats:", err);
-        // Use mock data
-        setStats({
-          questions: 156,
-          exams: 42,
-          quizzes: 28,
-          posts: 34,
-        });
       } finally {
         setLoading(false);
       }
@@ -179,22 +194,16 @@ export default function EncoderLibraryPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-              <span className="text-sm font-medium text-slate-700">Mathematics</span>
-              <Badge variant="secondary">42 items</Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-              <span className="text-sm font-medium text-slate-700">Science</span>
-              <Badge variant="secondary">38 items</Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-              <span className="text-sm font-medium text-slate-700">History</span>
-              <Badge variant="secondary">24 items</Badge>
-            </div>
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-              <span className="text-sm font-medium text-slate-700">Geography</span>
-              <Badge variant="secondary">18 items</Badge>
-            </div>
+            {categories.length > 0 ? (
+              categories.slice(0, 6).map((cat: any) => (
+                <div key={cat.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                  <span className="text-sm font-medium text-slate-700">{cat.name || cat.category_name || 'Unnamed'}</span>
+                  <Badge variant="secondary">{cat.count || 0} items</Badge>
+                </div>
+              ))
+            ) : (
+              <div className="text-center text-slate-500 py-4">No categories available</div>
+            )}
           </CardContent>
         </Card>
       </div>
