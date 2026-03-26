@@ -5,7 +5,6 @@ import {
   Users,
   FileQuestion,
   FileText,
-  ClipboardCheck,
   GraduationCap,
   BookOpen,
   Send,
@@ -68,24 +67,6 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Categories", href: "/admin/categories", icon: List },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Quiz Management",
-        items: [
-          {
-            title: "Quizzes",
-            href: "/admin/quizzes",
-            icon: ClipboardCheck,
-            children: [
-              { title: "Browse Quizzes", href: "/admin/quizzes", icon: List },
-              { title: "Create Quiz", href: "/admin/quizzes/create", icon: PlusCircle },
             ],
           },
         ],
@@ -194,23 +175,6 @@ export const encoderSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/encoder/exams", icon: List },
               { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Quiz Management",
-        items: [
-          {
-            title: "Quizzes",
-            href: "/encoder/quizzes",
-            icon: ClipboardCheck,
-            children: [
-              { title: "Browse Quizzes", href: "/encoder/quizzes", icon: List },
             ],
           },
         ],

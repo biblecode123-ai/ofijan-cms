@@ -302,7 +302,6 @@ export default function AdminLeaderboardPage() {
                             <th className="text-right p-3 font-medium hidden sm:table-cell">Correct</th>
                             <th className="text-right p-3 font-medium hidden md:table-cell">Accuracy</th>
                             <th className="text-right p-3 font-medium hidden md:table-cell">Time</th>
-                            <th className="text-right p-3 font-medium hidden lg:table-cell">Grade</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -374,13 +373,6 @@ export default function AdminLeaderboardPage() {
                               </td>
                               <td className="p-3 text-right hidden md:table-cell text-muted-foreground">
                                 {entry.time_taken_formatted || (entry.time_taken ? formatTime(entry.time_taken) : "—")}
-                              </td>
-                              <td className="p-3 text-right hidden lg:table-cell">
-                                {entry.performance_grade ? (
-                                  <Badge variant="outline">{entry.performance_grade}</Badge>
-                                ) : (
-                                  <span className="text-muted-foreground">—</span>
-                                )}
                               </td>
                             </tr>
                           ))}
