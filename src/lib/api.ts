@@ -699,13 +699,14 @@ export const questionApi = {
     const query = params.toString();
     return fetchApi<any>(`/admin/questions/by-topic-analytics${query ? `?${query}` : ""}`);
   },
-  getTopicQuestions: (topicId: number, page?: number, perPage?: number, includeUnapproved?: boolean, sortBy?: string, sortOrder?: string) => {
+  getTopicQuestions: (topicId: number, page?: number, perPage?: number, includeUnapproved?: boolean, sortBy?: string, sortOrder?: string, difficulty?: string) => {
     const params = new URLSearchParams();
     if (page) params.append("page", page.toString());
     if (perPage) params.append("per_page", perPage.toString());
     if (includeUnapproved !== undefined) params.append("include_unapproved", includeUnapproved.toString());
     if (sortBy) params.append("sort_by", sortBy);
     if (sortOrder) params.append("sort_order", sortOrder);
+    if (difficulty) params.append("difficulty", difficulty);
     const query = params.toString();
     return fetchApi<any>(`/admin/questions/topic/${topicId}${query ? `?${query}` : ""}`);
   },

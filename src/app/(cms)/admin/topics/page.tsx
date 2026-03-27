@@ -46,6 +46,14 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 
 interface TopicAnalytics {
   id: number;
@@ -696,40 +704,6 @@ export default function AdminTopicsPage() {
       ),
     },
     {
-      key: "total_exams",
-      header: "Exam Usage",
-      render: (topic) => (
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-orange-500" />
-            <span className="font-medium text-slate-700">{topic.total_exams}</span>
-          </div>
-          {topic.avg_exam_duration > 0 && (
-            <div className="flex items-center gap-1 text-xs text-slate-500">
-              <Clock className="h-3 w-3" />
-              {topic.avg_exam_duration}m avg
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "popularity_score",
-      header: "Popularity & Engagement",
-      render: (topic) => (
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 bg-purple-50 px-2 py-1 rounded-md border border-purple-100 w-fit">
-            <TrendingUp className="h-3.5 w-3.5 text-purple-600" />
-            <span className="font-bold text-purple-700 text-sm">{topic.popularity_score}</span>
-          </div>
-          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-bold px-1">
-            <Users className="h-3 w-3 text-blue-500" />
-            {topic.student_attempts || 0} STUDENT ATTEMPTS
-          </div>
-        </div>
-      ),
-    },
-    {
       key: "actions",
       header: "Quick Actions",
       render: (topic) => (
@@ -826,90 +800,50 @@ export default function AdminTopicsPage() {
             </TabsList>
           </div>
           
-          <TabsContent value={popularityCategory} className="mt-0 outline-none space-y-6 pt-2">
-            {filteredTopTopic ? (
-              <Card className="border-0 bg-[#594fb6] text-white overflow-hidden shadow-xl relative group">
-                <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-20 -mt-20 blur-3xl group-hover:bg-white/10 transition-colors" />
-                <div className="absolute bottom-0 left-0 w-40 h-40 bg-purple-400/10 rounded-full -ml-16 -mb-16 blur-2xl" />
-                
-                <CardContent className="p-6 relative z-10">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <Badge className="bg-white/20 text-white border-0 hover:bg-white/30 text-[10px] uppercase font-bold tracking-widest">
-                          Platform Peak
-                        </Badge>
-                        <div className="flex items-center gap-1 text-yellow-300">
-                          <Award className="h-4 w-4 fill-yellow-300/20" />
-                          <span className="text-xs font-bold">Most Popular Topic • {popularityCategory === 'all' ? 'All Categories' : categories.find(c => c.id.toString() === popularityCategory)?.category_name}</span>
-                        </div>
-                      </div>
-                      
-                      <h2 className="text-3xl font-black tracking-tight">{filteredTopTopic.topic_name}</h2>
-                      
-                      <div className="flex flex-wrap items-center gap-4 text-purple-100">
-                        <div className="flex items-center gap-1.5">
-                          <BookOpen className="h-4 w-4" />
-                          <span className="text-sm font-medium">{filteredTopTopic.total_questions} Questions</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <Target className="h-4 w-4" />
-                          <span className="text-sm font-medium">{filteredTopTopic.total_exams} Linked Exams</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 font-bold text-yellow-300 bg-white/10 px-2 py-0.5 rounded-full border border-white/10">
-                          <Users className="h-3.5 w-3.5" />
-                          <span className="text-xs uppercase tracking-tighter">{filteredTopTopic.student_attempts || 0} Attempts</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <TrendingUp className="h-4 w-4" />
-                          <span className="text-sm font-medium">Score: {filteredTopTopic.popularity_score}</span>
-                        </div>
-                      </div>
-                    </div>
-      
-                    <div className="flex flex-col items-center md:items-end gap-4 min-w-[200px]">
-                      <div className="w-full space-y-2">
-                        <div className="flex justify-between text-xs font-bold text-purple-200 uppercase tracking-tighter">
-                          <span>Question Nature</span>
-                          <span>Mix Breakdown</span>
-                        </div>
-                        <div className="flex h-3 w-full rounded-full bg-white/10 overflow-hidden border border-white/5">
-                          <div 
-                            className="bg-green-400" 
-                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.easy || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
-                          />
-                          <div 
-                            className="bg-yellow-400" 
-                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.medium || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
-                          />
-                          <div 
-                            className="bg-red-400" 
-                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.hard || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
-                          />
-                        </div>
-                        <div className="flex gap-3 text-[10px] text-purple-200 font-bold whitespace-nowrap justify-between w-full mt-1">
-                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-400"/> {filteredTopTopic.difficulty_distribution?.easy || 0} EASY</span>
-                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-yellow-400"/> {filteredTopTopic.difficulty_distribution?.medium || 0} MEDIUM</span>
-                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400"/> {filteredTopTopic.difficulty_distribution?.hard || 0} HARD</span>
-                        </div>
-                      </div>
-                      
-                      <div className="flex gap-2 w-full">
-                        <Button 
-                          variant="secondary" 
-                          className="flex-1 bg-white text-[#594fb6] hover:bg-purple-50 border-0 font-bold"
-                          onClick={() => handleViewTopicQuestions(filteredTopTopic!)}
-                        >
-                          View Questions
-                        </Button>
-                        <Button 
-                          className="flex-1 bg-purple-400/20 hover:bg-purple-400/30 text-white border border-white/20 font-bold"
-                          onClick={() => handleCreateExamFromTopic(filteredTopTopic!)}
-                        >
-                          Create Exam
-                        </Button>
-                      </div>
-                    </div>
+          <TabsContent value={popularityCategory} className="mt-0 outline-none pt-2">
+            {top5Popular.length > 0 ? (
+              <Card className="border shadow-sm">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg">Most Popular Topics • {popularityCategory === 'all' ? 'All Categories' : categories.find(c => c.id.toString() === popularityCategory)?.category_name}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="rounded-md border">
+                    <Table>
+                      <TableHeader className="bg-slate-50">
+                        <TableRow>
+                          <TableHead className="w-[80px]">Rank</TableHead>
+                          <TableHead>Topic Name</TableHead>
+                          <TableHead>Difficulty</TableHead>
+                          <TableHead className="text-right">Questions</TableHead>
+                          <TableHead className="text-right">Linked Exams</TableHead>
+                          <TableHead className="text-right">Score</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {top5Popular.map((topic, index) => (
+                          <TableRow 
+                            key={topic.id}
+                            className="cursor-pointer hover:bg-slate-50"
+                            onClick={() => handleViewTopicQuestions(topic)}
+                          >
+                            <TableCell className="font-medium text-slate-500">
+                              <Badge variant={index === 0 ? "default" : index === 1 ? "secondary" : "outline"} className={`text-xs ${index === 0 ? "bg-yellow-500 text-white" : index === 1 ? "bg-gray-500 text-white" : index === 2 ? "bg-orange-500 text-white" : "text-slate-500"}`}>
+                                #{index + 1}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="font-semibold text-slate-700">{topic.topic_name}</TableCell>
+                            <TableCell><Badge variant="outline" className="capitalize text-xs">{topic.difficulty}</Badge></TableCell>
+                            <TableCell className="text-right font-medium">{topic.total_questions}</TableCell>
+                            <TableCell className="text-right font-medium text-orange-600">{topic.total_exams}</TableCell>
+                            <TableCell className="text-right">
+                              <Badge className="bg-purple-100 text-purple-700 hover:bg-purple-100 border-none">
+                                {topic.popularity_score}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
                   </div>
                 </CardContent>
               </Card>
@@ -1069,151 +1003,7 @@ export default function AdminTopicsPage() {
         </Card>
       )}
 
-      {/* Top 5 Popular Topics */}
-      {top5Popular.length > 0 && (
-        <Card className="border-0 shadow-md mb-6">
-          <div className="h-1 bg-gradient-to-r from-[#594fb6] via-[#8B5CF6] to-[#A78BFA]" />
-          <CardHeader className="pb-2 pt-4">
-            <CardTitle className="text-lg font-semibold text-slate-700 flex items-center gap-2">
-              <Award className="h-5 w-5 text-[#594fb6]" />
-              Top 5 Popular Topics
-            </CardTitle>
-            <p className="text-sm text-slate-600">
-              Ranked by popularity score — considers question count, exam frequency, approval rate, duration, and category diversity
-            </p>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
-              {top5Popular.map((topic, index) => (
-                <div
-                  key={topic.id}
-                  className="relative bg-gradient-to-br from-slate-50 to-slate-100 rounded-lg p-4 border border-slate-200 hover:shadow-md transition-all cursor-pointer group"
-                  onClick={() => handleViewTopicQuestions(topic)}
-                >
-                  <div className="absolute top-2 right-2">
-                    <Badge
-                      variant={index === 0 ? "default" : index === 1 ? "secondary" : "outline"}
-                      className={`text-xs ${
-                        index === 0
-                          ? "bg-yellow-500 text-white hover:bg-yellow-600"
-                          : index === 1
-                          ? "bg-gray-500 text-white hover:bg-gray-600"
-                          : index === 2
-                          ? "bg-orange-500 text-white hover:bg-orange-600"
-                          : "bg-slate-200 text-slate-700 hover:bg-slate-300"
-                      }`}
-                    >
-                      #{index + 1}
-                    </Badge>
-                  </div>
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex-1 pr-8">
-                      <h3 className="font-semibold text-slate-900 text-sm mb-1 line-clamp-2">
-                        {topic.topic_name}
-                      </h3>
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <Badge variant="outline" className="text-xs capitalize">
-                          {topic.difficulty}
-                        </Badge>
-                        {topic.category_name !== "Uncategorized" && (
-                          <span className="text-xs text-slate-400">{topic.category_name}</span>
-                        )}
-                      </div>
-                      {topic.tags && topic.tags.length > 0 && (
-                        <div className="flex items-center gap-1 flex-wrap mt-1">
-                          <Tag className="h-3 w-3 text-slate-400" />
-                          {topic.tags.slice(0, 2).map((tag, idx) => (
-                            <span key={idx} className="text-xs text-slate-500 bg-slate-100 px-1 py-0.5 rounded">
-                              {tag}
-                            </span>
-                          ))}
-                          {topic.tags.length > 2 && (
-                            <span className="text-xs text-slate-400">+{topic.tags.length - 2}</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 flex items-center gap-1">
-                        <BookOpen className="h-3 w-3" />
-                        Questions
-                      </span>
-                      <span className="font-semibold text-blue-600">{topic.total_questions}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 flex items-center gap-1">
-                        <FileText className="h-3 w-3" />
-                        Exams
-                      </span>
-                      <span className="font-semibold text-orange-600">{topic.total_exams}</span>
-                    </div>
-                    {topic.avg_exam_duration > 0 && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-600 flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          Avg Duration
-                        </span>
-                        <span className="font-semibold text-slate-600">{topic.avg_exam_duration}min</span>
-                      </div>
-                    )}
-                    {topic.learning_objectives_count > 0 && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-600 flex items-center gap-1">
-                          <Target className="h-3 w-3" />
-                          Learning Objectives
-                        </span>
-                        <span className="font-semibold text-purple-600">{topic.learning_objectives_count}</span>
-                      </div>
-                    )}
-                    {topic.recent_activity > 0 && (
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-600 flex items-center gap-1">
-                          <TrendingUp className="h-3 w-3" />
-                          Recent Activity
-                        </span>
-                        <span className="font-semibold text-green-600">{topic.recent_activity}</span>
-                      </div>
-                    )}
-                    {topic.exam_categories.length > 0 && (
-                      <div className="flex items-center gap-1 text-xs mt-1">
-                        <Tag className="h-3 w-3 text-slate-400" />
-                        <span className="text-slate-500 truncate">{topic.exam_categories.join(", ")}</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="mt-3 pt-2 border-t border-slate-200 flex items-center justify-between">
-                    {index === 0 ? (
-                      <div className="flex items-center gap-1 text-xs text-yellow-700">
-                        <TrendingUp className="h-3 w-3" />
-                        Most Popular
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1 text-xs text-slate-500 group-hover:text-[#594fb6] transition-colors">
-                        View Questions
-                        <ChevronRight className="h-3 w-3" />
-                      </div>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-6 px-2 text-xs opacity-0 group-hover:opacity-100 transition-opacity"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleCreateExamFromTopic(topic);
-                      }}
-                    >
-                      <Plus className="h-3 w-3 mr-1" />
-                      Create Exam
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+
         </TabsContent>
       </Tabs>
       )}
