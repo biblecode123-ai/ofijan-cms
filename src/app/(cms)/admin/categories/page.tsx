@@ -18,11 +18,19 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Plus, Edit, Trash2 } from "lucide-react";
-import { categoryApi, ExamCategory } from "@/lib/api";
+import { Plus, Edit, Trash2, BookOpen, FileQuestion } from "lucide-react";
+import { categoryApi, examApi, questionApi, ExamCategory } from "@/lib/api";
+
+// Enhanced interface for category with counts
+interface CategoryWithStats extends ExamCategory {
+  exam_count: number;
+  question_count: number;
+  active_exams: number;
+  total_questions: number;
+}
 
 export default function AdminCategoriesPage() {
-  const [categories, setCategories] = useState<ExamCategory[]>([]);
+  const [categories, setCategories] = useState<CategoryWithStats[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Dialog states
@@ -48,11 +56,15 @@ export default function AdminCategoriesPage() {
   const fetchCategories = async (page = 1, query = "") => {
     try {
       setLoading(true);
-      // categoryApi.getAll normally returns everything, but let's assume it might support search in future
-      // for now we'll filter locally if search is used, or just fetch all
-      const data = await categoryApi.getAll();
       
-      let filtered = data || [];
+      // Fetch categories, exams, and questions in parallel
+      const [categoriesData, examsData, questionsData] = await Promise.all([
+        categoryApi.getAll(),
+        examApi.getAll(),
+        questionApi.getAll(),
+      ]);
+      
+      let filtered = categoriesData || [];
       if (query) {
         filtered = filtered.filter(c => 
           (c.name || c.category_name || "").toLowerCase().includes(query.toLowerCase()) ||
@@ -60,7 +72,34 @@ export default function AdminCategoriesPage() {
         );
       }
       
-      setCategories(filtered);
+      // Calculate stats for each category
+      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: ExamCategory) => {
+        const categoryId = category.id;
+        
+        // Count exams in this category
+        const categoryExams = (examsData || []).filter((exam: any) => 
+          exam.category_id === categoryId || exam.category?.id === categoryId
+        );
+        
+        // Count questions in this category (through exams)
+        const examIds = categoryExams.map((exam: any) => exam.id);
+        const categoryQuestions = (questionsData || []).filter((question: any) => {
+          const examId = question.exam_id || question.exam?.id;
+          return examIds.includes(examId);
+        });
+        
+        return {
+          ...category,
+          exam_count: categoryExams.length,
+          question_count: categoryQuestions.length,
+          active_exams: categoryExams.filter((exam: any) => 
+            exam.is_active === true || exam.is_active === 1 || exam.is_active === '1'
+          ).length,
+          total_questions: categoryQuestions.length,
+        };
+      });
+      
+      setCategories(categoriesWithStats);
     } catch (error) {
       console.error("Failed to fetch categories:", error);
       toast.error("Failed to load categories.");
@@ -179,7 +218,7 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  const columns: Column<ExamCategory>[] = [
+  const columns: Column<CategoryWithStats>[] = [
     {
       key: "id",
       header: "ID",
@@ -188,32 +227,48 @@ export default function AdminCategoriesPage() {
     {
       key: "name",
       header: "Name",
-      render: (item: ExamCategory) => (
+      render: (item: CategoryWithStats) => (
         <span className="font-medium text-slate-900">{item.category_name || item.name}</span>
       ),
     },
     {
       key: "description",
       header: "Description",
-      render: (item: ExamCategory) => (
+      render: (item: CategoryWithStats) => (
         <span className="text-slate-500 text-sm truncate max-w-[300px] inline-block">
           {item.description || "-"}
         </span>
       ),
     },
     {
-      key: "status",
-      header: "Status",
-      render: (item: ExamCategory) => (
-        <Badge variant={item.is_active ? "success" : "secondary"} className="capitalize">
-          {item.is_active ? "Active" : "Inactive"}
-        </Badge>
+      key: "exam_count",
+      header: "Exams",
+      render: (item: CategoryWithStats) => (
+        <div className="flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-blue-500" />
+          <div className="flex flex-col">
+            <span className="font-semibold text-slate-900">{item.exam_count}</span>
+            <span className="text-xs text-slate-500">
+              {item.active_exams} active
+            </span>
+          </div>
+        </div>
+      ),
+    },
+    {
+      key: "question_count",
+      header: "Questions",
+      render: (item: CategoryWithStats) => (
+        <div className="flex items-center gap-2">
+          <FileQuestion className="h-4 w-4 text-green-500" />
+          <span className="font-semibold text-slate-900">{item.question_count}</span>
+        </div>
       ),
     },
     {
       key: "created_at",
       header: "Created",
-      render: (item: ExamCategory) => (
+      render: (item: CategoryWithStats) => (
         <span className="text-slate-500 text-sm">
           {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
         </span>
@@ -238,7 +293,7 @@ export default function AdminCategoriesPage() {
     <div className="space-y-6">
       <AdminDataTable
         title="Exam Categories"
-        description="Manage the categories used to group exams and quizzes."
+        description="Manage categories with real-time exam and question statistics."
         data={categories}
         columns={columns}
         actions={actions}
