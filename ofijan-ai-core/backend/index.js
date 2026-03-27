@@ -194,50 +194,101 @@ app.post('/api/chat', async (req, res) => {
 
 // ============ QUESTION TOPIC ANALYTICS API ============
 
-// Mock data for topic analytics (in a real implementation, this would come from a database)
+// Mock topic analytics with enhanced data
 const mockTopicAnalytics = [
     {
         id: 1,
-        topic_name: "Mathematics Basics",
-        question_count: 45,
-        popularity_score: 850,
+        topic_name: "Algebra Basics",
+        question_count: 15,
+        popularity_score: 750,
         category: { id: 1, category_name: "Mathematics" },
-        tags: ["algebra", "geometry", "basic"],
-        learning_objectives_count: 12,
-        recent_activity: 8,
-        exam_usage_count: 15,
+        tags: ["algebra", "equations", "basics"],
+        learning_objectives_count: 8,
+        recent_activity: 3,
+        exam_usage_count: 5,
+        difficulty_distribution: {
+            easy: 8,
+            medium: 5,
+            hard: 2
+        },
         created_at: "2024-01-15T10:30:00Z",
         updated_at: "2024-03-20T14:22:00Z"
     },
     {
         id: 2,
-        topic_name: "Advanced Physics",
-        question_count: 32,
-        popularity_score: 720,
-        category: { id: 2, category_name: "Science" },
-        tags: ["quantum", "mechanics", "advanced"],
-        learning_objectives_count: 8,
-        recent_activity: 5,
-        exam_usage_count: 12,
+        topic_name: "Calculus",
+        question_count: 25,
+        popularity_score: 820,
+        category: { id: 1, category_name: "Mathematics" },
+        tags: ["calculus", "derivatives", "integrals"],
+        learning_objectives_count: 12,
+        recent_activity: 7,
+        exam_usage_count: 8,
+        difficulty_distribution: {
+            easy: 5,
+            medium: 10,
+            hard: 10
+        },
         created_at: "2024-02-10T09:15:00Z",
         updated_at: "2024-03-18T16:45:00Z"
     },
     {
         id: 3,
-        topic_name: "World History",
-        question_count: 28,
-        popularity_score: 650,
-        category: { id: 3, category_name: "History" },
-        tags: ["ancient", "modern", "civilization"],
+        topic_name: "English Grammar",
+        question_count: 30,
+        popularity_score: 680,
+        category: { id: 2, category_name: "Language Arts" },
+        tags: ["grammar", "writing", "rules"],
         learning_objectives_count: 10,
-        recent_activity: 3,
-        exam_usage_count: 8,
+        recent_activity: 4,
+        exam_usage_count: 6,
+        difficulty_distribution: {
+            easy: 20,
+            medium: 8,
+            hard: 2
+        },
         created_at: "2024-01-20T11:00:00Z",
         updated_at: "2024-03-15T10:30:00Z"
+    },
+    {
+        id: 4,
+        topic_name: "Physics Fundamentals",
+        question_count: 20,
+        popularity_score: 590,
+        category: { id: 3, category_name: "Science" },
+        tags: ["physics", "mechanics", "basics"],
+        learning_objectives_count: 9,
+        recent_activity: 2,
+        exam_usage_count: 3,
+        difficulty_distribution: {
+            easy: 12,
+            medium: 6,
+            hard: 2
+        },
+        created_at: "2024-02-15T08:45:00Z",
+        updated_at: "2024-03-10T12:20:00Z"
+    },
+    {
+        id: 5,
+        topic_name: "Web Development",
+        question_count: 18,
+        popularity_score: 450,
+        category: { id: 4, category_name: "Technology" },
+        tags: ["html", "css", "javascript", "react"],
+        learning_objectives_count: 7,
+        recent_activity: 1,
+        exam_usage_count: 2,
+        difficulty_distribution: {
+            easy: 10,
+            medium: 6,
+            hard: 2
+        },
+        created_at: "2024-03-01T14:30:00Z",
+        updated_at: "2024-03-25T09:15:00Z"
     }
 ];
 
-// Mock questions for topics
+// Mock questions for topics with enhanced data
 const mockTopicQuestions = {
     1: [
         {
@@ -248,6 +299,10 @@ const mockTopicQuestions = {
             status: "approved",
             difficulty: "medium",
             points: 10,
+            exam_id: 101,
+            exam: { id: 101, exam_title: "Algebra Basics Quiz", category_id: 1 },
+            topic: { id: 1, topic_name: "Algebra Basics" },
+            creator_id: 1,
             created_at: "2024-01-15T10:30:00Z",
             updated_at: "2024-03-20T14:22:00Z"
         },
@@ -259,6 +314,10 @@ const mockTopicQuestions = {
             status: "approved",
             difficulty: "easy",
             points: 5,
+            exam_id: 102,
+            exam: { id: 102, exam_title: "Calculus Test", category_id: 1 },
+            topic: { id: 1, topic_name: "Algebra Basics" },
+            creator_id: 1,
             created_at: "2024-01-16T12:45:00Z",
             updated_at: "2024-03-18T09:30:00Z"
         }
@@ -266,14 +325,50 @@ const mockTopicQuestions = {
     2: [
         {
             id: 3,
-            question_text: "Explain quantum entanglement",
-            question_type: "essay",
+            question_text: "What is a noun?",
+            question_type: "multiple_choice",
             topic_id: 2,
             status: "approved",
-            difficulty: "hard",
-            points: 15,
-            created_at: "2024-02-10T14:20:00Z",
-            updated_at: "2024-03-18T16:45:00Z"
+            difficulty: "easy",
+            points: 5,
+            exam_id: 201,
+            exam: { id: 201, exam_title: "English Grammar Basics", category_id: 2 },
+            topic: { id: 2, topic_name: "Calculus" },
+            creator_id: 2,
+            created_at: "2024-02-10T09:15:00Z",
+            updated_at: "2024-03-15T10:30:00Z"
+        },
+        {
+            id: 4,
+            question_text: "What is Newton's first law?",
+            question_type: "multiple_choice",
+            topic_id: 3,
+            status: "pending",
+            difficulty: "medium",
+            points: 10,
+            exam_id: null,
+            exam: null,
+            topic: { id: 3, topic_name: "Physics Fundamentals" },
+            creator_id: 3,
+            created_at: "2024-02-15T08:45:00Z",
+            updated_at: "2024-03-10T12:20:00Z"
+        }
+    ],
+    3: [
+        {
+            id: 5,
+            question_text: "What does HTML stand for?",
+            question_type: "multiple_choice",
+            topic_id: 4,
+            status: "approved",
+            difficulty: "easy",
+            points: 5,
+            exam_id: 301,
+            exam: { id: 301, exam_title: "Web Development Quiz", category_id: 4 },
+            topic: { id: 4, topic_name: "Web Development" },
+            creator_id: 4,
+            created_at: "2024-03-01T14:30:00Z",
+            updated_at: "2024-03-25T09:15:00Z"
         }
     ]
 };

@@ -52,6 +52,11 @@ interface TopicAnalytics {
   learning_objectives_count: number;
   recent_activity: number;
   exam_usage_count: number;
+  difficulty_distribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
   created_at: string;
   updated_at: string;
 }
@@ -115,11 +120,12 @@ export default function QuestionTopicAnalytics() {
   // Filter states
   const [limit, setLimit] = useState(5);
   const [includeInactive, setIncludeInactive] = useState(false);
+  const [difficultyFilter, setDifficultyFilter] = useState<string>('all');
 
   useEffect(() => {
     fetchAnalytics();
     fetchExamCategories();
-  }, [limit, includeInactive]);
+  }, [limit, includeInactive, difficultyFilter]);
 
   const fetchAnalytics = async () => {
     try {
@@ -155,7 +161,8 @@ export default function QuestionTopicAnalytics() {
         20, 
         false, 
         'created_at', 
-        'desc'
+        'desc',
+        difficultyFilter === 'all' ? undefined : difficultyFilter
       );
       setTopicQuestions(response.data);
       setQuestionsPagination(response.pagination);
@@ -178,7 +185,8 @@ export default function QuestionTopicAnalytics() {
         20, 
         false, 
         'created_at', 
-        'desc'
+        'desc',
+        difficultyFilter === 'all' ? undefined : difficultyFilter
       );
       setTopicQuestions(response.data);
       setQuestionsPagination(response.pagination);
@@ -289,10 +297,25 @@ export default function QuestionTopicAnalytics() {
           </div>
           
           <div className="flex items-center space-x-2">
+            <Label htmlFor="difficulty">Difficulty:</Label>
+            <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
+              <SelectTrigger className="w-24">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All</SelectItem>
+                <SelectItem value="easy">Easy</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="hard">Hard</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          
+          <div className="flex items-center space-x-2">
             <Checkbox 
               id="includeInactive" 
               checked={includeInactive}
-              onCheckedChange={(checked) => setIncludeInactive(checked as boolean)}
+              onCheckedChange={(checked: boolean) => setIncludeInactive(checked)}
             />
             <Label htmlFor="includeInactive">Include inactive</Label>
           </div>
@@ -399,8 +422,16 @@ export default function QuestionTopicAnalytics() {
                         <span>{topic.exam_usage_count} exams</span>
                       </div>
                       <div className="flex items-center gap-1">
-                        <Calendar className="h-4 w-4 text-orange-500" />
-                        <span>{topic.recent_activity} recent</span>
+                        <Award className="h-4 w-4 text-orange-500" />
+                        <span>{topic.difficulty_distribution?.easy || 0} Easy</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Award className="h-4 w-4 text-yellow-500" />
+                        <span>{topic.difficulty_distribution?.medium || 0} Medium</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Award className="h-4 w-4 text-red-500" />
+                        <span>{topic.difficulty_distribution?.hard || 0} Hard</span>
                       </div>
                     </div>
                     
@@ -470,7 +501,10 @@ export default function QuestionTopicAnalytics() {
             <div className="flex justify-between items-center">
               <div className="text-sm text-muted-foreground">
                 {questionsPagination && (
-                  Showing {((questionsPagination.current_page - 1) * questionsPagination.per_page) + 1}-{Math.min(questionsPagination.current_page * questionsPagination.per_page, questionsPagination.total)} of {questionsPagination.total} questions
+                  <>
+                    Showing {((questionsPagination.current_page - 1) * questionsPagination.per_page) + 1}-
+                    {Math.min(questionsPagination.current_page * questionsPagination.per_page, questionsPagination.total)} of {questionsPagination.total} questions
+                  </>
                 )}
               </div>
               
@@ -563,7 +597,7 @@ export default function QuestionTopicAnalytics() {
                       <Checkbox
                         id="use_all_questions"
                         checked={examData.use_all_questions}
-                        onCheckedChange={(checked) => setExamData({ ...examData, use_all_questions: checked as boolean })}
+                        onCheckedChange={(checked: boolean) => setExamData({ ...examData, use_all_questions: checked })}
                       />
                       <Label htmlFor="use_all_questions">Use all questions from topic</Label>
                     </div>
@@ -585,7 +619,7 @@ export default function QuestionTopicAnalytics() {
                       <Checkbox
                         id="randomize_questions"
                         checked={examData.randomize_questions}
-                        onCheckedChange={(checked) => setExamData({ ...examData, randomize_questions: checked as boolean })}
+                        onCheckedChange={(checked: boolean) => setExamData({ ...examData, randomize_questions: checked })}
                       />
                       <Label htmlFor="randomize_questions">Randomize question order</Label>
                     </div>
@@ -615,8 +649,8 @@ export default function QuestionTopicAnalytics() {
                   <div key={question.id} className="border rounded-lg p-3">
                     <div className="flex justify-between items-start mb-2">
                       <h4 className="font-medium">{question.question_text}</h4>
-                      <Badge variant={question.approved ? "default" : "secondary"}>
-                        {question.approved ? "Approved" : "Pending"}
+                      <Badge variant={question.status === 'approved' ? "default" : "secondary"}>
+                        {question.status === 'approved' ? "Approved" : "Pending"}
                       </Badge>
                     </div>
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
