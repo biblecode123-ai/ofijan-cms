@@ -101,15 +101,19 @@ export default function AdminTopicsPage() {
       const topicsList = Array.isArray(data) ? data : (data as any)?.data || [];
       const topicsData: TopicSummary[] = topicsList.map((t: any) => {
         const topicId = t.id || t.topic_id;
+        
+        // Count questions for this topic
         const questionsCount = allQuestions.filter((q: any) => 
           q.topic_id === topicId || 
           q.topic?.id === topicId
         ).length;
         
-        const examsCount = allExams.filter((e: any) => 
-          e.topic_id === topicId || 
-          e.topic?.id === topicId
-        ).length;
+        // Count exams for this topic - check both topic_id and topic.id
+        const examsCount = allExams.filter((e: any) => {
+          const examTopicId = e.topic_id;
+          const examTopicObjId = e.topic?.id;
+          return examTopicId === topicId || examTopicObjId === topicId;
+        }).length;
         
         // Calculate top position based on question count
         const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
@@ -127,8 +131,29 @@ export default function AdminTopicsPage() {
       setAllTopics(topicsData);
       setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
     } catch (err: any) {
-      console.error("[Topics] Primary API failed:", err.message);
-      setError(err.message || "Failed to load topics. Please ensure the API endpoints are configured.");
+      console.error("[Topics] Error details:", {
+        message: err.message,
+        status: err.status,
+        statusText: err.statusText,
+        stack: err.stack
+      });
+      
+      // Check for specific error types and provide better error messages
+      let errorMessage = "Failed to load topics. Please try again.";
+      
+      if (err.status === 502) {
+        errorMessage = "Server temporarily unavailable. The API gateway is experiencing issues. Please try again in a few moments.";
+      } else if (err.status === 401) {
+        errorMessage = "Authentication required. Please log in again.";
+      } else if (err.status === 403) {
+        errorMessage = "Permission denied. You do not have access to view topics.";
+      } else if (err.status === 404) {
+        errorMessage = "Topics endpoint not found. Please check API configuration.";
+      } else if (err.status >= 500) {
+        errorMessage = "Server error. Please contact the administrator if this persists.";
+      }
+      
+      setError(errorMessage);
       setTopics([]);
       setAllTopics([]);
     } finally {
