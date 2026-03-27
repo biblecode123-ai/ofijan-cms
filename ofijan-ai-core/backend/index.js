@@ -192,6 +192,311 @@ app.post('/api/chat', async (req, res) => {
     }
 });
 
+// ============ QUESTION TOPIC ANALYTICS API ============
+
+// Mock data for topic analytics (in a real implementation, this would come from a database)
+const mockTopicAnalytics = [
+    {
+        id: 1,
+        topic_name: "Mathematics Basics",
+        question_count: 45,
+        popularity_score: 850,
+        category: { id: 1, category_name: "Mathematics" },
+        tags: ["algebra", "geometry", "basic"],
+        learning_objectives_count: 12,
+        recent_activity: 8,
+        exam_usage_count: 15,
+        created_at: "2024-01-15T10:30:00Z",
+        updated_at: "2024-03-20T14:22:00Z"
+    },
+    {
+        id: 2,
+        topic_name: "Advanced Physics",
+        question_count: 32,
+        popularity_score: 720,
+        category: { id: 2, category_name: "Science" },
+        tags: ["quantum", "mechanics", "advanced"],
+        learning_objectives_count: 8,
+        recent_activity: 5,
+        exam_usage_count: 12,
+        created_at: "2024-02-10T09:15:00Z",
+        updated_at: "2024-03-18T16:45:00Z"
+    },
+    {
+        id: 3,
+        topic_name: "World History",
+        question_count: 28,
+        popularity_score: 650,
+        category: { id: 3, category_name: "History" },
+        tags: ["ancient", "modern", "civilization"],
+        learning_objectives_count: 10,
+        recent_activity: 3,
+        exam_usage_count: 8,
+        created_at: "2024-01-20T11:00:00Z",
+        updated_at: "2024-03-15T10:30:00Z"
+    }
+];
+
+// Mock questions for topics
+const mockTopicQuestions = {
+    1: [
+        {
+            id: 1,
+            question_text: "What is the derivative of x^2?",
+            question_type: "multiple_choice",
+            topic_id: 1,
+            status: "approved",
+            difficulty: "medium",
+            points: 10,
+            created_at: "2024-01-15T10:30:00Z",
+            updated_at: "2024-03-20T14:22:00Z"
+        },
+        {
+            id: 2,
+            question_text: "Solve for x: 2x + 5 = 15",
+            question_type: "multiple_choice",
+            topic_id: 1,
+            status: "approved",
+            difficulty: "easy",
+            points: 5,
+            created_at: "2024-01-16T12:45:00Z",
+            updated_at: "2024-03-18T09:30:00Z"
+        }
+    ],
+    2: [
+        {
+            id: 3,
+            question_text: "Explain quantum entanglement",
+            question_type: "essay",
+            topic_id: 2,
+            status: "approved",
+            difficulty: "hard",
+            points: 15,
+            created_at: "2024-02-10T14:20:00Z",
+            updated_at: "2024-03-18T16:45:00Z"
+        }
+    ]
+};
+
+// Mock exam categories
+const mockExamCategories = [
+    { id: 1, category_name: "Mathematics", is_active: true },
+    { id: 2, category_name: "Science", is_active: true },
+    { id: 3, category_name: "History", is_active: true }
+];
+
+/**
+ * Get questions grouped by topic with analytics
+ * GET /api/admin/questions/by-topic-analytics
+ */
+app.get('/api/admin/questions/by-topic-analytics', async (req, res) => {
+    try {
+        const { limit = 10, include_inactive = 'false' } = req.query;
+        const limitNum = parseInt(limit);
+        const includeInactive = include_inactive === 'true';
+        
+        console.log(`[Topic Analytics] Request received with limit: ${limitNum}, include_inactive: ${includeInactive}`);
+        
+        // Filter based on include_inactive flag (mock logic)
+        let filteredData = mockTopicAnalytics;
+        if (!includeInactive) {
+            // In a real implementation, you'd filter based on topic.is_active
+            filteredData = mockTopicAnalytics.filter(topic => topic.question_count > 0);
+        }
+        
+        // Sort by popularity score (descending) and limit
+        const sortedData = filteredData
+            .sort((a, b) => b.popularity_score - a.popularity_score)
+            .slice(0, limitNum);
+        
+        console.log(`[Topic Analytics] Returning ${sortedData.length} topics`);
+        
+        return res.json({
+            success: true,
+            data: sortedData,
+            total: filteredData.length
+        });
+        
+    } catch (error) {
+        console.error('[Topic Analytics] Error:', error);
+        res.status(500).json({ 
+            error: 'Failed to fetch topic analytics',
+            message: error.message 
+        });
+    }
+});
+
+/**
+ * Get questions for a specific topic
+ * GET /api/admin/questions/topic/:topicId
+ */
+app.get('/api/admin/questions/topic/:topicId', async (req, res) => {
+    try {
+        const { topicId } = req.params;
+        const { 
+            page = 1, 
+            per_page = 20, 
+            include_unapproved = 'false',
+            sort_by = 'created_at',
+            sort_order = 'desc'
+        } = req.query;
+        
+        const pageNum = parseInt(page);
+        const perPageNum = parseInt(per_page);
+        const includeUnapproved = include_unapproved === 'true';
+        
+        console.log(`[Topic Questions] Request for topic ${topicId}, page: ${pageNum}, per_page: ${perPageNum}`);
+        
+        // Get questions for the topic (mock data)
+        const topicQuestions = mockTopicQuestions[topicId] || [];
+        
+        // Filter based on include_unapproved
+        let filteredQuestions = topicQuestions;
+        if (!includeUnapproved) {
+            filteredQuestions = topicQuestions.filter(q => q.status === 'approved');
+        }
+        
+        // Sort questions
+        const sortedQuestions = filteredQuestions.sort((a, b) => {
+            let aValue = a[sort_by];
+            let bValue = b[sort_by];
+            
+            // Handle date sorting
+            if (sort_by === 'created_at' || sort_by === 'updated_at') {
+                aValue = new Date(aValue);
+                bValue = new Date(bValue);
+            }
+            
+            if (sort_order === 'asc') {
+                return aValue > bValue ? 1 : -1;
+            } else {
+                return aValue < bValue ? 1 : -1;
+            }
+        });
+        
+        // Pagination
+        const startIndex = (pageNum - 1) * perPageNum;
+        const endIndex = startIndex + perPageNum;
+        const paginatedQuestions = sortedQuestions.slice(startIndex, endIndex);
+        
+        const response = {
+            success: true,
+            data: paginatedQuestions,
+            pagination: {
+                current_page: pageNum,
+                per_page: perPageNum,
+                total: sortedQuestions.length,
+                total_pages: Math.ceil(sortedQuestions.length / perPageNum),
+                has_next: endIndex < sortedQuestions.length,
+                has_prev: pageNum > 1
+            }
+        };
+        
+        console.log(`[Topic Questions] Returning ${paginatedQuestions.length} questions for topic ${topicId}`);
+        
+        return res.json(response);
+        
+    } catch (error) {
+        console.error('[Topic Questions] Error:', error);
+        res.status(500).json({ 
+            error: 'Failed to fetch topic questions',
+            message: error.message 
+        });
+    }
+});
+
+/**
+ * Create exam from topic
+ * POST /api/admin/topics/:topicId/create-exam
+ */
+app.post('/api/admin/topics/:topicId/create-exam', async (req, res) => {
+    try {
+        const { topicId } = req.params;
+        const examData = req.body;
+        
+        console.log(`[Create Exam from Topic] Request for topic ${topicId}:`, examData);
+        
+        // Validate required fields
+        const requiredFields = ['exam_title', 'category_id', 'exam_type', 'total_time'];
+        const missingFields = requiredFields.filter(field => !examData[field]);
+        
+        if (missingFields.length > 0) {
+            return res.status(400).json({
+                error: 'Missing required fields',
+                missing_fields: missingFields
+            });
+        }
+        
+        // Get topic information
+        const topic = mockTopicAnalytics.find(t => t.id === parseInt(topicId));
+        if (!topic) {
+            return res.status(404).json({
+                error: 'Topic not found'
+            });
+        }
+        
+        // Get topic questions
+        const topicQuestions = mockTopicQuestions[topicId] || [];
+        const approvedQuestions = topicQuestions.filter(q => q.status === 'approved');
+        
+        if (approvedQuestions.length === 0) {
+            return res.status(400).json({
+                error: 'No approved questions found for this topic'
+            });
+        }
+        
+        // Determine which questions to include
+        let selectedQuestions = approvedQuestions;
+        if (!examData.use_all_questions && examData.question_count) {
+            const count = Math.min(examData.question_count, approvedQuestions.length);
+            if (examData.randomize_questions) {
+                // Random selection
+                selectedQuestions = approvedQuestions
+                    .sort(() => Math.random() - 0.5)
+                    .slice(0, count);
+            } else {
+                // Take first N questions
+                selectedQuestions = approvedQuestions.slice(0, count);
+            }
+        }
+        
+        // Mock exam creation
+        const newExam = {
+            id: Math.floor(Math.random() * 1000) + 100,
+            exam_title: examData.exam_title,
+            category_id: examData.category_id,
+            exam_type: examData.exam_type,
+            total_time: examData.total_time,
+            points_per_question: examData.points_per_question || 10,
+            is_active: examData.is_active !== false,
+            creator_id: 1, // Mock creator
+            topic_id: parseInt(topicId),
+            question_count: selectedQuestions.length,
+            created_at: new Date().toISOString(),
+            exam_questions: selectedQuestions.map((q, index) => ({
+                question_id: q.id,
+                order_number: index + 1,
+                points: examData.points_per_question || 10
+            }))
+        };
+        
+        console.log(`[Create Exam from Topic] Successfully created exam with ${selectedQuestions.length} questions`);
+        
+        return res.status(201).json({
+            success: true,
+            message: 'Exam created successfully from topic',
+            data: newExam
+        });
+        
+    } catch (error) {
+        console.error('[Create Exam from Topic] Error:', error);
+        res.status(500).json({ 
+            error: 'Failed to create exam from topic',
+            message: error.message 
+        });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`OFIJAN AI CORE backend running on port ${PORT}`);
 });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Laravel backend URL - production server
-const LARAVEL_API_URL = "https://ofijan-cms.vercel.app";
+// Local Node.js backend URL
+const LARAVEL_API_URL = "http://localhost:3001";
 
 export async function GET(
   request: NextRequest,

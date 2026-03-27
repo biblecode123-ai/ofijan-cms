@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { questionApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
+import { questionApi, categoryApi, type Question, type Topic, type Exam } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,17 +58,14 @@ interface TopicAnalytics {
 
 interface TopicQuestionsResponse {
   success: boolean;
-  data: {
-    topic: Topic;
-    questions: Question[];
-    pagination: {
-      current_page: number;
-      last_page: number;
-      per_page: number;
-      total: number;
-      from: number;
-      to: number;
-    };
+  data: Question[];
+  pagination: {
+    current_page: number;
+    per_page: number;
+    total: number;
+    total_pages: number;
+    has_next: boolean;
+    has_prev: boolean;
   };
 }
 
@@ -128,7 +125,7 @@ export default function QuestionTopicAnalytics() {
     try {
       setLoading(true);
       const data = await questionApi.getQuestionsByTopicAnalytics(limit, includeInactive);
-      setAnalytics(data.data.popular_topics);
+      setAnalytics(data.data || data);
     } catch (err) {
       setError("Failed to fetch topic analytics");
       console.error(err);
@@ -139,7 +136,7 @@ export default function QuestionTopicAnalytics() {
 
   const fetchExamCategories = async () => {
     try {
-      const categories = await examApi.getCategories();
+      const categories = await categoryApi.getAll();
       setExamCategories(categories);
     } catch (err) {
       console.error("Failed to fetch exam categories:", err);
@@ -160,8 +157,8 @@ export default function QuestionTopicAnalytics() {
         'created_at', 
         'desc'
       );
-      setTopicQuestions(response.data.questions);
-      setQuestionsPagination(response.data.pagination);
+      setTopicQuestions(response.data);
+      setQuestionsPagination(response.pagination);
     } catch (err) {
       toast.error("Failed to fetch topic questions");
       console.error(err);
@@ -183,8 +180,8 @@ export default function QuestionTopicAnalytics() {
         'created_at', 
         'desc'
       );
-      setTopicQuestions(response.data.questions);
-      setQuestionsPagination(response.data.pagination);
+      setTopicQuestions(response.data);
+      setQuestionsPagination(response.pagination);
       setQuestionsPage(page);
     } catch (err) {
       toast.error("Failed to load more questions");
@@ -473,7 +470,7 @@ export default function QuestionTopicAnalytics() {
             <div className="flex justify-between items-center">
               <div className="text-sm text-muted-foreground">
                 {questionsPagination && (
-                  Showing {questionsPagination.from}-{questionsPagination.to} of {questionsPagination.total} questions
+                  Showing {((questionsPagination.current_page - 1) * questionsPagination.per_page) + 1}-{Math.min(questionsPagination.current_page * questionsPagination.per_page, questionsPagination.total)} of {questionsPagination.total} questions
                 )}
               </div>
               
@@ -633,21 +630,21 @@ export default function QuestionTopicAnalytics() {
             </div>
 
             {/* Pagination */}
-            {questionsPagination && questionsPagination.last_page > 1 && (
+            {questionsPagination && questionsPagination.total_pages > 1 && (
               <div className="flex justify-center gap-2">
                 <Button
                   variant="outline"
-                  disabled={questionsPage === 1}
+                  disabled={!questionsPagination.has_prev}
                   onClick={() => loadMoreQuestions(questionsPage - 1)}
                 >
                   Previous
                 </Button>
                 <span className="flex items-center px-4">
-                  Page {questionsPage} of {questionsPagination.last_page}
+                  Page {questionsPage} of {questionsPagination.total_pages}
                 </span>
                 <Button
                   variant="outline"
-                  disabled={questionsPage === questionsPagination.last_page}
+                  disabled={!questionsPagination.has_next}
                   onClick={() => loadMoreQuestions(questionsPage + 1)}
                 >
                   Next
