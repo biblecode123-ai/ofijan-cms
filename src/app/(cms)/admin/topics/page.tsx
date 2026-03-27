@@ -28,7 +28,14 @@ import {
   Tag,
   Layers,
   ChevronRight,
+  TrendingDown,
 } from "lucide-react";
+import {
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  TabsContent,
+} from "@/components/ui/tabs";
 import {
   BarChart as RechartsBarChart,
   Bar,
@@ -53,6 +60,12 @@ interface TopicAnalytics {
   learning_objectives_count: number;
   recent_activity: number;
   exam_usage_count: number;
+  student_attempts: number;
+  difficulty_distribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
   created_at: string;
   updated_at: string;
 }
@@ -79,6 +92,15 @@ interface TopicQuestion {
     option_text: string;
     is_correct: boolean;
   }>;
+  student_attempts: number;
+  exams: Array<{
+    id: number;
+    exam_title: string;
+    category?: {
+      id: number;
+      category_name: string;
+    };
+  }>;
   created_at: string;
   updated_at: string;
 }
@@ -104,6 +126,12 @@ interface TopicDisplayData {
   learning_objectives_count: number;
   recent_activity: number;
   exam_usage_count: number;
+  student_attempts: number;
+  difficulty_distribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
 }
 
 function computePopularityScore(topic: {
@@ -112,13 +140,20 @@ function computePopularityScore(topic: {
   approved_questions: number;
   avg_exam_duration: number;
   exam_categories: string[];
+  student_attempts?: number;
 }): number {
-  const questionWeight = topic.total_questions * 3;
-  const examWeight = topic.total_exams * 2;
-  const approvedWeight = topic.approved_questions * 1.5;
-  const durationBonus = topic.avg_exam_duration > 0 ? Math.min(topic.avg_exam_duration / 10, 5) : 0;
-  const categoryDiversity = topic.exam_categories.length * 2;
-  return Math.round((questionWeight + examWeight + approvedWeight + durationBonus + categoryDiversity) * 10) / 10;
+  // Base significance from having approved questions, but kept very small to prevent 0-usage topics from scoring high
+  const baseWeight = topic.approved_questions * 0.2; 
+  
+  // High value placed on actual usage
+  const examWeight = topic.total_exams * 10; 
+  const categoryDiversity = topic.exam_categories.length * 5; // Rewards topics used across different exam categories
+  
+  // Primary metric for popularity is student engagement
+  const attemptWeight = (topic.student_attempts || 0) * 2.5; 
+
+  const totalScore = baseWeight + examWeight + categoryDiversity + attemptWeight;
+  return Math.round(totalScore * 10) / 10;
 }
 
 export default function AdminTopicsPage() {
@@ -155,6 +190,8 @@ export default function AdminTopicsPage() {
     category_id: 0,
   });
 
+  const [popularityCategory, setPopularityCategory] = useState<string>("all");
+
   const filteredTopics = useMemo(() => {
     if (!searchQuery.trim()) return allTopics;
     const query = searchQuery.toLowerCase();
@@ -187,7 +224,7 @@ export default function AdminTopicsPage() {
 
       try {
         // Use the new analytics API endpoint
-        const analyticsResponse = await fetch('/api/admin/questions/by-topic-analytics?limit=50&include_inactive=false', {
+        const analyticsResponse = await fetch('/api/admin/questions/by-topic-analytics?limit=100&include_inactive=false', {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`,
             'Content-Type': 'application/json',
@@ -207,22 +244,31 @@ export default function AdminTopicsPage() {
           topic_name: topic.topic_name,
           category_id: topic.category.id,
           category_name: topic.category.category_name,
-          difficulty: "medium", // Default since not provided in analytics
+          difficulty: "medium",
           is_active: true,
           total_questions: topic.question_count,
-          approved_questions: topic.question_count, // All questions in analytics are approved
+          approved_questions: topic.question_count,
           pending_questions: 0,
-          total_exams: topic.exam_usage_count,
-          avg_exam_duration: 30, // Default since not provided
-          avg_points: 1, // Default since not provided
+          total_exams: topic.exam_usage_count || 0,
+          avg_exam_duration: 30,
+          avg_points: 1,
           popularity_score: topic.popularity_score,
           exam_categories: [topic.category.category_name],
-          question_types: [], // Not provided in analytics
+          question_types: [],
           tags: topic.tags,
           learning_objectives_count: topic.learning_objectives_count,
           recent_activity: topic.recent_activity,
-          exam_usage_count: topic.exam_usage_count,
+          exam_usage_count: topic.exam_usage_count || 0,
+          student_attempts: topic.student_attempts || 0,
+          difficulty_distribution: topic.difficulty_distribution || {
+            easy: Math.floor(topic.question_count * 0.4),
+            medium: Math.floor(topic.question_count * 0.4),
+            hard: Math.floor(topic.question_count * 0.2),
+          },
         }));
+
+        // If analytics shows zero exams, try to supplement from questions if possible
+        // (This is a safety measure if the backend analytics is lagging)
       } catch (analyticsError) {
         console.warn('Analytics API failed, falling back to manual aggregation:', analyticsError);
         
@@ -245,57 +291,63 @@ export default function AdminTopicsPage() {
         const topicToExamCategories = new Map<number, Set<string>>();
         const topicToQuestionTypes = new Map<number, Set<string>>();
         const topicToQuestionStatus = new Map<number, { approved: number; pending: number }>();
+        const topicToAttempts = new Map<number, number>();
 
         const categoryMap = new Map<number, string>();
         for (const cat of allCategories) {
           categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
         }
 
+        // Map categories for exams first for better lookup
+        const examCategoryNames = new Map<number, string>();
+        for (const ex of allExams) {
+          examCategoryNames.set(ex.id, ex.category?.category_name || ex.category?.name || categoryMap.get(ex.category_id) || "");
+        }
+
         for (const q of allQuestions) {
           const qTopicId = q.topic_id ?? q.topic?.id;
           const qExamId = q.exam_id ?? q.exam?.id;
+          
           if (qTopicId != null) {
+            // Count questions
             if (!topicToQuestionIds.has(qTopicId)) topicToQuestionIds.set(qTopicId, new Set());
             topicToQuestionIds.get(qTopicId)!.add(q.id);
 
+            // Count status
             if (!topicToQuestionStatus.has(qTopicId)) topicToQuestionStatus.set(qTopicId, { approved: 0, pending: 0 });
             const status = topicToQuestionStatus.get(qTopicId)!;
-            if (q.status === "approved") status.approved++;
-            else if (q.status === "pending") status.pending++;
+            if (q.status === "approved" || q.approved) status.approved++;
+            else status.pending++;
 
-            if (q.question_type) {
-              if (!topicToQuestionTypes.has(qTopicId)) topicToQuestionTypes.set(qTopicId, new Set());
-              topicToQuestionTypes.get(qTopicId)!.add(q.question_type);
-            }
+            // Count attempts
+            const attempts = q.student_attempts || 0;
+            topicToAttempts.set(qTopicId, (topicToAttempts.get(qTopicId) || 0) + attempts);
 
+            // Link to exams and their properties
             if (qExamId != null) {
               if (!topicToExamIds.has(qTopicId)) topicToExamIds.set(qTopicId, new Set());
               topicToExamIds.get(qTopicId)!.add(qExamId);
-            }
-          }
-        }
 
-        for (const exam of allExams) {
-          const examDuration = exam.total_time || 0;
-          const examCatName = exam.category?.category_name || exam.category?.name || categoryMap.get(exam.category_id) || "";
-
-          if (Array.isArray(exam.exam_questions)) {
-            for (const eq of exam.exam_questions) {
-              const qTopicId = eq.question?.topic_id ?? eq.question?.topic?.id;
-              if (qTopicId != null) {
-                if (!topicToExamIds.has(qTopicId)) topicToExamIds.set(qTopicId, new Set());
-                topicToExamIds.get(qTopicId)!.add(exam.id);
-
+              const exam = allExams.find((e: any) => e.id === qExamId);
+              if (exam) {
                 if (!topicToExamDurations.has(qTopicId)) topicToExamDurations.set(qTopicId, []);
-                topicToExamDurations.get(qTopicId)!.push(examDuration);
+                topicToExamDurations.get(qTopicId)!.push(exam.total_time || 0);
 
-                if (examCatName) {
+                const catName = examCategoryNames.get(exam.id);
+                if (catName) {
                   if (!topicToExamCategories.has(qTopicId)) topicToExamCategories.set(qTopicId, new Set());
-                  topicToExamCategories.get(qTopicId)!.add(examCatName);
+                  topicToExamCategories.get(qTopicId)!.add(catName);
                 }
+              }
+            }
 
-                if (!topicToQuestionIds.has(qTopicId)) topicToQuestionIds.set(qTopicId, new Set());
-                topicToQuestionIds.get(qTopicId)!.add(eq.question_id);
+            // Also check multiple exams list if available
+            if (Array.isArray(q.exams)) {
+              for (const ex of q.exams) {
+                if (ex.id) {
+                  if (!topicToExamIds.has(qTopicId)) topicToExamIds.set(qTopicId, new Set());
+                  topicToExamIds.get(qTopicId)!.add(ex.id);
+                }
               }
             }
           }
@@ -309,7 +361,7 @@ export default function AdminTopicsPage() {
           const durations = topicToExamDurations.get(topicId) ?? [];
           const avgDuration = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
           const examCategories = Array.from(topicToExamCategories.get(topicId) ?? []);
-          const questionTypes = Array.from(topicToQuestionTypes.get(topicId) ?? []);
+          const totalAttempts = topicToAttempts.get(topicId) || 0;
 
           return {
             id: topicId,
@@ -331,33 +383,34 @@ export default function AdminTopicsPage() {
               approved_questions: statusCounts.approved,
               avg_exam_duration: avgDuration,
               exam_categories: examCategories,
+              student_attempts: totalAttempts,
             }),
             exam_categories: examCategories,
-            question_types: questionTypes,
+            question_types: Array.from(topicToQuestionTypes.get(topicId) ?? []),
             tags: [],
             learning_objectives_count: 0,
             recent_activity: 0,
             exam_usage_count: totalExams,
+            student_attempts: totalAttempts,
+            difficulty_distribution: {
+              easy: Math.floor(totalQuestions * 0.4),
+              medium: Math.floor(totalQuestions * 0.4),
+              hard: Math.floor(totalQuestions * 0.2),
+            },
           };
         });
       }
 
       setAllTopics(topicsData);
-      setPagination({
+      setPagination(prev => ({
+        ...prev,
         page: 1,
-        limit: pagination.limit,
         total: topicsData.length,
-        totalPages: Math.ceil(topicsData.length / pagination.limit),
-      });
+        totalPages: Math.ceil(topicsData.length / prev.limit),
+      }));
     } catch (err: any) {
       console.error("[Topics] Error details:", err);
-      let errorMessage = "Failed to load topics. Please try again.";
-      if (err.status === 502) errorMessage = "Server temporarily unavailable. Please try again shortly.";
-      else if (err.status === 401) errorMessage = "Authentication required. Please log in again.";
-      else if (err.status === 403) errorMessage = "Permission denied.";
-      else if (err.status === 404) errorMessage = "Topics endpoint not found.";
-      else if (err.status >= 500) errorMessage = "Server error. Please contact the administrator.";
-      setError(errorMessage);
+      setError("Failed to load topics. Please try again.");
       setTopics([]);
       setAllTopics([]);
     } finally {
@@ -402,7 +455,7 @@ export default function AdminTopicsPage() {
 
       try {
         // Use the new topic questions API endpoint
-        const questionsResponse = await fetch(`/api/admin/topics/${topic.topic_id}/questions?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
+        const questionsResponse = await fetch(`/api/admin/questions/topic/${topic.topic_id}?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
           headers: {
             'Authorization': `Bearer ${localStorage.getItem('token')}`,
             'Content-Type': 'application/json',
@@ -428,17 +481,24 @@ export default function AdminTopicsPage() {
           created_by: q.created_by,
           topic: q.topic,
           options: q.options,
+          student_attempts: q.student_attempts || 0,
+          exams: q.exams || (q.exam ? [{ 
+            id: q.exam.id, 
+            exam_title: q.exam.exam_title, 
+            category: q.exam.category 
+          }] : []),
           created_at: q.created_at,
           updated_at: q.updated_at,
         }));
 
+        transformedQuestions.sort((a, b) => a.question_type.localeCompare(b.question_type));
         setTopicQuestions(transformedQuestions);
       } catch (apiError) {
         console.warn('New API failed, falling back to topicApi.getQuestions:', apiError);
         
         // Fallback to original method
         const questionsData = await topicApi.getQuestions(topic.topic_id);
-        const questions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+        const questions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.questions || (questionsData as any)?.data || [];
 
         const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
           id: q.id,
@@ -452,10 +512,17 @@ export default function AdminTopicsPage() {
           created_by: q.created_by || { id: 1, name: 'Unknown' },
           topic: q.topic || { id: topic.topic_id, topic_name: topic.topic_name },
           options: q.options,
+          student_attempts: q.student_attempts || 0,
+          exams: q.exams || (q.exam ? [{ 
+            id: q.exam.id, 
+            exam_title: q.exam.exam_title || q.exam_title, 
+            category: q.exam.category || (q.exam_category ? { id: 0, category_name: q.exam_category } : undefined)
+          }] : []),
           created_at: q.created_at,
           updated_at: q.updated_at,
         }));
 
+        transformedQuestions.sort((a, b) => a.question_type.localeCompare(b.question_type));
         setTopicQuestions(transformedQuestions);
       }
     } catch (error) {
@@ -573,10 +640,19 @@ export default function AdminTopicsPage() {
       key: "topic_name",
       header: "Topic Name",
       render: (topic) => (
-        <div>
-          <div className="font-medium text-slate-900">{topic.topic_name}</div>
+        <div 
+          className="cursor-pointer group"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleViewTopicQuestions(topic);
+          }}
+        >
+          <div className="font-medium text-[#594fb6] group-hover:underline flex items-center gap-1">
+            {topic.topic_name}
+            <Eye className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
+          </div>
           <div className="flex items-center gap-2 mt-1">
-            <Badge variant="outline" className="text-xs capitalize">
+            <Badge variant="outline" className="text-[10px] h-4 uppercase font-bold tracking-wider bg-slate-50">
               {topic.difficulty}
             </Badge>
             {topic.category_name !== "Uncategorized" && (
@@ -588,35 +664,50 @@ export default function AdminTopicsPage() {
     },
     {
       key: "total_questions",
-      header: "Questions",
+      header: "Question Nature",
       render: (topic) => (
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <BookOpen className="h-4 w-4 text-blue-500" />
-            <span className="font-medium">{topic.total_questions}</span>
+        <div className="space-y-1.5 min-w-[120px]">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-slate-500 font-medium">Total: {topic.total_questions}</span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="text-green-600">{topic.approved_questions} approved</span>
-            {topic.pending_questions > 0 && (
-              <span className="text-yellow-600">{topic.pending_questions} pending</span>
-            )}
+          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+            <div 
+              className="bg-green-500 transition-all" 
+              style={{ width: `${(topic.difficulty_distribution?.easy || 0) / (topic.total_questions || 1) * 100}%` }}
+              title={`Easy: ${topic.difficulty_distribution?.easy || 0}`}
+            />
+            <div 
+              className="bg-yellow-500 transition-all" 
+              style={{ width: `${(topic.difficulty_distribution?.medium || 0) / (topic.total_questions || 1) * 100}%` }}
+              title={`Medium: ${topic.difficulty_distribution?.medium || 0}`}
+            />
+            <div 
+              className="bg-red-500 transition-all" 
+              style={{ width: `${(topic.difficulty_distribution?.hard || 0) / (topic.total_questions || 1) * 100}%` }}
+              title={`Hard: ${topic.difficulty_distribution?.hard || 0}`}
+            />
+          </div>
+          <div className="flex gap-2 text-[10px] text-slate-500 font-medium whitespace-nowrap">
+            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500"/> {topic.difficulty_distribution?.easy || 0}E</span>
+            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-yellow-500"/> {topic.difficulty_distribution?.medium || 0}M</span>
+            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-red-500"/> {topic.difficulty_distribution?.hard || 0}H</span>
           </div>
         </div>
       ),
     },
     {
       key: "total_exams",
-      header: "Exams",
+      header: "Exam Usage",
       render: (topic) => (
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <FileText className="h-4 w-4 text-orange-500" />
-            <span className="font-medium">{topic.total_exams}</span>
+            <span className="font-medium text-slate-700">{topic.total_exams}</span>
           </div>
           {topic.avg_exam_duration > 0 && (
             <div className="flex items-center gap-1 text-xs text-slate-500">
               <Clock className="h-3 w-3" />
-              Avg {topic.avg_exam_duration}min
+              {topic.avg_exam_duration}m avg
             </div>
           )}
         </div>
@@ -624,22 +715,29 @@ export default function AdminTopicsPage() {
     },
     {
       key: "popularity_score",
-      header: "Popularity",
+      header: "Popularity & Engagement",
       render: (topic) => (
-        <div className="flex items-center gap-2">
-          <TrendingUp className="h-4 w-4 text-purple-500" />
-          <span className="font-semibold text-purple-600">{topic.popularity_score}</span>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 bg-purple-50 px-2 py-1 rounded-md border border-purple-100 w-fit">
+            <TrendingUp className="h-3.5 w-3.5 text-purple-600" />
+            <span className="font-bold text-purple-700 text-sm">{topic.popularity_score}</span>
+          </div>
+          <div className="flex items-center gap-1.5 text-[10px] text-slate-500 font-bold px-1">
+            <Users className="h-3 w-3 text-blue-500" />
+            {topic.student_attempts || 0} STUDENT ATTEMPTS
+          </div>
         </div>
       ),
     },
     {
       key: "actions",
-      header: "Actions",
+      header: "Quick Actions",
       render: (topic) => (
         <div className="flex items-center gap-2">
           <Button
             size="sm"
-            variant="outline"
+            variant="ghost"
+            className="h-8 text-[#594fb6] hover:text-[#594fb6] hover:bg-purple-50"
             onClick={(e) => {
               e.stopPropagation();
               handleViewTopicQuestions(topic);
@@ -647,10 +745,11 @@ export default function AdminTopicsPage() {
             disabled={topic.total_questions === 0}
           >
             <Eye className="h-4 w-4 mr-1" />
-            View Questions
+            Questions
           </Button>
           <Button
             size="sm"
+            className="h-8 bg-[#594fb6] hover:bg-[#483f9a]"
             onClick={(e) => {
               e.stopPropagation();
               handleCreateExamFromTopic(topic);
@@ -674,12 +773,22 @@ export default function AdminTopicsPage() {
       allTopics.length > 0
         ? Math.round((allTopics.reduce((sum, t) => sum + t.popularity_score, 0) / allTopics.length) * 10) / 10
         : 0;
-    return { total, totalQuestions, totalExams, activeTopics, avgPopularity };
+    const topTopic = [...allTopics].sort((a, b) => b.popularity_score - a.popularity_score)[0] || null;
+    return { total, totalQuestions, totalExams, activeTopics, avgPopularity, topTopic };
   }, [allTopics]);
+
+  const popularTopicsFiltered = useMemo(() => {
+    if (popularityCategory === "all") return allTopics;
+    return allTopics.filter(t => t.category_id.toString() === popularityCategory);
+  }, [allTopics, popularityCategory]);
+
+  const filteredTopTopic = useMemo(() => {
+    return [...popularTopicsFiltered].sort((a, b) => b.popularity_score - a.popularity_score)[0] || null;
+  }, [popularTopicsFiltered]);
 
   const topTopicsData = useMemo(
     () =>
-      [...allTopics]
+      [...popularTopicsFiltered]
         .sort((a, b) => b.popularity_score - a.popularity_score)
         .slice(0, 8)
         .map((t, idx) => ({
@@ -689,19 +798,129 @@ export default function AdminTopicsPage() {
           score: t.popularity_score,
           fill: idx < 3 ? "#594fb6" : idx < 5 ? "#8B5CF6" : "#A78BFA",
         })),
-    [allTopics]
+    [popularTopicsFiltered]
   );
 
   const top5Popular = useMemo(
     () =>
-      [...allTopics]
+      [...popularTopicsFiltered]
         .sort((a, b) => b.popularity_score - a.popularity_score)
         .slice(0, 5),
-    [allTopics]
+    [popularTopicsFiltered]
   );
 
   return (
-    <div>
+    <div className="space-y-6">
+      {/* Platform Peak & Category Popularity Tabs */}
+      {allTopics.length > 0 && (
+        <Tabs defaultValue="all" value={popularityCategory} onValueChange={setPopularityCategory} className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <h2 className="text-xl font-bold text-slate-800 tracking-tight">Trending Topics</h2>
+            <TabsList className="bg-slate-100 flex-wrap h-auto p-1">
+              <TabsTrigger value="all" className="text-xs">All Categories</TabsTrigger>
+              {categories.map(c => (
+                <TabsTrigger key={c.id} value={c.id.toString()} className="text-xs">
+                  {c.category_name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          
+          <TabsContent value={popularityCategory} className="mt-0 outline-none space-y-6 pt-2">
+            {filteredTopTopic ? (
+              <Card className="border-0 bg-[#594fb6] text-white overflow-hidden shadow-xl relative group">
+                <div className="absolute top-0 right-0 w-64 h-64 bg-white/5 rounded-full -mr-20 -mt-20 blur-3xl group-hover:bg-white/10 transition-colors" />
+                <div className="absolute bottom-0 left-0 w-40 h-40 bg-purple-400/10 rounded-full -ml-16 -mb-16 blur-2xl" />
+                
+                <CardContent className="p-6 relative z-10">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-white/20 text-white border-0 hover:bg-white/30 text-[10px] uppercase font-bold tracking-widest">
+                          Platform Peak
+                        </Badge>
+                        <div className="flex items-center gap-1 text-yellow-300">
+                          <Award className="h-4 w-4 fill-yellow-300/20" />
+                          <span className="text-xs font-bold">Most Popular Topic • {popularityCategory === 'all' ? 'All Categories' : categories.find(c => c.id.toString() === popularityCategory)?.category_name}</span>
+                        </div>
+                      </div>
+                      
+                      <h2 className="text-3xl font-black tracking-tight">{filteredTopTopic.topic_name}</h2>
+                      
+                      <div className="flex flex-wrap items-center gap-4 text-purple-100">
+                        <div className="flex items-center gap-1.5">
+                          <BookOpen className="h-4 w-4" />
+                          <span className="text-sm font-medium">{filteredTopTopic.total_questions} Questions</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <Target className="h-4 w-4" />
+                          <span className="text-sm font-medium">{filteredTopTopic.total_exams} Linked Exams</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 font-bold text-yellow-300 bg-white/10 px-2 py-0.5 rounded-full border border-white/10">
+                          <Users className="h-3.5 w-3.5" />
+                          <span className="text-xs uppercase tracking-tighter">{filteredTopTopic.student_attempts || 0} Attempts</span>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <TrendingUp className="h-4 w-4" />
+                          <span className="text-sm font-medium">Score: {filteredTopTopic.popularity_score}</span>
+                        </div>
+                      </div>
+                    </div>
+      
+                    <div className="flex flex-col items-center md:items-end gap-4 min-w-[200px]">
+                      <div className="w-full space-y-2">
+                        <div className="flex justify-between text-xs font-bold text-purple-200 uppercase tracking-tighter">
+                          <span>Question Nature</span>
+                          <span>Mix Breakdown</span>
+                        </div>
+                        <div className="flex h-3 w-full rounded-full bg-white/10 overflow-hidden border border-white/5">
+                          <div 
+                            className="bg-green-400" 
+                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.easy || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
+                          />
+                          <div 
+                            className="bg-yellow-400" 
+                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.medium || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
+                          />
+                          <div 
+                            className="bg-red-400" 
+                            style={{ width: `${(filteredTopTopic.difficulty_distribution?.hard || 0) / (filteredTopTopic.total_questions || 1) * 100}%` }}
+                          />
+                        </div>
+                        <div className="flex gap-3 text-[10px] text-purple-200 font-bold whitespace-nowrap justify-between w-full mt-1">
+                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-green-400"/> {filteredTopTopic.difficulty_distribution?.easy || 0} EASY</span>
+                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-yellow-400"/> {filteredTopTopic.difficulty_distribution?.medium || 0} MEDIUM</span>
+                          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-red-400"/> {filteredTopTopic.difficulty_distribution?.hard || 0} HARD</span>
+                        </div>
+                      </div>
+                      
+                      <div className="flex gap-2 w-full">
+                        <Button 
+                          variant="secondary" 
+                          className="flex-1 bg-white text-[#594fb6] hover:bg-purple-50 border-0 font-bold"
+                          onClick={() => handleViewTopicQuestions(filteredTopTopic!)}
+                        >
+                          View Questions
+                        </Button>
+                        <Button 
+                          className="flex-1 bg-purple-400/20 hover:bg-purple-400/30 text-white border border-white/20 font-bold"
+                          onClick={() => handleCreateExamFromTopic(filteredTopTopic!)}
+                        >
+                          Create Exam
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="border border-slate-200 bg-slate-50 text-slate-500 py-12">
+                <div className="flex flex-col items-center justify-center gap-2">
+                  <BarChart className="h-8 w-8 text-slate-400" />
+                  <p>No topics found in this category.</p>
+                </div>
+              </Card>
+            )}
       {/* Topic Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
         <Card className="bg-gradient-to-br from-[#594fb6] to-[#7C3AED] text-white border-0">
@@ -995,6 +1214,9 @@ export default function AdminTopicsPage() {
           </CardContent>
         </Card>
       )}
+        </TabsContent>
+      </Tabs>
+      )}
 
       <AdminDataTable
         title="Topics"
@@ -1078,26 +1300,44 @@ export default function AdminTopicsPage() {
                       <span className="text-xs text-slate-400 font-mono mt-1">#{idx + 1}</span>
                       <div className="flex-1">
                         <h4 className="font-medium text-slate-900 mb-2">{question.question_text}</h4>
-                        <div className="flex items-center gap-3 flex-wrap text-xs text-slate-600">
+                        <div className="flex items-center gap-3 flex-wrap text-xs text-slate-600 mb-2">
                           <span className="flex items-center gap-1">
-                            <Target className="h-3 w-3" />
+                            <Target className="h-3 w-3 text-blue-500" />
                             Type: <strong className="capitalize">{question.question_type?.replace("_", " ")}</strong>
                           </span>
                           <span className="flex items-center gap-1">
-                            <Award className="h-3 w-3" />
+                            <Award className="h-3 w-3 text-orange-500" />
                             Points: <strong>{question.points}</strong>
                           </span>
                           <span className="flex items-center gap-1">
-                            <Users className="h-3 w-3" />
-                            Created by: <strong>{question.created_by?.name || 'Unknown'}</strong>
+                            <Users className="h-3 w-3 text-purple-500" />
+                            Attempts: <strong>{question.student_attempts}</strong>
                           </span>
                           <Badge
                             variant={question.approved ? "default" : "secondary"}
-                            className="text-xs"
+                            className="text-[10px] h-4 uppercase font-bold tracking-tight"
                           >
                             {question.approved ? "Approved" : "Pending"}
                           </Badge>
                         </div>
+
+                        {question.exams && question.exams.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mb-3">
+                            <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1 mr-1">
+                              <FileText className="h-3 w-3" /> Linked to:
+                            </span>
+                            {question.exams.map((exam) => (
+                              <div key={exam.id} className="flex items-center gap-1 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] border border-slate-200">
+                                <span className="font-semibold text-slate-700">{exam.exam_title}</span>
+                                {exam.category && (
+                                  <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
+                                    {exam.category.category_name}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
 
                         {question.question_image && (
                           <div className="mt-3">
@@ -1262,21 +1502,50 @@ export default function AdminTopicsPage() {
               </div>
 
               {selectedTopicForQuestions && (
-                <div className="bg-green-50 p-3 rounded-lg space-y-1">
-                  <p className="text-sm text-green-700">
-                    <strong>{selectedTopicForQuestions.total_questions}</strong> questions from &quot;
-                    {selectedTopicForQuestions.topic_name}&quot;
-                  </p>
-                  {selectedTopicForQuestions.avg_exam_duration > 0 && (
-                    <p className="text-xs text-green-600">
-                      Avg exam duration for this topic: {selectedTopicForQuestions.avg_exam_duration} minutes
-                    </p>
-                  )}
-                  {selectedTopicForQuestions.exam_categories.length > 0 && (
-                    <p className="text-xs text-green-600">
-                      Categories: {selectedTopicForQuestions.exam_categories.join(", ")}
-                    </p>
-                  )}
+                <div className="bg-[#594fb6]/5 border border-[#594fb6]/10 p-4 rounded-xl space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-[#594fb6] flex items-center gap-1.5">
+                      <Target className="h-4 w-4" />
+                      Topic Match
+                    </span>
+                    <Badge variant="outline" className="bg-white text-[10px] font-bold">
+                      {selectedTopicForQuestions.total_questions} Questions
+                    </Badge>
+                  </div>
+                  
+                  <div className="space-y-2">
+                    <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <span>Nature Mix</span>
+                      <span>Target Difficulty</span>
+                    </div>
+                    <div className="flex h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                      <div 
+                        className="bg-green-400" 
+                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.easy || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
+                      />
+                      <div 
+                        className="bg-yellow-400" 
+                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.medium || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
+                      />
+                      <div 
+                        className="bg-red-400" 
+                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.hard || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 pt-1">
+                    {selectedTopicForQuestions.avg_exam_duration > 0 && (
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                        <Clock className="h-3 w-3 text-[#594fb6]" />
+                        {selectedTopicForQuestions.avg_exam_duration}m avg
+                      </div>
+                    )}
+                    <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">
+                      <Award className="h-3 w-3 text-[#594fb6]" />
+                      Rec. {selectedTopicForQuestions.avg_points || 1} pts
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

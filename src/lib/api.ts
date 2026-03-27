@@ -571,6 +571,12 @@ export interface TopicGroupedWithStats {
   popularity_score: number;
   exam_categories: string[];
   question_types: string[];
+  student_attempts: number;
+  difficulty_distribution?: {
+    easy: number;
+    medium: number;
+    hard: number;
+  };
   created_at: string;
 }
 
@@ -591,9 +597,9 @@ export const topicApi = {
   activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
   deactivate: (id: number) => fetchApi<Topic>(`/topics/${id}/deactivate`, { method: "POST" }),
   getWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
-  getAnalytics: (id: number) => fetchApi<any>(`/topics/${id}/analytics`),
-  getQuestions: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
-  getApprovedQuestions: (id: number) => fetchApi<any>(`/topics/${id}/questions/approved`),
+  getAnalytics: (id: number) => fetchApi<any>(`/admin/topics/${id}/analytics`),
+  getQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions`),
+  getApprovedQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions/approved`),
   getQuestionsByDifficulty: (id: number, difficulty: string) =>
     fetchApi<any>(`/topics/${id}/questions/difficulty/${difficulty}`),
   getGroupedWithStats: (categoryId?: number) => {
@@ -635,6 +641,15 @@ export interface Question {
   }>;
   created_at: string;
   updated_at: string;
+  student_attempts?: number;
+  exams?: Array<{
+    id: number;
+    exam_title: string;
+    category?: {
+      id: number;
+      category_name: string;
+    };
+  }>;
 }
 
 export interface QuestionWithOptions extends Question {
