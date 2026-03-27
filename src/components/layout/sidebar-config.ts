@@ -59,6 +59,16 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Content Management",
         items: [
           { title: "Topics", href: "/admin/topics", icon: Bookmark },
+          {
+            title: "Questions",
+            href: "/admin/questions",
+            icon: FileQuestion,
+            children: [
+              { title: "Browse Questions", href: "/admin/questions", icon: List },
+              { title: "Create Question", href: "/admin/questions/create", icon: PlusCircle },
+              { title: "Topic Analytics", href: "/admin/questions/analytics", icon: BarChart },
+            ],
+          },
         ],
       },
     ],

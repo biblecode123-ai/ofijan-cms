@@ -675,6 +675,39 @@ export const questionApi = {
   getExamPrep: () => fetchApi<Question[]>("/questions/exam-prep"),
   bulkApprove: (ids: number[]) => fetchApi<any>("/questions/bulk-approve", { method: "POST", body: JSON.stringify({ ids }) }),
   bulkReject: (ids: number[]) => fetchApi<any>("/questions/bulk-reject", { method: "POST", body: JSON.stringify({ ids }) }),
+
+  // New topic analytics endpoints
+  getQuestionsByTopicAnalytics: (limit?: number, includeInactive?: boolean) => {
+    const params = new URLSearchParams();
+    if (limit) params.append("limit", limit.toString());
+    if (includeInactive !== undefined) params.append("include_inactive", includeInactive.toString());
+    const query = params.toString();
+    return fetchApi<any>(`/admin/questions/by-topic-analytics${query ? `?${query}` : ""}`);
+  },
+  getTopicQuestions: (topicId: number, page?: number, perPage?: number, includeUnapproved?: boolean, sortBy?: string, sortOrder?: string) => {
+    const params = new URLSearchParams();
+    if (page) params.append("page", page.toString());
+    if (perPage) params.append("per_page", perPage.toString());
+    if (includeUnapproved !== undefined) params.append("include_unapproved", includeUnapproved.toString());
+    if (sortBy) params.append("sort_by", sortBy);
+    if (sortOrder) params.append("sort_order", sortOrder);
+    const query = params.toString();
+    return fetchApi<any>(`/admin/questions/topic/${topicId}${query ? `?${query}` : ""}`);
+  },
+  createExamFromTopic: (topicId: number, examData: {
+    exam_title: string;
+    category_id: number;
+    exam_type: "practice" | "test" | "gaming" | "study";
+    total_time: number;
+    points_per_question?: number;
+    use_all_questions?: boolean;
+    question_count?: number;
+    randomize_questions?: boolean;
+    is_active?: boolean;
+  }) => fetchApi<any>(`/admin/topics/${topicId}/create-exam`, { 
+    method: "POST", 
+    body: JSON.stringify(examData) 
+  }),
 };
 
 // ============ QUESTION OPTIONS ============
