@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Local Node.js backend URL
-const LARAVEL_API_URL = "http://localhost:3001";
+// Production Laravel backend URL
+const LARAVEL_API_URL = "https://ofijan.barakaagroplc.com";
 
 export async function GET(
   request: NextRequest,
@@ -133,6 +133,30 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     console.log(`[API Proxy] Response status: ${response.status} ${response.statusText}`);
     console.log(`[API Proxy] Response headers:`, Object.fromEntries(response.headers.entries()));
     
+    // Handle non-success responses
+    if (!response.ok) {
+      let errorData;
+      try {
+        errorData = await response.json();
+      } catch (e) {
+        errorData = { message: response.statusText };
+      }
+      
+      console.log(`[API Proxy] Backend error response:`, errorData);
+      console.log("=====[API PROXY DEBUG END]=====");
+      
+      return NextResponse.json(
+        { 
+          error: "Backend server error", 
+          status: response.status,
+          statusText: response.statusText,
+          backend_url: LARAVEL_API_URL,
+          backend_response: errorData
+        },
+        { status: response.status }
+      );
+    }
+    
     // Debug what headers we're sending to Laravel
     console.log("[API Proxy] HEADERS SENT TO LARAVEL:");
     console.log(`  Content-Type: ${headers["Content-Type"]}`);
@@ -168,9 +192,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   } catch (error: any) {
     console.error("[API Proxy] Error:", error.message);
-    return NextResponse.json(
-      { error: "Failed to connect to backend server", message: error.message },
-      { status: 502 }
-    );
+    console.error("[API Proxy] Stack:", error.stack);
+    
+    // Provide more detailed error information
+    const errorDetails = {
+      error: "Failed to connect to backend server",
+      message: error.message,
+      backend_url: LARAVEL_API_URL,
+      requested_path: pathString,
+      timestamp: new Date().toISOString(),
+      stack: error.stack
+    };
+    
+    return NextResponse.json(errorDetails, { status: 502 });
   }
 }
