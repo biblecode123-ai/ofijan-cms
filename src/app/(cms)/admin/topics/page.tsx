@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { examApi, categoryApi, topicApi, type ExamCategory } from "@/lib/api";
+import { examApi, categoryApi, topicApi, questionApi, type ExamCategory } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -83,37 +83,43 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
       
-      // Use topic API with questions count - this returns real data from database
-      const data = await topicApi.getWithQuestionsCount();
+      // Use standard topics API first - more reliable endpoint
+      const data = await topicApi.getAll();
       console.log("[Topics] API Response:", JSON.stringify(data, null, 2));
       
-      // Transform API response to topic summary
-      const topicsData: TopicSummary[] = (data || []).map((t: any) => {
-        // Handle multiple possible field names for question count
-        const totalQuestions = 
-          t.questions_count || 
-          t.question_count || 
-          t.total_questions || 
-          t.questions?.length || 
-          0;
+      // Get all questions to calculate counts per topic
+      const questionsData = await questionApi.getAll();
+      const allQuestions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+      console.log("[Topics] Got questions:", allQuestions.length);
+      
+      // Get all exams to calculate exam counts per topic
+      const examsData = await examApi.getAll();
+      const allExams = Array.isArray(examsData) ? examsData : (examsData as any)?.data || [];
+      console.log("[Topics] Got exams:", allExams.length);
+      
+      // Transform API response to topic summary with counts
+      const topicsList = Array.isArray(data) ? data : (data as any)?.data || [];
+      const topicsData: TopicSummary[] = topicsList.map((t: any) => {
+        const topicId = t.id || t.topic_id;
+        const questionsCount = allQuestions.filter((q: any) => 
+          q.topic_id === topicId || 
+          q.topic?.id === topicId
+        ).length;
         
-        // Handle multiple possible field names for exam count
-        const totalExams = 
-          t.exams_count || 
-          t.exam_count || 
-          t.total_exams || 
-          t.exams?.length || 
-          0;
+        const examsCount = allExams.filter((e: any) => 
+          e.topic_id === topicId || 
+          e.topic?.id === topicId
+        ).length;
         
         // Calculate top position based on question count
-        const topPosition = totalQuestions > 0 ? Math.max(1, 11 - Math.floor(totalQuestions / 5)) : undefined;
+        const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
         
         return {
-          id: t.id || t.topic_id,
-          topic_id: t.id || t.topic_id,
+          id: topicId,
+          topic_id: topicId,
           topic_name: t.topic_name || t.name || 'Unknown Topic',
-          total_questions: totalQuestions,
-          total_exams: totalExams,
+          total_questions: questionsCount,
+          total_exams: examsCount,
           top_position: topPosition,
         };
       });
@@ -121,59 +127,10 @@ export default function AdminTopicsPage() {
       setAllTopics(topicsData);
       setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
     } catch (err: any) {
-      console.warn("[Topics] Primary API failed:", err.message);
-      console.log("[Topics] Trying fallback approach...");
-      
-      // Fallback: Use topicApi.getAll() + get counts from questions
-      try {
-        // Get all topics
-        const topicData = await topicApi.getAll();
-        const topicsList = Array.isArray(topicData) ? topicData : (topicData as any)?.data || [];
-        console.log("[Topics] Fallback - Got topics:", topicsList.length);
-        
-        // Get all questions to calculate counts per topic
-        const questionsData = await examApi.getQuestions(0); // Get all questions
-        const allQuestions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
-        console.log("[Topics] Fallback - Got questions:", allQuestions.length);
-        
-        // Get all exams to calculate exam counts per topic
-        const examsData = await examApi.getAll();
-        const allExams = Array.isArray(examsData) ? examsData : (examsData as any)?.data || [];
-        console.log("[Topics] Fallback - Got exams:", allExams.length);
-        
-        // Count questions and exams per topic
-        const topicsData: TopicSummary[] = topicsList.map((t: any) => {
-          const topicId = t.id || t.topic_id;
-          const questionsCount = allQuestions.filter((q: any) => 
-            q.topic_id === topicId || 
-            q.topic?.id === topicId
-          ).length;
-          
-          const examsCount = allExams.filter((e: any) => 
-            e.topic_id === topicId || 
-            e.topic?.id === topicId
-          ).length;
-          
-          const topPosition = questionsCount > 0 ? Math.max(1, 11 - Math.floor(questionsCount / 5)) : undefined;
-          
-          return {
-            id: topicId,
-            topic_id: topicId,
-            topic_name: t.topic_name || t.name || 'Unknown Topic',
-            total_questions: questionsCount,
-            total_exams: examsCount,
-            top_position: topPosition,
-          };
-        });
-
-        setAllTopics(topicsData);
-        setPagination({ page, limit: pagination.limit, total: topicsData.length, totalPages: Math.ceil(topicsData.length / pagination.limit) });
-      } catch (fallbackErr: any) {
-        console.error("[Topics] Fallback also failed:", fallbackErr);
-        setError(fallbackErr.message || "Failed to load topics. Please ensure the API endpoints are configured.");
-        setTopics([]);
-        setAllTopics([]);
-      }
+      console.error("[Topics] Primary API failed:", err.message);
+      setError(err.message || "Failed to load topics. Please ensure the API endpoints are configured.");
+      setTopics([]);
+      setAllTopics([]);
     } finally {
       setLoading(false);
     }

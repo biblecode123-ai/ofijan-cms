@@ -316,14 +316,10 @@ export default function AdminExamsPage() {
   return (
     <>
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Exams</div>
           <div className="text-2xl font-bold text-slate-900">{examStats?.total || exams.length || 0}</div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Active Exams</div>
-          <div className="text-2xl font-bold text-green-600">{examStats?.active || 0}</div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>
