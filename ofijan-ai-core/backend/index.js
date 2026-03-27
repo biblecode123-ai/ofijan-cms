@@ -286,6 +286,28 @@ const mockExamCategories = [
 ];
 
 /**
+ * Get all exam categories
+ * GET /api/exam-categories
+ */
+app.get('/api/exam-categories', async (req, res) => {
+    try {
+        console.log('[Exam Categories] Request received');
+        
+        return res.json({
+            success: true,
+            data: mockExamCategories
+        });
+        
+    } catch (error) {
+        console.error('[Exam Categories] Error:', error);
+        res.status(500).json({ 
+            error: 'Failed to fetch exam categories',
+            message: error.message 
+        });
+    }
+});
+
+/**
  * Get questions grouped by topic with analytics
  * GET /api/admin/questions/by-topic-analytics
  */
