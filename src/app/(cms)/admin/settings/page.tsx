@@ -136,15 +136,14 @@ export default function AdminSettingsPage() {
   const fetchSettings = async () => {
     try {
       setLoading(true);
-      // TODO: Replace with actual API call
-      // const response = await adminApi.getSettings();
-      // setSettings(response.data);
-      
-      // For now, use default settings
-      setTimeout(() => setLoading(false), 1000);
+      const response = await adminApi.getSettings();
+      if (response && typeof response === 'object') {
+        setSettings(response);
+      }
     } catch (error) {
       console.error("Failed to fetch settings:", error);
       setMessage({ type: 'error', text: "Failed to load settings. Please try again." });
+    } finally {
       setLoading(false);
     }
   };
@@ -152,11 +151,7 @@ export default function AdminSettingsPage() {
   const saveSettings = async () => {
     try {
       setSaving(true);
-      // TODO: Replace with actual API call
-      // await adminApi.updateSettings(settings);
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      await adminApi.updateSettings(settings);
       
       setMessage({ type: 'success', text: "Settings saved successfully!" });
       setTimeout(() => setMessage(null), 3000);
