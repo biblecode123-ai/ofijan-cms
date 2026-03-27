@@ -201,15 +201,21 @@ export default function AdminTopicsPage() {
   const [popularityCategory, setPopularityCategory] = useState<string>("all");
 
   const filteredTopics = useMemo(() => {
-    if (!searchQuery.trim()) return allTopics;
-    const query = searchQuery.toLowerCase();
-    return allTopics.filter(
-      (topic) =>
-        topic.topic_name.toLowerCase().includes(query) ||
-        String(topic.topic_id).includes(query) ||
-        topic.category_name.toLowerCase().includes(query)
-    );
-  }, [allTopics, searchQuery]);
+    let result = allTopics;
+    if (selectedCategory !== null) {
+      result = result.filter(t => t.category_id === selectedCategory);
+    }
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(
+        (topic) =>
+          topic.topic_name.toLowerCase().includes(query) ||
+          String(topic.topic_id).includes(query) ||
+          topic.category_name.toLowerCase().includes(query)
+      );
+    }
+    return result;
+  }, [allTopics, searchQuery, selectedCategory]);
 
   useEffect(() => {
     const filtered = filteredTopics;
@@ -223,64 +229,14 @@ export default function AdminTopicsPage() {
     setPagination((prev) => ({ ...prev, total, totalPages }));
   }, [filteredTopics, pagination.page, pagination.limit]);
 
-  const fetchTopics = useCallback(async (categoryId?: number) => {
+  const fetchTopics = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
       let topicsData: TopicDisplayData[] = [];
 
-      try {
-        // Use the new analytics API endpoint
-        const analyticsResponse = await fetch('/api/admin/questions/by-topic-analytics?limit=100&include_inactive=false', {
-          headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
-            'Content-Type': 'application/json',
-          },
-        });
-        
-        if (!analyticsResponse.ok) {
-          throw new Error(`Analytics API failed: ${analyticsResponse.status}`);
-        }
-        
-        const analyticsData = await analyticsResponse.json();
-        const popularTopics = analyticsData.data?.popular_topics || [];
-
-        topicsData = popularTopics.map((topic: TopicAnalytics) => ({
-          id: topic.id,
-          topic_id: topic.id,
-          topic_name: topic.topic_name,
-          category_id: topic.category.id,
-          category_name: topic.category.category_name,
-          difficulty: "medium",
-          is_active: true,
-          total_questions: topic.question_count,
-          approved_questions: topic.question_count,
-          pending_questions: 0,
-          total_exams: topic.exam_usage_count || 0,
-          avg_exam_duration: 30,
-          avg_points: 1,
-          popularity_score: topic.popularity_score,
-          exam_categories: [topic.category.category_name],
-          question_types: [],
-          tags: topic.tags,
-          learning_objectives_count: topic.learning_objectives_count,
-          recent_activity: topic.recent_activity,
-          exam_usage_count: topic.exam_usage_count || 0,
-          student_attempts: topic.student_attempts || 0,
-          difficulty_distribution: topic.difficulty_distribution || {
-            easy: Math.floor(topic.question_count * 0.4),
-            medium: Math.floor(topic.question_count * 0.4),
-            hard: Math.floor(topic.question_count * 0.2),
-          },
-        }));
-
-        // If analytics shows zero exams, try to supplement from questions if possible
-        // (This is a safety measure if the backend analytics is lagging)
-      } catch (analyticsError) {
-        console.warn('Analytics API failed, falling back to manual aggregation:', analyticsError);
-        
-        // Fallback to original method
+        // Fetch real data using original manual aggregation since analytics endpoint returns mock data
         const [topicsRaw, questionsData, examsData, categoriesData] = await Promise.all([
           topicApi.getAll(),
           questionApi.getAll(),
@@ -407,7 +363,6 @@ export default function AdminTopicsPage() {
             },
           };
         });
-      }
 
       setAllTopics(topicsData);
       setPagination(prev => ({
@@ -443,7 +398,7 @@ export default function AdminTopicsPage() {
   const handleCategoryFilter = (categoryId: number | null) => {
     setSelectedCategory(categoryId);
     setSearchQuery("");
-    fetchTopics(categoryId || undefined);
+    setPagination((prev) => ({ ...prev, page: 1 }));
   };
 
   const handleSearchChange = (query: string) => {
@@ -813,10 +768,7 @@ export default function AdminTopicsPage() {
                         <TableRow>
                           <TableHead className="w-[80px]">Rank</TableHead>
                           <TableHead>Topic Name</TableHead>
-                          <TableHead>Difficulty</TableHead>
                           <TableHead className="text-right">Questions</TableHead>
-                          <TableHead className="text-right">Linked Exams</TableHead>
-                          <TableHead className="text-right">Score</TableHead>
                         </TableRow>
                       </TableHeader>
                       <TableBody>
@@ -832,14 +784,7 @@ export default function AdminTopicsPage() {
                               </Badge>
                             </TableCell>
                             <TableCell className="font-semibold text-slate-700">{topic.topic_name}</TableCell>
-                            <TableCell><Badge variant="outline" className="capitalize text-xs">{topic.difficulty}</Badge></TableCell>
                             <TableCell className="text-right font-medium">{topic.total_questions}</TableCell>
-                            <TableCell className="text-right font-medium text-orange-600">{topic.total_exams}</TableCell>
-                            <TableCell className="text-right">
-                              <Badge className="bg-purple-100 text-purple-700 hover:bg-purple-100 border-none">
-                                {topic.popularity_score}
-                              </Badge>
-                            </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
