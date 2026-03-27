@@ -167,6 +167,7 @@ export default function AdminDashboard() {
   const [categories, setCategories] = useState<any[]>([]);
   const [questions, setQuestions] = useState<any[]>([]);
   const [topicsData, setTopicsData] = useState<any[]>([]);
+  const [categoryDistribution, setCategoryDistribution] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
 
@@ -189,7 +190,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse, categoryDistributionData] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -226,6 +227,9 @@ export default function AdminDashboard() {
             console.error("Topics API error:", e);
             return null;
           }),
+          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/exam-categories/distribution`, {
+            headers: { 'Accept': 'application/json' }
+          }).then(r => r.json()).catch(() => null),
         ]);
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
@@ -245,6 +249,11 @@ export default function AdminDashboard() {
         setExams(examsData || []);
         setCategories(categoriesData || []);
         setQuestions(questionsData || []);
+
+        // Set real per-category distribution from dedicated endpoint
+        if (categoryDistributionData?.success && Array.isArray(categoryDistributionData.data)) {
+          setCategoryDistribution(categoryDistributionData.data);
+        }
         
         // Process topics data
         if (topicsResponse && topicsResponse.topics) {
@@ -379,25 +388,16 @@ export default function AdminDashboard() {
   const userGrowth = statsData?.total_users?.percentage || 12.5; // Realistic fallback
   const examGrowth = statsData?.active_exams?.percentage || 8.2;
 
-  // Calculate category exam and question counts from real data
+  // Use real category distribution from backend endpoint; fallback to client-side counts
   const getCategoryStats = () => {
+    if (categoryDistribution.length > 0) return categoryDistribution;
     if (categories.length === 0) return [];
-    
-    return categories.map((cat: any) => {
-      const categoryExams = exams.filter((exam: any) => 
-        exam.category_id === cat.id || exam.category_id === cat.category_id
-      );
-      const categoryQuestions = questions.filter((q: any) => 
-        q.category_id === cat.id || q.topic?.category_id === cat.id
-      );
-      
-      return {
-        id: cat.id,
-        name: cat.name || cat.category_name || 'Unnamed Category',
-        exam_count: categoryExams.length,
-        question_count: categoryQuestions.length,
-      };
-    }).sort((a, b) => b.question_count - a.question_count);
+    return categories.map((cat: any) => ({
+      id: cat.id,
+      name: cat.name || cat.category_name || 'Unnamed Category',
+      exam_count: exams.filter((e: any) => e.category_id === cat.id).length,
+      question_count: 0,
+    }));
   };
 
   const categoryStats = getCategoryStats();
@@ -608,14 +608,20 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {(detailedAnalytics?.categories && detailedAnalytics.categories.length > 0 ? detailedAnalytics.categories : categoryStats).map((cat: any) => (
+                {categoryStats.map((cat: any) => (
                   <tr key={cat.id || cat.name} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-4 px-6 text-sm font-bold text-slate-700">{cat.name || cat.category_name}</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.exam_count || cat.exam_count || 0} Exams</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{cat.question_count || 0} Questions</td>
+                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.exam_count ?? 0).toLocaleString()} Exams</td>
+                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.question_count ?? 0).toLocaleString()} Questions</td>
                     <td className="py-4 px-6 text-right">
-                      <Badge variant="secondary" className="bg-slate-100 text-slate-500 rounded-lg text-[10px] font-bold">
-                        {(cat.question_count || 0) > 500 ? 'Rich Content' : 'Expanding'}
+                      <Badge variant="secondary" className={`rounded-lg text-[10px] font-bold ${
+                        (cat.question_count ?? 0) > 500
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : (cat.question_count ?? 0) > 100
+                          ? 'bg-blue-100 text-blue-700'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}>
+                        {(cat.question_count ?? 0) > 500 ? 'Rich Content' : (cat.question_count ?? 0) > 100 ? 'Growing' : 'Expanding'}
                       </Badge>
                     </td>
                   </tr>
