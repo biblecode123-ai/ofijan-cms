@@ -14,7 +14,14 @@ import {
   FileText, 
   Tag,
   List,
-  Grid
+  Grid,
+  Clock,
+  Target,
+  Award,
+  CheckCircle,
+  AlertCircle,
+  XCircle,
+  Plus,
 } from "lucide-react";
 
 interface TopicQuestion {
@@ -24,7 +31,11 @@ interface TopicQuestion {
   difficulty_level: string;
   points: number;
   exam_title?: string;
+  exam_id?: number;
+  exam_duration?: number;
+  exam_category?: string;
   status?: string;
+  explanation?: string;
 }
 
 export default function TopicDetailPage() {
@@ -38,7 +49,6 @@ export default function TopicDetailPage() {
   const [categories, setCategories] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   
-  // View mode
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
 
   useEffect(() => {
@@ -52,17 +62,13 @@ export default function TopicDetailPage() {
       setLoading(true);
       setError(null);
 
-      // Fetch topic details
       const topicData = await topicApi.getById(topicId!);
       setTopic(topicData);
 
-      // Fetch categories
       const categoriesData = await categoryApi.getAll();
       setCategories(categoriesData || []);
 
-      // Fetch questions for this topic using proper API
       try {
-        // Use the topic's getQuestions method to fetch questions for this topic
         const questionsData = await topicApi.getQuestions(topicId!);
         const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
         
@@ -73,14 +79,17 @@ export default function TopicDetailPage() {
           difficulty_level: q.difficulty_level || q.difficulty || 'medium',
           points: q.points || 1,
           exam_title: q.exam?.exam_title || q.exam_title,
+          exam_id: q.exam?.id || q.exam_id,
+          exam_duration: q.exam?.total_time,
+          exam_category: q.exam?.category?.name || q.exam?.category?.category_name,
           status: q.status,
+          explanation: q.explanation,
         }));
         
         setQuestions(formattedQuestions);
       } catch (qErr) {
         console.error("Failed to fetch questions from topic API:", qErr);
         
-        // Try fallback: question API
         try {
           const questionsData = await questionApi.getByTopic(topicId!);
           const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
@@ -92,7 +101,11 @@ export default function TopicDetailPage() {
             difficulty_level: q.difficulty_level || q.difficulty || 'medium',
             points: q.points || 1,
             exam_title: q.exam?.exam_title || q.exam_title,
+            exam_id: q.exam?.id || q.exam_id,
+            exam_duration: q.exam?.total_time,
+            exam_category: q.exam?.category?.name || q.exam?.category?.category_name,
             status: q.status,
+            explanation: q.explanation,
           }));
           
           setQuestions(formattedQuestions);
@@ -108,6 +121,33 @@ export default function TopicDetailPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const getStatusIcon = (status?: string) => {
+    switch (status) {
+      case 'approved': return <CheckCircle className="h-3 w-3 text-green-500" />;
+      case 'pending': return <AlertCircle className="h-3 w-3 text-yellow-500" />;
+      case 'rejected': return <XCircle className="h-3 w-3 text-red-500" />;
+      default: return null;
+    }
+  };
+
+  const getDifficultyColor = (diff: string) => {
+    const colors: Record<string, string> = {
+      easy: 'bg-green-100 text-green-700',
+      medium: 'bg-yellow-100 text-yellow-700',
+      hard: 'bg-red-100 text-red-700',
+    };
+    return colors[diff] || colors.medium;
+  };
+
+  const questionStats = {
+    total: questions.length,
+    approved: questions.filter(q => q.status === 'approved').length,
+    pending: questions.filter(q => q.status === 'pending').length,
+    rejected: questions.filter(q => q.status === 'rejected').length,
+    totalPoints: questions.reduce((sum, q) => sum + q.points, 0),
+    uniqueExams: new Set(questions.map(q => q.exam_id).filter(Boolean)).size,
   };
 
   if (loading) {
@@ -163,24 +203,25 @@ export default function TopicDetailPage() {
           </div>
         </div>
         
-        {/* View Mode Toggle */}
-        <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1">
-          <Button
-            variant={viewMode === 'list' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('list')}
-            className={viewMode === 'list' ? 'bg-[#594fb6]' : ''}
-          >
-            <List className="h-4 w-4" />
-          </Button>
-          <Button
-            variant={viewMode === 'grid' ? 'default' : 'ghost'}
-            size="sm"
-            onClick={() => setViewMode('grid')}
-            className={viewMode === 'grid' ? 'bg-[#594fb6]' : ''}
-          >
-            <Grid className="h-4 w-4" />
-          </Button>
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1">
+            <Button
+              variant={viewMode === 'list' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('list')}
+              className={viewMode === 'list' ? 'bg-[#594fb6]' : ''}
+            >
+              <List className="h-4 w-4" />
+            </Button>
+            <Button
+              variant={viewMode === 'grid' ? 'default' : 'ghost'}
+              size="sm"
+              onClick={() => setViewMode('grid')}
+              className={viewMode === 'grid' ? 'bg-[#594fb6]' : ''}
+            >
+              <Grid className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -212,13 +253,49 @@ export default function TopicDetailPage() {
         </Card>
       )}
 
+      {/* Question Stats Summary */}
+      {questions.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="text-xs text-slate-500">Total</div>
+              <div className="text-lg font-bold text-slate-900">{questionStats.total}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="text-xs text-green-600">Approved</div>
+              <div className="text-lg font-bold text-green-700">{questionStats.approved}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="text-xs text-yellow-600">Pending</div>
+              <div className="text-lg font-bold text-yellow-700">{questionStats.pending}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="text-xs text-blue-600">Total Points</div>
+              <div className="text-lg font-bold text-blue-700">{questionStats.totalPoints}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="p-3">
+              <div className="text-xs text-purple-600">Source Exams</div>
+              <div className="text-lg font-bold text-purple-700">{questionStats.uniqueExams}</div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
       {/* Questions Display */}
       {questions.length === 0 ? (
         <Card className="border-0 shadow-sm">
           <CardContent className="flex flex-col items-center justify-center h-64 text-slate-400">
             <BookOpen className="h-12 w-12 mb-4" />
             <p className="text-lg font-medium">No questions found</p>
-            <p className="text-sm">This topic doesn't have any questions yet</p>
+            <p className="text-sm">This topic doesn&apos;t have any questions yet</p>
           </CardContent>
         </Card>
       ) : viewMode === 'list' ? (
@@ -234,49 +311,78 @@ export default function TopicDetailPage() {
               <table className="w-full text-sm">
                 <thead className="bg-slate-50/50">
                   <tr>
-                    <th className="text-left p-3 font-medium">ID</th>
+                    <th className="text-left p-3 font-medium w-12">#</th>
                     <th className="text-left p-3 font-medium">Question</th>
                     <th className="text-left p-3 font-medium">Type</th>
                     <th className="text-left p-3 font-medium">Difficulty</th>
                     <th className="text-right p-3 font-medium">Points</th>
+                    <th className="text-left p-3 font-medium">Status</th>
                     <th className="text-left p-3 font-medium">Source Exam</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {questions.map((q, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50">
-                      <td className="p-3 text-slate-500">#{q.question_id}</td>
+                      <td className="p-3 text-slate-400 font-mono text-xs">{idx + 1}</td>
                       <td className="p-3 font-medium text-slate-900 max-w-md">
-                        {q.question_text.length > 100 ? (
-                          <span title={q.question_text}>
-                            {q.question_text.substring(0, 100)}...
-                          </span>
-                        ) : (
-                          q.question_text
-                        )}
+                        <div>
+                          {q.question_text.length > 100 ? (
+                            <span title={q.question_text}>
+                              {q.question_text.substring(0, 100)}...
+                            </span>
+                          ) : (
+                            q.question_text
+                          )}
+                          {q.explanation && (
+                            <div className="mt-1 text-xs text-slate-400 truncate max-w-sm" title={q.explanation}>
+                              {q.explanation}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="p-3">
-                        <Badge variant="outline" className="capitalize">
+                        <Badge variant="outline" className="capitalize text-xs">
                           {q.question_type?.replace('_', ' ') || 'multiple_choice'}
                         </Badge>
                       </td>
                       <td className="p-3">
-                        {(() => {
-                          const diff = q.difficulty_level || 'medium';
-                          const colors: Record<string, string> = {
-                            easy: 'bg-green-100 text-green-700',
-                            medium: 'bg-yellow-100 text-yellow-700',
-                            hard: 'bg-red-100 text-red-700',
-                          };
-                          return (
-                            <Badge className={colors[diff] || colors.medium}>
-                              {diff}
-                            </Badge>
-                          );
-                        })()}
+                        <Badge className={`${getDifficultyColor(q.difficulty_level)} text-xs`}>
+                          {q.difficulty_level}
+                        </Badge>
                       </td>
-                      <td className="p-3 text-right text-slate-600">{q.points}</td>
-                      <td className="p-3 text-slate-500 text-sm">{q.exam_title || '—'}</td>
+                      <td className="p-3 text-right text-slate-600 font-medium">{q.points}</td>
+                      <td className="p-3">
+                        <div className="flex items-center gap-1.5">
+                          {getStatusIcon(q.status)}
+                          <Badge
+                            variant={
+                              q.status === 'approved' ? 'default' :
+                              q.status === 'pending' ? 'secondary' : 'destructive'
+                            }
+                            className="text-xs capitalize"
+                          >
+                            {q.status || 'unknown'}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="p-3 text-slate-500 text-sm">
+                        {q.exam_title ? (
+                          <div className="space-y-0.5">
+                            <div className="font-medium text-slate-700">{q.exam_title}</div>
+                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                              {q.exam_duration && (
+                                <span className="flex items-center gap-0.5">
+                                  <Clock className="h-3 w-3" />
+                                  {q.exam_duration}min
+                                </span>
+                              )}
+                              {q.exam_category && <span>{q.exam_category}</span>}
+                            </div>
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,34 +396,59 @@ export default function TopicDetailPage() {
             <Card key={idx} className="border-0 shadow-sm hover:shadow-md transition-shadow">
               <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between">
-                  <Badge variant="outline" className="capitalize text-xs">
-                    {q.question_type?.replace('_', ' ') || 'multiple_choice'}
-                  </Badge>
-                  <span className="text-xs text-slate-400">#{q.question_id}</span>
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="capitalize text-xs">
+                      {q.question_type?.replace('_', ' ') || 'multiple_choice'}
+                    </Badge>
+                    <Badge className={`${getDifficultyColor(q.difficulty_level)} text-xs`}>
+                      {q.difficulty_level}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {getStatusIcon(q.status)}
+                    <span className="text-xs text-slate-400">#{idx + 1}</span>
+                  </div>
                 </div>
                 <p className="text-sm font-medium text-slate-900 line-clamp-3">
                   {q.question_text}
                 </p>
                 <div className="flex items-center justify-between">
-                  {(() => {
-                    const diff = q.difficulty_level || 'medium';
-                    const colors: Record<string, string> = {
-                      easy: 'bg-green-100 text-green-700',
-                      medium: 'bg-yellow-100 text-yellow-700',
-                      hard: 'bg-red-100 text-red-700',
-                    };
-                    return (
-                      <Badge className={`${colors[diff] || colors.medium} text-xs`}>
-                        {diff}
-                      </Badge>
-                    );
-                  })()}
-                  <span className="text-xs text-slate-500">{q.points} pts</span>
+                  <div className="flex items-center gap-1 text-xs text-slate-500">
+                    <Award className="h-3 w-3" />
+                    {q.points} pts
+                  </div>
+                  {q.status && (
+                    <Badge
+                      variant={
+                        q.status === 'approved' ? 'default' :
+                        q.status === 'pending' ? 'secondary' : 'destructive'
+                      }
+                      className="text-xs capitalize"
+                    >
+                      {q.status}
+                    </Badge>
+                  )}
                 </div>
+                {q.explanation && (
+                  <div className="text-xs text-slate-400 line-clamp-2 border-l-2 border-slate-200 pl-2">
+                    {q.explanation}
+                  </div>
+                )}
                 {q.exam_title && (
-                  <div className="flex items-center gap-1 text-xs text-slate-400">
-                    <FileText className="h-3 w-3" />
-                    <span className="truncate">{q.exam_title}</span>
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="flex items-center gap-1 text-xs text-slate-500">
+                      <FileText className="h-3 w-3" />
+                      <span className="truncate font-medium">{q.exam_title}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                      {q.exam_duration && (
+                        <span className="flex items-center gap-0.5">
+                          <Clock className="h-3 w-3" />
+                          {q.exam_duration}min
+                        </span>
+                      )}
+                      {q.exam_category && <span>{q.exam_category}</span>}
+                    </div>
                   </div>
                 )}
               </CardContent>

@@ -554,6 +554,26 @@ export interface Topic {
   created_at: string;
 }
 
+export interface TopicGroupedWithStats {
+  id: number;
+  topic_id: number;
+  topic_name: string;
+  category_id: number;
+  category_name?: string;
+  difficulty: "easy" | "medium" | "hard";
+  is_active: boolean;
+  total_questions: number;
+  total_exams: number;
+  approved_questions: number;
+  pending_questions: number;
+  avg_exam_duration?: number;
+  avg_points?: number;
+  popularity_score: number;
+  exam_categories: string[];
+  question_types: string[];
+  created_at: string;
+}
+
 export const topicApi = {
   getAll: () => fetchApi<Topic[]>("/topics"),
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
@@ -576,6 +596,18 @@ export const topicApi = {
   getApprovedQuestions: (id: number) => fetchApi<any>(`/topics/${id}/questions/approved`),
   getQuestionsByDifficulty: (id: number, difficulty: string) =>
     fetchApi<any>(`/topics/${id}/questions/difficulty/${difficulty}`),
+  getGroupedWithStats: (categoryId?: number) => {
+    const params = new URLSearchParams();
+    if (categoryId) params.append("category_id", categoryId.toString());
+    const query = params.toString();
+    return fetchApi<TopicGroupedWithStats[]>(`/topics/grouped${query ? `?${query}` : ""}`);
+  },
+  getTopPopular: (limit: number = 5, categoryId?: number) => {
+    const params = new URLSearchParams();
+    params.append("limit", limit.toString());
+    if (categoryId) params.append("category_id", categoryId.toString());
+    return fetchApi<TopicGroupedWithStats[]>(`/topics/popular?${params.toString()}`);
+  },
 };
 
 // ============ QUESTIONS ============
