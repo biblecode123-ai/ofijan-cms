@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Laravel backend URL - production server
-const LARAVEL_API_URL = "https://ofijan.barakaagroplc.com";
+const LARAVEL_API_URL = "https://ofijan-cms.vercel.app";
 
 export async function GET(
   request: NextRequest,
