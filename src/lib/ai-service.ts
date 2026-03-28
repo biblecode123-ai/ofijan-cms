@@ -16,7 +16,7 @@ async function fetchApi<T>(
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const API_URL = process.env.NODE_ENV === 'production' 
     ? "https://ofijan.barakaagroplc.com/api" 
-    : "http://localhost:3001/api";
+    : "https://ofijan.barakaagroplc.com/api";
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
