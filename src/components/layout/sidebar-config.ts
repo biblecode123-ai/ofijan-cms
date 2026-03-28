@@ -114,7 +114,6 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Posts", href: "/admin/blog", icon: List },
               { title: "Create Post", href: "/admin/blog/create", icon: PlusCircle },
-              { title: "Job Analytics", href: "/admin/jobs/analytics", icon: BarChart },
             ],
           },
         ],
@@ -144,20 +143,9 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Career & AI",
-        items: [
-          { title: "Career Tools", href: "/career", icon: Sparkles },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Settings",
         items: [
           { title: "System Settings", href: "/admin/settings", icon: Settings },
-          { title: "Feature Settings", href: "/admin/settings/features", icon: Settings },
           { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
         ],
       },

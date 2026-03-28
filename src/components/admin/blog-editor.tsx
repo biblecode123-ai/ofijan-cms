@@ -57,8 +57,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<PostCategory[]>([]);
   const [tags, setTags] = useState<string[]>([]);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
   const [aiInsights, setAiInsights] = useState<any>(null);
@@ -169,17 +167,22 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
 
   const handleCategoryToggle = (id: number) => {
     setFormData(prev => {
-      const ids = prev.category_ids.includes(id)
-        ? prev.category_ids.filter((i: number): boolean => i !== id)
-        : [...prev.category_ids, id];
+      // Only allow one category to be selected at a time
+      const isSelected = prev.category_ids.includes(id);
       
-      // Reset job metadata if Jobs category is removed
-      const isJob = categories.find(c => c.id === id)?.name.toLowerCase() === 'jobs';
-      if (isJob && prev.category_ids.includes(id)) {
-        return { ...prev, category_ids: ids, metadata: {} };
+      if (isSelected) {
+        // Remove category (no category selected)
+        return { 
+          ...prev, 
+          category_ids: [] 
+        };
+      } else {
+        // Select only this category (replace any existing selection)
+        return { 
+          ...prev, 
+          category_ids: [id] 
+        };
       }
-      
-      return { ...prev, category_ids: ids };
     });
   };
 
@@ -198,8 +201,15 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     });
   };
 
+  const getSelectedCategoryName = () => {
+    if (formData.category_ids.length === 0) return null;
+    const selectedCategory = categories.find(c => c.id === formData.category_ids[0]);
+    return selectedCategory?.name || null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
     try {
       setLoading(true);
       if (isEditing && post) {
@@ -209,87 +219,13 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
         await blogApi.createPost(formData as any);
         toast.success("Post created successfully");
       }
-      router.back();
+      router.push('/admin/blog');
     } catch (error: any) {
-      console.error("Failed to save post:", error);
-      toast.error(error?.message || "Failed to save post");
+      console.error('Blog submission error:', error);
+      toast.error(error.message || "Failed to save post");
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    // Validate file type
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
-      return;
-    }
-
-    // Validate file size (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image size must be less than 5MB');
-      return;
-    }
-
-    try {
-      setUploadingImage(true);
-      const result: ImageUploadResponse = await blogApi.uploadImage(file);
-
-      const imageUrl = result.url || result.path || URL.createObjectURL(file);
-      setFormData(prev => ({ ...prev, featured_image: imageUrl }));
-      toast.success('Image uploaded successfully');
-    } catch (error: any) {
-      console.error('Image upload failed:', error);
-      const fallbackUrl = URL.createObjectURL(file);
-      setFormData(prev => ({ ...prev, featured_image: fallbackUrl }));
-      toast.warning('Server upload failed. Using local preview.');
-    } finally {
-      setUploadingImage(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  const handleAdditionalImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    try {
-      setUploadingImage(true);
-      const newImages = [...(formData.additional_images || [])];
-      
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file.type.startsWith('image/')) continue;
-        
-        try {
-          const result = await blogApi.uploadImage(file);
-          const imageUrl = result.url || result.path;
-          if (imageUrl) {
-            newImages.push(imageUrl);
-          }
-        } catch (err) {
-          console.error(`Failed to upload image ${file.name}`);
-          newImages.push(URL.createObjectURL(file));
-        }
-      }
-      
-      setFormData(prev => ({ ...prev, additional_images: newImages }));
-      toast.success(`${files.length} images processed`);
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  const removeAdditionalImage = (index: number) => {
-    setFormData(prev => ({
-      ...prev,
-      additional_images: prev.additional_images.filter((_: any, i: number) => i !== index)
-    }));
   };
 
   const handleEnhanceContent = async () => {
@@ -707,66 +643,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             </CardContent>
           </Card>
 
-          {isJobCategory() && (
-            <Card className="border-slate-200/60 shadow-sm overflow-hidden mt-6">
-              <CardHeader className="bg-[hsl(var(--tade-color))] text-white border-b pb-4">
-                <div className="flex items-center gap-2">
-                  <FileText className="h-4 w-4" />
-                  <CardTitle className="text-lg">Job Details</CardTitle>
-                </div>
-              </CardHeader>
-              <CardContent className="space-y-6 pt-6 bg-slate-50/10">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="location" className="text-slate-700 font-semibold">Job Location</Label>
-                    <Input
-                      id="location"
-                      name="location"
-                      placeholder="e.g. Remote, New York, US"
-                      value={formData.metadata.location || ''}
-                      onChange={handleMetadataChange}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="salary" className="text-slate-700 font-semibold">Salary / Compensation</Label>
-                    <Input
-                      id="salary"
-                      name="salary"
-                      placeholder="e.g. $5000/mo or Negotiable"
-                      value={formData.metadata.salary || ''}
-                      onChange={handleMetadataChange}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="department" className="text-slate-700 font-semibold">Department / Position</Label>
-                    <Input
-                      id="department"
-                      name="department"
-                      placeholder="e.g. Engineering, Sales"
-                      value={formData.metadata.department || ''}
-                      onChange={handleMetadataChange}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="skills" className="text-slate-700 font-semibold">Skills Required</Label>
-                    <Input
-                      id="skills"
-                      name="skills"
-                      placeholder="e.g. React, Node.js, SQL"
-                      value={formData.metadata.skills || ''}
-                      onChange={handleMetadataChange}
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-100 rounded-lg">
-                  <Globe className="h-4 w-4 text-blue-600" />
-                  <p className="text-xs text-blue-700">
-                    These details will be used for AI matching and Telegram notifications.
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
-          )}
         </div>
 
         {/* Sidebar Controls */}
@@ -862,112 +738,21 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             </CardContent>
           </Card>
 
-          <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-slate-500">Media</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              {/* Hidden file input */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleImageUpload}
-                className="hidden"
-              />
-
-              <div className="space-y-2">
-                <Label className="text-slate-700 font-semibold">Featured Image</Label>
-
-                {/* Upload Button */}
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2 border-dashed border-2"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadingImage}
-                >
-                  {uploadingImage ? (
-                    <>
-                      <div className="h-4 w-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                      Uploading...
-                    </>
-                  ) : (
-                    <>
-                      <ImageIcon className="h-4 w-4" />
-                      Upload Image
-                    </>
-                  )}
-                </Button>
-
-
-
-
-
-                {formData.featured_image && (
-                  <div className="mt-4 rounded-xl overflow-hidden shadow-inner bg-slate-100 relative group aspect-video">
-                    <img src={formData.featured_image} alt="Preview" className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        className="h-8 gap-2"
-                        onClick={() => setFormData(p => ({ ...p, featured_image: '' }))}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        Remove
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-2 pt-4 border-t">
-                <Label className="text-slate-700 font-semibold">Gallery Images</Label>
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  onChange={handleAdditionalImageUpload}
-                  className="hidden"
-                  id="additional-images"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full gap-2 border-dashed border-2"
-                  onClick={() => document.getElementById('additional-images')?.click()}
-                  disabled={uploadingImage}
-                >
-                  <Plus className="h-4 w-4" />
-                  Add More Images
-                </Button>
-
-                <div className="grid grid-cols-2 gap-2 mt-2">
-                  {formData.additional_images?.map((img: string, idx: number) => (
-                    <div key={idx} className="relative group aspect-square rounded-lg overflow-hidden bg-slate-100">
-                      <img src={img} alt={`Gallery ${idx}`} className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={() => removeAdditionalImage(idx)}
-                        className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
+          
           <Card className="border-slate-200/60 shadow-sm overflow-hidden">
             <CardHeader className="bg-slate-50/50 border-b pb-4">
               <CardTitle className="text-sm font-bold uppercase tracking-wider text-slate-500">Categories</CardTitle>
             </CardHeader>
             <CardContent className="pt-6">
+              <div className="mb-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                <p className="text-xs text-slate-600">
+                  <strong>Note:</strong> Select one category that best fits your blog post.
+                </p>
+              </div>
               <div className="flex flex-wrap gap-2">
-                {categories.map((cat) => (
+                {categories
+                  .filter(cat => ['sport', 'healthy', 'jobs', 'tech tips'].includes(cat.name.toLowerCase()))
+                  .map((cat) => (
                   <Badge
                     key={cat.id}
                     variant={formData.category_ids.includes(cat.id) ? "secondary" : "outline"}
@@ -978,7 +763,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     {cat.name}
                   </Badge>
                 ))}
-
               </div>
             </CardContent>
           </Card>

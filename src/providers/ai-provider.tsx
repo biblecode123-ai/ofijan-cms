@@ -26,6 +26,10 @@ export function AIProvider({ children, defaultRole }: AIProviderProps) {
 
   // Auto-detect context based on current page
   const detectContext = (): AIContext => {
+    if (typeof window === 'undefined' || !window.location) {
+      return { type: 'general' as const, userRole: userRole || undefined };
+    }
+    
     const pathname = window.location.pathname;
     
     if (pathname.includes('/admin/exams') || pathname.includes('/exam/')) {
@@ -49,13 +53,13 @@ export function AIProvider({ children, defaultRole }: AIProviderProps) {
 
   // Update context when route changes
   React.useEffect(() => {
-    if (isActive) {
+    if (isActive && typeof window !== 'undefined' && window.location) {
       const detectedContext = detectContext();
       if (JSON.stringify(detectedContext) !== JSON.stringify(context)) {
         setContext(detectedContext);
       }
     }
-  }, [window.location.pathname, isActive, userRole]);
+  }, [isActive, userRole]);
 
   const value: AIContextState = {
     context,

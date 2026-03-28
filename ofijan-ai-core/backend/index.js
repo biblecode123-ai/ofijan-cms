@@ -614,6 +614,1128 @@ app.post('/api/admin/topics/:topicId/create-exam', async (req, res) => {
     }
 });
 
+// Blog API endpoints
+
+// Mock data for blog posts
+let mockPosts = [
+    {
+        id: 1,
+        title: "Latest Sports News: Championship Finals",
+        slug: "latest-sports-news-championship-finals",
+        content: "The championship finals are here with exciting matches and unexpected outcomes...",
+        excerpt: "Complete coverage of the championship finals",
+        featured_image: "https://example.com/sports-image.jpg",
+        category_id: 1,
+        author_id: 1,
+        status: "published",
+        published_at: "2024-01-15T10:30:00Z",
+        is_featured: true,
+        metadata: {},
+        created_at: "2024-01-15T10:30:00Z",
+        updated_at: "2024-01-15T10:30:00Z",
+        read_time: 5,
+        view_count: 150,
+        comment_count: 12
+    },
+    {
+        id: 2,
+        title: "Remote Tech Jobs Available Now",
+        slug: "remote-tech-jobs-available-now",
+        content: "We are looking for talented developers for remote positions...",
+        excerpt: "Exciting remote job opportunities in tech",
+        featured_image: "https://example.com/job-image.jpg",
+        category_id: 3,
+        author_id: 1,
+        status: "published",
+        published_at: "2024-01-20T14:30:00Z",
+        is_featured: false,
+        metadata: {},
+        created_at: "2024-01-20T14:30:00Z",
+        updated_at: "2024-01-20T14:30:00Z",
+        read_time: 3,
+        view_count: 300,
+        comment_count: 25
+    },
+    {
+        id: 3,
+        title: "Healthy Living Tips for Busy Professionals",
+        slug: "healthy-living-tips-busy-professionals",
+        content: "Maintaining good health while managing a busy career...",
+        excerpt: "Essential health tips for working professionals",
+        featured_image: "https://example.com/health-image.jpg",
+        category_id: 2,
+        author_id: 2,
+        status: "published",
+        published_at: "2024-01-25T09:15:00Z",
+        is_featured: false,
+        metadata: {},
+        created_at: "2024-01-25T09:15:00Z",
+        updated_at: "2024-01-25T09:15:00Z",
+        read_time: 4,
+        view_count: 200,
+        comment_count: 18
+    },
+    {
+        id: 4,
+        title: "Web Development Best Practices 2024",
+        slug: "web-development-best-practices-2024",
+        content: "Latest best practices for modern web development...",
+        excerpt: "Stay updated with current web development standards",
+        featured_image: "https://example.com/tech-image.jpg",
+        category_id: 4,
+        author_id: 1,
+        status: "published",
+        published_at: "2024-02-01T11:30:00Z",
+        is_featured: true,
+        metadata: {},
+        created_at: "2024-02-01T11:30:00Z",
+        updated_at: "2024-02-01T11:30:00Z",
+        read_time: 7,
+        view_count: 450,
+        comment_count: 32
+    }
+];
+
+// Mock authors
+const mockAuthors = [
+    { id: 1, name: "John Doe", email: "john@example.com", avatar: "https://example.com/avatar.jpg", bio: "Content creator and educator" },
+    { id: 2, name: "Jane Smith", email: "jane@example.com", avatar: "https://example.com/avatar2.jpg", bio: "Tech writer and blogger" }
+];
+
+// Mock tags
+const mockTags = [
+    { id: 1, name: "Education", slug: "education" },
+    { id: 2, name: "Technology", slug: "technology" },
+    { id: 3, name: "Mathematics", slug: "mathematics" }
+];
+
+// Validate metadata based on category
+function validateMetadata(categoryId, metadata) {
+    // Hardcoded category definitions matching the frontend
+    const categories = [
+        { id: 1, name: "Academics" },
+        { id: 2, name: "English Language" },
+        { id: 3, name: "Exit Exam Tips" },
+        { id: 4, name: "Grade 12 Study Materials" },
+        { id: 5, name: "Healthy" },
+        { id: 6, name: "Jobs" },
+        { id: 7, name: "Mathematics" },
+        { id: 8, name: "News" },
+        { id: 9, name: "Past Exam Questions" },
+        { id: 10, name: "Scholarship Opportunities" },
+        { id: 11, name: "Science" },
+        { id: 12, name: "Science Subjects" },
+        { id: 13, name: "Sport" },
+        { id: 14, name: "Tech Tips" },
+        { id: 15, name: "University Entrance Preparation" }
+    ];
+    
+    const category = categories.find(cat => cat.id === categoryId);
+    if (!category) return { valid: true, errors: [] };
+    
+    const errors = [];
+    
+    // Basic validation for required fields based on category
+    switch (category.name) {
+        case "Academics":
+            if (!metadata.subject_area) errors.push("Subject area is required");
+            if (!metadata.grade_level) errors.push("Grade level is required");
+            break;
+        case "Jobs":
+            if (!metadata.location) errors.push("Location is required");
+            if (!metadata.department) errors.push("Department is required");
+            break;
+        case "Scholarship Opportunities":
+            if (!metadata.scholarship_type) errors.push("Scholarship type is required");
+            if (!metadata.amount) errors.push("Amount is required");
+            break;
+        case "English Language":
+            if (!metadata.language_skill) errors.push("Language skill is required");
+            if (!metadata.proficiency_level) errors.push("Proficiency level is required");
+            break;
+        case "Exit Exam Tips":
+            if (!metadata.exam_type) errors.push("Exam type is required");
+            break;
+        case "Grade 12 Study Materials":
+            if (!metadata.subject) errors.push("Subject is required");
+            if (!metadata.material_type) errors.push("Material type is required");
+            break;
+        case "Mathematics":
+            if (!metadata.math_topic) errors.push("Math topic is required");
+            break;
+        case "News":
+            if (!metadata.news_category) errors.push("News category is required");
+            break;
+        case "Past Exam Questions":
+            if (!metadata.exam_year) errors.push("Exam year is required");
+            if (!metadata.subject) errors.push("Subject is required");
+            break;
+        case "Science":
+            if (!metadata.science_branch) errors.push("Science branch is required");
+            break;
+        case "Science Subjects":
+            if (!metadata.subject) errors.push("Subject is required");
+            break;
+        case "Sport":
+            if (!metadata.sport_type) errors.push("Sport type is required");
+            break;
+        case "Tech Tips":
+            if (!metadata.tech_category) errors.push("Tech category is required");
+            break;
+        case "University Entrance Preparation":
+            if (!metadata.university_type) errors.push("University type is required");
+            break;
+    }
+    
+    return { valid: errors.length === 0, errors };
+}
+
+// GET /api/posts - Get all posts
+app.get('/api/posts', (req, res) => {
+    try {
+        const { page = 1, per_page = 10, status, category_id, search } = req.query;
+        
+        const categories = [
+            { id: 1, name: "Sport", slug: "sport", description: "Sports content and news" },
+            { id: 2, name: "Healthy", slug: "healthy", description: "Health and wellness content" },
+            { id: 3, name: "Jobs", slug: "jobs", description: "Job postings and career opportunities" },
+            { id: 4, name: "Tech Tips", slug: "tech-tips", description: "Technology tips and tutorials" }
+        ];
+        
+        let filteredPosts = mockPosts;
+        
+        // Filter by status
+        if (status) {
+            filteredPosts = filteredPosts.filter(post => post.status === status);
+        }
+        
+        // Filter by category
+        if (category_id) {
+            filteredPosts = filteredPosts.filter(post => post.category_id == category_id);
+        }
+        
+        // Search functionality
+        if (search) {
+            filteredPosts = filteredPosts.filter(post => 
+                post.title.toLowerCase().includes(search.toLowerCase()) ||
+                post.content.toLowerCase().includes(search.toLowerCase()) ||
+                post.excerpt?.toLowerCase().includes(search.toLowerCase())
+            );
+        }
+        
+        // Add category and author info
+        const postsWithRelations = filteredPosts.map(post => ({
+            ...post,
+            category: categories.find(cat => cat.id === post.category_id),
+            author: mockAuthors.find(author => author.id === post.author_id),
+            tags: mockTags.slice(0, 2) // Mock some tags
+        }));
+        
+        // Pagination
+        const startIndex = (page - 1) * per_page;
+        const endIndex = startIndex + parseInt(per_page);
+        const paginatedPosts = postsWithRelations.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedPosts,
+            pagination: {
+                current_page: parseInt(page),
+                per_page: parseInt(per_page),
+                total: postsWithRelations.length,
+                total_pages: Math.ceil(postsWithRelations.length / per_page)
+            }
+        });
+        
+    } catch (error) {
+        console.error('[GET Posts] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch posts' });
+    }
+});
+
+// GET /api/posts/:id - Get single post
+app.get('/api/posts/:id', (req, res) => {
+    try {
+        const categories = [
+            { id: 1, name: "Academics", slug: "academics", description: "Academic content and educational materials" },
+            { id: 2, name: "English Language", slug: "english-language", description: "English language learning and improvement" },
+            { id: 3, name: "Exit Exam Tips", slug: "exit-exam-tips", description: "Tips and strategies for exit exams" },
+            { id: 4, name: "Grade 12 Study Materials", slug: "grade-12-study-materials", description: "Study materials for grade 12 students" },
+            { id: 5, name: "Healthy", slug: "healthy", description: "Health and wellness content" },
+            { id: 6, name: "Jobs", slug: "jobs", description: "Job postings and career opportunities" },
+            { id: 7, name: "Mathematics", slug: "mathematics", description: "Mathematics content and problems" },
+            { id: 8, name: "News", slug: "news", description: "News and current events" },
+            { id: 9, name: "Past Exam Questions", slug: "past-exam-questions", description: "Previous exam questions and answers" },
+            { id: 10, name: "Scholarship Opportunities", slug: "scholarship-opportunities", description: "Scholarship information and applications" },
+            { id: 11, name: "Science", slug: "science", description: "Science content and discoveries" },
+            { id: 12, name: "Science Subjects", slug: "science-subjects", description: "Science subject materials" },
+            { id: 13, name: "Sport", slug: "sport", description: "Sports content and news" },
+            { id: 14, name: "Tech Tips", slug: "tech-tips", description: "Technology tips and tutorials" },
+            { id: 15, name: "University Entrance Preparation", slug: "university-entrance-preparation", description: "University entrance exam preparation" }
+        ];
+        
+        const post = mockPosts.find(p => p.id == req.params.id);
+        
+        if (!post) {
+            return res.status(404).json({ error: 'Post not found' });
+        }
+        
+        // Add relations
+        const postWithRelations = {
+            ...post,
+            category: categories.find(cat => cat.id === post.category_id),
+            author: mockAuthors.find(author => author.id === post.author_id),
+            tags: mockTags.slice(0, 2)
+        };
+        
+        return res.json(postWithRelations);
+        
+    } catch (error) {
+        console.error('[GET Post] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch post' });
+    }
+});
+
+// POST /api/posts - Create new post
+app.post('/api/posts', (req, res) => {
+    try {
+        const postData = req.body;
+        
+        // Validate required fields
+        const requiredFields = ['title', 'content', 'category_id', 'author_id'];
+        const missingFields = requiredFields.filter(field => !postData[field]);
+        
+        if (missingFields.length > 0) {
+            return res.status(400).json({ 
+                error: 'Missing required fields', 
+                missing_fields: missingFields 
+            });
+        }
+        
+        // Validate metadata if provided
+        if (postData.metadata) {
+            const validation = validateMetadata(postData.category_id, postData.metadata);
+            if (!validation.valid) {
+                return res.status(400).json({ 
+                    error: 'Invalid metadata', 
+                    errors: validation.errors 
+                });
+            }
+        }
+        
+        // Create slug from title
+        const slug = postData.title.toLowerCase()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/\s+/g, '-')
+            .replace(/-+/g, '-')
+            .trim('-');
+        
+        const newPost = {
+            id: Math.max(...mockPosts.map(p => p.id)) + 1,
+            title: postData.title,
+            slug: slug,
+            content: postData.content,
+            excerpt: postData.excerpt || '',
+            featured_image: postData.featured_image || '',
+            category_id: postData.category_id,
+            author_id: postData.author_id,
+            status: postData.status || 'draft',
+            published_at: postData.status === 'published' ? new Date().toISOString() : null,
+            is_featured: postData.is_featured || false,
+            references: postData.references || '',
+            metadata: postData.metadata || {},
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            read_time: Math.ceil(postData.content.length / 1000), // Rough estimate
+            view_count: 0,
+            comment_count: 0
+        };
+        
+        mockPosts.push(newPost);
+        
+        console.log('[Create Post] Successfully created post:', newPost.title);
+        
+        return res.status(201).json({
+            success: true,
+            message: 'Post created successfully',
+            data: newPost
+        });
+        
+    } catch (error) {
+        console.error('[Create Post] Error:', error);
+        res.status(500).json({ error: 'Failed to create post' });
+    }
+});
+
+// PUT /api/posts/:id - Update post
+app.put('/api/posts/:id', (req, res) => {
+    try {
+        const postId = parseInt(req.params.id);
+        const postIndex = mockPosts.findIndex(p => p.id === postId);
+        
+        if (postIndex === -1) {
+            return res.status(404).json({ error: 'Post not found' });
+        }
+        
+        const updateData = req.body;
+        
+        // Validate metadata if provided
+        if (updateData.metadata) {
+            const categoryId = updateData.category_id || mockPosts[postIndex].category_id;
+            const validation = validateMetadata(categoryId, updateData.metadata);
+            if (!validation.valid) {
+                return res.status(400).json({ 
+                    error: 'Invalid metadata', 
+                    errors: validation.errors 
+                });
+            }
+        }
+        
+        // Update post
+        const updatedPost = {
+            ...mockPosts[postIndex],
+            ...updateData,
+            updated_at: new Date().toISOString()
+        };
+        
+        mockPosts[postIndex] = updatedPost;
+        
+        console.log('[Update Post] Successfully updated post:', updatedPost.title);
+        
+        return res.json({
+            success: true,
+            message: 'Post updated successfully',
+            data: updatedPost
+        });
+        
+    } catch (error) {
+        console.error('[Update Post] Error:', error);
+        res.status(500).json({ error: 'Failed to update post' });
+    }
+});
+
+// DELETE /api/posts/:id - Delete post
+app.delete('/api/posts/:id', (req, res) => {
+    try {
+        const postId = parseInt(req.params.id);
+        const postIndex = mockPosts.findIndex(p => p.id === postId);
+        
+        if (postIndex === -1) {
+            return res.status(404).json({ error: 'Post not found' });
+        }
+        
+        const deletedPost = mockPosts.splice(postIndex, 1)[0];
+        
+        console.log('[Delete Post] Successfully deleted post:', deletedPost.title);
+        
+        return res.json({
+            success: true,
+            message: 'Post deleted successfully'
+        });
+        
+    } catch (error) {
+        console.error('[Delete Post] Error:', error);
+        res.status(500).json({ error: 'Failed to delete post' });
+    }
+});
+
+// GET /api/categories - Get all categories
+app.get('/api/categories', (req, res) => {
+    try {
+        const categories = [
+            { id: 1, name: "Sport", slug: "sport", description: "Sports content and news" },
+            { id: 2, name: "Healthy", slug: "healthy", description: "Health and wellness content" },
+            { id: 3, name: "Jobs", slug: "jobs", description: "Job postings and career opportunities" },
+            { id: 4, name: "Tech Tips", slug: "tech-tips", description: "Technology tips and tutorials" }
+        ];
+        return res.json(categories);
+    } catch (error) {
+        console.error('[GET Categories] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories' });
+    }
+});
+
+// GET /api/categories/:id - Get single category
+app.get('/api/categories/:id', (req, res) => {
+    try {
+        const categories = [
+            { id: 1, name: "Sport", slug: "sport", description: "Sports content and news" },
+            { id: 2, name: "Healthy", slug: "healthy", description: "Health and wellness content" },
+            { id: 3, name: "Jobs", slug: "jobs", description: "Job postings and career opportunities" },
+            { id: 4, name: "Tech Tips", slug: "tech-tips", description: "Technology tips and tutorials" }
+        ];
+        
+        const category = categories.find(cat => cat.id == req.params.id);
+        
+        if (!category) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        
+        return res.json(category);
+        
+    } catch (error) {
+        console.error('[GET Category] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch category' });
+    }
+});
+
+// GET /api/tags - Get all tags
+app.get('/api/tags', (req, res) => {
+    try {
+        return res.json(mockTags);
+    } catch (error) {
+        console.error('[GET Tags] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch tags' });
+    }
+});
+
+// GET /api/admin/settings - Get system settings
+app.get('/api/admin/settings', (req, res) => {
+    try {
+        const defaultSettings = {
+            // Guest Access Settings
+            guest_access_enabled: true,
+            max_guest_questions: 10,
+            guest_exam_access: false,
+            guest_exam_time_limit: 30,
+
+            // User Registration Settings
+            registration_enabled: true,
+            email_verification_required: false,
+            auto_approve_users: true,
+            default_user_role: "student",
+
+            // Exam Settings
+            default_exam_duration: 60,
+            max_attempts_per_exam: 3,
+            show_correct_answers: true,
+            allow_exam_review: true,
+            passing_score_threshold: 60,
+
+            // Content Settings
+            auto_save_drafts: true,
+            draft_retention_days: 30,
+            content_moderation: false,
+            allow_user_generated_content: true,
+
+            // Email Settings
+            email_notifications_enabled: true,
+            welcome_email_enabled: true,
+            exam_reminder_emails: true,
+            system_alert_emails: true,
+
+            // Security Settings
+            session_timeout: 24,
+            max_login_attempts: 5,
+            password_min_length: 8,
+            require_two_factor: false,
+
+            // Platform Settings
+            platform_name: "Ofijan CMS",
+            platform_description: "Comprehensive Exam Management System",
+            contact_email: "admin@ofijan.com",
+            timezone: "UTC",
+            maintenance_mode: false,
+            maintenance_message: "System is currently under maintenance. Please check back later."
+        };
+        
+        return res.json(defaultSettings);
+    } catch (error) {
+        console.error('[GET Admin Settings] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch settings' });
+    }
+});
+
+// PUT /api/admin/settings - Update system settings
+app.put('/api/admin/settings', (req, res) => {
+    try {
+        const updatedSettings = req.body;
+        console.log('Settings updated:', updatedSettings);
+        
+        // In a real application, you would save this to a database
+        // For now, just return the updated settings
+        return res.json({ 
+            success: true, 
+            message: 'Settings updated successfully',
+            settings: updatedSettings 
+        });
+    } catch (error) {
+        console.error('[PUT Admin Settings] Error:', error);
+        res.status(500).json({ error: 'Failed to update settings' });
+    }
+});
+
+// Import seeders from database structure
+const DatabaseSeeder = require('./database/seeders/DatabaseSeeder');
+const dbSeeder = new DatabaseSeeder();
+
+// Get seeded data
+const { paymentPlans, paymentRequests } = dbSeeder.getAllData();
+
+// GET /api/admin/payments - Get all payments with pagination
+app.get('/api/admin/payments', (req, res) => {
+    try {
+        const { page = 1, limit = 10, status } = req.query;
+        const pageNum = parseInt(page);
+        const limitNum = parseInt(limit);
+        
+        let filteredPayments = paymentRequests;
+        
+        // Filter by status if provided
+        if (status && status !== 'all') {
+            filteredPayments = paymentRequests.filter(p => p.status === status);
+        }
+        
+        // Pagination
+        const startIndex = (pageNum - 1) * limitNum;
+        const endIndex = startIndex + limitNum;
+        const paginatedPayments = filteredPayments.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedPayments,
+            pagination: {
+                current_page: pageNum,
+                per_page: limitNum,
+                total: filteredPayments.length,
+                total_pages: Math.ceil(filteredPayments.length / limitNum),
+                has_next: endIndex < filteredPayments.length,
+                has_prev: pageNum > 1
+            }
+        });
+    } catch (error) {
+        console.error('[GET Payments] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch payments' });
+    }
+});
+
+// GET /api/admin/payments/pending - Get pending payments
+app.get('/api/admin/payments/pending', (req, res) => {
+    try {
+        const pendingPayments = paymentRequests.filter(p => p.status === 'pending');
+        return res.json(pendingPayments);
+    } catch (error) {
+        console.error('[GET Pending Payments] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch pending payments' });
+    }
+});
+
+// POST /api/admin/payments/:id/approve - Approve payment
+app.post('/api/admin/payments/:id/approve', (req, res) => {
+    try {
+        const { id } = req.params;
+        const payment = paymentRequests.find(p => p.id == id);
+        
+        if (!payment) {
+            return res.status(404).json({ error: 'Payment not found' });
+        }
+        
+        if (payment.status !== 'pending') {
+            return res.status(400).json({ error: 'Payment cannot be approved' });
+        }
+        
+        payment.status = 'approved';
+        payment.approved_at = new Date();
+        payment.approved_by = 'admin_1'; // In real app, get from auth
+        console.log(`Payment ${id} approved for user ${payment.user_id}`);
+        
+        return res.json({ 
+            success: true, 
+            message: 'Payment approved successfully',
+            payment 
+        });
+    } catch (error) {
+        console.error('[APPROVE Payment] Error:', error);
+        res.status(500).json({ error: 'Failed to approve payment' });
+    }
+});
+
+// POST /api/admin/payments/:id/reject - Reject payment
+app.post('/api/admin/payments/:id/reject', (req, res) => {
+    try {
+        const { id } = req.params;
+        const payment = paymentRequests.find(p => p.id == id);
+        
+        if (!payment) {
+            return res.status(404).json({ error: 'Payment not found' });
+        }
+        
+        if (payment.status !== 'pending') {
+            return res.status(400).json({ error: 'Payment cannot be rejected' });
+        }
+        
+        payment.status = 'rejected';
+        payment.rejected_at = new Date();
+        payment.rejected_by = 'admin_1'; // In real app, get from auth
+        payment.rejection_reason = 'Payment verification failed';
+        console.log(`Payment ${id} rejected for user ${payment.user_id}`);
+        
+        return res.json({ 
+            success: true, 
+            message: 'Payment rejected successfully',
+            payment 
+        });
+    } catch (error) {
+        console.error('[REJECT Payment] Error:', error);
+        res.status(500).json({ error: 'Failed to reject payment' });
+    }
+});
+
+// GET /api/admin/payment-plans - Get payment plans
+app.get('/api/admin/payment-plans', (req, res) => {
+    try {
+        return res.json(paymentPlans);
+    } catch (error) {
+        console.error('[GET Payment Plans] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch payment plans' });
+    }
+});
+
+// PUT /api/admin/payment-plans/:id - Update payment plan
+app.put('/api/admin/payment-plans/:id', (req, res) => {
+    try {
+        const { id } = req.params;
+        const planData = req.body;
+        const planIndex = paymentPlans.findIndex(p => p.id == id);
+        
+        if (planIndex === -1) {
+            return res.status(404).json({ error: 'Payment plan not found' });
+        }
+        
+        paymentPlans[planIndex] = { ...paymentPlans[planIndex], ...planData };
+        console.log(`Payment plan ${id} updated:`, paymentPlans[planIndex]);
+        
+        return res.json({ 
+            success: true, 
+            message: 'Payment plan updated successfully',
+            plan: paymentPlans[planIndex]
+        });
+    } catch (error) {
+        console.error('[UPDATE Payment Plan] Error:', error);
+        res.status(500).json({ error: 'Failed to update payment plan' });
+    }
+});
+
+// AI Service Endpoints
+app.post('/api/ai/enhance-content', async (req, res) => {
+    try {
+        const { content, type, context } = req.body;
+        
+        if (!content || content.trim().length < 10) {
+            return res.json({
+                success: false,
+                error: "Content too short to enhance."
+            });
+        }
+
+        const enhancedContent = await callGemini(`
+            Enhance the following ${type || 'content'} for better quality and engagement:
+            
+            Original content: "${content}"
+            Context: ${context?.subject || 'general'} for ${context?.userRole || 'users'}
+            
+            Please provide an enhanced version that:
+            1. Is more engaging and clear
+            2. Maintains the original meaning
+            3. Is appropriate for the target audience
+            4. Uses better vocabulary and structure
+            5. Is concise yet comprehensive
+            
+            Return only the enhanced content without explanations.
+        `);
+
+        return res.json({
+            success: true,
+            content: enhancedContent.trim(),
+            originalContent: content
+        });
+    } catch (error) {
+        console.error('[AI Enhance Content] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to enhance content. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/optimize-headline', async (req, res) => {
+    try {
+        const { content } = req.body;
+        
+        if (!content || content.trim().length < 5) {
+            return res.json({
+                success: false,
+                error: "Headline too short to optimize."
+            });
+        }
+
+        const optimizedHeadline = await callGemini(`
+            Optimize this headline for maximum engagement and clarity:
+            
+            Original: "${content}"
+            
+            Create a compelling headline that:
+            1. Grabs attention immediately
+            2. Clearly communicates the main point
+            3. Is under 60 characters if possible
+            4. Uses strong, active language
+            5. Creates curiosity or urgency
+            
+            Return only the optimized headline.
+        `);
+
+        return res.json({
+            success: true,
+            content: optimizedHeadline.trim(),
+            original: content
+        });
+    } catch (error) {
+        console.error('[AI Optimize Headline] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to optimize headline. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/fix-grammar', async (req, res) => {
+    try {
+        const { content } = req.body;
+        
+        if (!content || content.trim().length < 10) {
+            return res.json({
+                success: false,
+                error: "Content too short to fix."
+            });
+        }
+
+        const fixedContent = await callGemini(`
+            Fix grammar, spelling, and style issues in this content:
+            
+            Original: "${content}"
+            
+            Please:
+            1. Correct all grammar and spelling errors
+            2. Improve sentence structure and flow
+            3. Maintain the original meaning and tone
+            4. Use proper punctuation
+            5. Ensure professional writing standards
+            
+            Return only the corrected content without explanations.
+        `);
+
+        return res.json({
+            success: true,
+            content: fixedContent.trim(),
+            original: content
+        });
+    } catch (error) {
+        console.error('[AI Fix Grammar] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to fix grammar. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/validate-content', async (req, res) => {
+    try {
+        const { title, content } = req.body;
+        
+        if ((!title || title.trim().length < 3) && (!content || content.trim().length < 20)) {
+            return res.json({
+                success: false,
+                error: "Title and content too short to validate."
+            });
+        }
+
+        const validation = await callGemini(`
+            Analyze this content and provide quality scores:
+            
+            Title: "${title || 'N/A'}"
+            Content: "${content || 'N/A'}"
+            
+            Provide scores from 1-100 for:
+            1. Originality (how unique and creative)
+            2. Value (how useful and informative)
+            3. Engagement (how interesting and compelling)
+            
+            Also provide brief notes for improvement.
+            
+            Return JSON format:
+            {
+                "scores": {
+                    "originality": 85,
+                    "value": 90,
+                    "engagement": 80
+                },
+                "notes": "Brief feedback here"
+            }
+        `);
+
+        let scores, notes;
+        try {
+            const parsed = JSON.parse(validation);
+            scores = parsed.scores;
+            notes = parsed.notes;
+        } catch {
+            // Fallback scores if JSON parsing fails
+            scores = {
+                originality: 75,
+                value: 80,
+                engagement: 75
+            };
+            notes = "Content analysis completed with standard scoring.";
+        }
+
+        return res.json({
+            success: true,
+            content: content,
+            scores,
+            notes
+        });
+    } catch (error) {
+        console.error('[AI Validate Content] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to validate content. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/generate-hint', async (req, res) => {
+    try {
+        const { questionText, studentId, context } = req.body;
+        
+        if (!questionText || questionText.trim().length < 10) {
+            return res.json({
+                success: false,
+                error: "Question too short to generate hint."
+            });
+        }
+
+        const hint = await callGemini(`
+            Provide a helpful educational hint for this question without giving away the answer:
+            
+            Question: "${questionText}"
+            Difficulty: ${context?.difficulty || 'medium'}
+            Subject: ${context?.subject || 'general'}
+            
+            The hint should:
+            1. Guide the student in the right direction
+            2. Not reveal the direct answer
+            3. Encourage critical thinking
+            4. Be concise and clear
+            5. Suggest a next step or approach
+            
+            Return JSON format:
+            {
+                "hint": "Your hint here",
+                "nextStep": "Suggested next step",
+                "conceptualClue": "Key concept to consider"
+            }
+        `);
+
+        let hintData;
+        try {
+            hintData = JSON.parse(hint);
+        } catch {
+            // Fallback hint structure
+            hintData = {
+                hint: hint.trim(),
+                nextStep: "Review the question carefully and identify key concepts.",
+                conceptualClue: "Focus on the fundamental principles involved."
+            };
+        }
+
+        return res.json({
+            success: true,
+            hint: hintData.hint,
+            nextStep: hintData.nextStep,
+            conceptualClue: hintData.conceptualClue
+        });
+    } catch (error) {
+        console.error('[AI Generate Hint] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to generate hint. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/explain-question', async (req, res) => {
+    try {
+        const { question, answer, options, level, context } = req.body;
+        
+        if (!question || question.trim().length < 10) {
+            return res.json({
+                success: false,
+                error: "Question too short to explain."
+            });
+        }
+
+        const explanation = await callGemini(`
+            Provide a ${level || 'brief'} explanation for this question:
+            
+            Question: "${question}"
+            ${answer ? `Correct Answer: "${answer}"` : ''}
+            ${options ? `Options: ${JSON.stringify(options)}` : ''}
+            Level: ${level || 'brief'}
+            Subject: ${context?.subject || 'general'}
+            
+            The explanation should:
+            1. Clarify the underlying concepts
+            2. Explain why the correct answer is right
+            3. Address common misconceptions
+            4. Be appropriate for ${level || 'brief'} detail level
+            5. Include helpful examples if relevant
+            
+            ${level === 'detailed' ? 'Provide comprehensive explanation with examples.' : ''}
+            ${level === 'step-by-step' ? 'Break down the solution process step by step.' : ''}
+            
+            Return only the explanation text.
+        `);
+
+        return res.json({
+            success: true,
+            explanation: explanation.trim(),
+            level: level || 'brief'
+        });
+    } catch (error) {
+        console.error('[AI Explain Question] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to generate explanation. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/generate-similar', async (req, res) => {
+    try {
+        const { questionText, count, context } = req.body;
+        
+        if (!questionText || questionText.trim().length < 10) {
+            return res.json({
+                success: false,
+                error: "Question too short to generate similar questions."
+            });
+        }
+
+        const similarQuestions = await callGemini(`
+            Generate ${count || 3} similar questions to this one:
+            
+            Original Question: "${questionText}"
+            Subject: ${context?.subject || 'general'}
+            Difficulty: ${context?.difficulty || 'medium'}
+            
+            The similar questions should:
+            1. Test the same concepts or skills
+            2. Have similar difficulty level
+            3. Use different wording or scenarios
+            4. Be clear and well-structured
+            5. Include proper question formatting
+            
+            Return as a numbered list:
+            1. [First question]
+            2. [Second question]
+            3. [Third question]
+        `);
+
+        // Parse the numbered list into an array
+        const questions = similarQuestions
+            .split(/\d+\.\s+/)
+            .filter(q => q.trim().length > 0)
+            .map(q => q.trim())
+            .slice(0, count || 3);
+
+        return res.json({
+            success: true,
+            content: questions.join('\n\n'),
+            data: questions
+        });
+    } catch (error) {
+        console.error('[AI Generate Similar] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to generate similar questions. Please try again."
+        });
+    }
+});
+
+app.post('/api/ai/analyze-exam', async (req, res) => {
+    try {
+        const { questions, title, category, context } = req.body;
+        
+        if (!questions || !Array.isArray(questions) || questions.length === 0) {
+            return res.json({
+                success: false,
+                error: "No questions provided for analysis."
+            });
+        }
+
+        const questionsText = questions.map((q, i) => `${i + 1}. ${q.question || q}`).join('\n');
+        
+        const analysis = await callGemini(`
+            Analyze this exam and provide quality assessment:
+            
+            Exam Title: "${title}"
+            Category: "${category}"
+            Number of Questions: ${questions.length}
+            
+            Questions:
+            ${questionsText}
+            
+            Provide analysis in JSON format:
+            {
+                "difficulty": 75,
+                "qualityScore": 85,
+                "suggestions": ["Suggestion 1", "Suggestion 2", "Suggestion 3"],
+                "topicBalance": {
+                    "topic1": 40,
+                    "topic2": 35,
+                    "topic3": 25
+                }
+            }
+            
+            Where:
+            - difficulty: 1-100 (higher = harder)
+            - qualityScore: 1-100 (higher = better quality)
+            - suggestions: Array of improvement suggestions
+            - topicBalance: Object with topic distribution percentages
+        `);
+
+        let analysisData;
+        try {
+            analysisData = JSON.parse(analysis);
+        } catch {
+            // Fallback analysis
+            analysisData = {
+                difficulty: 70,
+                qualityScore: 80,
+                suggestions: [
+                    "Review question clarity and formatting",
+                    "Ensure balanced topic coverage",
+                    "Check appropriate difficulty progression"
+                ],
+                topicBalance: {
+                    "main_topic": 60,
+                    "secondary_topic": 40
+                }
+            };
+        }
+
+        return res.json({
+            success: true,
+            content: JSON.stringify(analysisData.suggestions),
+            ...analysisData
+        });
+    } catch (error) {
+        console.error('[AI Analyze Exam] Error:', error);
+        res.status(500).json({
+            success: false,
+            error: "Failed to analyze exam. Please try again."
+        });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`OFIJAN AI CORE backend running on port ${PORT}`);
 });

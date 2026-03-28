@@ -5,6 +5,10 @@ import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   Dialog, 
   DialogContent, 
@@ -23,7 +27,11 @@ import {
   User as UserIcon,
   ShieldCheck,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  Edit,
+  Save,
+  Plus,
+  Settings
 } from "lucide-react";
 import { adminApi } from "@/lib/api";
 import { toast } from "sonner";
@@ -49,31 +57,94 @@ interface Payment {
   };
 }
 
+interface PaymentPlan {
+  id: number;
+  name: string;
+  price: number;
+  duration: number;
+  description: string;
+  features: string[];
+}
+
+interface PaginationInfo {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export default function PaymentsPage() {
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [paymentPlans, setPaymentPlans] = useState<PaymentPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<PaymentPlan | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isPlanEditOpen, setIsPlanEditOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState<PaginationInfo | undefined>(undefined);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [activeTab, setActiveTab] = useState('payments');
 
-  const fetchPayments = async () => {
+  const fetchPayments = async (page = 1, status = 'all') => {
     try {
       setLoading(true);
-      const response = await adminApi.getAllPayments();
-      // Adjusting based on standard Laravel resource wrap or direct array
-      const data = response.payments || response;
-      setPayments(data || []);
+      const params = new URLSearchParams({
+        page: page.toString(),
+        limit: '10',
+        ...(status !== 'all' && { status })
+      });
+      
+      const response = await fetch(`/api/admin/payments?${params}`);
+      const data = await response.json();
+      
+      console.log('API Response:', data); // Debug log
+      
+      if (data.data && data.pagination) {
+        setPayments(Array.isArray(data.data) ? data.data : []);
+        setPagination({
+          page: data.pagination.current_page,
+          limit: data.pagination.per_page,
+          total: data.pagination.total,
+          totalPages: data.pagination.total_pages
+        });
+      } else {
+        // Fallback for non-paginated response
+        setPayments(Array.isArray(data) ? data : []);
+        setPagination(undefined);
+      }
     } catch (error) {
       console.error("Failed to fetch payments:", error);
       toast.error("Failed to load payment requests.");
+      setPayments([]);
+      setPagination(undefined);
     } finally {
       setLoading(false);
     }
   };
 
+  const fetchPaymentPlans = async () => {
+    try {
+      const response = await fetch('/api/admin/payment-plans');
+      const plans = await response.json();
+      setPaymentPlans(plans);
+    } catch (error) {
+      console.error("Failed to fetch payment plans:", error);
+      toast.error("Failed to load payment plans.");
+    }
+  };
+
   useEffect(() => {
     fetchPayments();
+    fetchPaymentPlans();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'payments') {
+      fetchPayments(currentPage, statusFilter);
+    }
+  }, [currentPage, statusFilter, activeTab]);
 
   const handleApprove = async () => {
     if (!selectedPayment) return;
@@ -100,13 +171,48 @@ export default function PaymentsPage() {
       await adminApi.rejectPayment(selectedPayment.id);
       toast.warning("Payment request rejected.");
       setIsPreviewOpen(false);
-      fetchPayments();
+      fetchPayments(currentPage, statusFilter);
     } catch (error) {
       console.error("Failed to reject payment:", error);
       toast.error("Failed to reject payment request.");
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleUpdatePlan = async () => {
+    if (!selectedPlan) return;
+    
+    try {
+      setIsSubmitting(true);
+      const response = await fetch(`/api/admin/payment-plans/${selectedPlan.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(selectedPlan)
+      });
+      
+      if (response.ok) {
+        toast.success("Payment plan updated successfully.");
+        setIsPlanEditOpen(false);
+        fetchPaymentPlans();
+      } else {
+        throw new Error('Failed to update plan');
+      }
+    } catch (error) {
+      console.error("Failed to update payment plan:", error);
+      toast.error("Failed to update payment plan.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
+  const handleStatusFilter = (status: string) => {
+    setStatusFilter(status);
+    setCurrentPage(1);
   };
 
   const columns: Column<Payment>[] = [
@@ -192,134 +298,264 @@ export default function PaymentsPage() {
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight">Payment Approval</h1>
+        <h1 className="text-3xl font-bold tracking-tight">Payment Management</h1>
         <p className="text-muted-foreground">
-          Review manual payment screenshots and grant premium access to students.
+          Review payment requests and manage subscription plans.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="bg-amber-50 border-amber-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-amber-800">Pending Approval</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-amber-900">
-              {payments.filter(p => p.status === 'pending').length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-green-50 border-green-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-green-800">Total Approved</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-900">
-              {payments.filter(p => p.status === 'approved').length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-blue-50 border-blue-200">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-blue-800">Total Processed</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-blue-900">
-              {payments.length}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="payments">Payment Requests</TabsTrigger>
+          <TabsTrigger value="plans">Payment Plans</TabsTrigger>
+        </TabsList>
 
-      <AdminDataTable
-        title="Payment Requests"
-        description="Verify student payment receipts to activate premium subscriptions."
-        data={payments}
-        columns={columns}
-        actions={actions}
-        loading={loading}
-        onSearch={(q) => console.log('Search:', q)}
-        emptyMessage="No payment requests found."
-      />
+        <TabsContent value="payments" className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card className="bg-amber-50 border-amber-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-amber-800">Pending Approval</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-amber-900">
+                  {Array.isArray(payments) ? payments.filter(p => p.status === 'pending').length : 0}
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-green-50 border-green-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-green-800">Total Approved</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-green-900">
+                  {Array.isArray(payments) ? payments.filter(p => p.status === 'approved').length : 0}
+                </div>
+              </CardContent>
+            </Card>
+            <Card className="bg-blue-50 border-blue-200">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm font-medium text-blue-800">Total Processed</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="text-2xl font-bold text-blue-900">
+                  {Array.isArray(payments) ? payments.length : 0}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-      {/* REVIEW DIALOG */}
-      <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
+          <div className="flex items-center gap-4">
+            <Select value={statusFilter} onValueChange={handleStatusFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="approved">Approved</SelectItem>
+                <SelectItem value="rejected">Rejected</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <AdminDataTable
+            title="Payment Requests"
+            description="Verify student payment receipts to activate premium subscriptions."
+            data={payments}
+            columns={columns}
+            actions={actions}
+            loading={loading}
+            onSearch={(q) => console.log('Search:', q)}
+            emptyMessage="No payment requests found."
+            pagination={pagination}
+            onPageChange={handlePageChange}
+          />
+
+          {/* REVIEW DIALOG */}
+          <Dialog open={isPreviewOpen} onOpenChange={setIsPreviewOpen}>
+            <DialogContent className="sm:max-w-[500px]">
+              <DialogHeader>
+                <DialogTitle>Review Payment Proof</DialogTitle>
+                <DialogDescription>
+                  Verify the screenshot before approving the premium upgrade.
+                </DialogDescription>
+              </DialogHeader>
+              
+              {selectedPayment && (
+                <div className="space-y-4 py-2">
+                  <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border border-slate-100 text-sm">
+                    <div>
+                      <p className="text-slate-500 text-[10px] uppercase font-bold">Student</p>
+                      <p className="font-semibold">{selectedPayment.user?.name}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500 text-[10px] uppercase font-bold">Plan</p>
+                      <p className="font-semibold text-primary">{selectedPayment.plan?.name}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500 text-[10px] uppercase font-bold">Amount Paid</p>
+                      <p className="font-bold">ETB {selectedPayment.amount.toLocaleString()}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500 text-[10px] uppercase font-bold">Date</p>
+                      <p className="font-semibold">{new Date(selectedPayment.created_at).toLocaleString()}</p>
+                    </div>
+                  </div>
+
+                  <div className="relative aspect-auto min-h-[300px] w-full bg-slate-200 rounded-lg overflow-hidden flex items-center justify-center border-2 border-slate-300 border-dashed">
+                    {selectedPayment.screenshot ? (
+                      <img 
+                        src={getFullImageUrl(selectedPayment.screenshot)} 
+                        alt="Payment Proof" 
+                        className="max-h-[500px] w-full object-contain"
+                      />
+                    ) : (
+                      <div className="text-center p-6 text-slate-500">
+                        <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-20" />
+                        <p>No screenshot provided</p>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="bg-blue-50 p-3 rounded-lg flex gap-3 items-start border border-blue-100">
+                    <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+                    <div className="text-xs text-blue-800 leading-relaxed">
+                      <strong>Premium Upgrade:</strong> Approving this payment will immediately grant <strong>Premium</strong> status to the user and set their expiration date based on the plan duration.
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <DialogFooter className="flex sm:justify-between items-center mt-2 gap-2">
+                <Button 
+                  variant="destructive" 
+                  className="gap-2" 
+                  onClick={handleReject} 
+                  disabled={isSubmitting || selectedPayment?.status !== 'pending'}
+                >
+                  <XCircle className="h-4 w-4" />
+                  Reject
+                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button 
+                    className="gap-2 bg-green-600 hover:bg-green-700" 
+                    onClick={handleApprove} 
+                    disabled={isSubmitting || selectedPayment?.status !== 'pending'}
+                  >
+                    <CheckCircle className="h-4 w-4" />
+                    {isSubmitting ? "Approving..." : "Approve & Upgrade"}
+                  </Button>
+                </div>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        <TabsContent value="plans" className="space-y-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {paymentPlans.map((plan) => (
+              <Card key={plan.id} className="relative overflow-hidden">
+                <CardHeader className="bg-gradient-to-r from-blue-500 to-purple-600 text-white">
+                  <CardTitle className="text-lg">{plan.name}</CardTitle>
+                  <div className="text-2xl font-bold">ETB {plan.price}</div>
+                  <CardDescription className="text-blue-100">
+                    {plan.duration} days access
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <p className="text-sm text-slate-600 mb-4">{plan.description}</p>
+                  <ul className="space-y-2 mb-4">
+                    {plan.features.map((feature, index) => (
+                      <li key={index} className="flex items-center gap-2 text-sm">
+                        <CheckCircle className="h-4 w-4 text-green-500" />
+                        {feature}
+                      </li>
+                    ))}
+                  </ul>
+                  <Button 
+                    className="w-full gap-2" 
+                    variant="outline"
+                    onClick={() => {
+                      setSelectedPlan(plan);
+                      setIsPlanEditOpen(true);
+                    }}
+                  >
+                    <Edit className="h-4 w-4" />
+                    Edit Plan
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* PLAN EDIT DIALOG */}
+      <Dialog open={isPlanEditOpen} onOpenChange={setIsPlanEditOpen}>
         <DialogContent className="sm:max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Review Payment Proof</DialogTitle>
+            <DialogTitle>Edit Payment Plan</DialogTitle>
             <DialogDescription>
-              Verify the screenshot before approving the premium upgrade.
+              Update the payment plan details and pricing.
             </DialogDescription>
           </DialogHeader>
           
-          {selectedPayment && (
+          {selectedPlan && (
             <div className="space-y-4 py-2">
-              <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border border-slate-100 text-sm">
+              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-slate-500 text-[10px] uppercase font-bold">Student</p>
-                  <p className="font-semibold">{selectedPayment.user?.name}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 text-[10px] uppercase font-bold">Plan</p>
-                  <p className="font-semibold text-primary">{selectedPayment.plan?.name}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 text-[10px] uppercase font-bold">Amount Paid</p>
-                  <p className="font-bold">ETB {selectedPayment.amount.toLocaleString()}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 text-[10px] uppercase font-bold">Date</p>
-                  <p className="font-semibold">{new Date(selectedPayment.created_at).toLocaleString()}</p>
-                </div>
-              </div>
-
-              <div className="relative aspect-auto min-h-[300px] w-full bg-slate-200 rounded-lg overflow-hidden flex items-center justify-center border-2 border-slate-300 border-dashed">
-                {selectedPayment.screenshot ? (
-                  <img 
-                    src={getFullImageUrl(selectedPayment.screenshot)} 
-                    alt="Payment Proof" 
-                    className="max-h-[500px] w-full object-contain"
+                  <Label htmlFor="plan-name">Plan Name</Label>
+                  <Input
+                    id="plan-name"
+                    value={selectedPlan.name}
+                    onChange={(e) => setSelectedPlan({ ...selectedPlan, name: e.target.value })}
                   />
-                ) : (
-                  <div className="text-center p-6 text-slate-500">
-                    <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-20" />
-                    <p>No screenshot provided</p>
-                  </div>
-                )}
-              </div>
-
-              <div className="bg-blue-50 p-3 rounded-lg flex gap-3 items-start border border-blue-100">
-                <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
-                <div className="text-xs text-blue-800 leading-relaxed">
-                  <strong>Premium Upgrade:</strong> Approving this payment will immediately grant <strong>Premium</strong> status to the user and set their expiration date based on the plan duration.
                 </div>
+                <div>
+                  <Label htmlFor="plan-price">Price (ETB)</Label>
+                  <Input
+                    id="plan-price"
+                    type="number"
+                    value={selectedPlan.price}
+                    onChange={(e) => setSelectedPlan({ ...selectedPlan, price: parseInt(e.target.value) })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="plan-duration">Duration (days)</Label>
+                  <Input
+                    id="plan-duration"
+                    type="number"
+                    value={selectedPlan.duration}
+                    onChange={(e) => setSelectedPlan({ ...selectedPlan, duration: parseInt(e.target.value) })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="plan-description">Description</Label>
+                <Input
+                  id="plan-description"
+                  value={selectedPlan.description}
+                  onChange={(e) => setSelectedPlan({ ...selectedPlan, description: e.target.value })}
+                />
               </div>
             </div>
           )}
 
-          <DialogFooter className="flex sm:justify-between items-center mt-2 gap-2">
-            <Button 
-              variant="destructive" 
-              className="gap-2" 
-              onClick={handleReject} 
-              disabled={isSubmitting || selectedPayment?.status !== 'pending'}
-            >
-              <XCircle className="h-4 w-4" />
-              Reject
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsPlanEditOpen(false)}>
+              Cancel
             </Button>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>
-                Cancel
-              </Button>
-              <Button 
-                className="gap-2 bg-green-600 hover:bg-green-700" 
-                onClick={handleApprove} 
-                disabled={isSubmitting || selectedPayment?.status !== 'pending'}
-              >
-                <CheckCircle className="h-4 w-4" />
-                {isSubmitting ? "Approving..." : "Approve & Upgrade"}
-              </Button>
-            </div>
+            <Button 
+              className="gap-2" 
+              onClick={handleUpdatePlan} 
+              disabled={isSubmitting}
+            >
+              <Save className="h-4 w-4" />
+              {isSubmitting ? "Saving..." : "Save Changes"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
