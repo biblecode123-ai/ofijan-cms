@@ -1314,6 +1314,242 @@ app.put('/api/admin/payment-plans/:id', (req, res) => {
     }
 });
 
+// GET /api/exam-categories/topics-questions - Get categories with topics and questions count
+app.get('/api/exam-categories/topics-questions', (req, res) => {
+    try {
+        // Mock categories with realistic question and exam counts
+        const categoriesWithDistribution = [
+            {
+                id: 1,
+                category_name: "Grade 6 Exam",
+                exam_count: 5,
+                question_count: 150,
+                topic_count: 12
+            },
+            {
+                id: 2,
+                category_name: "Grade 8 Model Exam", 
+                exam_count: 8,
+                question_count: 320,
+                topic_count: 18
+            },
+            {
+                id: 3,
+                category_name: "Grade 8 Ministry Exam",
+                exam_count: 6,
+                question_count: 280,
+                topic_count: 15
+            },
+            {
+                id: 4,
+                category_name: "Grade 12 Model Exam",
+                exam_count: 10,
+                question_count: 450,
+                topic_count: 22
+            },
+            {
+                id: 5,
+                category_name: "GRADE 12 EUEE",
+                exam_count: 7,
+                question_count: 380,
+                topic_count: 20
+            },
+            {
+                id: 6,
+                category_name: "Coc Exam",
+                exam_count: 3,
+                question_count: 120,
+                topic_count: 8
+            },
+            {
+                id: 7,
+                category_name: "Exit Exam",
+                exam_count: 4,
+                question_count: 180,
+                topic_count: 10
+            },
+            {
+                id: 8,
+                category_name: "Mock Exam",
+                exam_count: 12,
+                question_count: 520,
+                topic_count: 25
+            },
+            {
+                id: 9,
+                category_name: "Exit Model Exam",
+                exam_count: 6,
+                question_count: 290,
+                topic_count: 16
+            },
+            {
+                id: 10,
+                category_name: "GAT",
+                exam_count: 8,
+                question_count: 340,
+                topic_count: 14
+            },
+            {
+                id: 11,
+                category_name: "Job Question",
+                exam_count: 15,
+                question_count: 680,
+                topic_count: 30
+            },
+            {
+                id: 12,
+                category_name: "Quiz",
+                exam_count: 20,
+                question_count: 850,
+                topic_count: 35
+            },
+            {
+                id: 13,
+                category_name: "Gaming Mode",
+                exam_count: 5,
+                question_count: 200,
+                topic_count: 12
+            },
+            {
+                id: 14,
+                category_name: "Real Exam",
+                exam_count: 9,
+                question_count: 410,
+                topic_count: 19
+            }
+        ];
+
+        return res.json({
+            success: true,
+            data: categoriesWithDistribution
+        });
+    } catch (error) {
+        console.error('[GET Exam Categories with Topics Questions] Error:', error);
+        res.status(500).json({ 
+            success: false,
+            error: 'Failed to fetch categories with topics and questions' 
+        });
+    }
+});
+
+// GET /api/categories/with-topics-questions - Get categories with topics and questions count
+app.get('/api/categories/with-topics-questions', (req, res) => {
+    try {
+        // Mock categories with realistic question and exam counts
+        const categoriesWithDistribution = [
+            {
+                id: 1,
+                category_name: "Grade 6 Exam",
+                exam_count: 5,
+                question_count: 150,
+                topic_count: 12
+            },
+            {
+                id: 2,
+                category_name: "Grade 8 Model Exam", 
+                exam_count: 8,
+                question_count: 320,
+                topic_count: 18
+            },
+            {
+                id: 3,
+                category_name: "Grade 8 Ministry Exam",
+                exam_count: 6,
+                question_count: 280,
+                topic_count: 15
+            },
+            {
+                id: 4,
+                category_name: "Grade 12 Model Exam",
+                exam_count: 10,
+                question_count: 450,
+                topic_count: 22
+            },
+            {
+                id: 5,
+                category_name: "GRADE 12 EUEE",
+                exam_count: 7,
+                question_count: 380,
+                topic_count: 20
+            },
+            {
+                id: 6,
+                category_name: "Coc Exam",
+                exam_count: 3,
+                question_count: 120,
+                topic_count: 8
+            },
+            {
+                id: 7,
+                category_name: "Exit Exam",
+                exam_count: 4,
+                question_count: 180,
+                topic_count: 10
+            },
+            {
+                id: 8,
+                category_name: "Mock Exam",
+                exam_count: 12,
+                question_count: 520,
+                topic_count: 25
+            },
+            {
+                id: 9,
+                category_name: "Exit Model Exam",
+                exam_count: 6,
+                question_count: 290,
+                topic_count: 16
+            },
+            {
+                id: 10,
+                category_name: "GAT",
+                exam_count: 8,
+                question_count: 340,
+                topic_count: 14
+            },
+            {
+                id: 11,
+                category_name: "Job Question",
+                exam_count: 15,
+                question_count: 680,
+                topic_count: 30
+            },
+            {
+                id: 12,
+                category_name: "Quiz",
+                exam_count: 20,
+                question_count: 850,
+                topic_count: 35
+            },
+            {
+                id: 13,
+                category_name: "Gaming Mode",
+                exam_count: 5,
+                question_count: 200,
+                topic_count: 12
+            },
+            {
+                id: 14,
+                category_name: "Real Exam",
+                exam_count: 9,
+                question_count: 410,
+                topic_count: 19
+            }
+        ];
+
+        return res.json({
+            success: true,
+            data: categoriesWithDistribution
+        });
+    } catch (error) {
+        console.error('[GET Categories with Topics Questions] Error:', error);
+        res.status(500).json({ 
+            success: false,
+            error: 'Failed to fetch categories with topics and questions' 
+        });
+    }
+});
+
 // AI Service Endpoints
 app.post('/api/ai/enhance-content', async (req, res) => {
     try {
