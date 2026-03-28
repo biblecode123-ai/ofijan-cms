@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Card,
   CardContent,
@@ -45,6 +45,7 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { aiService } from "@/lib/ai-service";
+import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
 
 interface BlogEditorProps {
   post?: any;
@@ -55,7 +56,17 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<PostCategory[]>([]);
-  const [tags, setTags] = useState<any[]>([]);
+  const [tags, setTags] = useState<string[]>([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [showAISidebar, setShowAISidebar] = useState(false);
+  const [aiInsights, setAiInsights] = useState<any>(null);
+  const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
+  
+  // Text selection for AI toolbar
+  const textSelection = useTextSelection();
+  const [showToolbar, setShowToolbar] = useState(false);
 
   const [formData, setFormData] = useState<{
     title: string;
@@ -97,7 +108,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       : (typeof post?.additional_images === 'string' ? JSON.parse(post.additional_images) : []),
   });
 
-  const [aiLoading, setAiLoading] = useState(false);
   const [originalValues, setOriginalValues] = useState<{
     title: string;
     content: string;
@@ -114,8 +124,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
 
   const [previewMode, setPreviewMode] = useState(false);
 
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -320,7 +328,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       // Save original before making changes
       setOriginalValues(prev => ({ ...prev, title: formData.title }));
 
-      const response = await aiService.optimizeHeadline(formData.title, formData.content || '');
+      const response = await aiService.optimizeHeadline(formData.title);
       if (response.success && response.options && response.options.length > 0) {
         const bestOption = response.options[0];
         setFormData(prev => ({ ...prev, title: bestOption.headline }));
@@ -976,6 +984,129 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           </Card>
         </div>
       </div>
+
+      {/* AI Text Selection Toolbar */}
+      {showToolbar && textSelection && (
+        <AITextToolbar
+          selectedText={textSelection.text}
+          position={textSelection.position}
+          onClose={() => setShowToolbar(false)}
+          context={{
+            type: 'blog',
+            userRole: 'encoder'
+          }}
+          onReplaceText={(original, enhanced) => {
+            // Replace text in content
+            const newContent = formData.content.replace(original, enhanced);
+            setFormData(prev => ({ ...prev, content: newContent }));
+            toast.success("Text enhanced with AI");
+          }}
+        />
+      )}
+
+      {/* AI Sidebar Toggle */}
+      <Button
+        onClick={() => setShowAISidebar(!showAISidebar)}
+        className="fixed bottom-6 right-6 z-40 rounded-full w-14 h-14 shadow-lg bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 border-2 border-white"
+        size="lg"
+      >
+        <Sparkles className="h-6 w-6 text-white" />
+      </Button>
+
+      {/* AI Sidebar */}
+      {showAISidebar && (
+        <Card className="fixed right-6 top-20 bottom-20 w-80 z-30 shadow-2xl border-0 bg-white">
+          <CardHeader className="bg-gradient-to-r from-purple-600 to-blue-600 text-white">
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-lg">AI Writing Assistant</CardTitle>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowAISidebar(false)}
+                className="h-8 w-8 p-0 text-white hover:bg-white/20"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="p-4 space-y-4">
+            <div className="space-y-3">
+              <Button
+                onClick={handleEnhanceContent}
+                disabled={aiLoading || !formData.content}
+                className="w-full justify-start"
+                variant="outline"
+              >
+                <Sparkles className="h-4 w-4 mr-2" />
+                Enhance Content
+              </Button>
+              
+              <Button
+                onClick={handleOptimizeTitle}
+                disabled={aiLoading || !formData.title}
+                className="w-full justify-start"
+                variant="outline"
+              >
+                <Type className="h-4 w-4 mr-2" />
+                Optimize Title
+              </Button>
+              
+              <Button
+                onClick={handleFixGrammar}
+                disabled={aiLoading || !formData.content}
+                className="w-full justify-start"
+                variant="outline"
+              >
+                <Check className="h-4 w-4 mr-2" />
+                Fix Grammar
+              </Button>
+              
+              <Button
+                onClick={handleValidateContent}
+                disabled={aiLoading || !formData.content}
+                className="w-full justify-start"
+                variant="outline"
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                Validate Content
+              </Button>
+            </div>
+
+            {aiInsights && (
+              <div className="space-y-2 pt-4 border-t">
+                <h4 className="font-medium text-sm">Content Insights</h4>
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span>Originality:</span>
+                    <span>{aiInsights.originality || 'N/A'}/100</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span>Value:</span>
+                    <span>{aiInsights.value || 'N/A'}/100</span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span>Engagement:</span>
+                    <span>{aiInsights.engagement || 'N/A'}/100</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {aiSuggestions.length > 0 && (
+              <div className="space-y-2 pt-4 border-t">
+                <h4 className="font-medium text-sm">AI Suggestions</h4>
+                <div className="space-y-1">
+                  {aiSuggestions.map((suggestion, index) => (
+                    <div key={index} className="text-xs text-gray-600 p-2 bg-gray-50 rounded">
+                      {suggestion}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
     </form>
   );
 }

@@ -381,19 +381,19 @@ export const aiService = {
     }
   },
 
-  async validateContent(content: string): Promise<ValidateContentResponse> {
-    if (!content || content.trim().length < 20) {
+  async validateContent(title: string, content: string): Promise<ValidateContentResponse> {
+    if ((!title || title.trim().length < 3) && (!content || content.trim().length < 20)) {
       return {
         success: false,
         content: content,
-        error: "Content too short to validate."
+        error: "Title and content too short to validate."
       };
     }
 
     try {
       const response = await fetchApi<any>("/ai/validate-content", { 
         method: "POST", 
-        body: JSON.stringify({ content }) 
+        body: JSON.stringify({ title, content }) 
       });
 
       if (response?.success) {

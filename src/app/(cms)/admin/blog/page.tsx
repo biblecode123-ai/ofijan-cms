@@ -4,8 +4,106 @@ import React, { useEffect, useState } from "react";
 import { blogApi, type Post } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import { aiService } from "@/lib/ai-service";
+import { Loader2, Sparkles, RefreshCw } from "lucide-react";
+
+// AI Blog Actions Component
+function AIBlogActions({ post }: { post: Post }) {
+  const [isImproving, setIsImproving] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const handleImproveContent = async () => {
+    if (!post.content) return;
+    
+    setIsImproving(true);
+    try {
+      const response = await aiService.enhanceContent(
+        post.content.replace(/<[^>]*>/g, ''), // Remove HTML tags
+        'blog',
+        {
+          type: 'blog',
+          userRole: 'admin',
+          subject: 'general'
+        }
+      );
+      
+      if (response.success) {
+        toast.success("Content improvement suggestion ready!");
+        console.log("AI Blog Improvement:", response.content);
+      } else {
+        toast.error(response.error || "Failed to improve content");
+      }
+    } catch (error) {
+      toast.error("AI enhancement failed");
+    } finally {
+      setIsImproving(false);
+    }
+  };
+
+  const handleGenerateIdeas = async () => {
+    if (!post.title) return;
+    
+    setIsGenerating(true);
+    try {
+      const response = await aiService.generateSimilarQuestions(
+        post.title,
+        3,
+        {
+          type: 'blog',
+          userRole: 'admin',
+          subject: 'general'
+        }
+      );
+      
+      if (response.success) {
+        toast.success("Blog post ideas generated!");
+        console.log("Generated Ideas:", response.data);
+      } else {
+        toast.error(response.error || "Failed to generate ideas");
+      }
+    } catch (error) {
+      toast.error("Idea generation failed");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  return (
+    <div className="flex gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleImproveContent}
+        disabled={isImproving || isGenerating || !post.content}
+        className="h-8 px-2"
+        title="Improve content with AI"
+      >
+        {isImproving ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Sparkles className="h-3 w-3" />
+        )}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleGenerateIdeas}
+        disabled={isImproving || isGenerating || !post.title}
+        className="h-8 px-2"
+        title="Generate similar post ideas"
+      >
+        {isGenerating ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3 w-3" />
+        )}
+      </Button>
+    </div>
+  );
+}
 
 export default function AdminBlogPage() {
   const router = useRouter();
@@ -122,6 +220,11 @@ export default function AdminBlogPage() {
           {p.created_at ? new Date(p.created_at).toLocaleDateString() : "-"}
         </div>
       ),
+    },
+    {
+      key: "ai_actions",
+      header: "AI Actions",
+      render: (p) => <AIBlogActions post={p} />,
     },
   ];
 
