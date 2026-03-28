@@ -7,6 +7,9 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Loader2 } from "lucide-react";
+import { AIProvider } from "@/providers/ai-provider";
+import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
+import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
 
 export default function CMSLayout({
   children,
@@ -17,6 +20,19 @@ export default function CMSLayout({
   const pathname = usePathname();
   const { isAuthenticated, isLoading, user, initializeAuth } = useAuthStore();
   const [initialized, setInitialized] = useState(false);
+  
+  // AI text selection functionality
+  const textSelection = useTextSelection();
+  const [showToolbar, setShowToolbar] = useState(false);
+
+  // Handle text selection changes
+  useEffect(() => {
+    if (textSelection) {
+      setShowToolbar(true);
+    } else {
+      setShowToolbar(false);
+    }
+  }, [textSelection]);
 
   // Initialize auth on mount
   useEffect(() => {
@@ -87,13 +103,41 @@ export default function CMSLayout({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      <Sidebar />
-      <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
-        <Header />
-        <main className="flex-1 p-6">{children}</main>
-        <Footer />
+    <AIProvider defaultRole={user?.role as "admin" | "encoder" | "student"}>
+      <div className="min-h-screen bg-slate-50 flex">
+        <Sidebar />
+        <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
+          <Header />
+          <main className="flex-1 p-6">{children}</main>
+          <Footer />
+        </div>
+        
+        {/* AI Components */}
+        <AIFloatingWidget 
+          context={{
+            type: pathname.includes('/admin/exams') ? 'exam' : 
+                   pathname.includes('/admin/questions') ? 'question' : 
+                   pathname.includes('/admin/blog') ? 'blog' : 
+                   pathname.includes('/admin') ? 'admin' : 'general',
+            userRole: user?.role as "admin" | "encoder" | "student"
+          }} 
+        />
+        
+        {showToolbar && textSelection && (
+          <AITextToolbar
+            selectedText={textSelection.text}
+            position={textSelection.position}
+            onClose={() => setShowToolbar(false)}
+            context={{
+              type: pathname.includes('/admin/exams') ? 'exam' : 
+                     pathname.includes('/admin/questions') ? 'question' : 
+                     pathname.includes('/admin/blog') ? 'blog' : 
+                     pathname.includes('/admin') ? 'admin' : 'general',
+              userRole: user?.role as "admin" | "encoder" | "student"
+            }}
+          />
+        )}
       </div>
-    </div>
+    </AIProvider>
   );
 }

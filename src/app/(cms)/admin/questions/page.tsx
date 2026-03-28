@@ -19,9 +19,102 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2, Sparkles, FileQuestion, CheckCircle, Clock, XCircle } from "lucide-react";
+import { Plus, Loader2, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw } from "lucide-react";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { aiService } from "@/lib/ai-service";
+
+// AI Question Actions Component
+function AIQuestionActions({ question }: { question: Question }) {
+  const [isImproving, setIsImproving] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  const handleImproveQuestion = async () => {
+    setIsImproving(true);
+    try {
+      const response = await aiService.enhanceContent(
+        question.question_text.replace(/<[^>]*>/g, ''), // Remove HTML tags
+        'question',
+        {
+          type: 'question',
+          userRole: 'admin',
+          subject: 'general',
+          difficulty: question.difficulty
+        }
+      );
+      
+      if (response.success) {
+        toast.success("Question improvement suggestion ready!");
+        console.log("AI Improvement:", response.content);
+      } else {
+        toast.error(response.error || "Failed to improve question");
+      }
+    } catch (error) {
+      toast.error("AI enhancement failed");
+    } finally {
+      setIsImproving(false);
+    }
+  };
+
+  const handleGenerateSimilar = async () => {
+    setIsGenerating(true);
+    try {
+      const response = await aiService.generateSimilarQuestions(
+        question.question_text.replace(/<[^>]*>/g, ''),
+        3,
+        {
+          type: 'question',
+          userRole: 'admin',
+          subject: 'general',
+          difficulty: question.difficulty
+        }
+      );
+      
+      if (response.success) {
+        toast.success("Similar questions generated!");
+        console.log("Generated Questions:", response.data);
+      } else {
+        toast.error(response.error || "Failed to generate similar questions");
+      }
+    } catch (error) {
+      toast.error("Question generation failed");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  return (
+    <div className="flex gap-1">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleImproveQuestion}
+        disabled={isImproving || isGenerating}
+        className="h-8 px-2"
+        title="Improve question with AI"
+      >
+        {isImproving ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <Sparkles className="h-3 w-3" />
+        )}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleGenerateSimilar}
+        disabled={isImproving || isGenerating}
+        className="h-8 px-2"
+        title="Generate similar questions"
+      >
+        {isGenerating ? (
+          <Loader2 className="h-3 w-3 animate-spin" />
+        ) : (
+          <RefreshCw className="h-3 w-3" />
+        )}
+      </Button>
+    </div>
+  );
+}
 import {
   PieChart,
   Pie,
@@ -299,6 +392,11 @@ export default function AdminQuestionsPage() {
           {q.created_at ? new Date(q.created_at).toLocaleDateString() : "-"}
         </div>
       ),
+    },
+    {
+      key: "ai_actions",
+      header: "AI Actions",
+      render: (q) => <AIQuestionActions question={q} />,
     },
   ];
 
