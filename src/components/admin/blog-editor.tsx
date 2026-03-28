@@ -73,6 +73,8 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     references: string;
     scheduled_publish_date: string;
     is_scheduled: boolean;
+    metadata: any;
+    additional_images: string[];
   }>({
     title: post?.title || "",
     slug: post?.slug || "",
@@ -89,6 +91,10 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     references: post?.references || "",
     scheduled_publish_date: post?.scheduled_publish_date || "",
     is_scheduled: post?.is_scheduled || false,
+    metadata: post?.metadata || {},
+    additional_images: Array.isArray(post?.additional_images) 
+      ? post.additional_images 
+      : (typeof post?.additional_images === 'string' ? JSON.parse(post.additional_images) : []),
   });
 
   const [aiLoading, setAiLoading] = useState(false);
@@ -158,7 +164,29 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       const ids = prev.category_ids.includes(id)
         ? prev.category_ids.filter((i: number): boolean => i !== id)
         : [...prev.category_ids, id];
+      
+      // Reset job metadata if Jobs category is removed
+      const isJob = categories.find(c => c.id === id)?.name.toLowerCase() === 'jobs';
+      if (isJob && prev.category_ids.includes(id)) {
+        return { ...prev, category_ids: ids, metadata: {} };
+      }
+      
       return { ...prev, category_ids: ids };
+    });
+  };
+
+  const handleMetadataChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      metadata: { ...prev.metadata, [name]: value }
+    }));
+  };
+
+  const isJobCategory = () => {
+    return formData.category_ids.some(id => {
+      const cat = categories.find(c => c.id === id);
+      return cat?.name.toLowerCase() === 'jobs';
     });
   };
 
@@ -202,23 +230,58 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       setUploadingImage(true);
       const result: ImageUploadResponse = await blogApi.uploadImage(file);
 
-      // Set the uploaded image URL to the featured_image field
       const imageUrl = result.url || result.path || URL.createObjectURL(file);
       setFormData(prev => ({ ...prev, featured_image: imageUrl }));
       toast.success('Image uploaded successfully');
     } catch (error: any) {
       console.error('Image upload failed:', error);
-      // Fallback: use local object URL if server upload fails
       const fallbackUrl = URL.createObjectURL(file);
       setFormData(prev => ({ ...prev, featured_image: fallbackUrl }));
       toast.warning('Server upload failed. Using local preview.');
     } finally {
       setUploadingImage(false);
-      // Reset file input
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
     }
+  };
+
+  const handleAdditionalImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    try {
+      setUploadingImage(true);
+      const newImages = [...(formData.additional_images || [])];
+      
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (!file.type.startsWith('image/')) continue;
+        
+        try {
+          const result = await blogApi.uploadImage(file);
+          const imageUrl = result.url || result.path;
+          if (imageUrl) {
+            newImages.push(imageUrl);
+          }
+        } catch (err) {
+          console.error(`Failed to upload image ${file.name}`);
+          newImages.push(URL.createObjectURL(file));
+        }
+      }
+      
+      setFormData(prev => ({ ...prev, additional_images: newImages }));
+      toast.success(`${files.length} images processed`);
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
+  const removeAdditionalImage = (index: number) => {
+    setFormData(prev => ({
+      ...prev,
+      additional_images: prev.additional_images.filter((_: any, i: number) => i !== index)
+    }));
   };
 
   const handleEnhanceContent = async () => {
@@ -635,6 +698,67 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
               </div>
             </CardContent>
           </Card>
+
+          {isJobCategory() && (
+            <Card className="border-slate-200/60 shadow-sm overflow-hidden mt-6">
+              <CardHeader className="bg-[hsl(var(--tade-color))] text-white border-b pb-4">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4" />
+                  <CardTitle className="text-lg">Job Details</CardTitle>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-6 pt-6 bg-slate-50/10">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="location" className="text-slate-700 font-semibold">Job Location</Label>
+                    <Input
+                      id="location"
+                      name="location"
+                      placeholder="e.g. Remote, New York, US"
+                      value={formData.metadata.location || ''}
+                      onChange={handleMetadataChange}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="salary" className="text-slate-700 font-semibold">Salary / Compensation</Label>
+                    <Input
+                      id="salary"
+                      name="salary"
+                      placeholder="e.g. $5000/mo or Negotiable"
+                      value={formData.metadata.salary || ''}
+                      onChange={handleMetadataChange}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="department" className="text-slate-700 font-semibold">Department / Position</Label>
+                    <Input
+                      id="department"
+                      name="department"
+                      placeholder="e.g. Engineering, Sales"
+                      value={formData.metadata.department || ''}
+                      onChange={handleMetadataChange}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="skills" className="text-slate-700 font-semibold">Skills Required</Label>
+                    <Input
+                      id="skills"
+                      name="skills"
+                      placeholder="e.g. React, Node.js, SQL"
+                      value={formData.metadata.skills || ''}
+                      onChange={handleMetadataChange}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-100 rounded-lg">
+                  <Globe className="h-4 w-4 text-blue-600" />
+                  <p className="text-xs text-blue-700">
+                    These details will be used for AI matching and Telegram notifications.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Sidebar Controls */}
@@ -788,6 +912,43 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     </div>
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-2 pt-4 border-t">
+                <Label className="text-slate-700 font-semibold">Gallery Images</Label>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  onChange={handleAdditionalImageUpload}
+                  className="hidden"
+                  id="additional-images"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full gap-2 border-dashed border-2"
+                  onClick={() => document.getElementById('additional-images')?.click()}
+                  disabled={uploadingImage}
+                >
+                  <Plus className="h-4 w-4" />
+                  Add More Images
+                </Button>
+
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  {formData.additional_images?.map((img: string, idx: number) => (
+                    <div key={idx} className="relative group aspect-square rounded-lg overflow-hidden bg-slate-100">
+                      <img src={img} alt={`Gallery ${idx}`} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => removeAdditionalImage(idx)}
+                        className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               </div>
             </CardContent>
           </Card>

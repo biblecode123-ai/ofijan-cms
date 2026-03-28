@@ -17,6 +17,7 @@ import {
   PlusCircle,
   List,
   Target,
+  Sparkles,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -113,6 +114,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Posts", href: "/admin/blog", icon: List },
               { title: "Create Post", href: "/admin/blog/create", icon: PlusCircle },
+              { title: "Job Analytics", href: "/admin/jobs/analytics", icon: BarChart },
             ],
           },
         ],
@@ -135,6 +137,16 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Analytics",
         items: [
           { title: "Analytics", href: "/admin/analytics", icon: BarChart },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Career & AI",
+        items: [
+          { title: "Career Tools", href: "/career", icon: Sparkles },
         ],
       },
     ],

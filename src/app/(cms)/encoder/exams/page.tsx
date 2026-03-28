@@ -40,10 +40,7 @@ export default function EncoderExamsPage() {
     description: "",
     category_id: 0 as number,
     exam_type: "normal" as "normal" | "gaming" | "daily_quiz",
-    is_daily_quiz: false,
-    quiz_date: "",
     total_time: 60,
-    points_per_question: 1,
   });
 
   const fetchExams = async (page = 1, search = "") => {
@@ -143,10 +140,7 @@ export default function EncoderExamsPage() {
         description: "",
         category_id: 0,
         exam_type: "normal",
-        is_daily_quiz: false,
-        quiz_date: "",
         total_time: 60,
-        points_per_question: 1,
       });
       fetchExams(pagination.page, searchQuery);
     } catch (err: any) {
@@ -185,13 +179,7 @@ export default function EncoderExamsPage() {
         <span className="text-slate-600">{e.total_time} min</span>
       ),
     },
-    {
-      key: "points_per_question",
-      header: "Points",
-      render: (e) => (
-        <span className="text-slate-600">{e.points_per_question || 1}</span>
-      ),
-    },
+
     {
       key: "is_active",
       header: "Status",
@@ -290,25 +278,12 @@ export default function EncoderExamsPage() {
                   id="exam_type"
                   className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
                   value={newExam.exam_type}
-                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any, is_daily_quiz: e.target.value === "daily_quiz" })}
+                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
                 >
                   <option value="normal">Normal</option>
                   <option value="gaming">Gaming</option>
-                  <option value="daily_quiz">Daily Quiz</option>
                 </select>
               </div>
-
-              {newExam.exam_type === "daily_quiz" && (
-                <div className="grid gap-2">
-                  <Label htmlFor="quiz_date">Quiz Date</Label>
-                  <Input
-                    id="quiz_date"
-                    type="date"
-                    value={newExam.quiz_date || ""}
-                    onChange={(e) => setNewExam({ ...newExam, quiz_date: e.target.value })}
-                  />
-                </div>
-              )}
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="total_time">Total Time (min)</Label>
@@ -318,17 +293,6 @@ export default function EncoderExamsPage() {
                     min={1}
                     value={newExam.total_time}
                     onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
-                    required
-                  />
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="points_per_question">Points per Question</Label>
-                  <Input
-                    id="points_per_question"
-                    type="number"
-                    min={1}
-                    value={newExam.points_per_question}
-                    onChange={(e) => setNewExam({ ...newExam, points_per_question: Number(e.target.value) })}
                     required
                   />
                 </div>

@@ -28,7 +28,7 @@ interface ExamFormData {
   exam_title: string;
   description?: string;
   category_id: number;
-  exam_type: string;
+  password?: string;
   is_daily_quiz: boolean;
   quiz_date: string;
   total_time: number;
@@ -45,7 +45,7 @@ export default function CreateExamPage() {
     exam_title: "",
     description: "",
     category_id: 0,
-    exam_type: "normal",
+    password: "",
     is_daily_quiz: false,
     quiz_date: "",
     total_time: 60,
@@ -61,10 +61,6 @@ export default function CreateExamPage() {
       // Fetch categories from database
       const categoriesData = await categoryApi.getAll();
       setCategories(categoriesData || []);
-      
-      // Fetch exam types from database
-      const examTypesData = await examTypeApi.getAll();
-      setExamTypes(examTypesData);
     } catch (err) {
       console.error("Failed to fetch data:", err);
       toast.error("Failed to load data");
@@ -93,15 +89,9 @@ export default function CreateExamPage() {
       return;
     }
 
-    // Validate exam_type is one of the allowed values
-    const validExamTypes = ["normal", "gaming", "daily_quiz"];
-    if (!validExamTypes.includes(formData.exam_type)) {
-      toast.error("Invalid exam type. Please select a valid exam type.");
-      return;
-    }
-
-    // If daily_quiz, require quiz_date
-    if (formData.exam_type === "daily_quiz" && !formData.quiz_date) {
+    // If daily-quiz category, require quiz_date
+    const selectedCategory = categories.find(c => c.id === formData.category_id);
+    if (selectedCategory?.slug === "daily-quiz" && !formData.quiz_date) {
       toast.error("Please select a quiz date for daily quiz exams.");
       return;
     }
@@ -114,9 +104,9 @@ export default function CreateExamPage() {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: formData.category_id,
-        exam_type: formData.exam_type as "normal" | "gaming" | "daily_quiz",
-        is_daily_quiz: formData.exam_type === "daily_quiz" || formData.is_daily_quiz,
-        quiz_date: formData.exam_type === "daily_quiz" ? formData.quiz_date : undefined,
+        password: formData.password || undefined,
+        is_daily_quiz: selectedCategory?.slug === "daily-quiz" || formData.is_daily_quiz,
+        quiz_date: selectedCategory?.slug === "daily-quiz" ? formData.quiz_date : undefined,
         total_time: formData.total_time,
         points_per_question: formData.points_per_question || undefined,
       };
@@ -212,31 +202,21 @@ export default function CreateExamPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="exam_type">Exam Type</Label>
-                    <select
-                      id="exam_type"
-                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                      value={formData.exam_type}
-                      onChange={(e) => {
-                        const type = e.target.value;
-                        handleInputChange("exam_type", type);
-                        if (type === "daily_quiz") {
-                          handleInputChange("is_daily_quiz", true);
-                        } else {
-                          handleInputChange("is_daily_quiz", false);
-                        }
-                      }}
-                      required
-                    >
-                      <option value="normal">Normal</option>
-                      <option value="gaming">Gaming</option>
-                      <option value="daily_quiz">Daily Quiz</option>
-                    </select>
+                    <Label htmlFor="password">Exam Password (Optional)</Label>
+                    <Input
+                      id="password"
+                      type="password"
+                      placeholder="Required for real exams"
+                      value={formData.password}
+                      onChange={(e) => handleInputChange("password", e.target.value)}
+                    />
+                    <p className="text-xs text-slate-500">
+                      Set a password to restrict access to this exam.
+                    </p>
                   </div>
                 </div>
 
-                {/* Quiz Date - Only show for daily_quiz */}
-                {formData.exam_type === "daily_quiz" && (
+                {categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz" && (
                   <div className="grid gap-2">
                     <Label htmlFor="quiz_date">Quiz Date <span className="text-red-500">*</span></Label>
                     <Input
@@ -244,7 +224,7 @@ export default function CreateExamPage() {
                       type="date"
                       value={formData.quiz_date}
                       onChange={(e) => handleInputChange("quiz_date", e.target.value)}
-                      required={formData.exam_type === "daily_quiz"}
+                      required={categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz"}
                     />
                     <p className="text-xs text-slate-500">Schedule the date for this daily quiz</p>
                   </div>
@@ -320,12 +300,12 @@ export default function CreateExamPage() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Type</span>
-                  <span className="text-sm text-slate-900 capitalize">
-                    {formData.exam_type}
+                  <span className="text-slate-600">Password</span>
+                  <span className="text-sm font-medium text-slate-900">
+                    {formData.password ? "Yes (Hidden)" : "No"}
                   </span>
                 </div>
-                {formData.exam_type === "daily_quiz" && formData.quiz_date && (
+                {categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz" && formData.quiz_date && (
                   <div className="flex justify-between items-center">
                     <span className="text-slate-600">Quiz Date</span>
                     <span className="text-sm text-slate-900">

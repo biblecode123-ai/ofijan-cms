@@ -572,10 +572,10 @@ export default function AdminDashboard() {
                 <div key={category.id || category.name} className="px-6 py-3 hover:bg-slate-50 transition-colors flex items-center justify-between group">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-sm font-bold text-slate-700">{category.name || category.category_name}</span>
-                    <span className="text-xs text-slate-400 font-medium">{category.student_engagement || category.exam_count} unique students</span>
+                    <span className="text-xs text-slate-400 font-medium">{category.student_engagement ?? category.exam_count ?? 0} unique students</span>
                   </div>
                   <div className="text-right">
-                    <div className="text-sm font-black text-slate-900">{category.total_attempts || category.exam_count}</div>
+                    <div className="text-sm font-black text-slate-900">{category.total_attempts ?? category.exam_count ?? 0}</div>
                     <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Attempts</div>
                   </div>
                 </div>

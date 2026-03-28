@@ -45,7 +45,7 @@ export default function CreateScholarshipPage() {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
-    funding_type: "fully_funded" as FundingType,
+
     deadline: "",
     application_link: "",
     requirements: "",
@@ -308,19 +308,7 @@ export default function CreateScholarshipPage() {
               </div>
             </CardHeader>
             <CardContent className="pt-6 space-y-5">
-              <div className="grid gap-2">
-                <Label htmlFor="funding_type" className="text-sm font-semibold">Funding Type</Label>
-                <select
-                  id="funding_type"
-                  className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm outline-none transition-all"
-                  value={formData.funding_type}
-                  onChange={(e) => setFormData({ ...formData, funding_type: e.target.value as FundingType })}
-                >
-                  <option value="fully_funded">Fully Funded</option>
-                  <option value="partially_funded">Partially Funded</option>
-                  <option value="paid">Paid</option>
-                </select>
-              </div>
+
 
               {/* Target Countries Multi-Select */}
               <div className="grid gap-2 relative" ref={countryDropdownRef}>

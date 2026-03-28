@@ -424,6 +424,24 @@ export const userApi = {
     const users = await fetchApi<User[]>("/users");
     return users.filter((u) => u.role === "encoder");
   },
+
+  // CV & Career Features
+  saveCvData: (data: any) =>
+    fetchApi<any>("/user/cv-data", { method: "POST", body: JSON.stringify({ cv_data: data }) }),
+  getCvData: () => fetchApi<any>("/user/cv-data"),
+  saveJobPreferences: (data: any) =>
+    fetchApi<any>("/user/job-preferences", { method: "POST", body: JSON.stringify(data) }),
+  getJobPreferences: () => fetchApi<any>("/user/job-preferences"),
+  generateApplicationLetter: (jobDescription: string) =>
+    fetchApi<{ letter: string }>("/user/generate-application-letter", {
+      method: "POST",
+      body: JSON.stringify({ job_description: jobDescription })
+    }),
+  refineCvContent: (content: string) =>
+    fetchApi<string>("/user/refine-cv-content", {
+      method: "POST",
+      body: JSON.stringify({ content })
+    }),
 };
 
 // ============ MILESTONES ============
@@ -485,6 +503,7 @@ export interface ExamCategory {
   id: number;
   name?: string;
   category_name?: string;
+  slug?: string;
   description?: string;
   is_active: boolean;
   created_at: string;
@@ -715,7 +734,7 @@ export const questionApi = {
     category_id: number;
     exam_type: "practice" | "test" | "gaming" | "study";
     total_time: number;
-    points_per_question?: number;
+
     use_all_questions?: boolean;
     question_count?: number;
     randomize_questions?: boolean;
@@ -760,12 +779,11 @@ export interface Exam {
   category_id: number;
   category?: ExamCategory;
   creator_id: number;
-  exam_type: "normal" | "gaming" | "daily_quiz";
+  has_password?: boolean;
+  password?: string; // Only for admin/creation
   is_active: boolean;
-  is_daily_quiz?: boolean;
-  quiz_date?: string;
+  exam_type?: string;
   total_time: number;
-  points_per_question?: number;
   passing_score?: number;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
@@ -786,11 +804,8 @@ export interface PublicExam {
   category_id: number;
   category_name?: string;
   category?: ExamCategory;
-  exam_type: "normal" | "gaming" | "daily_quiz";
-  is_daily_quiz?: boolean;
-  quiz_date?: string;
+  has_password?: boolean;
   total_time: number;
-  points_per_question: number;
   total_questions?: number;
   created_at: string;
 }
@@ -824,10 +839,10 @@ export const examApi = {
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
   search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
   getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
-  getByType: (type: string) => fetchApi<Exam[]>(`/exams/type/${type}`),
   getAvailable: () => fetchApi<Exam[]>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
   getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
+  getResults: (examId: number) => fetchApi<any>(`/exams/${examId}/results`),
 
   // ============ DAILY QUIZ EXAMS ============
   getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
@@ -854,10 +869,10 @@ export const examApi = {
   getPublicExamQuestions: (id: number) => fetchApi<any>(`/exams/public/${id}/questions`),
 
   // Start and submit exam attempts
-  startPublicExam: (examId: number, mode: string = "practice") =>
+  startPublicExam: (examId: number, mode: string = "practice", password?: string) =>
     fetchApi<ExamStartResponse>(`/exams/public/${examId}/start`, {
       method: "POST",
-      body: JSON.stringify({ mode })
+      body: JSON.stringify({ mode, password })
     }),
   submitPublicExam: (attemptId: number, answers: any[]) =>
     fetchApi<any>(`/exams/public/attempt/${attemptId}/submit`, {
@@ -902,9 +917,9 @@ export const examApi = {
     question_ids: number[];
     category_id: number;
     exam_title?: string;
-    exam_type?: string;
+    password?: string;
     total_time?: number;
-    points_per_question?: number;
+
     is_active?: boolean;
   }) => fetchApi<any>("/exams/from-questions", { method: "POST", body: JSON.stringify(data) }),
   // Batch add questions to exam
@@ -1114,7 +1129,6 @@ export interface Scholarship {
   amount?: number;
   currency?: string;
   status?: string;
-  max_applicants?: number;
   contact_email?: string;
   contact_phone?: string;
   education_level?: string;
@@ -1446,13 +1460,18 @@ export interface Post {
   content: string;
   excerpt?: string;
   featured_image?: string;
+  additional_images?: string[] | string; // Can be JSON string or array
   category_id: number;
   category?: PostCategory;
   author_id: number;
   author?: Author;
-  status: "draft" | "published";
+  status: "draft" | "published" | "scheduled";
   published_at?: string;
+  scheduled_publish_date?: string;
+  is_scheduled?: boolean;
+  is_featured?: boolean;
   references?: string;
+  metadata?: any;
   created_at: string;
   updated_at: string;
   // Additional properties for detail view
@@ -1534,6 +1553,9 @@ export const blogApi = {
   // Image Upload
   uploadImage: uploadImageFile,
 
+  // Job Analytics
+  getJobAnalytics: () => fetchApi<any>("/admin/jobs/analytics"),
+
   // Media
   addMedia: (postId: number, data: any) =>
     fetchApi<any>(`/posts/${postId}/media`, { method: "POST", body: JSON.stringify(data) }),
@@ -1610,6 +1632,11 @@ export const adminApi = {
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
+  
+  // Scholarship Preferences
+  getScholarshipPreferenceStats: () => fetchApi<any>("/student-scholarship-preferences/statistics"),
+  getScholarshipPreferenceOverview: () => fetchApi<any>("/student-scholarship-preferences/dashboard"),
+  getScholarshipPreferences: (query?: string) => fetchApi<any>(`/student-scholarship-preferences${query ? `/search?query=${query}` : ""}`),
 } as const;
 
 // ============ ENCODER DASHBOARD ============

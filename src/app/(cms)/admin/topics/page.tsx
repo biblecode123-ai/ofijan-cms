@@ -192,9 +192,8 @@ export default function AdminTopicsPage() {
   const [newExam, setNewExam] = useState({
     exam_title: "",
     description: "",
-    exam_type: "normal" as "normal" | "gaming",
+    password: "",
     total_time: 30,
-    points_per_question: 1,
     category_id: 0,
   });
 
@@ -501,9 +500,8 @@ export default function AdminTopicsPage() {
     setNewExam({
       exam_title: `${topic.topic_name} Exam`,
       description: `Exam covering questions from the "${topic.topic_name}" topic.`,
-      exam_type: "normal",
+      password: "",
       total_time: topic.avg_exam_duration > 0 ? topic.avg_exam_duration : 30,
-      points_per_question: topic.avg_points > 0 ? Math.round(topic.avg_points) : 1,
       category_id: topic.category_id || 0,
     });
     setIsCreateExamDialogOpen(true);
@@ -533,9 +531,8 @@ export default function AdminTopicsPage() {
             exam_title: newExam.exam_title,
             description: newExam.description,
             category_id: newExam.category_id,
-            exam_type: newExam.exam_type,
+            password: newExam.password || undefined,
             total_time: newExam.total_time,
-            points_per_question: newExam.points_per_question,
             use_all_questions: true,
             randomize_questions: false,
             is_active: true,
@@ -552,15 +549,13 @@ export default function AdminTopicsPage() {
 
         setIsCreateExamDialogOpen(false);
         setNewExam({
+          ...newExam,
           exam_title: "",
           description: "",
-          exam_type: "normal",
-          total_time: 30,
-          points_per_question: 1,
-          category_id: 0,
+          password: "",
         });
 
-        fetchTopics(selectedCategory || undefined);
+        fetchTopics();
       } catch (apiError) {
         console.warn('New API failed, falling back to examApi.create:', apiError);
         
@@ -568,9 +563,8 @@ export default function AdminTopicsPage() {
         const examData = {
           exam_title: newExam.exam_title,
           description: newExam.description,
-          exam_type: newExam.exam_type,
+          password: newExam.password || undefined,
           total_time: newExam.total_time,
-          points_per_question: newExam.points_per_question,
           category_id: newExam.category_id,
           topic_id: selectedTopicForQuestions.topic_id,
         };
@@ -580,15 +574,13 @@ export default function AdminTopicsPage() {
 
         setIsCreateExamDialogOpen(false);
         setNewExam({
+          ...newExam,
           exam_title: "",
           description: "",
-          exam_type: "normal",
-          total_time: 30,
-          points_per_question: 1,
-          category_id: 0,
+          password: "",
         });
 
-        fetchTopics(selectedCategory || undefined);
+        fetchTopics();
       }
     } catch (error) {
       console.error("Failed to create exam:", error);
@@ -1179,16 +1171,14 @@ export default function AdminTopicsPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="exam_type">Exam Type</Label>
-                  <select
-                    id="exam_type"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={newExam.exam_type}
-                    onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="gaming">Gaming</option>
-                  </select>
+                  <Label htmlFor="password">Exam Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="Optional (Req for Real Exams)"
+                    value={newExam.password || ""}
+                    onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                  />
                 </div>
 
                 <div className="grid gap-2">
@@ -1204,18 +1194,7 @@ export default function AdminTopicsPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="points_per_question">Points per Question</Label>
-                  <Input
-                    id="points_per_question"
-                    type="number"
-                    min={1}
-                    value={newExam.points_per_question}
-                    onChange={(e) => setNewExam({ ...newExam, points_per_question: Number(e.target.value) })}
-                    required
-                  />
-                </div>
+              <div className="grid gap-4">
 
                 <div className="grid gap-2">
                   <Label htmlFor="category_id">Category</Label>

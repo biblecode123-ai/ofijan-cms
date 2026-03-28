@@ -79,7 +79,6 @@ interface ExamCreationData {
   category_id: number;
   exam_type: "practice" | "test" | "gaming" | "study";
   total_time: number;
-  points_per_question?: number;
   use_all_questions?: boolean;
   question_count?: number;
   randomize_questions?: boolean;
@@ -110,7 +109,6 @@ export default function QuestionTopicAnalytics() {
     category_id: 0,
     exam_type: "practice",
     total_time: 60,
-    points_per_question: 1,
     use_all_questions: true,
     question_count: 20,
     randomize_questions: false,
@@ -222,7 +220,6 @@ export default function QuestionTopicAnalytics() {
         category_id: 0,
         exam_type: "practice",
         total_time: 60,
-        points_per_question: 1,
         use_all_questions: true,
         question_count: 20,
         randomize_questions: false,
@@ -583,16 +580,7 @@ export default function QuestionTopicAnalytics() {
                       </div>
                     </div>
                     
-                    <div>
-                      <Label htmlFor="points_per_question">Points per Question</Label>
-                      <Input
-                        id="points_per_question"
-                        type="number"
-                        value={examData.points_per_question}
-                        onChange={(e) => setExamData({ ...examData, points_per_question: Number(e.target.value) })}
-                      />
-                    </div>
-                    
+
                     <div className="space-y-2">
                       <Checkbox
                         id="use_all_questions"

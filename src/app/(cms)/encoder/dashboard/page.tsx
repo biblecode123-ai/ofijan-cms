@@ -68,8 +68,8 @@ export default function EncoderDashboard() {
   }, []);
 
   // Filter exams by type: daily_quiz is considered as quiz
-  const quizExams = content.exams.filter((e: any) => e.exam_type === 'daily_quiz');
-  const regularExams = content.exams.filter((e: any) => e.exam_type !== 'daily_quiz');
+  const quizExams = content.exams.filter((e: any) => e.category?.slug === 'daily-quiz');
+  const regularExams = content.exams.filter((e: any) => e.category?.slug !== 'daily-quiz');
 
   // Calculate stats from encoder's own content
   const stats = [
@@ -139,14 +139,14 @@ export default function EncoderDashboard() {
       case "exam":
         return <Badge className="bg-orange-100 text-orange-700">Exam</Badge>;
       case "quiz":
-      case "daily_quiz":
+      case "daily-quiz":
         return <Badge className="bg-blue-100 text-blue-700">Quiz</Badge>;
       default:
         return <Badge variant="outline" className="capitalize">{type}</Badge>;
     }
   };
 
-  // Combine all content for recent items (exams with exam_type='daily_quiz' are shown as quiz)
+  // Combine all content for recent items
   const recentItems = [
     ...content.questions.map((q: any) => ({
       id: q.id,

@@ -22,7 +22,7 @@ export default function CreateScholarshipPage() {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
-    funding_type: "fully_funded" as FundingType,
+
     deadline: "",
     application_link: "",
     requirements: "",
@@ -77,7 +77,7 @@ export default function CreateScholarshipPage() {
         ...formData,
         created_by: currentUserId,
         is_active: true,
-        is_fully_funded: formData.funding_type === "fully_funded",
+        is_fully_funded: true,
       };
 
       await scholarshipApi.create(payload);
@@ -176,19 +176,7 @@ export default function CreateScholarshipPage() {
             </div>
           </CardHeader>
           <CardContent className="pt-6 space-y-4">
-            <div className="grid gap-2">
-              <Label htmlFor="funding_type">Funding Type</Label>
-              <select
-                id="funding_type"
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                value={formData.funding_type}
-                onChange={(e) => setFormData({ ...formData, funding_type: e.target.value as FundingType })}
-              >
-                <option value="fully_funded">Fully Funded</option>
-                <option value="partially_funded">Partially Funded</option>
-                <option value="paid">Paid</option>
-              </select>
-            </div>
+
 
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">

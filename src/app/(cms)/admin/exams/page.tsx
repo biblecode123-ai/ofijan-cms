@@ -25,7 +25,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, ListFilter } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye } from "lucide-react";
 
 // Extended exam interface with statistics
 export interface ExamWithStats extends Exam {
@@ -43,7 +43,6 @@ export default function AdminExamsPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
-  const [typeFilter, setTypeFilter] = useState<string>("");
   const [examStats, setExamStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [pagination, setPagination] = useState({
@@ -60,11 +59,8 @@ export default function AdminExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_type: "normal" as "normal" | "gaming" | "daily_quiz",
-    is_daily_quiz: false,
-    quiz_date: "",
+    password: "",
     total_time: 60,
-    points_per_question: 1,
   });
 
   // Edit exam dialog state
@@ -72,7 +68,7 @@ export default function AdminExamsPage() {
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const fetchExams = async (page = 1, search = "", categoryId?: number, examType?: string) => {
+  const fetchExams = async (page = 1, search = "", categoryId?: number) => {
     try {
       setLoading(true);
       setError(null);
@@ -84,8 +80,6 @@ export default function AdminExamsPage() {
         data = await examApi.search(search);
       } else if (categoryId) {
         data = await examApi.getByCategory(categoryId);
-      } else if (examType) {
-        data = await examApi.getByType(examType);
       } else {
         data = await examApi.getAll();
       }
@@ -95,9 +89,6 @@ export default function AdminExamsPage() {
       // Apply additional client-side filters
       if (categoryId && search) {
         filteredData = data.filter((e) => e.category_id === categoryId);
-      }
-      if (examType && filteredData.length > 0) {
-        filteredData = filteredData.filter((e) => e.exam_type === examType);
       }
 
       const total = filteredData.length;
@@ -146,7 +137,6 @@ export default function AdminExamsPage() {
   const handleSearch = (query: string) => {
     setSearchQuery(query);
     setCategoryFilter("");
-    setTypeFilter("");
     fetchExams(1, query);
   };
 
@@ -155,7 +145,6 @@ export default function AdminExamsPage() {
     const categoryId = tabValue === "all" ? "" : Number(tabValue);
     setCategoryFilter(categoryId);
     setSearchQuery("");
-    setTypeFilter("");
     if (categoryId) {
       fetchExams(1, "", categoryId);
     } else {
@@ -163,26 +152,15 @@ export default function AdminExamsPage() {
     }
   };
 
-  const handleTypeFilter = (examType: string) => {
-    setTypeFilter(examType);
-    setSearchQuery("");
-    setCategoryFilter("");
-    if (examType) {
-      fetchExams(1, "", undefined, examType);
-    } else {
-      fetchExams(1);
-    }
-  };
 
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("");
-    setTypeFilter("");
     fetchExams(1);
   };
 
   const handlePageChange = (page: number) => {
-    fetchExams(page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+    fetchExams(page, searchQuery, categoryFilter || undefined);
   };
 
   const handleEdit = (exam: Exam) => {
@@ -211,7 +189,7 @@ export default function AdminExamsPage() {
       toast.success("Exam updated successfully!");
       setIsEditDialogOpen(false);
       setEditingExam(null);
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
     } catch (err: any) {
       toast.error(err.message || "Failed to update exam");
     } finally {
@@ -225,7 +203,7 @@ export default function AdminExamsPage() {
     try {
       await examApi.delete(exam.id);
       toast.success("Exam deleted successfully");
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
       // Refresh stats after deletion
       fetchExamStats();
     } catch (err) {
@@ -269,13 +247,10 @@ export default function AdminExamsPage() {
         exam_title: "",
         description: "",
         category_id: 0,
-        exam_type: "normal",
-        is_daily_quiz: false,
-        quiz_date: "",
+        password: "",
         total_time: 60,
-        points_per_question: 1,
       });
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined, typeFilter || undefined);
+      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
       fetchExamStats(); // Refresh stats after creation
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
@@ -343,50 +318,35 @@ export default function AdminExamsPage() {
         </div>
       </Tabs>
 
-      {/* Exam Type Tabs */}
-      <Tabs 
-        value={typeFilter || "all"} 
-        onValueChange={(val) => handleTypeFilter(val === "all" ? "" : val)} 
-        className="mb-6"
-      >
-        <div className="flex items-center justify-between">
-          <TabsList className="bg-slate-100 p-1">
-            <TabsTrigger value="all" className="px-4 py-2 flex items-center gap-2">
-              <ListFilter className="h-4 w-4" />
-              All Types
-            </TabsTrigger>
-            <TabsTrigger value="normal" className="px-4 py-2">Normal</TabsTrigger>
-            <TabsTrigger value="gaming" className="px-4 py-2">Gaming</TabsTrigger>
-            <TabsTrigger value="daily_quiz" className="px-4 py-2">Daily Quiz</TabsTrigger>
-          </TabsList>
-          {(searchQuery || categoryFilter || typeFilter) && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
-              Clear Filters
-            </Button>
-          )}
-        </div>
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="text-lg font-semibold text-slate-800">
+          {activeTab === "all" ? "All Exams" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
+        </h2>
+        {(searchQuery || categoryFilter) && (
+          <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
+            Clear Filters
+          </Button>
+        )}
+      </div>
 
-        <TabsContent value={typeFilter || "all"} className="mt-4">
-          <AdminDataTable
-            title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
-            description={`Showing ${typeFilter || 'all'} exams`}
-            columns={columns}
-            data={exams}
-            loading={loading}
-            error={error}
-            pagination={pagination}
-            onPageChange={handlePageChange}
-            onSearch={handleSearch}
-            searchPlaceholder="Search exams..."
-            onAdd={() => setIsCreateDialogOpen(true)}
-            addLabel="Create Exam"
-            onEdit={handleEdit}
-            onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
-            onDelete={handleDelete}
-            emptyMessage="No exams found matching your filters"
-          />
-        </TabsContent>
-      </Tabs>
+      <AdminDataTable
+        title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams"}
+        description="Manage your exams and their questions"
+        columns={columns}
+        data={exams}
+        loading={loading}
+        error={error}
+        pagination={pagination}
+        onPageChange={handlePageChange}
+        onSearch={handleSearch}
+        searchPlaceholder="Search exams..."
+        onAdd={() => setIsCreateDialogOpen(true)}
+        addLabel="Create Exam"
+        onEdit={handleEdit}
+        onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
+        onDelete={handleDelete}
+        emptyMessage="No exams found matching your filters"
+      />
       
       {/* Edit Exam Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
@@ -437,31 +397,21 @@ export default function AdminExamsPage() {
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_exam_type">Exam Type</Label>
-                  <select
-                    id="edit_exam_type"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={editingExam.exam_type}
-                    onChange={(e) => setEditingExam({ ...editingExam, exam_type: e.target.value as any, is_daily_quiz: e.target.value === "daily_quiz" })}
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="gaming">Gaming</option>
-                    <option value="daily_quiz">Daily Quiz</option>
-                  </select>
+                  <Label htmlFor="edit_password">Password (Optional)</Label>
+                  <Input
+                    id="edit_password"
+                    type="password"
+                    placeholder="Set password for real exams"
+                    value={editingExam.password || ""}
+                    onChange={(e) => setEditingExam({ ...editingExam, password: e.target.value })}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Required for Real Exams, optional for others.
+                  </p>
                 </div>
 
-                {editingExam.exam_type === "daily_quiz" && (
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_quiz_date">Quiz Date</Label>
-                    <Input
-                      id="edit_quiz_date"
-                      type="date"
-                      value={editingExam.quiz_date || ""}
-                      onChange={(e) => setEditingExam({ ...editingExam, quiz_date: e.target.value })}
-                    />
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-4">
+
+                <div className="grid gap-4">
                   <div className="grid gap-2">
                     <Label htmlFor="edit_total_time">Total Time (min)</Label>
                     <Input
@@ -473,17 +423,7 @@ export default function AdminExamsPage() {
                       required
                     />
                   </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_points">Points per Question</Label>
-                    <Input
-                      id="edit_points"
-                      type="number"
-                      min={1}
-                      value={editingExam.points_per_question || 1}
-                      onChange={(e) => setEditingExam({ ...editingExam, points_per_question: Number(e.target.value) })}
-                      required
-                    />
-                  </div>
+
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -570,31 +510,21 @@ export default function AdminExamsPage() {
                 </select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="exam_type">Exam Type</Label>
-                <select
-                  id="exam_type"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                  value={newExam.exam_type}
-                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any, is_daily_quiz: e.target.value === "daily_quiz" })}
-                >
-                  <option value="normal">Normal</option>
-                  <option value="gaming">Gaming</option>
-                  <option value="daily_quiz">Daily Quiz</option>
-                </select>
+                <Label htmlFor="password">Password (Optional)</Label>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="Set password for real exams"
+                  value={newExam.password}
+                  onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                />
+                <p className="text-xs text-slate-500">
+                  Highly recommended for "Real Exam" category.
+                </p>
               </div>
 
-              {newExam.exam_type === "daily_quiz" && (
-                <div className="grid gap-2">
-                  <Label htmlFor="quiz_date">Quiz Date</Label>
-                  <Input
-                    id="quiz_date"
-                    type="date"
-                    value={newExam.quiz_date || ""}
-                    onChange={(e) => setNewExam({ ...newExam, quiz_date: e.target.value })}
-                  />
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-4">
+
+              <div className="grid gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="total_time">Total Time (min)</Label>
                   <Input
@@ -606,17 +536,7 @@ export default function AdminExamsPage() {
                     required
                   />
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="points_per_question">Points per Question</Label>
-                  <Input
-                    id="points_per_question"
-                    type="number"
-                    min={1}
-                    value={newExam.points_per_question}
-                    onChange={(e) => setNewExam({ ...newExam, points_per_question: Number(e.target.value) })}
-                    required
-                  />
-                </div>
+
               </div>
             </div>
             <DialogFooter>
