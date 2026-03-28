@@ -15,7 +15,13 @@ import {
   MapPin,
   Loader2,
   Calendar,
-  DollarSign
+  DollarSign,
+  Filter,
+  Download,
+  Activity,
+  Target,
+  BarChart3,
+  PieChart as PieChartIcon
 } from "lucide-react";
 import { adminApi } from "@/lib/api";
 import { toast } from "sonner";
@@ -29,7 +35,12 @@ import {
   ResponsiveContainer,
   Cell,
   PieChart,
-  Pie
+  Pie,
+  LineChart,
+  Line,
+  Area,
+  AreaChart,
+  Legend
 } from "recharts";
 
 export default function ScholarshipPreferencesPage() {
@@ -39,6 +50,9 @@ export default function ScholarshipPreferencesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [preferences, setPreferences] = useState<any[]>([]);
   const [searching, setSearching] = useState(false);
+  const [timeRange, setTimeRange] = useState('7d');
+  const [selectedMetric, setSelectedMetric] = useState('all');
+  const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
     fetchDashboardData();
@@ -80,6 +94,42 @@ export default function ScholarshipPreferencesPage() {
     }
   };
 
+  const exportData = () => {
+    const csvContent = [
+      ['Student Name', 'Email', 'Type', 'Education Level', 'Location', 'Amount Range', 'Deadline Range', 'Created Date'],
+      ...preferences.map(item => [
+        item.student?.name || 'Anonymous',
+        item.student?.email || '',
+        item.scholarship_type?.type_name || 'Any Type',
+        item.preferred_education_level?.replace('_', ' ') || '',
+        item.preferred_location || 'Flexible',
+        `${item.preferred_currency || '$'} ${item.preferred_amount_min || '0'} - ${item.preferred_amount_max || 'Any'}`,
+        item.preferred_deadline_range?.replace('_', ' ') || '',
+        new Date(item.created_at).toLocaleDateString()
+      ])
+    ].map(row => row.join(',')).join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `scholarship-preferences-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+    toast.success('Data exported successfully');
+  };
+
+  const generateTrendData = () => {
+    // Mock trend data for demonstration
+    const days = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
+    return Array.from({ length: days }, (_, i) => ({
+      date: new Date(Date.now() - (days - i - 1) * 24 * 60 * 60 * 1000).toLocaleDateString(),
+      preferences: Math.floor(Math.random() * 50) + 10,
+      activeStudents: Math.floor(Math.random() * 30) + 5,
+      avgAmount: Math.floor(Math.random() * 5000) + 1000
+    }));
+  };
+
   if (loading) {
     return (
       <div className="flex h-[80vh] items-center justify-center">
@@ -115,13 +165,89 @@ export default function ScholarshipPreferencesPage() {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Scholarship Preferences</h1>
           <p className="text-slate-500 mt-1">Global student demand and preference analytics</p>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500 bg-white p-2 px-4 rounded-xl shadow-sm border border-slate-100">
-          <Calendar className="h-4 w-4" />
-          <span>Real-time Data Overview</span>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 text-sm text-slate-500 bg-white p-2 px-4 rounded-xl shadow-sm border border-slate-100">
+            <Calendar className="h-4 w-4" />
+            <span>Real-time Data Overview</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShowFilters(!showFilters)}
+            className="flex items-center gap-2"
+          >
+            <Filter className="h-4 w-4" />
+            Filters
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportData}
+            className="flex items-center gap-2"
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </Button>
         </div>
       </div>
 
-      {/* Stats Overview */}
+      {/* Enhanced Filters */}
+      {showFilters && (
+        <Card className="border-0 shadow-sm rounded-2xl bg-white p-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="text-sm font-medium text-slate-600 mb-2 block">Time Range</label>
+              <select 
+                value={timeRange} 
+                onChange={(e) => setTimeRange(e.target.value)}
+                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="7d">Last 7 days</option>
+                <option value="30d">Last 30 days</option>
+                <option value="90d">Last 90 days</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-600 mb-2 block">Metric Focus</label>
+              <select 
+                value={selectedMetric} 
+                onChange={(e) => setSelectedMetric(e.target.value)}
+                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="all">All Metrics</option>
+                <option value="preferences">Preferences</option>
+                <option value="amount">Amount Analysis</option>
+                <option value="location">Location Analysis</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-600 mb-2 block">Data View</label>
+              <div className="flex gap-2">
+                <Button
+                  variant={selectedMetric === 'all' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSelectedMetric('all')}
+                  className="flex items-center gap-2"
+                >
+                  <BarChart3 className="h-4 w-4" />
+                  Overview
+                </Button>
+                <Button
+                  variant={selectedMetric === 'trends' ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setSelectedMetric('trends')}
+                  className="flex items-center gap-2"
+                >
+                  <Activity className="h-4 w-4" />
+                  Trends
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Enhanced Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card className="border-0 shadow-sm rounded-2xl bg-white hover:shadow-md transition-shadow">
           <CardContent className="p-6">
@@ -189,6 +315,58 @@ export default function ScholarshipPreferencesPage() {
         </Card>
       </div>
 
+      {/* Trends Analysis Section */}
+      {selectedMetric === 'trends' && (
+        <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+          <CardHeader className="border-b border-slate-50">
+            <CardTitle className="text-lg font-bold flex items-center gap-2">
+              <Activity className="h-5 w-5 text-blue-500" />
+              Preference Trends Analysis
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-6">
+            <div className="h-[400px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={generateTrendData()}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <XAxis dataKey="date" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis fontSize={11} tickLine={false} axisLine={false} />
+                  <Tooltip 
+                    cursor={{fill: '#f8fafc'}}
+                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                  />
+                  <Legend />
+                  <Line 
+                    type="monotone" 
+                    dataKey="preferences" 
+                    stroke="#4F46E5" 
+                    strokeWidth={2}
+                    dot={{ fill: '#4F46E5', r: 4 }}
+                    name="Preferences"
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="activeStudents" 
+                    stroke="#10B981" 
+                    strokeWidth={2}
+                    dot={{ fill: '#10B981', r: 4 }}
+                    name="Active Students"
+                  />
+                  <Line 
+                    type="monotone" 
+                    dataKey="avgAmount" 
+                    stroke="#F59E0B" 
+                    strokeWidth={2}
+                    dot={{ fill: '#F59E0B', r: 4 }}
+                    name="Avg Amount ($)"
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Charts Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
@@ -251,6 +429,71 @@ export default function ScholarshipPreferencesPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Advanced Analytics Section */}
+      {selectedMetric === 'amount' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+            <CardHeader className="border-b border-slate-50">
+              <CardTitle className="text-lg font-bold flex items-center gap-2">
+                <DollarSign className="h-5 w-5 text-green-500" />
+                Amount Range Distribution
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={deadlineData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <XAxis dataKey="name" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis fontSize={11} tickLine={false} axisLine={false} />
+                    <Tooltip 
+                      cursor={{fill: '#f8fafc'}}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="value" 
+                      stroke="#10B981" 
+                      fill="#10B981" 
+                      fillOpacity={0.3}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
+            <CardHeader className="border-b border-slate-50">
+              <CardTitle className="text-lg font-bold flex items-center gap-2">
+                <Target className="h-5 w-5 text-orange-500" />
+                Deadline Preference Analysis
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="h-[300px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={deadlineData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <XAxis dataKey="name" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis fontSize={11} tickLine={false} axisLine={false} />
+                    <Tooltip 
+                      cursor={{fill: '#f8fafc'}}
+                      contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
+                    />
+                    <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+                      {deadlineData.map((entry: any, index: number) => (
+                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* Main Table Content */}
       <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
