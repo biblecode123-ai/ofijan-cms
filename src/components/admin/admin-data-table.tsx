@@ -56,10 +56,11 @@ interface AdminDataTableProps<T> {
   pagination?: PaginationInfo;
   onPageChange?: (page: number) => void;
   onSearch?: (query: string) => void;
+  onRetry?: () => void;
   searchPlaceholder?: string;
   onAdd?: () => void;
   addLabel?: string;
-  customAdd?: React.ReactNode;
+  customAdd?: string;
   onCustomAdd?: () => void;
   onView?: (item: T) => void;
   onEdit?: (item: T) => void;
@@ -83,6 +84,7 @@ export function AdminDataTable<T extends { id: string | number }>({
   pagination,
   onPageChange,
   onSearch,
+  onRetry,
   searchPlaceholder = "Search...",
   onAdd,
   addLabel = "Add New",
@@ -164,8 +166,16 @@ export function AdminDataTable<T extends { id: string | number }>({
             </div>
           </CardContent>
         ) : error ? (
-          <CardContent className="flex h-64 items-center justify-center">
-            <p className="text-red-500">{error}</p>
+          <CardContent className="flex flex-col h-64 items-center justify-center gap-4">
+            <div className="text-center">
+              <p className="text-red-500 mb-2">{error}</p>
+              {onRetry && (
+                <Button onClick={onRetry} variant="outline" size="sm">
+                  <Loader2 className="h-4 w-4 mr-2" />
+                  Retry
+                </Button>
+              )}
+            </div>
           </CardContent>
         ) : data.length === 0 ? (
           <CardContent className="flex h-64 items-center justify-center">

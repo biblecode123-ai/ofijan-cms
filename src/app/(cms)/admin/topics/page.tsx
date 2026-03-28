@@ -217,7 +217,7 @@ export default function AdminTopicsPage() {
 
         // Use the new backend analytics endpoint instead of manual aggregation
         const [analyticsData, categoriesData] = await Promise.all([
-          questionApi.getQuestionsByTopicAnalytics(1000, true),
+          questionApi.getQuestionsByTopicAnalytics(100, true), // Changed from 1000 to 100
           categoryApi.getAll(),
         ]);
 
@@ -274,7 +274,22 @@ export default function AdminTopicsPage() {
       }));
     } catch (err: any) {
       console.error("[Topics] Error details:", err);
-      setError("Failed to load topics. Please try again.");
+      
+      // Provide more specific error messages based on the error
+      if (err.status === 401) {
+        setError("Authentication required. Please log in again.");
+      } else if (err.status === 403) {
+        setError("Access denied. You don't have permission to view topics.");
+      } else if (err.status === 404) {
+        setError("Topics service not found. Please check if the backend is running.");
+      } else if (err.status >= 500) {
+        setError("Server error. Please try again later.");
+      } else if (err.name === 'TypeError' && err.message.includes('fetch')) {
+        setError("Network error. Please check your connection and try again.");
+      } else {
+        setError("Failed to load topics. Please try again.");
+      }
+      
       setTopics([]);
       setAllTopics([]);
     } finally {
@@ -849,7 +864,7 @@ export default function AdminTopicsPage() {
 
       <AdminDataTable
         title="Topics"
-        description="Browse topics and their question distribution across exams"
+        description="Manage study topics and organize questions by subject"
         columns={columns}
         data={topics}
         loading={loading}
@@ -858,13 +873,13 @@ export default function AdminTopicsPage() {
         onPageChange={(page) => {
           setPagination((prev) => ({ ...prev, page }));
         }}
-        onView={handleTopicClick}
-        emptyMessage="No topics found"
-        onSearch={(query) => handleSearchChange(query)}
-        searchPlaceholder="Search topics by name, category..."
+        onRetry={fetchTopics}
+        searchPlaceholder="Search topics..."
         filters={
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="category-filter" className="text-sm font-medium">Category:</Label>
             <select
+              id="category-filter"
               className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               value={selectedCategory || ""}
               onChange={(e) => handleCategoryFilter(e.target.value ? Number(e.target.value) : null)}

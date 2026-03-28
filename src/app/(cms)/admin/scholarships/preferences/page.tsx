@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -143,6 +143,72 @@ export default function ScholarshipPreferencesPage() {
 
   const COLORS = ['#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899'];
 
+// Safe chart wrapper to prevent initialization errors
+const SafeChartWrapper = ({ children, height = 300, data }: { children: React.ReactNode; height?: number; data?: any[] }) => {
+  const [hasError, setHasError] = useState(false);
+  
+  if (hasError) {
+    return (
+      <div style={{ height: `${height}px` }} className="w-full flex items-center justify-center">
+        <div className="text-center text-slate-500">
+          <p className="text-sm">Chart unavailable</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ height: `${height}px` }} className="w-full">
+      <ErrorBoundary
+        fallback={
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center text-slate-500">
+              <p className="text-sm">Chart loading error</p>
+            </div>
+          </div>
+        }
+        onError={() => setHasError(true)}
+      >
+        <Suspense fallback={
+          <div className="flex items-center justify-center h-full">
+            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          </div>
+        }>
+          {children}
+        </Suspense>
+      </ErrorBoundary>
+    </div>
+  );
+};
+
+// Simple error boundary component
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode; fallback: React.ReactNode; onError?: () => void },
+  { hasError: boolean }
+> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(error: any) {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: any, errorInfo: any) {
+    console.error('Chart Error Boundary caught an error:', error, errorInfo);
+    this.props.onError?.();
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+
+    return this.props.children;
+  }
+}
+
   const educationLevelData = stats?.preferences_by_education_level?.map((item: any) => ({
     name: item.preferred_education_level.replace('_', ' ').toUpperCase(),
     value: item.count
@@ -157,6 +223,9 @@ export default function ScholarshipPreferencesPage() {
     name: item.preferred_deadline_range.replace('_', ' ').toUpperCase(),
     value: item.count
   })) || [];
+
+  // Safety check for data availability
+  const hasValidData = overview && stats && Array.isArray(educationLevelData) && educationLevelData.length > 0;
 
   return (
     <div className="p-6 space-y-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
@@ -316,7 +385,7 @@ export default function ScholarshipPreferencesPage() {
       </div>
 
       {/* Trends Analysis Section */}
-      {selectedMetric === 'trends' && (
+      {selectedMetric === 'trends' && generateTrendData().length > 0 && (
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
           <CardHeader className="border-b border-slate-50">
             <CardTitle className="text-lg font-bold flex items-center gap-2">
@@ -325,7 +394,7 @@ export default function ScholarshipPreferencesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            <div className="h-[400px] w-full">
+            <SafeChartWrapper height={400} data={generateTrendData()}>
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={generateTrendData()}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -362,7 +431,7 @@ export default function ScholarshipPreferencesPage() {
                   />
                 </LineChart>
               </ResponsiveContainer>
-            </div>
+            </SafeChartWrapper>
           </CardContent>
         </Card>
       )}
@@ -377,7 +446,7 @@ export default function ScholarshipPreferencesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6 pb-2">
-            <div className="h-[300px] w-full">
+            <SafeChartWrapper data={typeData}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={typeData}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -394,7 +463,7 @@ export default function ScholarshipPreferencesPage() {
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
-            </div>
+            </SafeChartWrapper>
           </CardContent>
         </Card>
 
@@ -406,7 +475,7 @@ export default function ScholarshipPreferencesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            <div className="h-[300px] w-full flex items-center justify-center">
+            <SafeChartWrapper data={educationLevelData}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
@@ -425,7 +494,7 @@ export default function ScholarshipPreferencesPage() {
                   <Tooltip contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
                 </PieChart>
               </ResponsiveContainer>
-            </div>
+            </SafeChartWrapper>
           </CardContent>
         </Card>
       </div>
@@ -441,7 +510,7 @@ export default function ScholarshipPreferencesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6">
-              <div className="h-[300px] w-full">
+              <SafeChartWrapper data={deadlineData}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={deadlineData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -460,7 +529,7 @@ export default function ScholarshipPreferencesPage() {
                     />
                   </AreaChart>
                 </ResponsiveContainer>
-              </div>
+              </SafeChartWrapper>
             </CardContent>
           </Card>
 
@@ -472,7 +541,7 @@ export default function ScholarshipPreferencesPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="p-6">
-              <div className="h-[300px] w-full">
+              <SafeChartWrapper data={deadlineData}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={deadlineData}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
@@ -489,7 +558,7 @@ export default function ScholarshipPreferencesPage() {
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
-              </div>
+              </SafeChartWrapper>
             </CardContent>
           </Card>
         </div>
