@@ -168,8 +168,9 @@ async function fetchApi<T>(
     } else if (response.status === 404) {
       errorMessage = "Resource not found. Please check if the API endpoint exists.";
     } else if (response.status >= 500) {
-      if (error && (error.error || error.message)) {
-        errorMessage = `Server error (${response.status}): ${error.error || error.message}`;
+        const rawError = error.error || error.message;
+        const detail = typeof rawError === 'object' ? JSON.stringify(rawError) : rawError;
+        errorMessage = `Server error (${response.status}): ${detail}`;
       } else {
         errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
       }
@@ -1551,6 +1552,8 @@ export const blogApi = {
   // Posts
   getPosts: () => fetchApi<Post[]>("/posts"),
   getAll: () => fetchApi<Post[]>("/posts?per_page=1000"),
+  getAdminPosts: (page = 1, perPage = 10, search = "", status = "all") => 
+    fetchApi<any>(`/admin/posts?page=${page}&per_page=${perPage}&search=${search}&status=${status}`),
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
   getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
   createPost: (data: Partial<Post>) =>

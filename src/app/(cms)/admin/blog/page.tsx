@@ -25,26 +25,23 @@ export default function AdminBlogPage() {
       setLoading(true);
       setError(null);
 
-      const result = await blogApi.getAll();
-      const data = Array.isArray(result) ? result : (result as any)?.data || [];
-
-      let filteredData = data;
-      if (search) {
-        filteredData = data.filter(
-          (p: Post) =>
-            p.title.toLowerCase().includes(search.toLowerCase()) ||
-            p.slug.toLowerCase().includes(search.toLowerCase())
-        );
+      const response = await blogApi.getAdminPosts(page, pagination.limit, search);
+      
+      if (response && response.data) {
+        // Handle Laravel pagination object
+        const paginationData = response;
+        setPosts(paginationData.data);
+        setPagination({
+          page: paginationData.current_page,
+          limit: paginationData.per_page,
+          total: paginationData.total,
+          totalPages: paginationData.last_page,
+        });
+      } else {
+        // Fallback for unexpected data format
+        setPosts([]);
+        setPagination(prev => ({ ...prev, total: 0, totalPages: 0 }));
       }
-
-      const total = filteredData.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = Array.isArray(filteredData)
-        ? filteredData.slice((page - 1) * pagination.limit, page * pagination.limit)
-        : [];
-
-      setPosts(paginatedData);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
     } catch (err: any) {
       console.error("Failed to fetch posts:", err);
       setError(err?.message || "Failed to load blog posts. Please try again.");
