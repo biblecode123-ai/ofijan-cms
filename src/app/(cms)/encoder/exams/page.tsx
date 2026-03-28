@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { encoderApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
+import { encoderApi, categoryApi, examModeApi, type Exam, type ExamCategory, type ExamMode } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import { Plus, Loader2 } from "lucide-react";
 export default function EncoderExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
+  const [modes, setModes] = useState<ExamMode[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -39,7 +40,7 @@ export default function EncoderExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_type: "normal" as "normal" | "gaming" | "daily_quiz",
+    exam_mode_id: 0 as number,
     total_time: 60,
   });
 
@@ -86,9 +87,19 @@ export default function EncoderExamsPage() {
     }
   };
 
+  const fetchModes = async () => {
+    try {
+      const data = await examModeApi.getAll();
+      setModes(data);
+    } catch (err) {
+      console.error("Failed to fetch modes:", err);
+    }
+  };
+
   useEffect(() => {
     fetchExams();
     fetchCategories();
+    fetchModes();
   }, []);
 
   const handleSearch = (query: string) => {
@@ -139,7 +150,7 @@ export default function EncoderExamsPage() {
         exam_title: "",
         description: "",
         category_id: 0,
-        exam_type: "normal",
+        exam_mode_id: 0,
         total_time: 60,
       });
       fetchExams(pagination.page, searchQuery);
@@ -164,11 +175,11 @@ export default function EncoderExamsPage() {
       ),
     },
     {
-      key: "exam_type",
-      header: "Type",
+      key: "exam_mode_id",
+      header: "Mode",
       render: (e) => (
         <Badge variant="outline" className="capitalize">
-          {e.exam_type}
+          {e.exam_mode?.name || "Standard"}
         </Badge>
       ),
     },
@@ -273,15 +284,20 @@ export default function EncoderExamsPage() {
                 </select>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="exam_type">Exam Type</Label>
+                <Label htmlFor="exam_mode">Exam Mode</Label>
                 <select
-                  id="exam_type"
+                  id="exam_mode"
                   className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={newExam.exam_type}
-                  onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value as any })}
+                  value={newExam.exam_mode_id}
+                  onChange={(e) => setNewExam({ ...newExam, exam_mode_id: Number(e.target.value) })}
+                  required
                 >
-                  <option value="normal">Normal</option>
-                  <option value="gaming">Gaming</option>
+                  <option value={0}>Select a mode</option>
+                  {modes.map((mode) => (
+                    <option key={mode.id} value={mode.id}>
+                      {mode.name.replace('_', ' ')}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div className="grid grid-cols-2 gap-4">

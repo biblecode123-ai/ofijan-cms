@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, examTypeApi, type ExamCategory } from "@/lib/api";
+import { examApi, categoryApi, examModeApi, type ExamCategory, type ExamMode } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -18,19 +18,12 @@ import {
   FileText
 } from "lucide-react";
 
-interface ExamType {
-  id: number;
-  name: string;
-  description?: string;
-}
-
 interface ExamFormData {
   exam_title: string;
   description?: string;
   category_id: number;
   password?: string;
-  is_daily_quiz: boolean;
-  quiz_date: string;
+  exam_mode_id: number;
   total_time: number;
   points_per_question: number | null;
 }
@@ -38,19 +31,17 @@ interface ExamFormData {
 export default function CreateExamPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  const [categories, setCategories] = useState<ExamCategory[]>([]);
-  const [examTypes, setExamTypes] = useState<ExamType[]>([]);
-
   const [formData, setFormData] = useState<ExamFormData>({
     exam_title: "",
     description: "",
     category_id: 0,
     password: "",
-    is_daily_quiz: false,
-    quiz_date: "",
+    exam_mode_id: 0,
     total_time: 60,
     points_per_question: 1,
   });
+
+  const [examModes, setExamModes] = useState<ExamMode[]>([]);
 
   useEffect(() => {
     fetchData();
@@ -58,9 +49,13 @@ export default function CreateExamPage() {
 
   const fetchData = async () => {
     try {
-      // Fetch categories from database
-      const categoriesData = await categoryApi.getAll();
+      // Fetch categories and modes
+      const [categoriesData, modesData] = await Promise.all([
+        categoryApi.getAll(),
+        examModeApi.getAll()
+      ]);
       setCategories(categoriesData || []);
+      setExamModes(modesData || []);
     } catch (err) {
       console.error("Failed to fetch data:", err);
       toast.error("Failed to load data");
@@ -99,14 +94,13 @@ export default function CreateExamPage() {
     try {
       setLoading(true);
 
-      // Create the exam - matching the migration structure
+      // Create the exam - matching the new migration structure
       const examData = {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: formData.category_id,
         password: formData.password || undefined,
-        is_daily_quiz: selectedCategory?.slug === "daily-quiz" || formData.is_daily_quiz,
-        quiz_date: selectedCategory?.slug === "daily-quiz" ? formData.quiz_date : undefined,
+        exam_mode_id: formData.exam_mode_id || undefined,
         total_time: formData.total_time,
         points_per_question: formData.points_per_question || undefined,
       };
@@ -202,33 +196,36 @@ export default function CreateExamPage() {
                   </div>
 
                   <div className="grid gap-2">
-                    <Label htmlFor="password">Exam Password (Optional)</Label>
-                    <Input
-                      id="password"
-                      type="password"
-                      placeholder="Required for real exams"
-                      value={formData.password}
-                      onChange={(e) => handleInputChange("password", e.target.value)}
-                    />
-                    <p className="text-xs text-slate-500">
-                      Set a password to restrict access to this exam.
-                    </p>
+                    <Label htmlFor="exam_mode">Exam Mode</Label>
+                    <select
+                      id="exam_mode"
+                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      value={formData.exam_mode_id}
+                      onChange={(e) => handleInputChange("exam_mode_id", Number(e.target.value))}
+                    >
+                      <option value={0}>Standard Mode</option>
+                      {examModes.map((mode) => (
+                        <option key={mode.id} value={mode.id}>
+                          {mode.name.replace('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
-                {categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz" && (
-                  <div className="grid gap-2">
-                    <Label htmlFor="quiz_date">Quiz Date <span className="text-red-500">*</span></Label>
-                    <Input
-                      id="quiz_date"
-                      type="date"
-                      value={formData.quiz_date}
-                      onChange={(e) => handleInputChange("quiz_date", e.target.value)}
-                      required={categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz"}
-                    />
-                    <p className="text-xs text-slate-500">Schedule the date for this daily quiz</p>
-                  </div>
-                )}
+                <div className="grid gap-2">
+                  <Label htmlFor="password">Exam Password (Optional)</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    placeholder="Required for real exams"
+                    value={formData.password}
+                    onChange={(e) => handleInputChange("password", e.target.value)}
+                  />
+                  <p className="text-xs text-slate-500">
+                    Set a password to restrict access to this exam.
+                  </p>
+                </div>
               </CardContent>
             </Card>
 
@@ -305,14 +302,12 @@ export default function CreateExamPage() {
                     {formData.password ? "Yes (Hidden)" : "No"}
                   </span>
                 </div>
-                {categories.find(c => c.id === formData.category_id)?.slug === "daily-quiz" && formData.quiz_date && (
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-600">Quiz Date</span>
-                    <span className="text-sm text-slate-900">
-                      {new Date(formData.quiz_date).toLocaleDateString()}
-                    </span>
-                  </div>
-                )}
+                <div className="flex justify-between items-center">
+                  <span className="text-slate-600">Exam Mode</span>
+                  <span className="font-medium text-slate-900 text-sm capitalize">
+                    {examModes.find(m => m.id === formData.exam_mode_id)?.name.replace('_', ' ') || "Standard"}
+                  </span>
+                </div>
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Duration</span>
                   <span className="font-medium text-slate-900">{formData.total_time} min</span>

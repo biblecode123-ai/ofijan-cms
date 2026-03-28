@@ -70,12 +70,12 @@ export default function BlogPostPage() {
         setIsGeneratingSummary(true);
         try {
             const response = await blogApi.generateSummary(post.id);
-            if (response.success && response.summary) {
+            if (response.summary) {
                 setSummary(response.summary);
                 setShowAISummary(true);
                 toast.success("Summary generated!");
             } else {
-                throw new Error(response.message || "Failed to generate summary");
+                throw new Error("Failed to generate summary");
             }
         } catch (error: any) {
             console.error("[AI] Error generating summary:", error);
@@ -91,11 +91,11 @@ export default function BlogPostPage() {
         setIsGeneratingQuestions(true);
         try {
             const response = await blogApi.generateStudyQuestions(post.id);
-            if (response.success && response.questions) {
+            if (response.questions) {
                 setAiQuestions(response.questions);
                 toast.success("Study questions generated!");
             } else {
-                throw new Error(response.message || "Failed to generate questions");
+                throw new Error("Failed to generate questions");
             }
         } catch (error: any) {
             console.error("[AI] Error generating questions:", error);

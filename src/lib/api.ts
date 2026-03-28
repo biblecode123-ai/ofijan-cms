@@ -168,6 +168,7 @@ async function fetchApi<T>(
     } else if (response.status === 404) {
       errorMessage = "Resource not found. Please check if the API endpoint exists.";
     } else if (response.status >= 500) {
+      if (error && (error.error || error.message)) {
         const rawError = error.error || error.message;
         const detail = typeof rawError === 'object' ? JSON.stringify(rawError) : rawError;
         errorMessage = `Server error (${response.status}): ${detail}`;
@@ -190,10 +191,15 @@ async function fetchApi<T>(
   }
 
   const data = await response.json();
+  
   // Handle API responses that wrap data in a 'data' property
   // Laravel APIs typically wrap collections in { data: [...] }
-  // If data.data exists and is truthy, return it (handles both arrays and objects)
+  // Special handling for pagination: if it has current_page and data is an array, it's a paginator
+  // We want to return the whole paginator object so we don't lose the metadata
   if (data && data.data) {
+    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
+      return data;
+    }
     return data.data;
   }
   return data;
@@ -798,7 +804,11 @@ export const questionOptionApi = {
     fetchApi<any>("/question-options/set-correct", { method: "POST", body: JSON.stringify({ question_id: questionId, option_id: optionId }) }),
 };
 
-// ============ EXAMS ============
+export interface ExamMode {
+  id: number;
+  name: string;
+  description?: string;
+}
 
 export interface Exam {
   id: number;
@@ -806,11 +816,12 @@ export interface Exam {
   description?: string;
   category_id: number;
   category?: ExamCategory;
+  exam_mode_id?: number;
+  exam_mode?: ExamMode;
   creator_id: number;
   has_password?: boolean;
   password?: string; // Only for admin/creation
   is_active: boolean;
-  exam_type?: string;
   total_time: number;
   passing_score?: number;
   created_at: string;
@@ -1555,6 +1566,7 @@ export const blogApi = {
   getAdminPosts: (page = 1, perPage = 10, search = "", status = "all") => 
     fetchApi<any>(`/admin/posts?page=${page}&per_page=${perPage}&search=${search}&status=${status}`),
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
+  getAdminPostById: (id: number) => fetchApi<Post>(`/admin/posts/${id}`),
   getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
   createPost: (data: Partial<Post>) =>
     fetchApi<Post>("/posts", { method: "POST", body: JSON.stringify(data) }),
@@ -1595,11 +1607,11 @@ export const blogApi = {
 
   // AI Features
   generateSummary: (postId: number) =>
-    fetchApi<{ success: boolean; message?: string; summary: string }>(`/posts/${postId}/ai/summary`, { method: "POST" }),
+    fetchApi<AISummaryResponse>(`/posts/${postId}/ai/summary`, { method: "POST" }),
   generateStudyQuestions: (postId: number) =>
-    fetchApi<{ success: boolean; message?: string; questions: string[] }>(`/posts/${postId}/ai/questions`, { method: "POST" }),
+    fetchApi<AIQuestionsResponse>(`/posts/${postId}/ai/questions`, { method: "POST" }),
   askAI: (postId: number, question: string) =>
-    fetchApi<{ success: boolean; message?: string; answer: string }>(`/posts/${postId}/ai/ask`, { method: "POST", body: JSON.stringify({ question }) }),
+    fetchApi<AIAnswerResponse>(`/posts/${postId}/ai/ask`, { method: "POST", body: JSON.stringify({ question }) }),
 
   // AI Content Tools
   optimizeHeadline: (title: string, content?: string) =>
@@ -1623,6 +1635,12 @@ export const contentApi = {
   getExamQuestions: () => fetchApi<any[]>("/content/exam-questions"),
   getDailyQuizzes: () => fetchApi<any[]>("/content/daily-quizzes"),
   getDailyQuizQuestions: () => fetchApi<any[]>("/content/daily-quiz-questions"),
+};
+
+// ============ EXAM MODES ============
+export const examModeApi = {
+  getAll: () => fetchApi<ExamMode[]>("/exam-modes"),
+  getById: (id: number) => fetchApi<ExamMode>(`/exam-modes/${id}`),
 };
 
 // ============ ADMIN DASHBOARD API ============

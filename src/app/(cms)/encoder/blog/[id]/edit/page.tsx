@@ -16,7 +16,7 @@ export default function EncoderBlogEditPage() {
     const fetchPost = async () => {
       try {
         setLoading(true);
-        const data = await blogApi.getPostById(parseInt(id));
+        const data = await blogApi.getAdminPostById(parseInt(id));
         setPost(data);
       } catch (error) {
         console.error("Failed to fetch post:", error);
