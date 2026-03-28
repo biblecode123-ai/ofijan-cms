@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Production Laravel backend URL
-const LARAVEL_API_URL = "https://ofijan.barakaagroplc.com";
+// Use local development backend for development, production backend for production
+const LARAVEL_API_URL = process.env.NODE_ENV === 'production' 
+  ? "https://ofijan.barakaagroplc.com" 
+  : "http://localhost:3001";
 
 export async function GET(
   request: NextRequest,
