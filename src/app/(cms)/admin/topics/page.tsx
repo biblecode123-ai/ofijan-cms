@@ -142,27 +142,7 @@ interface TopicDisplayData {
   };
 }
 
-function computePopularityScore(topic: {
-  total_questions: number;
-  total_exams: number;
-  approved_questions: number;
-  avg_exam_duration: number;
-  exam_categories: string[];
-  student_attempts?: number;
-}): number {
-  // Base significance from having approved questions, but kept very small to prevent 0-usage topics from scoring high
-  const baseWeight = topic.approved_questions * 0.2; 
-  
-  // High value placed on actual usage
-  const examWeight = topic.total_exams * 10; 
-  const categoryDiversity = topic.exam_categories.length * 5; // Rewards topics used across different exam categories
-  
-  // Primary metric for popularity is student engagement
-  const attemptWeight = (topic.student_attempts || 0) * 2.5; 
 
-  const totalScore = baseWeight + examWeight + categoryDiversity + attemptWeight;
-  return Math.round(totalScore * 10) / 10;
-}
 
 export default function AdminTopicsPage() {
   const router = useRouter();
@@ -235,127 +215,49 @@ export default function AdminTopicsPage() {
 
       let topicsData: TopicDisplayData[] = [];
 
-        // Fetch real data using original manual aggregation since analytics endpoint returns mock data
-        const [topicsRaw, questionsData, examsData, categoriesData] = await Promise.all([
-          topicApi.getAll(),
-          questionApi.getAll(),
-          examApi.getAll(),
+        // Use the new backend analytics endpoint instead of manual aggregation
+        const [analyticsData, categoriesData] = await Promise.all([
+          questionApi.getQuestionsByTopicAnalytics(1000, true),
           categoryApi.getAll(),
         ]);
 
-        const allQuestions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
-        const allExams = Array.isArray(examsData) ? examsData : (examsData as any)?.data || [];
+        const analyticsList = Array.isArray(analyticsData) ? analyticsData : (analyticsData as any)?.data || [];
         const allCategories = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
-        const topicsList = Array.isArray(topicsRaw) ? topicsRaw : (topicsRaw as any)?.data || [];
-
-        const topicToQuestionIds = new Map<number, Set<number>>();
-        const topicToExamIds = new Map<number, Set<number>>();
-        const topicToExamDurations = new Map<number, number[]>();
-        const topicToExamCategories = new Map<number, Set<string>>();
-        const topicToQuestionTypes = new Map<number, Set<string>>();
-        const topicToQuestionStatus = new Map<number, { approved: number; pending: number }>();
-        const topicToAttempts = new Map<number, number>();
 
         const categoryMap = new Map<number, string>();
         for (const cat of allCategories) {
           categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
         }
 
-        // Map categories for exams first for better lookup
-        const examCategoryNames = new Map<number, string>();
-        for (const ex of allExams) {
-          examCategoryNames.set(ex.id, ex.category?.category_name || ex.category?.name || categoryMap.get(ex.category_id) || "");
-        }
-
-        for (const q of allQuestions) {
-          const qTopicId = q.topic_id ?? q.topic?.id;
-          const qExamId = q.exam_id ?? q.exam?.id;
-          
-          if (qTopicId != null) {
-            // Count questions
-            if (!topicToQuestionIds.has(qTopicId)) topicToQuestionIds.set(qTopicId, new Set());
-            topicToQuestionIds.get(qTopicId)!.add(q.id);
-
-            // Count status
-            if (!topicToQuestionStatus.has(qTopicId)) topicToQuestionStatus.set(qTopicId, { approved: 0, pending: 0 });
-            const status = topicToQuestionStatus.get(qTopicId)!;
-            if (q.status === "approved" || q.approved) status.approved++;
-            else status.pending++;
-
-            // Count attempts
-            const attempts = q.student_attempts || 0;
-            topicToAttempts.set(qTopicId, (topicToAttempts.get(qTopicId) || 0) + attempts);
-
-            // Link to exams and their properties
-            if (qExamId != null) {
-              if (!topicToExamIds.has(qTopicId)) topicToExamIds.set(qTopicId, new Set());
-              topicToExamIds.get(qTopicId)!.add(qExamId);
-
-              const exam = allExams.find((e: any) => e.id === qExamId);
-              if (exam) {
-                if (!topicToExamDurations.has(qTopicId)) topicToExamDurations.set(qTopicId, []);
-                topicToExamDurations.get(qTopicId)!.push(exam.total_time || 0);
-
-                const catName = examCategoryNames.get(exam.id);
-                if (catName) {
-                  if (!topicToExamCategories.has(qTopicId)) topicToExamCategories.set(qTopicId, new Set());
-                  topicToExamCategories.get(qTopicId)!.add(catName);
-                }
-              }
-            }
-
-            // Also check multiple exams list if available
-            if (Array.isArray(q.exams)) {
-              for (const ex of q.exams) {
-                if (ex.id) {
-                  if (!topicToExamIds.has(qTopicId)) topicToExamIds.set(qTopicId, new Set());
-                  topicToExamIds.get(qTopicId)!.add(ex.id);
-                }
-              }
-            }
-          }
-        }
-
-        topicsData = topicsList.map((t: any) => {
+        topicsData = analyticsList.map((t: any) => {
           const topicId = t.id || t.topic_id;
-          const totalQuestions = topicToQuestionIds.get(topicId)?.size ?? 0;
-          const totalExams = topicToExamIds.get(topicId)?.size ?? 0;
-          const statusCounts = topicToQuestionStatus.get(topicId) ?? { approved: 0, pending: 0 };
-          const durations = topicToExamDurations.get(topicId) ?? [];
-          const avgDuration = durations.length > 0 ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length) : 0;
-          const examCategories = Array.from(topicToExamCategories.get(topicId) ?? []);
-          const totalAttempts = topicToAttempts.get(topicId) || 0;
+          const totalQuestions = t.question_count || 0;
+          const categoryId = t.category?.id || 0;
 
           return {
             id: topicId,
             topic_id: topicId,
-            topic_name: t.topic_name || t.name || "Unknown Topic",
-            category_id: t.category_id ?? 0,
-            category_name: categoryMap.get(t.category_id) || "Uncategorized",
-            difficulty: t.difficulty || "medium",
+            topic_name: t.topic_name || "Unknown Topic",
+            category_id: categoryId,
+            category_name: t.category?.category_name || categoryMap.get(categoryId) || "Uncategorized",
+            difficulty: "medium",
             is_active: t.is_active ?? true,
             total_questions: totalQuestions,
-            approved_questions: statusCounts.approved,
-            pending_questions: statusCounts.pending,
-            total_exams: totalExams,
-            avg_exam_duration: avgDuration,
+            approved_questions: totalQuestions,
+            pending_questions: 0,
+            total_exams: t.exam_usage_count || 0,
+            avg_exam_duration: 30, // Default for new exams
             avg_points: 1,
-            popularity_score: computePopularityScore({
-              total_questions: totalQuestions,
-              total_exams: totalExams,
-              approved_questions: statusCounts.approved,
-              avg_exam_duration: avgDuration,
-              exam_categories: examCategories,
-              student_attempts: totalAttempts,
-            }),
-            exam_categories: examCategories,
-            question_types: Array.from(topicToQuestionTypes.get(topicId) ?? []),
-            tags: [],
-            learning_objectives_count: 0,
-            recent_activity: 0,
-            exam_usage_count: totalExams,
-            student_attempts: totalAttempts,
-            difficulty_distribution: {
+            // Use popularity score directly from backend
+            popularity_score: t.popularity_score || 0,
+            exam_categories: [],
+            question_types: [],
+            tags: t.tags || [],
+            learning_objectives_count: t.learning_objectives_count || 0,
+            recent_activity: t.recent_activity || 0,
+            exam_usage_count: t.exam_usage_count || 0,
+            student_attempts: 0,
+            difficulty_distribution: t.difficulty_distribution || {
               easy: Math.floor(totalQuestions * 0.4),
               medium: Math.floor(totalQuestions * 0.4),
               hard: Math.floor(totalQuestions * 0.2),
