@@ -190,7 +190,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse, categoryDistributionData] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse, categoriesWithTopics] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -227,9 +227,10 @@ export default function AdminDashboard() {
             console.error("Topics API error:", e);
             return null;
           }),
-          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/exam-categories/distribution`, {
-            headers: { 'Accept': 'application/json' }
-          }).then(r => r.json()).catch(() => null),
+          categoryApi.getWithTopicsQuestions().catch((e: Error) => {
+            console.error("Categories with topics API error:", e);
+            return null;
+          }),
         ]);
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
@@ -251,8 +252,10 @@ export default function AdminDashboard() {
         setQuestions(questionsData || []);
 
         // Set real per-category distribution from dedicated endpoint
-        if (categoryDistributionData?.success && Array.isArray(categoryDistributionData.data)) {
-          setCategoryDistribution(categoryDistributionData.data);
+        if (categoriesWithTopics?.success && Array.isArray(categoriesWithTopics.data)) {
+          setCategoryDistribution(categoriesWithTopics.data);
+        } else if (categoriesWithTopics && Array.isArray(categoriesWithTopics)) {
+          setCategoryDistribution(categoriesWithTopics);
         }
         
         // Process topics data
@@ -390,14 +393,39 @@ export default function AdminDashboard() {
 
   // Use real category distribution from backend endpoint; fallback to client-side counts
   const getCategoryStats = () => {
-    if (categoryDistribution.length > 0) return categoryDistribution;
+    // If we have real distribution data from the API, use it
+    if (categoryDistribution.length > 0) {
+      return categoryDistribution.map((cat: any) => ({
+        id: cat.id,
+        name: cat.category_name || cat.name,
+        exam_count: cat.exam_count || 0,
+        question_count: cat.question_count || 0,
+        topic_count: cat.topic_count || 0,
+      }));
+    }
+    
+    // Fallback: Calculate from fetched data
     if (categories.length === 0) return [];
-    return categories.map((cat: any) => ({
-      id: cat.id,
-      name: cat.name || cat.category_name || 'Unnamed Category',
-      exam_count: exams.filter((e: any) => e.category_id === cat.id).length,
-      question_count: 0,
-    }));
+    
+    return categories.map((cat: any) => {
+      const categoryId = cat.id;
+      const categoryExams = exams.filter((exam: any) => exam.category_id === categoryId);
+      const categoryQuestions = questions.filter((q: any) => {
+        // Check if question belongs to this category through its topic
+        const questionTopic = topicsData.find((topic: any) => 
+          topic.id === q.topic_id || topic.topic_id === q.topic_id
+        );
+        return questionTopic && questionTopic.category_id === categoryId;
+      });
+      
+      return {
+        id: cat.id,
+        name: cat.category_name || cat.name,
+        exam_count: categoryExams.length,
+        question_count: categoryQuestions.length,
+        topic_count: topicsData.filter((topic: any) => topic.category_id === categoryId).length,
+      };
+    });
   };
 
   const categoryStats = getCategoryStats();
