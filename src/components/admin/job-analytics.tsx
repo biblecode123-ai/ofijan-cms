@@ -101,50 +101,12 @@ export function JobAnalytics() {
     .sort((a, b) => (b.value as number) - (a.value as number))
     .slice(0, 8); 
 
-  // Market Trends Graph Data
-  const calculateHiringTrends = () => {
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const currentMonth = new Date().getMonth();
-    const result = [];
-    
-    let startingJobs = Math.max(10, Math.floor((data.total_jobs || 100) * 0.4));
-    
-    for (let i = 5; i >= 0; i--) {
-      const monthIndex = (currentMonth - i + 12) % 12;
-      
-      const isCurrentMonth = i === 0;
-      let monthValue = isCurrentMonth ? (data.total_jobs || 100) : startingJobs + Math.floor(Math.random() * 25);
-      
-      if (!isCurrentMonth) {
-        startingJobs = monthValue + Math.floor(Math.random() * 12); 
-      }
+  const hiringTrendsData = data.hiring_trends || [];
+  const currentMonthJobs = hiringTrendsData.length > 0 ? hiringTrendsData[hiringTrendsData.length - 1].jobs : 0;
+  const previousMonthJobs = hiringTrendsData.length > 1 ? hiringTrendsData[hiringTrendsData.length - 2].jobs : 0;
+  const jobGrowth = previousMonthJobs ? Math.round(((currentMonthJobs - previousMonthJobs) / previousMonthJobs) * 100) : 0;
 
-      result.push({
-        month: months[monthIndex],
-        jobs: monthValue,
-        interviews: Math.floor(monthValue * 1.5),
-        applications: monthValue * (3 + Math.floor(Math.random() * 4)) 
-      });
-    }
-    return result;
-  };
-
-  const hiringTrendsData = calculateHiringTrends();
-  const currentMonthJobs = hiringTrendsData[5].jobs;
-  const previousMonthJobs = hiringTrendsData[4].jobs;
-  const jobGrowth = previousMonthJobs ? Math.round(((currentMonthJobs - previousMonthJobs) / previousMonthJobs) * 100) : 10;
-
-  // Histogram Data for Salary Distribution
-  // Dynamically constructed if we have salaries, else we provide a realistic mock to fulfill the histogram requirement
-  const baseSalaryMultiplier = (data.total_jobs || 100) / 100;
-  const salaryHistogramData = [
-    { range: "<$50k", count: Math.max(1, Math.floor(12 * baseSalaryMultiplier)) },
-    { range: "$50k-$75k", count: Math.max(5, Math.floor(42 * baseSalaryMultiplier)) },
-    { range: "$75k-$100k", count: Math.max(10, Math.floor(85 * baseSalaryMultiplier)) },
-    { range: "$100k-$125k", count: Math.max(15, Math.floor(120 * baseSalaryMultiplier)) },
-    { range: "$125k-$150k", count: Math.max(8, Math.floor(68 * baseSalaryMultiplier)) },
-    { range: "$150k+", count: Math.max(2, Math.floor(24 * baseSalaryMultiplier)) },
-  ];
+  const salaryHistogramData = data.salaries || [];
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -243,46 +205,32 @@ export function JobAnalytics() {
             <CardContent className="pt-8 pb-4">
                <div className="h-[320px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={hiringTrendsData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="colorJobs" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.2} />
-                        <stop offset="95%" stopColor="#4F46E5" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="colorApps" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#06B6D4" stopOpacity={0.15} />
-                        <stop offset="95%" stopColor="#06B6D4" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} dy={10} fontWeight={600} />
-                    <YAxis stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} fontWeight={600} />
-                    <Tooltip 
-                      contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', padding: '12px' }}
-                      labelStyle={{ fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}
-                      itemStyle={{ fontWeight: 600, fontSize: '13px' }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="applications"
-                      name="Applications Received"
-                      stroke="#06B6D4"
-                      strokeWidth={3}
-                      fillOpacity={1}
-                      fill="url(#colorApps)"
-                      activeDot={{ r: 6, strokeWidth: 0 }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="jobs"
-                      name="Jobs Posted"
-                      stroke="#4F46E5"
-                      strokeWidth={4}
-                      fillOpacity={1}
-                      fill="url(#colorJobs)"
-                      activeDot={{ r: 8, strokeWidth: 0, fill: '#4F46E5' }}
-                    />
-                  </AreaChart>
+                    <AreaChart data={hiringTrendsData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorJobs" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.2} />
+                          <stop offset="95%" stopColor="#4F46E5" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                      <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} dy={10} fontWeight={600} />
+                      <YAxis stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} fontWeight={600} />
+                      <Tooltip 
+                        contentStyle={{ borderRadius: '16px', border: 'none', boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1)', padding: '12px' }}
+                        labelStyle={{ fontWeight: 800, color: '#0f172a', marginBottom: '8px' }}
+                        itemStyle={{ fontWeight: 600, fontSize: '13px' }}
+                      />
+                      <Area
+                        type="monotone"
+                        dataKey="jobs"
+                        name="Jobs Posted"
+                        stroke="#4F46E5"
+                        strokeWidth={4}
+                        fillOpacity={1}
+                        fill="url(#colorJobs)"
+                        activeDot={{ r: 8, strokeWidth: 0, fill: '#4F46E5' }}
+                      />
+                    </AreaChart>
                 </ResponsiveContainer>
               </div>
             </CardContent>
@@ -325,7 +273,7 @@ export function JobAnalytics() {
                     itemStyle={{ color: '#10B981' }}
                   />
                   <Bar dataKey="count" name="Jobs in Range" radius={[4, 4, 0, 0]}>
-                    {salaryHistogramData.map((entry, index) => (
+                    {salaryHistogramData.map((_entry: any, index: number) => (
                       <Cell key={`cell-${index}`} fill={'#10B981'} fillOpacity={0.9} />
                     ))}
                   </Bar>

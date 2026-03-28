@@ -1,3 +1,5 @@
+import { blogApi } from './api';
+
 /**
  * AI Service for content enhancement
  * This service provides methods to enhance blog and question content using AI.
@@ -8,6 +10,7 @@ export interface AIResponse {
   success: boolean;
   content: string;
   error?: string;
+  data?: any;
 }
 
 export interface HeadlineOption {
@@ -31,8 +34,6 @@ export interface ValidateContentResponse extends AIResponse {
   notes?: string;
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
-
 export const aiService = {
   /**
    * Enhances the providing content using AI.
@@ -49,15 +50,14 @@ export const aiService = {
 
     try {
       console.log(`[AI] Enhancing ${type} content...`);
-
-      // Simulate network delay for mock
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      const enhanced = this.mockEnhancement(content, type);
-
+      // Default to professional tone for now, could be made configurable
+      const response = await blogApi.enhanceContent(content, 'professional');
+      
       return {
-        success: true,
-        content: enhanced
+        success: response.success,
+        content: response.data?.content || content,
+        error: response.success ? undefined : (response.message || "Failed to enhance content"),
+        data: response.data
       };
     } catch (error: any) {
       return {
@@ -82,22 +82,13 @@ export const aiService = {
 
     try {
       console.log(`[AI] Optimizing headline...`);
-
-      // Mock response for headline optimization
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      const options: HeadlineOption[] = [
-        { headline: title, explanation: "Original title", score: 70 },
-        { headline: `${title}: What You Need to Know`, explanation: "Adds curiosity and value proposition", score: 85 },
-        { headline: `The Ultimate Guide to ${title}`, explanation: "Positions as comprehensive resource", score: 90 },
-        { headline: `Why ${title} Matters More Than Ever`, explanation: "Creates urgency and relevance", score: 88 },
-        { headline: `${title} (Expert Guide)`, explanation: "Signals expertise and authority", score: 82 }
-      ];
+      const response = await blogApi.optimizeHeadline(title, content);
 
       return {
-        success: true,
-        content: options[0].headline,
-        options: options
+        success: response.success,
+        content: response.data?.options?.[0]?.headline || title,
+        options: response.data?.options || [],
+        error: response.success ? undefined : (response.message || "Failed to optimize headline")
       };
     } catch (error: any) {
       return {
@@ -122,21 +113,12 @@ export const aiService = {
 
     try {
       console.log(`[AI] Fixing grammar...`);
-
-      // Mock grammar correction
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      // Basic grammar fixes
-      let corrected = content;
-      // Fix common errors
-      corrected = corrected.replace(/\bi\b/g, 'I');
-      corrected = corrected.replace(/\s+/g, ' ').trim();
-      // Capitalize first letter of sentences
-      corrected = corrected.replace(/(^|[.!?]\s+)([a-z])/g, (match, sep, letter) => sep + letter.toUpperCase());
+      const response = await blogApi.fixGrammar(content);
 
       return {
-        success: true,
-        content: corrected
+        success: response.success,
+        content: response.data?.content || content,
+        error: response.success ? undefined : (response.message || "Failed to fix grammar")
       };
     } catch (error: any) {
       return {
@@ -161,21 +143,14 @@ export const aiService = {
 
     try {
       console.log(`[AI] Validating content...`);
-
-      // Mock content validation
-      await new Promise(resolve => setTimeout(resolve, 2000));
-
-      const scores: ValidationScores = {
-        originality: Math.floor(Math.random() * 30) + 70, // 70-100
-        value: Math.floor(Math.random() * 30) + 70, // 70-100
-        engagement: Math.floor(Math.random() * 40) + 60 // 60-100
-      };
+      const response = await blogApi.validateContent(content);
 
       return {
-        success: true,
+        success: response.success,
         content: '',
-        scores: scores,
-        notes: "Content appears original with good value proposition. Consider adding more specific examples to increase engagement."
+        scores: response.data?.scores || { originality: 0, value: 0, engagement: 0 },
+        notes: response.data?.notes || response.message || "",
+        error: response.success ? undefined : (response.message || "Failed to validate content")
       };
     } catch (error: any) {
       return {
@@ -184,28 +159,6 @@ export const aiService = {
         error: error.message || "Failed to validate content"
       };
     }
-  },
-
-  mockEnhancement(content: string, type: 'blog' | 'question'): string {
-    if (type === 'question') {
-      // Add more formal tone to questions
-      if (!content.includes('?')) content += '?';
-      return content.charAt(0).toUpperCase() + content.slice(1);
-    }
-
-    // For blogs, add some structure and better phrasing
-    const paragraphs = content.split('\n\n');
-    const enhancedParagraphs = paragraphs.map(p => {
-      // Basic improvement: capitalize first letters, ensure ending periods
-      let trimmed = p.trim();
-      if (trimmed.length === 0) return "";
-
-      let fixed = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
-      if (!/[.!?]$/.test(fixed)) fixed += '.';
-
-      return fixed;
-    });
-
-    return enhancedParagraphs.join('\n\n');
   }
 };
+

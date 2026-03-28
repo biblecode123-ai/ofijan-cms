@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { blogApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -78,28 +79,27 @@ export function AIExplanation({
     const [selectedLevel, setSelectedLevel] = useState<string>("detailed");
     const [copied, setCopied] = useState(false);
 
-    // Mock AI explanation based on level
+    // AI explanation based on level
     const generateExplanation = async (level: string) => {
         setIsLoading(true);
 
         try {
-            // Simulate API call
-            await new Promise(resolve => setTimeout(resolve, 1500));
+            const response = await blogApi.explainQuestion({
+                question: questionText,
+                answer: correctAnswer || "",
+                options: options || [],
+                level: level
+            });
 
-            let mockExplanation = "";
-
-            if (level === "brief") {
-                mockExplanation = `The correct answer is: ${correctAnswer || "Option A"}. This is the right choice because it directly addresses the core concept of the question.`;
-            } else if (level === "detailed") {
-                mockExplanation = `## Detailed Explanation\n\n**Correct Answer:** ${correctAnswer || "Option A"}\n\n**Why it's correct:**\nThis question tests your understanding of key concepts. The correct answer stands out because it accurately reflects the fundamental principles involved.\n\n**Key Concepts:**\n- Understanding the core principle\n- Application of theoretical knowledge\n- Critical analysis of the problem\n\n**Common Mistakes:**\n- Choosing based on partial information\n- Overlooking critical details\n- Misinterpreting the question scope`;
+            if (response.success && response.data?.explanation) {
+                setExplanation(response.data.explanation);
+                toast.success("Explanation generated successfully!");
             } else {
-                mockExplanation = `## Comprehensive Analysis\n\n### Question Breakdown\n${questionText}\n\n### Correct Answer\n**${correctAnswer || "Option A"}**\n\n---\n\n### Step-by-Step Explanation\n\n1. **Analyze the Question**\n   - Identify the core topic being tested\n   - Note any specific keywords or constraints\n   - Determine what's being asked\n\n2. **Evaluate Each Option**\n   ${options?.map((opt, i) => `   - **Option ${String.fromCharCode(65 + i)}**: ${opt.isCorrect ? '✓ Correct - ' + opt.text : '✗ Incorrect - ' + opt.text}`).join('\n') || '   - Analyze each choice against the question requirements'}\n\n3. **Key Takeaways**\n   - The correct answer demonstrates mastery of the subject\n   - Understanding *why* this answer is correct is more important than memorization\n   - Practice similar questions to reinforce learning\n\n### Related Concepts\n- Fundamental principles\n- Critical thinking application\n- Problem-solving strategies\n\n### Study Tips\n- Review the underlying theory\n- Practice with related questions\n- Focus on understanding rather than rote memorization`;
+                throw new Error(response.message || "Failed to generate explanation");
             }
-
-            setExplanation(mockExplanation);
-            toast.success("Explanation generated successfully!");
-        } catch (error) {
-            toast.error("Failed to generate explanation. Please try again.");
+        } catch (error: any) {
+            console.error("[AI] Error generating explanation:", error);
+            toast.error(error.message || "Failed to generate explanation. Please try again.");
         } finally {
             setIsLoading(false);
         }
@@ -256,9 +256,21 @@ export function AIExplanationInline({
 
     const getQuickExplanation = async () => {
         setIsLoading(true);
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        setExplanation(`The correct answer is ${correctAnswer || "A"}. This answer is correct because it accurately addresses the key concept tested in this question.`);
-        setIsLoading(false);
+        try {
+            const response = await blogApi.explainQuestion({
+                question: questionText,
+                answer: correctAnswer || "",
+                level: 'brief'
+            });
+            
+            if (response.success && response.data?.explanation) {
+                setExplanation(response.data.explanation);
+            }
+        } catch (error) {
+            console.error("[AI] Error getting quick explanation:", error);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     return (

@@ -263,7 +263,7 @@ function computeQuizParticipation(
   ];
 
   quizzes.forEach((quiz: any) => {
-    const participants = quiz.participants_count ?? quiz.attempts_count ?? Math.floor(Math.random() * 60) + 1; // Fallback if no exact prop
+    const participants = quiz.participants_count ?? quiz.attempts_count ?? 0; // Use real count
     for (const bin of bins) {
       if (participants <= bin.max) {
         bin.count++;

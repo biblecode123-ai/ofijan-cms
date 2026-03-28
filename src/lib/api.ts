@@ -314,6 +314,33 @@ export interface AdminStatsData {
 }
 
 // Detailed Analytics - temporal and categorical
+export interface JobAnalyticsData {
+  total_jobs: number;
+  departments: Record<string, number>;
+  skills: Record<string, number>;
+  locations: Record<string, number>;
+  salaries: Array<{ range: string; count: number }>;
+  hiring_trends: Array<{ month: string; jobs: number }>;
+  recent_jobs: Array<{
+    id: number;
+    title: string;
+    department: string;
+    date: string;
+  }>;
+}
+
+export interface CareerAnalyticsData {
+  total_cvs: number;
+  total_preferences: number;
+  cv_activity_trends: Array<{ month: string; cvs: number }>;
+  top_career_categories: Array<{ name: string; value: number }>;
+  summary: {
+    active_profiles: number;
+    market_interest: number;
+    completion_rate: number;
+  };
+}
+
 export interface DetailedAnalyticsData {
   attempts: {
     daily: number;
@@ -1565,11 +1592,23 @@ export const blogApi = {
 
   // AI Features
   generateSummary: (postId: number) =>
-    fetchApi<{ summary: string }>(`/posts/${postId}/ai/summary`, { method: "POST" }),
+    fetchApi<{ success: boolean; message?: string; summary: string }>(`/posts/${postId}/ai/summary`, { method: "POST" }),
   generateStudyQuestions: (postId: number) =>
-    fetchApi<{ questions: string[] }>(`/posts/${postId}/ai/questions`, { method: "POST" }),
+    fetchApi<{ success: boolean; message?: string; questions: string[] }>(`/posts/${postId}/ai/questions`, { method: "POST" }),
   askAI: (postId: number, question: string) =>
-    fetchApi<{ answer: string }>(`/posts/${postId}/ai/ask`, { method: "POST", body: JSON.stringify({ question }) }),
+    fetchApi<{ success: boolean; message?: string; answer: string }>(`/posts/${postId}/ai/ask`, { method: "POST", body: JSON.stringify({ question }) }),
+
+  // AI Content Tools
+  optimizeHeadline: (title: string, content?: string) =>
+    fetchApi<any>("/ai/optimize-headline", { method: "POST", body: JSON.stringify({ title, content }) }),
+  fixGrammar: (content: string) =>
+    fetchApi<any>("/ai/fix-grammar", { method: "POST", body: JSON.stringify({ content }) }),
+  validateContent: (content: string) =>
+    fetchApi<any>("/ai/validate-content", { method: "POST", body: JSON.stringify({ content }) }),
+  enhanceContent: (content: string, tone: string) =>
+    fetchApi<any>("/ai/enhance-content", { method: "POST", body: JSON.stringify({ content, tone }) }),
+  explainQuestion: (data: { question: string, answer: string, options?: any[], level?: string }) =>
+    fetchApi<any>("/ai/explain-question", { method: "POST", body: JSON.stringify(data) }),
 };
 
 // ============ CONTENT VIEWING (SHARED) ============
@@ -1588,6 +1627,7 @@ export const adminApi = {
   getDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
   getStats: () => fetchApi<AdminStatsData>("/admin/stats"),
   getDetailedAnalytics: () => fetchApi<DetailedAnalyticsData>("/admin/detailed-analytics"),
+  getCareerAnalytics: () => fetchApi<CareerAnalyticsData>("/admin/career/analytics"),
   getSettings: () => fetchApi<any>("/admin/settings"),
   updateSettings: (settings: any) => fetchApi<any>("/admin/settings", { method: "PUT", body: JSON.stringify(settings) }),
   resetSettings: () => fetchApi<any>("/admin/settings/reset", { method: "POST" }),
