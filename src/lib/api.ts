@@ -1136,6 +1136,7 @@ export interface ScholarshipType {
   description?: string;
   is_active: boolean;
   telegram_channel_id?: string;
+  telegram_channel_username?: string;
   created_at: string;
 }
 
@@ -1531,6 +1532,7 @@ export interface PostCategory {
   name: string;
   slug: string;
   telegram_channel_id?: string;
+  telegram_channel_username?: string;
 }
 
 // Image upload response interface

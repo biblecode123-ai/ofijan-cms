@@ -33,6 +33,7 @@ export default function BlogCategoriesPage() {
   const [formData, setFormData] = useState({
     name: "",
     telegram_channel_id: "",
+    telegram_channel_username: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -65,6 +66,7 @@ export default function BlogCategoriesPage() {
       await blogApi.createCategory({
         name: formData.name,
         telegram_channel_id: formData.telegram_channel_id,
+        telegram_channel_username: formData.telegram_channel_username,
       });
       toast.success("Category created successfully");
       setIsCreateOpen(false);
@@ -88,6 +90,7 @@ export default function BlogCategoriesPage() {
       await blogApi.updateCategory(selectedCategory.id, {
         name: formData.name,
         telegram_channel_id: formData.telegram_channel_id,
+        telegram_channel_username: formData.telegram_channel_username,
       });
       toast.success("Category updated successfully");
       setIsEditOpen(false);
@@ -116,7 +119,7 @@ export default function BlogCategoriesPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", telegram_channel_id: "" });
+    setFormData({ name: "", telegram_channel_id: "", telegram_channel_username: "" });
     setSelectedCategory(null);
   };
 
@@ -130,6 +133,7 @@ export default function BlogCategoriesPage() {
     setFormData({
       name: category.name,
       telegram_channel_id: category.telegram_channel_id || "",
+      telegram_channel_username: category.telegram_channel_username || "",
     });
     setIsEditOpen(true);
   };
@@ -157,15 +161,28 @@ export default function BlogCategoriesPage() {
     },
     {
       key: "telegram_channel_id",
-      header: "Telegram Channel",
+      header: "Telegram Config",
       render: (item) => (
-        <div className="flex items-center gap-2">
-          {item.telegram_channel_id ? (
+        <div className="flex flex-col gap-1">
+          {item.telegram_channel_id || item.telegram_channel_username ? (
             <>
-              <Send className="h-3 w-3 text-blue-500" />
-              <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                {item.telegram_channel_id}
-              </span>
+              {item.telegram_channel_username && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter w-12">User:</span>
+                  <span className="text-[11px] font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100 flex items-center gap-1">
+                    <Send className="h-2.5 w-2.5" />
+                    @{item.telegram_channel_username}
+                  </span>
+                </div>
+              )}
+              {item.telegram_channel_id && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter w-12">ID:</span>
+                  <span className="text-[11px] font-mono text-slate-600 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
+                    {item.telegram_channel_id}
+                  </span>
+                </div>
+              )}
             </>
           ) : (
             <span className="text-xs text-slate-400 italic">Not configured</span>
@@ -221,22 +238,37 @@ export default function BlogCategoriesPage() {
                 placeholder="e.g. Science, Health, Career"
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-telegram">Telegram Channel ID</Label>
-              <div className="relative">
-                <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  id="create-telegram"
-                  className="pl-10"
-                  value={formData.telegram_channel_id}
-                  onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
-                  placeholder="@your_channel_username"
-                />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="create-telegram-id">Chat ID</Label>
+                <div className="relative">
+                  <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                  <Input
+                    id="create-telegram-id"
+                    className="pl-10 font-mono text-xs"
+                    value={formData.telegram_channel_id}
+                    onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
+                    placeholder="-100..."
+                  />
+                </div>
               </div>
-              <p className="text-[10px] text-slate-500 italic">
-                Format: @channelname or -100xxxxxxxxxx
-              </p>
+              <div className="grid gap-2">
+                <Label htmlFor="create-telegram-user">Username</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-sm">@</span>
+                  <Input
+                    id="create-telegram-user"
+                    className="pl-8 text-xs font-semibold"
+                    value={formData.telegram_channel_username}
+                    onChange={(e) => setFormData({ ...formData, telegram_channel_username: e.target.value })}
+                    placeholder="ofijan_blog"
+                  />
+                </div>
+              </div>
             </div>
+            <p className="text-[10px] text-slate-400 font-medium italic mt-[-4px]">
+              Tip: The Chat ID is required for private channels.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
@@ -267,22 +299,37 @@ export default function BlogCategoriesPage() {
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-telegram">Telegram Channel ID</Label>
-              <div className="relative">
-                <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  id="edit-telegram"
-                  className="pl-10"
-                  value={formData.telegram_channel_id}
-                  onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
-                  placeholder="@your_channel_username"
-                />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-telegram-id">Chat ID</Label>
+                <div className="relative">
+                  <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-300" />
+                  <Input
+                    id="edit-telegram-id"
+                    className="pl-10 font-mono text-xs"
+                    value={formData.telegram_channel_id}
+                    onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
+                    placeholder="-100..."
+                  />
+                </div>
               </div>
-              <p className="text-[10px] text-slate-500 italic">
-                Format: @channelname or -100xxxxxxxxxx
-              </p>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-telegram-user">Username</Label>
+                <div className="relative">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-300 text-sm">@</span>
+                  <Input
+                    id="edit-telegram-user"
+                    className="pl-8 text-xs font-semibold"
+                    value={formData.telegram_channel_username}
+                    onChange={(e) => setFormData({ ...formData, telegram_channel_username: e.target.value })}
+                    placeholder="ofijan_blog"
+                  />
+                </div>
+              </div>
             </div>
+            <p className="text-[10px] text-slate-400 font-medium italic mt-[-4px]">
+              Tip: Numerical Chat ID is recommended for stability.
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>
