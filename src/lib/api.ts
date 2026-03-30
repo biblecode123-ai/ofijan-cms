@@ -1177,7 +1177,6 @@ export interface Scholarship {
   contact_phone?: string;
   education_level?: string;
   is_fully_funded?: boolean;
-  max_applicants?: number;
   image?: string;
   created_at: string;
   updated_at?: string;

@@ -37,7 +37,6 @@ const emptyForm = {
   amount: 0,
   currency: "USD",
   education_level: "",
-  max_applicants: 0,
   contact_email: "",
   contact_phone: "",
   is_fully_funded: false,
@@ -156,7 +155,6 @@ export default function AdminScholarshipsPage() {
       amount: scholarship.amount || 0,
       currency: scholarship.currency || "USD",
       education_level: scholarship.education_level || "",
-      max_applicants: scholarship.max_applicants || 0,
       contact_email: scholarship.contact_email || "",
       contact_phone: scholarship.contact_phone || "",
       is_fully_funded: scholarship.is_fully_funded || false,
@@ -534,20 +532,8 @@ export default function AdminScholarshipsPage() {
         />
       </div>
 
-      {/* Max Applicants + Contact */}
+      {/* Contact Information */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor="max_applicants">Max Applicants</Label>
-          <Input
-            id="max_applicants"
-            type="number"
-            placeholder="0 = unlimited"
-            value={formData.max_applicants}
-            onChange={(e) =>
-              setFormData({ ...formData, max_applicants: Number(e.target.value) })
-            }
-          />
-        </div>
         <div className="grid gap-2">
           <Label htmlFor="contact_email">Contact Email</Label>
           <Input
@@ -560,19 +546,17 @@ export default function AdminScholarshipsPage() {
             }
           />
         </div>
-      </div>
-
-      {/* Contact Phone */}
-      <div className="grid gap-2">
-        <Label htmlFor="contact_phone">Contact Phone</Label>
-        <Input
-          id="contact_phone"
-          placeholder="+251..."
-          value={formData.contact_phone}
-          onChange={(e) =>
-            setFormData({ ...formData, contact_phone: e.target.value })
-          }
-        />
+        <div className="grid gap-2">
+          <Label htmlFor="contact_phone">Contact Phone</Label>
+          <Input
+            id="contact_phone"
+            placeholder="+251..."
+            value={formData.contact_phone}
+            onChange={(e) =>
+              setFormData({ ...formData, contact_phone: e.target.value })
+            }
+          />
+        </div>
       </div>
 
       {/* Image URL */}
