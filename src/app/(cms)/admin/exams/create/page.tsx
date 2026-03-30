@@ -42,6 +42,7 @@ export default function CreateExamPage() {
   });
 
   const [examModes, setExamModes] = useState<ExamMode[]>([]);
+  const [categories, setCategories] = useState<ExamCategory[]>([]);
 
   useEffect(() => {
     fetchData();
@@ -85,9 +86,15 @@ export default function CreateExamPage() {
     }
 
     // If daily-quiz category, require quiz_date
-    const selectedCategory = categories.find(c => c.id === formData.category_id);
-    if (selectedCategory?.slug === "daily-quiz" && !formData.quiz_date) {
+    const selectedCategory = categories.find((c: ExamCategory) => c.id === formData.category_id);
+    if (selectedCategory?.slug === "daily-quiz") {
       toast.error("Please select a quiz date for daily quiz exams.");
+      return;
+    }
+
+    // If Real Exam category, require password
+    if (selectedCategory?.name === "Real Exam" && !formData.password?.trim()) {
+      toast.error("Password is required for Real Exam category.");
       return;
     }
 
@@ -187,7 +194,7 @@ export default function CreateExamPage() {
                       required
                     >
                       <option value={0}>Select a category</option>
-                      {categories.map((cat) => (
+                      {categories.map((cat: ExamCategory) => (
                         <option key={cat.id} value={cat.id}>
                           {cat.name || cat.category_name}
                         </option>
@@ -214,16 +221,22 @@ export default function CreateExamPage() {
                 </div>
 
                 <div className="grid gap-2">
-                  <Label htmlFor="password">Exam Password (Optional)</Label>
+                  <Label htmlFor="password">
+                    Exam Password 
+                    {categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam" && (
+                      <span className="text-red-500">*</span>
+                    )}
+                  </Label>
                   <Input
                     id="password"
                     type="password"
-                    placeholder="Required for real exams"
+                    placeholder={categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam" ? "Required for real exams" : "Optional password"}
                     value={formData.password}
                     onChange={(e) => handleInputChange("password", e.target.value)}
+                    required={categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam"}
                   />
                   <p className="text-xs text-slate-500">
-                    Set a password to restrict access to this exam.
+                    Set a password to restrict access to this exam. Required for Real Exam category.
                   </p>
                 </div>
               </CardContent>
@@ -293,7 +306,7 @@ export default function CreateExamPage() {
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Category</span>
                   <span className="font-medium text-slate-900 text-sm">
-                    {categories.find(c => c.id === formData.category_id)?.category_name || "Not selected"}
+                    {categories.find((c: ExamCategory) => c.id === formData.category_id)?.category_name || "Not selected"}
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
