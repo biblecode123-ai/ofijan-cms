@@ -48,7 +48,7 @@ export function LetterGenerator() {
 
     try {
       setLoading(true);
-      const letter = await userApi.generateApplicationLetter(jobDescription, tone);
+      const { letter } = await userApi.generateApplicationLetter(jobDescription, tone);
       setGeneratedLetter(letter);
       toast.success("Application letter generated!");
     } catch (error) {

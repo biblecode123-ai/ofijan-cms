@@ -466,10 +466,13 @@ export const userApi = {
   saveJobPreferences: (data: any) =>
     fetchApi<any>("/user/job-preferences", { method: "POST", body: JSON.stringify(data) }),
   getJobPreferences: () => fetchApi<any>("/user/job-preferences"),
-  generateApplicationLetter: (jobDescription: string) =>
+  generateApplicationLetter: (jobDescription: string, tone: string = "professional") =>
     fetchApi<{ letter: string }>("/user/generate-application-letter", {
       method: "POST",
-      body: JSON.stringify({ job_description: jobDescription })
+      body: JSON.stringify({ 
+        job_description: jobDescription,
+        tone: tone
+      })
     }),
   refineCvContent: (content: string) =>
     fetchApi<string>("/user/refine-cv-content", {
@@ -822,6 +825,8 @@ export interface Exam {
   has_password?: boolean;
   password?: string; // Only for admin/creation
   is_active: boolean;
+  is_daily_quiz?: boolean;
+  quiz_date?: string;
   total_time: number;
   passing_score?: number;
   created_at: string;
@@ -1172,6 +1177,7 @@ export interface Scholarship {
   contact_phone?: string;
   education_level?: string;
   is_fully_funded?: boolean;
+  max_applicants?: number;
   image?: string;
   created_at: string;
   updated_at?: string;

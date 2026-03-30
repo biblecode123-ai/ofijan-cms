@@ -28,6 +28,7 @@ import {
   Globe,
   Mail,
   Phone,
+  MapPin,
   Layout
 } from "lucide-react";
 import { userApi } from "@/lib/api";
