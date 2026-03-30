@@ -95,6 +95,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Scholarships", href: "/admin/scholarships", icon: List },
               { title: "Create Scholarship", href: "/admin/scholarships/create", icon: PlusCircle },
+              { title: "Scholarship Types", href: "/admin/scholarships/types", icon: List },
               { title: "Scholarship Preference", href: "/admin/scholarships/preferences", icon: Settings },
             ],
           },
@@ -114,6 +115,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Posts", href: "/admin/blog", icon: List },
               { title: "Create Post", href: "/admin/blog/create", icon: PlusCircle },
+              { title: "Manage Categories", href: "/admin/blog/categories", icon: List },
             ],
           },
         ],

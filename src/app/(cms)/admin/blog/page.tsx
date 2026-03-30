@@ -189,7 +189,12 @@ export default function AdminBlogPage() {
       key: "title",
       header: "Title",
       render: (p) => (
-        <div className="font-medium text-slate-900">{p.title}</div>
+        <button 
+          onClick={() => router.push(`/admin/blog/${p.id}`)}
+          className="font-medium text-slate-900 hover:text-primary transition-colors text-left"
+        >
+          {p.title}
+        </button>
       ),
     },
     {
@@ -247,6 +252,7 @@ export default function AdminBlogPage() {
       searchPlaceholder="Search posts..."
       onAdd={() => router.push("/admin/blog/create")}
       addLabel="Create Post"
+      onView={(p) => router.push(`/admin/blog/${p.id}`)}
       onEdit={(p) => router.push(`/admin/blog/${p.id}/edit`)}
       onDelete={handleDelete}
       emptyMessage="No blog posts found"

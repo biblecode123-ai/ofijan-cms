@@ -1135,6 +1135,7 @@ export interface ScholarshipType {
   type_name: string;
   description?: string;
   is_active: boolean;
+  telegram_channel_id?: string;
   created_at: string;
 }
 
@@ -1506,7 +1507,7 @@ export interface Post {
   featured_image?: string;
   additional_images?: string[] | string; // Can be JSON string or array
   category_id: number;
-  category?: PostCategory;
+  categories?: PostCategory[];
   author_id: number;
   author?: Author;
   status: "draft" | "published" | "scheduled";
@@ -1529,6 +1530,7 @@ export interface PostCategory {
   id: number;
   name: string;
   slug: string;
+  telegram_channel_id?: string;
 }
 
 // Image upload response interface
