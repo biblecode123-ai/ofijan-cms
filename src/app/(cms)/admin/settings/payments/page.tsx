@@ -33,7 +33,7 @@ import {
   Plus,
   Settings
 } from "lucide-react";
-import { adminApi } from "@/lib/api";
+import { adminApi, planApi } from "@/lib/api";
 import { toast } from "sonner";
 import Image from "next/image";
 
@@ -126,9 +126,17 @@ export default function PaymentsPage() {
 
   const fetchPaymentPlans = async () => {
     try {
-      const response = await fetch('/api/admin/payment-plans');
-      const plans = await response.json();
-      setPaymentPlans(plans);
+      const response = await planApi.getAdminAll();
+      // The API returns { plans: [...] }
+      if (response && response.plans) {
+        // Map duration_days to duration if needed by the UI
+        const mappedPlans = response.plans.map((p: any) => ({
+          ...p,
+          duration: p.duration_days || p.duration,
+          features: p.features || [] // Ensure features is an array
+        }));
+        setPaymentPlans(mappedPlans);
+      }
     } catch (error) {
       console.error("Failed to fetch payment plans:", error);
       toast.error("Failed to load payment plans.");

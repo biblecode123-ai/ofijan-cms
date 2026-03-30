@@ -20,7 +20,8 @@ import {
   TrendingUp,
   Users,
   Target,
-  Calendar as CalendarIcon
+  Calendar as CalendarIcon,
+  RotateCw
 } from "lucide-react";
 import { studentActivityLogApi, StudentActivityLog } from "@/lib/api";
 import { toast } from "sonner";
@@ -58,6 +59,17 @@ export default function StudentActivitiesPage() {
       }
     } catch (error) {
       console.error("Failed to fetch stats:", error);
+      toast.error("Failed to fetch activity statistics.");
+    }
+  };
+
+  const handleRefresh = async () => {
+    const refreshToast = toast.loading("Refreshing activities...");
+    try {
+      await Promise.all([fetchStats(), fetchActivities(1)]);
+      toast.success("Activities updated", { id: refreshToast });
+    } catch (error) {
+      toast.error("Failed to refresh", { id: refreshToast });
     }
   };
 
@@ -194,11 +206,22 @@ export default function StudentActivitiesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight">Student Activities</h1>
-        <p className="text-muted-foreground">
-          Monitor real-time student participation and platform engagement.
-        </p>
+      <div className="flex flex-row items-center justify-between gap-1">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Student Activities</h1>
+          <p className="text-muted-foreground">
+            Monitor real-time student participation and platform engagement.
+          </p>
+        </div>
+        <Button 
+          variant="outline" 
+          size="sm" 
+          onClick={handleRefresh}
+          className="gap-2 border-slate-200 text-slate-600 hover:bg-slate-50"
+        >
+          <RotateCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          Refresh
+        </Button>
       </div>
 
       {/* Stats Cards */}
