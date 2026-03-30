@@ -124,10 +124,11 @@ export default function AdminBlogPage() {
       setError(null);
 
       const response = await blogApi.getAdminPosts(page, pagination.limit, search);
+      console.log('[Blog] Admin API response:', response);
       
-      if (response && response.data) {
-        // Handle Laravel pagination object
-        const paginationData = response;
+      if (response && response.data && response.data.data) {
+        // Handle Laravel pagination object nested in { success: true, data: { data: [...], current_page: 1, ... } }
+        const paginationData = response.data;
         setPosts(paginationData.data);
         setPagination({
           page: paginationData.current_page,
@@ -135,14 +136,18 @@ export default function AdminBlogPage() {
           total: paginationData.total,
           totalPages: paginationData.last_page,
         });
+      } else if (response && response.data) {
+        // Fallback for simple { success: true, data: [...] }
+        setPosts(Array.isArray(response.data) ? response.data : []);
+        setPagination(prev => ({ ...prev, total: 0, totalPages: 0 }));
       } else {
-        // Fallback for unexpected data format
-        setPosts([]);
+        // Fallback for direct array or other formats
+        setPosts(Array.isArray(response) ? response : []);
         setPagination(prev => ({ ...prev, total: 0, totalPages: 0 }));
       }
     } catch (err: any) {
-      console.error("Failed to fetch posts:", err);
-      setError(err?.message || "Failed to load blog posts. Please try again.");
+      console.error("[Blog] Failed to fetch posts:", err);
+      setError(err?.message || "Failed to load blog posts. The server might be unreachable (502).");
       setPosts([]);
     } finally {
       setLoading(false);

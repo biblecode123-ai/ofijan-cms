@@ -110,23 +110,37 @@ export default function PaymentsPage() {
       const response = await fetch(`/api/admin/payments?${params}`);
       const data = await response.json();
       
-      console.log('API Response:', data); // Debug log
+      console.log('[Payments] API Raw Response:', data); // Debug log
       
-      if (data.data && data.pagination) {
-        setPayments(Array.isArray(data.data) ? data.data : []);
+      // The backend returns { success: true, data: paginateObj } or { payments: [...] }
+      if (data.data && data.data.data) {
+        // Standard Laravel pagination: { data: { data: [...], current_page: 1, ... } }
+        setPayments(data.data.data);
         setPagination({
-          page: data.pagination.current_page,
-          limit: data.pagination.per_page,
-          total: data.pagination.total,
-          totalPages: data.pagination.total_pages
+          page: data.data.current_page,
+          limit: data.data.per_page,
+          total: data.data.total,
+          totalPages: data.data.last_page
         });
+      } else if (data.payments) {
+        // Simple response: { payments: [...] }
+        setPayments(data.payments);
+        setPagination(undefined);
+      } else if (Array.isArray(data)) {
+        // Array response: [...]
+        setPayments(data);
+        setPagination(undefined);
+      } else if (data.data && Array.isArray(data.data)) {
+        // Nested array: { data: [...] }
+        setPayments(data.data);
+        setPagination(undefined);
       } else {
-        // Fallback for non-paginated response
-        setPayments(Array.isArray(data) ? data : []);
+        console.warn("[Payments] Unexpected data format:", data);
+        setPayments([]);
         setPagination(undefined);
       }
     } catch (error) {
-      console.error("Failed to fetch payments:", error);
+      console.error("[Payments] Failed to fetch payments:", error);
       toast.error("Failed to load payment requests.");
       setPayments([]);
       setPagination(undefined);
@@ -138,19 +152,37 @@ export default function PaymentsPage() {
   const fetchPaymentPlans = async () => {
     try {
       const response = await planApi.getAdminAll();
-      // The API returns { plans: [...] }
-      if (response && response.plans) {
+      console.log('[Plans] Admin API response:', response);
+      
+      // The API returns { plans: [...] } or { success: true, data: { plans: [...] } }
+      let plans = [];
+      const res = response as any;
+      if (res && res.plans) {
+        plans = res.plans;
+      } else if (res && res.data && res.data.plans) {
+        plans = res.data.plans;
+      } else if (res && res.data && Array.isArray(res.data)) {
+        plans = res.data;
+      } else if (Array.isArray(res)) {
+        plans = res;
+      }
+      
+      if (plans.length > 0 || (response && response.plans)) {
         // Map duration_days to duration if needed by the UI
-        const mappedPlans = response.plans.map((p: any) => ({
+        const mappedPlans = plans.map((p: any) => ({
           ...p,
           duration: p.duration_days || p.duration,
           features: p.features || [] // Ensure features is an array
         }));
         setPaymentPlans(mappedPlans);
+      } else {
+        console.warn("[Plans] No plans found in response:", response);
       }
-    } catch (error) {
-      console.error("Failed to fetch payment plans:", error);
-      toast.error("Failed to load payment plans.");
+    } catch (error: any) {
+      console.error("[Plans] Failed to fetch payment plans:", error);
+      // Detailed toast for admin
+      const errorMsg = error?.message || "Check backend connectivity";
+      toast.error(`Failed to load payment plans: ${errorMsg}`);
     }
   };
 
