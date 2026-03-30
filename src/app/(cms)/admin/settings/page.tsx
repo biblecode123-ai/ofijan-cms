@@ -27,9 +27,13 @@ import {
   Plus,
   Trash2,
   Pencil,
-  X
+  X,
+  Send,
+  MessageSquare,
+  Repeat,
+  GraduationCap
 } from "lucide-react";
-import { planApi, Plan } from "@/lib/api";
+import { planApi, Plan, blogApi, scholarshipTypeApi, PostCategory, ScholarshipType } from "@/lib/api";
 import { toast } from "sonner";
 
 // Types for settings
@@ -63,6 +67,11 @@ export default function AdminSettingsPage() {
     contact_email: "admin@ofijan.com",
     timezone: "UTC",
     maintenance_mode: false,
+
+    // Telegram Settings
+    telegram_bot_token: "",
+    telegram_bot_username: "",
+    telegram_default_channel_id: "",
   });
 
   const [activeTab, setActiveTab] = useState("guest");
@@ -74,11 +83,53 @@ export default function AdminSettingsPage() {
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Partial<Plan> | null>(null);
 
+  // Telegram Mapping State
+  const [blogCategories, setBlogCategories] = useState<PostCategory[]>([]);
+  const [scholarshipTypes, setScholarshipTypes] = useState<ScholarshipType[]>([]);
+  const [isMappingLoading, setIsMappingLoading] = useState(false);
+
   // Fetch initial data
   useEffect(() => {
     fetchSettings();
     fetchPlans();
+    fetchMappingData();
   }, []);
+
+  const fetchMappingData = async () => {
+    try {
+      setIsMappingLoading(true);
+      const [cats, types] = await Promise.all([
+        blogApi.getCategories(),
+        scholarshipTypeApi.getAll()
+      ]);
+      setBlogCategories(Array.isArray(cats) ? cats : (cats as any)?.data || []);
+      setScholarshipTypes(types);
+    } catch (error) {
+      console.error("Failed to fetch mapping data:", error);
+    } finally {
+      setIsMappingLoading(false);
+    }
+  };
+
+  const handleUpdateCategoryChannel = async (id: number, channelId: string) => {
+    try {
+      await blogApi.updateCategory(id, { telegram_channel_id: channelId });
+      setBlogCategories(prev => prev.map(c => c.id === id ? { ...c, telegram_channel_id: channelId } : c));
+      toast.success("Category channel updated");
+    } catch (error) {
+      toast.error("Failed to update category channel");
+    }
+  };
+
+  const handleUpdateScholarshipChannel = async (id: number, channelId: string) => {
+    try {
+      await scholarshipTypeApi.update(id, { telegram_channel_id: channelId });
+      setScholarshipTypes(prev => prev.map(t => t.id === id ? { ...t, telegram_channel_id: channelId } : t));
+      toast.success("Scholarship type channel updated");
+    } catch (error) {
+      toast.error("Failed to update type channel");
+    }
+  };
 
   const fetchPlans = async () => {
     try {
@@ -181,6 +232,9 @@ export default function AdminSettingsPage() {
         contact_email: "admin@ofijan.com",
         timezone: "UTC",
         maintenance_mode: false,
+        telegram_bot_token: "",
+        telegram_bot_username: "",
+        telegram_default_channel_id: "",
       });
       setMessage({ type: 'success', text: "Settings reset to defaults!" });
       setTimeout(() => setMessage(null), 3000);
@@ -194,6 +248,7 @@ export default function AdminSettingsPage() {
   const tabs = [
     { id: "guest", label: "Guest Access", icon: Users },
     { id: "exam", label: "Exam Settings", icon: BookOpen },
+    { id: "telegram", label: "Telegram", icon: Send },
     { id: "plans", label: "Subscription Plans", icon: CreditCard },
   ];
 
@@ -641,6 +696,162 @@ export default function AdminSettingsPage() {
                 </Card>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Telegram Settings Tab */}
+        {activeTab === "telegram" && (
+          <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
+              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
+                <div className="flex items-center gap-6">
+                  <div className="p-4 bg-sky-500/10 rounded-2xl">
+                    <Send className="h-8 w-8 text-sky-500" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">
+                      Telegram Integration
+                    </CardTitle>
+                    <p className="text-slate-500 font-inter mt-1 font-medium">
+                      Configure your broadcast bot and default routing settings
+                    </p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-10 space-y-12">
+                {/* Bot Credentials Section */}
+                <div className="grid gap-12 lg:grid-cols-2">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Shield className="h-4 w-4 text-sky-500" />
+                      <Label htmlFor="telegram_bot_token" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Bot API Token</Label>
+                    </div>
+                    <Input
+                      id="telegram_bot_token"
+                      type="password"
+                      value={settings.telegram_bot_token || ""}
+                      onChange={(e) => updateSetting('telegram_bot_token', e.target.value)}
+                      placeholder="123456789:ABCDefgh..."
+                      className="h-16 text-lg border-slate-200 focus:border-sky-500/50 focus:ring-sky-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
+                    />
+                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Issued by @BotFather during bot creation</p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Users className="h-4 w-4 text-sky-500" />
+                      <Label htmlFor="telegram_bot_username" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Bot Username</Label>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-5 top-1/2 -translate-y-1/2 text-sky-500 font-black text-xl">@</span>
+                      <Input
+                        id="telegram_bot_username"
+                        value={settings.telegram_bot_username || ""}
+                        onChange={(e) => updateSetting('telegram_bot_username', e.target.value)}
+                        placeholder="YourBotName"
+                        className="h-16 pl-12 text-xl font-bold border-slate-200 focus:border-sky-500/50 focus:ring-sky-500/10 rounded-2xl font-inter shadow-sm bg-slate-50/30"
+                      />
+                    </div>
+                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">The public handle of your automation bot</p>
+                  </div>
+                </div>
+
+                <div className="pt-10 border-t border-slate-100 space-y-4 max-w-xl">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Globe className="h-4 w-4 text-emerald-500" />
+                    <Label htmlFor="telegram_default_channel_id" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Default Broadcast Channel</Label>
+                  </div>
+                  <Input
+                    id="telegram_default_channel_id"
+                    value={settings.telegram_default_channel_id || ""}
+                    onChange={(e) => updateSetting('telegram_default_channel_id', e.target.value)}
+                    placeholder="@ofijan_updates or -100xxxxxxxxxx"
+                    className="h-16 text-xl font-black border-slate-200 focus:border-emerald-500/50 focus:ring-emerald-500/10 rounded-2xl font-inter shadow-sm bg-slate-50/30"
+                  />
+                  <p className="text-xs text-slate-400 font-medium font-inter leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <span className="font-bold text-slate-600 block mb-1">💡 Fallback Routing</span>
+                    New posts will broadcast here if they don't have a specific category-assigned channel.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Quick Category Mapping Section */}
+            <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
+              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-6">
+                    <div className="p-4 bg-indigo-500/10 rounded-2xl">
+                      <Repeat className="h-8 w-8 text-indigo-500" />
+                    </div>
+                    <div>
+                      <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">
+                        Category Mapping
+                      </CardTitle>
+                      <p className="text-slate-500 font-inter mt-1 font-medium">
+                        Assign specific Telegram channels to each content category
+                      </p>
+                    </div>
+                  </div>
+                  <Button variant="outline" size="icon" onClick={fetchMappingData} disabled={isMappingLoading} className="rounded-2xl h-12 w-12 border-slate-200">
+                    <RefreshCw className={`h-5 w-5 ${isMappingLoading ? 'animate-spin' : ''}`} />
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="p-10 space-y-12">
+                {/* Blog Categories Section */}
+                <div className="space-y-6">
+                  <div className="flex items-center gap-3 px-2">
+                    <BookOpen className="h-5 w-5 text-primary" />
+                    <h4 className="text-lg font-bold text-slate-800 font-outfit tracking-tight">Blog Categories</h4>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {blogCategories.map((cat) => (
+                      <div key={cat.id} className="p-6 rounded-3xl border border-slate-100 bg-slate-50/30 hover:border-primary/30 transition-all space-y-4">
+                        <Label className="text-sm font-bold text-slate-700 truncate block">{cat.name}</Label>
+                        <Input
+                          value={cat.telegram_channel_id || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setBlogCategories(prev => prev.map(c => c.id === cat.id ? { ...c, telegram_channel_id: val } : c));
+                          }}
+                          onBlur={(e) => handleUpdateCategoryChannel(cat.id, e.target.value)}
+                          placeholder="@channel"
+                          className="h-10 text-xs border-slate-200 rounded-xl font-mono shadow-sm"
+                        />
+                      </div>
+                    ))}
+                    {blogCategories.length === 0 && !isMappingLoading && <p className="text-sm text-slate-400 italic py-4 col-span-full text-center">No categories found</p>}
+                  </div>
+                </div>
+
+                {/* Scholarship Types Section */}
+                <div className="space-y-6 pt-10 border-t border-slate-100">
+                  <div className="flex items-center gap-3 px-2">
+                    <GraduationCap className="h-5 w-5 text-indigo-500" />
+                    <h4 className="text-lg font-bold text-slate-800 font-outfit tracking-tight">Scholarship Types</h4>
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {scholarshipTypes.map((type) => (
+                      <div key={type.id} className="p-6 rounded-3xl border border-slate-100 bg-slate-50/30 hover:border-indigo-500/30 transition-all space-y-4">
+                        <Label className="text-sm font-bold text-slate-700 truncate block">{type.type_name}</Label>
+                        <Input
+                          value={type.telegram_channel_id || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setScholarshipTypes(prev => prev.map(t => t.id === type.id ? { ...t, telegram_channel_id: val } : t));
+                          }}
+                          onBlur={(e) => handleUpdateScholarshipChannel(type.id, e.target.value)}
+                          placeholder="@channel"
+                          className="h-10 text-xs border-slate-200 rounded-xl font-mono shadow-sm"
+                        />
+                      </div>
+                    ))}
+                    {scholarshipTypes.length === 0 && !isMappingLoading && <p className="text-sm text-slate-400 italic py-4 col-span-full text-center">No scholarship types found</p>}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         )}
       </div>
