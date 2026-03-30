@@ -23,56 +23,19 @@ import {
   Clock,
   FileText,
   CheckCircle,
-  AlertTriangle
+  AlertTriangle,
+  CreditCard,
+  Plus,
+  Trash2,
+  Pencil,
+  X
 } from "lucide-react";
+import { planApi, Plan } from "@/lib/api";
+import { toast } from "sonner";
 
 // Types for settings
 interface SystemSettings {
-  // Guest Access Settings
-  guest_access_enabled: boolean;
-  max_guest_questions: number;
-  guest_exam_access: boolean;
-  guest_exam_time_limit: number;
-
-  // User Registration Settings
-  registration_enabled: boolean;
-  email_verification_required: boolean;
-  auto_approve_users: boolean;
-  default_user_role: string;
-
-  // Exam Settings
-  default_exam_duration: number;
-  max_attempts_per_exam: number;
-  show_correct_answers: boolean;
-  allow_exam_review: boolean;
-  passing_score_threshold: number;
-
-  // Content Settings
-  auto_approve_questions: boolean;
-  question_review_required: boolean;
-  max_daily_questions: number;
-  enable_question_categories: boolean;
-
-  // Notification Settings
-  email_notifications_enabled: boolean;
-  new_user_notification: boolean;
-  exam_completion_notification: boolean;
-  system_maintenance_notification: boolean;
-
-  // Security Settings
-  session_timeout: number;
-  max_login_attempts: number;
-  password_min_length: number;
-  require_strong_password: boolean;
-  enable_two_factor_auth: boolean;
-
-  // Platform Settings
-  platform_name: string;
-  platform_description: string;
-  contact_email: string;
-  timezone: string;
-  maintenance_mode: boolean;
-  maintenance_message: string;
+  [key: string]: any;
 }
 
 export default function AdminSettingsPage() {
@@ -128,18 +91,78 @@ export default function AdminSettingsPage() {
 
   const [activeTab, setActiveTab] = useState("guest");
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  
+  // Subscription plans state
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [isLoadingPlans, setIsLoadingPlans] = useState(false);
+  const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<Partial<Plan> | null>(null);
 
-  // Fetch settings from API
+  // Fetch initial data
   useEffect(() => {
     fetchSettings();
+    fetchPlans();
   }, []);
+
+  const fetchPlans = async () => {
+    try {
+      setIsLoadingPlans(true);
+      const response = await planApi.getAdminAll();
+      if (response && response.plans) {
+        setPlans(response.plans);
+      }
+    } catch (error) {
+      console.error("Failed to fetch plans:", error);
+    } finally {
+      setIsLoadingPlans(false);
+    }
+  };
+
+  const handleSavePlan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPlan) return;
+
+    try {
+      if (editingPlan.id) {
+        await planApi.update(editingPlan.id, editingPlan);
+        toast.success("Plan updated successfully");
+      } else {
+        await planApi.create(editingPlan);
+        toast.success("Plan created successfully");
+      }
+      setIsPlanDialogOpen(false);
+      setEditingPlan(null);
+      fetchPlans();
+    } catch (error: any) {
+      toast.error(error.message || "Failed to save plan");
+    }
+  };
+
+  const handleDeletePlan = async (id: number) => {
+    if (!confirm("Are you sure you want to delete this plan?")) return;
+    try {
+      await planApi.delete(id);
+      toast.success("Plan deleted successfully");
+      fetchPlans();
+    } catch (error: any) {
+      toast.error(error.message || "Failed to delete plan");
+    }
+  };
 
   const fetchSettings = async () => {
     try {
       setLoading(true);
-      const response = await adminApi.getSettings();
-      if (response && typeof response === 'object') {
-        setSettings(response);
+      const data = await adminApi.getSettings();
+      if (data && typeof data === 'object') {
+        // Convert string values to appropriate types if needed
+        const processedSettings: SystemSettings = {};
+        Object.entries(data).forEach(([key, value]) => {
+          if (value === 'true' || value === '1') processedSettings[key] = true;
+          else if (value === 'false' || value === '0') processedSettings[key] = false;
+          else if (!isNaN(Number(value)) && typeof value === 'string' && value.trim() !== '') processedSettings[key] = Number(value);
+          else processedSettings[key] = value;
+        });
+        setSettings(prev => ({ ...prev, ...processedSettings }));
       }
     } catch (error) {
       console.error("Failed to fetch settings:", error);
@@ -212,12 +235,8 @@ export default function AdminSettingsPage() {
 
   const tabs = [
     { id: "guest", label: "Guest Access", icon: Users },
-    { id: "registration", label: "Registration", icon: Shield },
     { id: "exam", label: "Exam Settings", icon: BookOpen },
-    { id: "content", label: "Content", icon: FileText },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "security", label: "Security", icon: Shield },
-    { id: "platform", label: "Platform", icon: Globe },
+    { id: "plans", label: "Subscription Plans", icon: CreditCard },
   ];
 
   if (loading) {
@@ -370,464 +389,186 @@ export default function AdminSettingsPage() {
           </Card>
         )}
 
-        {/* Registration Settings */}
-        {activeTab === "registration" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                User Registration Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Control how new users register and join your platform
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="registration_enabled">Enable User Registration</Label>
-                  <p className="text-sm text-slate-500">Allow new users to create accounts</p>
-                </div>
-                <Switch
-                  id="registration_enabled"
-                  checked={settings.registration_enabled}
-                  onCheckedChange={(checked) => updateSetting('registration_enabled', checked)}
-                />
+        {/* Subscription Plans Tab */}
+        {activeTab === "plans" && (
+          <div className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-medium text-slate-900 font-inter">Manage Subscription Plans</h3>
+                <p className="text-sm text-slate-500 font-inter">Create and modify payment plans for students</p>
               </div>
+              <Button 
+                onClick={() => {
+                  setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
+                  setIsPlanDialogOpen(true);
+                }}
+                className="bg-primary hover:bg-primary/90 text-white font-medium px-4 py-2 rounded-lg transition-all duration-200 flex items-center gap-2 shadow-sm"
+              >
+                <Plus className="h-4 w-4" />
+                Add New Plan
+              </Button>
+            </div>
 
-              {settings.registration_enabled && (
-                <>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label htmlFor="email_verification_required">Require Email Verification</Label>
-                      <p className="text-sm text-slate-500">Users must verify email before accessing</p>
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {plans.map((plan) => (
+                <Card key={plan.id} className={`group border-slate-200 hover:border-primary/30 hover:shadow-md transition-all duration-300 ${!plan.is_active ? 'opacity-70 bg-slate-50' : 'bg-white'}`}>
+                  <CardHeader className="pb-3 px-6 pt-6">
+                    <div className="flex items-center justify-between mb-3">
+                       <Badge className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide uppercase ${
+                         plan.is_active 
+                           ? "bg-emerald-100 text-emerald-700 border-emerald-200" 
+                           : "bg-slate-100 text-slate-600 border-slate-200"
+                       }`}>
+                        {plan.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-primary hover:bg-primary/5 rounded-full" onClick={() => {
+                          setEditingPlan(plan);
+                          setIsPlanDialogOpen(true);
+                        }}>
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full" onClick={() => handleDeletePlan(plan.id)}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
                     </div>
-                    <Switch
-                      id="email_verification_required"
-                      checked={settings.email_verification_required}
-                      onCheckedChange={(checked) => updateSetting('email_verification_required', checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label htmlFor="auto_approve_users">Auto-approve New Users</Label>
-                      <p className="text-sm text-slate-500">Automatically approve new registrations</p>
+                    <CardTitle className="text-xl font-bold text-slate-900 font-outfit">{plan.name}</CardTitle>
+                    <div className="mt-2 flex items-baseline gap-1.5">
+                      <span className="text-3xl font-extrabold text-primary font-inter leading-none">${plan.price}</span>
+                      <span className="text-sm font-medium text-slate-500 font-inter">/ {plan.duration_days} days</span>
                     </div>
-                    <Switch
-                      id="auto_approve_users"
-                      checked={settings.auto_approve_users}
-                      onCheckedChange={(checked) => updateSetting('auto_approve_users', checked)}
-                    />
+                  </CardHeader>
+                  <CardContent className="px-6 pb-6 pt-0">
+                    <p className="text-sm leading-relaxed text-slate-600 mb-6 h-12 overflow-hidden line-clamp-2 font-inter">
+                      {plan.description || "Premium access to all platform features and exams."}
+                    </p>
+                    <div className="pt-4 border-t border-slate-100 flex justify-between items-center text-[13px] font-medium text-slate-500">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5" />
+                        {plan.duration_days} Days
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />
+                        Full Access
+                      </span>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+              {plans.length === 0 && !isLoadingPlans && (
+                <div className="col-span-full py-20 text-center bg-slate-50/50 rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center">
+                  <div className="h-16 w-16 bg-white rounded-full shadow-sm flex items-center justify-center mb-4 border border-slate-100">
+                    <CreditCard className="h-8 w-8 text-slate-300" />
                   </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="default_user_role">Default User Role</Label>
-                    <Select
-                      value={settings.default_user_role}
-                      onValueChange={(value) => updateSetting('default_user_role', value)}
-                    >
-                      <SelectTrigger className="w-full sm:w-64">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="student">Student</SelectItem>
-                        <SelectItem value="encoder">Encoder</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-sm text-slate-500">Default role assigned to new users</p>
-                  </div>
-                </>
+                  <h4 className="text-lg font-semibold text-slate-800 font-outfit">No Subscription Plans</h4>
+                  <p className="text-slate-500 max-w-xs mx-auto mb-6 font-inter">Get started by creating your first subscription tier for students.</p>
+                  <Button 
+                    onClick={() => {
+                      setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
+                      setIsPlanDialogOpen(true);
+                    }}
+                    variant="outline"
+                    className="border-primary/20 hover:border-primary/40 text-primary"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Plan
+                  </Button>
+                </div>
               )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Exam Settings */}
-        {activeTab === "exam" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5" />
-                Exam Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Configure exam behavior and default settings
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="default_exam_duration">Default Exam Duration (minutes)</Label>
-                <Input
-                  id="default_exam_duration"
-                  type="number"
-                  min="5"
-                  max="300"
-                  value={settings.default_exam_duration}
-                  onChange={(e) => updateSetting('default_exam_duration', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Default time limit for new exams</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="max_attempts_per_exam">Maximum Attempts Per Exam</Label>
-                <Input
-                  id="max_attempts_per_exam"
-                  type="number"
-                  min="1"
-                  max="10"
-                  value={settings.max_attempts_per_exam}
-                  onChange={(e) => updateSetting('max_attempts_per_exam', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Maximum times a user can attempt the same exam</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="passing_score_threshold">Passing Score Threshold (%)</Label>
-                <Input
-                  id="passing_score_threshold"
-                  type="number"
-                  min="0"
-                  max="100"
-                  value={settings.passing_score_threshold}
-                  onChange={(e) => updateSetting('passing_score_threshold', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Minimum score required to pass an exam</p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="show_correct_answers">Show Correct Answers</Label>
-                    <p className="text-sm text-slate-500">Display correct answers after exam completion</p>
-                  </div>
-                  <Switch
-                    id="show_correct_answers"
-                    checked={settings.show_correct_answers}
-                    onCheckedChange={(checked) => updateSetting('show_correct_answers', checked)}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="allow_exam_review">Allow Exam Review</Label>
-                    <p className="text-sm text-slate-500">Let users review completed exams</p>
-                  </div>
-                  <Switch
-                    id="allow_exam_review"
-                    checked={settings.allow_exam_review}
-                    onCheckedChange={(checked) => updateSetting('allow_exam_review', checked)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Content Settings */}
-        {activeTab === "content" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <FileText className="h-5 w-5" />
-                Content Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Manage content creation and approval workflows
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="auto_approve_questions">Auto-approve Questions</Label>
-                  <p className="text-sm text-slate-500">Automatically approve new questions</p>
-                </div>
-                <Switch
-                  id="auto_approve_questions"
-                  checked={settings.auto_approve_questions}
-                  onCheckedChange={(checked) => updateSetting('auto_approve_questions', checked)}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="question_review_required">Require Question Review</Label>
-                  <p className="text-sm text-slate-500">All questions must be reviewed before publishing</p>
-                </div>
-                <Switch
-                  id="question_review_required"
-                  checked={settings.question_review_required}
-                  onCheckedChange={(checked) => updateSetting('question_review_required', checked)}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="max_daily_questions">Maximum Daily Questions per Encoder</Label>
-                <Input
-                  id="max_daily_questions"
-                  type="number"
-                  min="1"
-                  max="500"
-                  value={settings.max_daily_questions}
-                  onChange={(e) => updateSetting('max_daily_questions', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Limit questions an encoder can create per day</p>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="enable_question_categories">Enable Question Categories</Label>
-                  <p className="text-sm text-slate-500">Allow categorization of questions</p>
-                </div>
-                <Switch
-                  id="enable_question_categories"
-                  checked={settings.enable_question_categories}
-                  onCheckedChange={(checked) => updateSetting('enable_question_categories', checked)}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Notification Settings */}
-        {activeTab === "notifications" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Bell className="h-5 w-5" />
-                Notification Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Configure email notifications and alerts
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <Label htmlFor="email_notifications_enabled">Enable Email Notifications</Label>
-                  <p className="text-sm text-slate-500">Send email notifications to users</p>
-                </div>
-                <Switch
-                  id="email_notifications_enabled"
-                  checked={settings.email_notifications_enabled}
-                  onCheckedChange={(checked) => updateSetting('email_notifications_enabled', checked)}
-                />
-              </div>
-
-              {settings.email_notifications_enabled && (
-                <>
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label htmlFor="new_user_notification">New User Notifications</Label>
-                      <p className="text-sm text-slate-500">Notify admins of new user registrations</p>
+            </div>
+            
+            {/* Plan Modal Overlay */}
+            {isPlanDialogOpen && editingPlan && (
+              <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+                <Card className="w-full max-w-lg shadow-2xl border-none overflow-hidden animate-in zoom-in-95 duration-200">
+                  <CardHeader className="bg-slate-50 border-b border-slate-100 px-6 py-4">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-xl font-bold text-slate-900 font-outfit">
+                        {editingPlan.id ? 'Edit Plan' : 'Create New Plan'}
+                      </CardTitle>
+                      <Button variant="ghost" size="icon" className="rounded-full hover:bg-slate-200" onClick={() => setIsPlanDialogOpen(false)}>
+                        <X className="h-4 w-4 text-slate-500" />
+                      </Button>
                     </div>
-                    <Switch
-                      id="new_user_notification"
-                      checked={settings.new_user_notification}
-                      onCheckedChange={(checked) => updateSetting('new_user_notification', checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label htmlFor="exam_completion_notification">Exam Completion Notifications</Label>
-                      <p className="text-sm text-slate-500">Notify users of exam completions</p>
+                  </CardHeader>
+                  <form onSubmit={handleSavePlan}>
+                    <CardContent className="p-6 space-y-5">
+                      <div className="space-y-2">
+                        <Label htmlFor="plan_name" className="text-sm font-semibold text-slate-700">Plan Name</Label>
+                        <Input 
+                          id="plan_name" 
+                          value={editingPlan.name} 
+                          onChange={(e) => setEditingPlan({...editingPlan, name: e.target.value})}
+                          required
+                          placeholder="e.g., Ultimate Pro"
+                          className="h-11 border-slate-200 focus:border-primary/40 focus:ring-primary/10 transition-all rounded-lg"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="plan_price" className="text-sm font-semibold text-slate-700">Price ($)</Label>
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
+                            <Input 
+                              id="plan_price" 
+                              type="number"
+                              step="0.01"
+                              value={editingPlan.price} 
+                              onChange={(e) => setEditingPlan({...editingPlan, price: parseFloat(e.target.value)})}
+                              required
+                              className="pl-7 h-11 border-slate-200 focus:border-primary/40 focus:ring-primary/10 transition-all rounded-lg"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="plan_duration" className="text-sm font-semibold text-slate-700">Duration (days)</Label>
+                          <Input 
+                            id="plan_duration" 
+                            type="number"
+                            value={editingPlan.duration_days} 
+                            onChange={(e) => setEditingPlan({...editingPlan, duration_days: parseInt(e.target.value)})}
+                            required
+                            className="h-11 border-slate-200 focus:border-primary/40 focus:ring-primary/10 transition-all rounded-lg"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="plan_desc" className="text-sm font-semibold text-slate-700">Description</Label>
+                        <Textarea 
+                          id="plan_desc" 
+                          value={editingPlan.description} 
+                          onChange={(e) => setEditingPlan({...editingPlan, description: e.target.value})}
+                          rows={3}
+                          placeholder="List features included in this plan..."
+                          className="border-slate-200 focus:border-primary/40 focus:ring-primary/10 transition-all rounded-lg resize-none"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between pt-2 px-1">
+                        <div className="space-y-0.5">
+                          <Label htmlFor="plan_active" className="text-sm font-semibold text-slate-900">Active Status</Label>
+                          <p className="text-xs text-slate-500">Enable or disable this plan for new registrations</p>
+                        </div>
+                        <Switch 
+                          id="plan_active" 
+                          checked={editingPlan.is_active} 
+                          onCheckedChange={(checked) => setEditingPlan({...editingPlan, is_active: checked})}
+                          className="data-[state=checked]:bg-emerald-500"
+                        />
+                      </div>
+                    </CardContent>
+                    <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+                      <Button type="button" variant="ghost" onClick={() => setIsPlanDialogOpen(false)} className="text-slate-600 font-medium">Cancel</Button>
+                      <Button type="submit" className="bg-primary hover:bg-primary/90 text-white font-semibold px-6 rounded-lg min-w-[100px]">
+                        {editingPlan.id ? 'Save Changes' : 'Create Plan'}
+                      </Button>
                     </div>
-                    <Switch
-                      id="exam_completion_notification"
-                      checked={settings.exam_completion_notification}
-                      onCheckedChange={(checked) => updateSetting('exam_completion_notification', checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div className="space-y-1">
-                      <Label htmlFor="system_maintenance_notification">Maintenance Notifications</Label>
-                      <p className="text-sm text-slate-500">Notify users of system maintenance</p>
-                    </div>
-                    <Switch
-                      id="system_maintenance_notification"
-                      checked={settings.system_maintenance_notification}
-                      onCheckedChange={(checked) => updateSetting('system_maintenance_notification', checked)}
-                    />
-                  </div>
-                </>
-              )}
-            </CardContent>
-          </Card>
+                  </form>
+                </Card>
+              </div>
+            )}
+          </div>
         )}
-
-        {/* Security Settings */}
-        {activeTab === "security" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Shield className="h-5 w-5" />
-                Security Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Configure security policies and authentication
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="session_timeout">Session Timeout (minutes)</Label>
-                <Input
-                  id="session_timeout"
-                  type="number"
-                  min="5"
-                  max="480"
-                  value={settings.session_timeout}
-                  onChange={(e) => updateSetting('session_timeout', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">User session duration before automatic logout</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="max_login_attempts">Maximum Login Attempts</Label>
-                <Input
-                  id="max_login_attempts"
-                  type="number"
-                  min="3"
-                  max="10"
-                  value={settings.max_login_attempts}
-                  onChange={(e) => updateSetting('max_login_attempts', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Maximum failed login attempts before lockout</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password_min_length">Minimum Password Length</Label>
-                <Input
-                  id="password_min_length"
-                  type="number"
-                  min="6"
-                  max="50"
-                  value={settings.password_min_length}
-                  onChange={(e) => updateSetting('password_min_length', parseInt(e.target.value))}
-                  className="w-full sm:w-64"
-                />
-                <p className="text-sm text-slate-500">Minimum characters required for passwords</p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="require_strong_password">Require Strong Passwords</Label>
-                    <p className="text-sm text-slate-500">Enforce password complexity requirements</p>
-                  </div>
-                  <Switch
-                    id="require_strong_password"
-                    checked={settings.require_strong_password}
-                    onCheckedChange={(checked) => updateSetting('require_strong_password', checked)}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="enable_two_factor_auth">Enable Two-Factor Authentication</Label>
-                    <p className="text-sm text-slate-500">Allow users to enable 2FA for added security</p>
-                  </div>
-                  <Switch
-                    id="enable_two_factor_auth"
-                    checked={settings.enable_two_factor_auth}
-                  onCheckedChange={(checked) => updateSetting('enable_two_factor_auth', checked)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Platform Settings */}
-        {activeTab === "platform" && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Globe className="h-5 w-5" />
-                Platform Settings
-              </CardTitle>
-              <p className="text-sm text-slate-500">
-                Configure platform information and maintenance mode
-              </p>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="platform_name">Platform Name</Label>
-                <Input
-                  id="platform_name"
-                  value={settings.platform_name}
-                  onChange={(e) => updateSetting('platform_name', e.target.value)}
-                  className="w-full sm:w-96"
-                />
-                <p className="text-sm text-slate-500">Name of your platform displayed to users</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="platform_description">Platform Description</Label>
-                <Textarea
-                  id="platform_description"
-                  value={settings.platform_description}
-                  onChange={(e) => updateSetting('platform_description', e.target.value)}
-                  className="w-full sm:w-96"
-                  rows={3}
-                />
-                <p className="text-sm text-slate-500">Brief description of your platform</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="contact_email">Contact Email</Label>
-                <Input
-                  id="contact_email"
-                  type="email"
-                  value={settings.contact_email}
-                  onChange={(e) => updateSetting('contact_email', e.target.value)}
-                  className="w-full sm:w-96"
-                />
-                <p className="text-sm text-slate-500">Contact email for support and inquiries</p>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="timezone">Timezone</Label>
-                <Select
-                  value={settings.timezone}
-                  onValueChange={(value) => updateSetting('timezone', value)}
-                >
-                  <SelectTrigger className="w-full sm:w-64">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="UTC">UTC</SelectItem>
-                    <SelectItem value="America/New_York">Eastern Time (ET)</SelectItem>
-                    <SelectItem value="America/Chicago">Central Time (CT)</SelectItem>
-                    <SelectItem value="America/Denver">Mountain Time (MT)</SelectItem>
-                    <SelectItem value="America/Los_Angeles">Pacific Time (PT)</SelectItem>
-                    <SelectItem value="Europe/London">London (GMT)</SelectItem>
-                    <SelectItem value="Europe/Paris">Paris (CET)</SelectItem>
-                    <SelectItem value="Asia/Tokyo">Tokyo (JST)</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-sm text-slate-500">Platform default timezone</p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <Label htmlFor="maintenance_mode">Maintenance Mode</Label>
-                    <p className="text-sm text-slate-500">Put platform in maintenance mode</p>
-                  </div>
-                  <Switch
-                    id="maintenance_mode"
-                    checked={settings.maintenance_mode}
-                    onCheckedChange={(checked) => updateSetting('maintenance_mode', checked)}
-                  />
-                </div>
 
                 {settings.maintenance_mode && (
                   <div className="space-y-2">

@@ -216,13 +216,15 @@ export default function AdminTopicsPage() {
       let topicsData: TopicDisplayData[] = [];
 
       try {
-        // Use the new backend analytics endpoint instead of manual aggregation
-        const [analyticsData, categoriesData] = await Promise.all([
-          questionApi.getQuestionsByTopicAnalytics(100, true), // Changed from 1000 to 100
+        // Fetch topic analytics + grouped stats (for exam/category linkage) + categories
+        const [analyticsData, groupedData, categoriesData] = await Promise.all([
+          questionApi.getQuestionsByTopicAnalytics(100, true),
+          topicApi.getGroupedWithStats().catch(() => []),
           categoryApi.getAll(),
         ]);
 
         const analyticsList = Array.isArray(analyticsData) ? analyticsData : (analyticsData as any)?.data || [];
+        const groupedList = Array.isArray(groupedData) ? groupedData : (groupedData as any)?.data || [];
         const allCategories = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
 
         const categoryMap = new Map<number, string>();
@@ -230,10 +232,18 @@ export default function AdminTopicsPage() {
           categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
         }
 
+        // Build a lookup from grouped stats so we can merge exam_categories and total_exams
+        const groupedMap = new Map<number, any>();
+        for (const g of groupedList) {
+          const gId = g.id || g.topic_id;
+          groupedMap.set(gId, g);
+        }
+
         topicsData = analyticsList.map((t: any) => {
           const topicId = t.id || t.topic_id;
           const totalQuestions = t.question_count || 0;
           const categoryId = t.category?.id || 0;
+          const grouped = groupedMap.get(topicId);
 
           return {
             id: topicId,
@@ -241,24 +251,23 @@ export default function AdminTopicsPage() {
             topic_name: t.topic_name || "Unknown Topic",
             category_id: categoryId,
             category_name: t.category?.category_name || categoryMap.get(categoryId) || "Uncategorized",
-            difficulty: "medium",
+            difficulty: grouped?.difficulty || "medium",
             is_active: t.is_active ?? true,
             total_questions: totalQuestions,
-            approved_questions: totalQuestions,
-            pending_questions: 0,
-            total_exams: t.exam_usage_count || 0,
-            avg_exam_duration: 30, // Default for new exams
-            avg_points: 1,
-            // Use popularity score directly from backend
-            popularity_score: t.popularity_score || 0,
-            exam_categories: [],
-            question_types: [],
+            approved_questions: grouped?.approved_questions ?? totalQuestions,
+            pending_questions: grouped?.pending_questions ?? 0,
+            total_exams: grouped?.total_exams || t.exam_usage_count || 0,
+            avg_exam_duration: grouped?.avg_exam_duration || 30,
+            avg_points: grouped?.avg_points || 1,
+            popularity_score: t.popularity_score || grouped?.popularity_score || 0,
+            exam_categories: grouped?.exam_categories || [],
+            question_types: grouped?.question_types || [],
             tags: t.tags || [],
             learning_objectives_count: t.learning_objectives_count || 0,
             recent_activity: t.recent_activity || 0,
-            exam_usage_count: t.exam_usage_count || 0,
-            student_attempts: 0,
-            difficulty_distribution: t.difficulty_distribution || {
+            exam_usage_count: grouped?.total_exams || t.exam_usage_count || 0,
+            student_attempts: grouped?.student_attempts || 0,
+            difficulty_distribution: t.difficulty_distribution || grouped?.difficulty_distribution || {
               easy: Math.floor(totalQuestions * 0.4),
               medium: Math.floor(totalQuestions * 0.4),
               hard: Math.floor(totalQuestions * 0.2),
@@ -633,20 +642,40 @@ export default function AdminTopicsPage() {
             <Badge variant="outline" className="text-[10px] h-4 uppercase font-bold tracking-wider bg-slate-50">
               {topic.difficulty}
             </Badge>
-            {topic.category_name !== "Uncategorized" && (
-              <span className="text-xs text-slate-500">{topic.category_name}</span>
-            )}
           </div>
         </div>
       ),
     },
     {
+      key: "category_name",
+      header: "Category",
+      render: (topic) => (
+        <div className="min-w-[100px]">
+          {topic.category_name && topic.category_name !== "Uncategorized" ? (
+            <Badge 
+              variant="outline" 
+              className="text-xs font-semibold bg-purple-50 text-[#594fb6] border-purple-200 hover:bg-purple-100 transition-colors cursor-pointer"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleCategoryFilter(topic.category_id);
+              }}
+            >
+              <Layers className="h-3 w-3 mr-1" />
+              {topic.category_name}
+            </Badge>
+          ) : (
+            <span className="text-xs text-slate-400 italic">Uncategorized</span>
+          )}
+        </div>
+      ),
+    },
+    {
       key: "total_questions",
-      header: "Question Nature",
+      header: "Questions",
       render: (topic) => (
         <div className="space-y-1.5 min-w-[120px]">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-500 font-medium">Total: {topic.total_questions}</span>
+            <span className="text-slate-700 font-semibold">{topic.total_questions} total</span>
           </div>
           <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
             <div 
@@ -670,6 +699,46 @@ export default function AdminTopicsPage() {
             <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-yellow-500"/> {topic.difficulty_distribution?.medium || 0}M</span>
             <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-red-500"/> {topic.difficulty_distribution?.hard || 0}H</span>
           </div>
+        </div>
+      ),
+    },
+    {
+      key: "total_exams",
+      header: "Exam Usage",
+      render: (topic) => (
+        <div className="min-w-[150px] space-y-2">
+          {topic.total_exams > 0 ? (
+            <>
+              <div className="flex items-center gap-1.5">
+                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-blue-50 text-blue-600">
+                  <FileText className="h-3.5 w-3.5" />
+                </div>
+                <span className="text-sm font-bold text-slate-800">{topic.total_exams}</span>
+                <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Exam{topic.total_exams !== 1 ? 's' : ''}</span>
+              </div>
+              
+              {topic.exam_categories && topic.exam_categories.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {topic.exam_categories.map((cat, idx) => (
+                    <Badge 
+                      key={idx} 
+                      variant="outline" 
+                      className="text-[9px] px-1.5 py-0 h-4 bg-slate-50 text-slate-500 border border-slate-200"
+                    >
+                      {cat}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center gap-1.5 text-slate-400">
+              <div className="flex items-center justify-center h-6 w-6 rounded-full bg-slate-50">
+                <FileText className="h-3.5 w-3.5" />
+              </div>
+              <span className="text-xs italic">No usage found</span>
+            </div>
+          )}
         </div>
       ),
     },

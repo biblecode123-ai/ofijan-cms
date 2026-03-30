@@ -1559,6 +1559,19 @@ async function uploadImageFile(file: File): Promise<ImageUploadResponse> {
   return data.data || data;
 }
 
+
+export interface AISummaryResponse {
+  summary: string;
+}
+
+export interface AIQuestionsResponse {
+  questions: any[];
+}
+
+export interface AIAnswerResponse {
+  answer: string;
+}
+
 export const blogApi = {
   // Posts
   getPosts: () => fetchApi<Post[]>("/posts"),
@@ -1819,6 +1832,31 @@ export const leaderboardApi = {
   },
 };
 
+
+// ============ SUBSCRIPTION PLANS ============
+
+export interface Plan {
+  id: number;
+  name: string;
+  price: number;
+  duration_days: number;
+  description?: string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const planApi = {
+  getAll: () => fetchApi<{ plans: Plan[] }>("/plans"),
+  getAdminAll: () => fetchApi<{ plans: Plan[] }>("/admin/plans"),
+  getById: (id: number) => fetchApi<Plan>(`/plans/${id}`),
+  create: (data: Partial<Plan>) =>
+    fetchApi<Plan>("/admin/plans", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Plan>) =>
+    fetchApi<Plan>(`/admin/plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/admin/plans/${id}`, { method: "DELETE" }),
+};
+
 // Export default
 export default {
   user: userApi,
@@ -1843,4 +1881,5 @@ export default {
   admin: adminApi,
   encoder: encoderApi,
   milestone: milestoneApi,
+  plan: planApi,
 };

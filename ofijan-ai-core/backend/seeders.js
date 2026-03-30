@@ -256,8 +256,98 @@ const additionalPaymentRequests = [
 // Combine all payment requests
 const allPaymentRequests = [...paymentRequestsSeeder, ...additionalPaymentRequests];
 
+// Scholarship Types Seeder
+const scholarshipTypesSeeder = [
+    { id: 1, type_name: "Full Tuition Scholarship", description: "Covers 100% of tuition fees" },
+    { id: 2, type_name: "Partial Tuition Scholarship", description: "Covers 25-75% of tuition fees" },
+    { id: 3, type_name: "Research Grant", description: "Funding for specific research projects" },
+    { id: 4, type_name: "Accommodation Grant", description: "Covers housing and living expenses" },
+    { id: 5, type_name: "Merit-based Award", description: "Awarded based on academic excellence" },
+    { id: 6, type_name: "Need-based Financial Aid", description: "Awarded based on financial circunstancias" }
+];
+
+// Scholarship Preferences Seeder
+const scholarshipPreferencesSeeder = [
+    {
+        id: 1,
+        student_id: 101,
+        scholarship_type_id: 1,
+        preferred_education_level: "undergraduate",
+        preferred_location: "United States",
+        preferred_currency: "$",
+        preferred_amount_min: 20000,
+        preferred_amount_max: 50000,
+        preferred_deadline_range: "within_3_months",
+        auto_apply_enabled: true,
+        created_at: new Date(Date.now() - 86400000 * 2).toISOString(),
+        student: { id: 101, name: "Samuel Tadesse", email: "samuel@example.com" },
+        scholarship_type: scholarshipTypesSeeder[0]
+    },
+    {
+        id: 2,
+        student_id: 102,
+        scholarship_type_id: 2,
+        preferred_education_level: "postgraduate",
+        preferred_location: "Germany",
+        preferred_currency: "€",
+        preferred_amount_min: 5000,
+        preferred_amount_max: 15000,
+        preferred_deadline_range: "within_6_months",
+        auto_apply_enabled: false,
+        created_at: new Date(Date.now() - 86400000 * 5).toISOString(),
+        student: { id: 102, name: "Helen Gebre", email: "helen@example.com" },
+        scholarship_type: scholarshipTypesSeeder[1]
+    },
+    {
+        id: 3,
+        student_id: 103,
+        scholarship_type_id: 3,
+        preferred_education_level: "postgraduate",
+        preferred_location: "Canada",
+        preferred_currency: "$",
+        preferred_amount_min: 10000,
+        preferred_amount_max: 30000,
+        preferred_deadline_range: "flexible",
+        auto_apply_enabled: true,
+        created_at: new Date(Date.now() - 3600000 * 4).toISOString(),
+        student: { id: 103, name: "Yonas Alemu", email: "yonas@example.com" },
+        scholarship_type: scholarshipTypesSeeder[2]
+    },
+    {
+        id: 4,
+        student_id: 104,
+        scholarship_type_id: 5,
+        preferred_education_level: "undergraduate",
+        preferred_location: "China",
+        preferred_currency: "¥",
+        preferred_amount_min: 30000,
+        preferred_amount_max: 60000,
+        preferred_deadline_range: "within_1_month",
+        auto_apply_enabled: true,
+        created_at: new Date(Date.now() - 1800000).toISOString(),
+        student: { id: 104, name: "Marta Belay", email: "marta.b@example.com" },
+        scholarship_type: scholarshipTypesSeeder[4]
+    },
+    {
+        id: 5,
+        student_id: 105,
+        scholarship_type_id: 1,
+        preferred_education_level: "high_school",
+        preferred_location: "Turkey",
+        preferred_currency: "$",
+        preferred_amount_min: 2000,
+        preferred_amount_max: 10000,
+        preferred_deadline_range: "within_3_months",
+        auto_apply_enabled: false,
+        created_at: new Date(Date.now() - 86400000 * 10).toISOString(),
+        student: { id: 105, name: "Daniel Kassahun", email: "daniel@example.com" },
+        scholarship_type: scholarshipTypesSeeder[0]
+    }
+];
+
 // Seeder functions
 const seedPaymentPlans = () => {
+
     console.log('🌱 Seeding payment plans...');
     return paymentPlansSeeder;
 };
@@ -281,9 +371,15 @@ module.exports = {
     paymentRequestsSeeder,
     additionalPaymentRequests,
     allPaymentRequests,
+    scholarshipTypesSeeder,
+    scholarshipPreferencesSeeder,
     seedPaymentPlans,
     seedPaymentRequests,
-    seedAllPaymentData
+    seedAllPaymentData,
+    seedAllScholarshipData: () => ({
+        scholarshipTypes: scholarshipTypesSeeder,
+        scholarshipPreferences: scholarshipPreferencesSeeder
+    })
 };
 
 // If running directly, output the seed data

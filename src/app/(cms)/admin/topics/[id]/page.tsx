@@ -148,6 +148,11 @@ export default function TopicDetailPage() {
     rejected: questions.filter(q => q.status === 'rejected').length,
     totalPoints: questions.reduce((sum, q) => sum + q.points, 0),
     uniqueExams: new Set(questions.map(q => q.exam_id).filter(Boolean)).size,
+    categoryDistribution: questions.reduce((acc, q) => {
+      const cat = q.exam_category || "Uncategorized";
+      acc[cat] = (acc[cat] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>),
   };
 
   if (loading) {
@@ -289,6 +294,30 @@ export default function TopicDetailPage() {
         </div>
       )}
 
+      {/* Category Distribution Summary */}
+      {questions.length > 0 && Object.keys(questionStats.categoryDistribution).length > 0 && (
+        <Card className="border-0 shadow-sm bg-slate-50/50 mb-6">
+          <CardHeader className="py-3 px-4 pb-2">
+            <CardTitle className="text-sm font-semibold flex items-center gap-2 text-slate-700">
+              <Tag className="h-4 w-4 text-[#594fb6]" />
+              Exam Category Distribution
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 pt-1">
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(questionStats.categoryDistribution).map(([cat, count]) => (
+                <div key={cat} className="flex items-center gap-2 bg-white border border-slate-200 rounded-full px-3 py-1.5 text-xs shadow-sm">
+                  <span className="font-semibold text-slate-700">{cat}</span>
+                  <Badge variant="secondary" className="h-4 px-1.5 text-[9px] bg-[#594fb6]/10 text-[#594fb6] border-none font-bold">
+                    {count} Qs
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Questions Display */}
       {questions.length === 0 ? (
         <Card className="border-0 shadow-sm">
@@ -367,20 +396,26 @@ export default function TopicDetailPage() {
                       </td>
                       <td className="p-3 text-slate-500 text-sm">
                         {q.exam_title ? (
-                          <div className="space-y-0.5">
-                            <div className="font-medium text-slate-700">{q.exam_title}</div>
-                            <div className="flex items-center gap-2 text-xs text-slate-400">
+                          <div className="space-y-1">
+                            <div className="font-semibold text-[#594fb6] hover:underline cursor-pointer" onClick={() => router.push(`/admin/exams/${q.exam_id}/questions`)}>
+                              {q.exam_title}
+                            </div>
+                            <div className="flex items-center gap-2 text-[10px]">
                               {q.exam_duration && (
-                                <span className="flex items-center gap-0.5">
-                                  <Clock className="h-3 w-3" />
-                                  {q.exam_duration}min
+                                <span className="flex items-center gap-0.5 text-slate-400">
+                                  <Clock className="h-2.5 w-2.5" />
+                                  {q.exam_duration}m
                                 </span>
                               )}
-                              {q.exam_category && <span>{q.exam_category}</span>}
+                              {q.exam_category && (
+                                <Badge variant="outline" className="text-[9px] py-0 h-4 bg-purple-50 text-purple-600 border-purple-100 font-bold uppercase tracking-tight">
+                                  {q.exam_category}
+                                </Badge>
+                              )}
                             </div>
                           </div>
                         ) : (
-                          '—'
+                          <span className="text-slate-300 italic text-xs">No exam linkage</span>
                         )}
                       </td>
                     </tr>

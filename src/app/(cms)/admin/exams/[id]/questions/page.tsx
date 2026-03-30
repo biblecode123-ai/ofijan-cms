@@ -252,7 +252,7 @@ export default function ExamQuestionsViewPage() {
             <Plus className="mr-2 h-4 w-4" />
             Add Question
           </Button>
-          <Badge variant="outline" className="capitalize">{exam.exam_type}</Badge>
+          <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
           <Badge variant="secondary">{questions.length} Questions</Badge>
         </div>
       </div>

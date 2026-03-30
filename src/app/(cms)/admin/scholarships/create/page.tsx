@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   scholarshipApi,
+  scholarshipTypeApi,
   authApi,
 } from "@/lib/api";
 import { ALL_COUNTRIES } from "@/lib/countries";
@@ -45,7 +46,8 @@ export default function CreateScholarshipPage() {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
-
+    study_field: "",
+    scholarship_type_id: "",
     deadline: "",
     application_link: "",
     requirements: "",
@@ -53,7 +55,13 @@ export default function CreateScholarshipPage() {
     amount: 0,
     currency: "USD",
     education_level: "",
+    is_fully_funded: false,
+    max_applicants: 100,
   });
+
+  // Scholarship types state
+  const [scholarshipTypes, setScholarshipTypes] = useState<any[]>([]);
+  const [isLoadingTypes, setIsLoadingTypes] = useState(false);
 
   // Country selection state
   const [selectedCountries, setSelectedCountries] = useState<string[]>([]);
@@ -67,13 +75,27 @@ export default function CreateScholarshipPage() {
   useEffect(() => {
     const initPage = async () => {
       try {
-        const userData = await authApi.getCurrentUser();
-        if (userData && userData.id) {
-          setCurrentUserId(Number(userData.id));
+        setIsLoadingTypes(true);
+        const [userResponse, typesData] = await Promise.all([
+          authApi.getCurrentUser(),
+          scholarshipTypeApi.getAll()
+        ]);
+
+        if (userResponse && userResponse.id) {
+          setCurrentUserId(Number(userResponse.id));
+        }
+
+        if (Array.isArray(typesData)) {
+          setScholarshipTypes(typesData);
+          if (typesData.length > 0) {
+            setFormData(prev => ({ ...prev, scholarship_type_id: String(typesData[0].id) }));
+          }
         }
       } catch (err) {
         console.error("Initialization error:", err);
-        toast.error("Failed to load user data");
+        toast.error("Failed to load page data");
+      } finally {
+        setIsLoadingTypes(false);
       }
     };
     initPage();
@@ -224,6 +246,32 @@ export default function CreateScholarshipPage() {
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="study_field" className="text-sm font-semibold">Study Field</Label>
+                  <Input
+                    id="study_field"
+                    placeholder="e.g. Engineering, Computer Science..."
+                    className="bg-white/80 dark:bg-slate-950/80"
+                    value={formData.study_field}
+                    onChange={(e) => setFormData({ ...formData, study_field: e.target.value })}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="scholarship_type" className="text-sm font-semibold">Scholarship Type</Label>
+                  <select
+                    id="scholarship_type"
+                    className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm outline-none"
+                    value={formData.scholarship_type_id}
+                    onChange={(e) => setFormData({ ...formData, scholarship_type_id: e.target.value })}
+                  >
+                    {scholarshipTypes.map(type => (
+                      <option key={type.id} value={type.id}>{type.type_name || type.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -405,6 +453,37 @@ export default function CreateScholarshipPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
+                  <Label htmlFor="education_level" className="text-sm font-semibold">Education Level</Label>
+                  <select
+                    id="education_level"
+                    className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm outline-none"
+                    value={formData.education_level}
+                    onChange={(e) => setFormData({ ...formData, education_level: e.target.value })}
+                  >
+                    <option value="">Select Level...</option>
+                    <option value="high_school">High School</option>
+                    <option value="undergraduate">Undergraduate</option>
+                    <option value="graduate">Graduate</option>
+                    <option value="postgraduate">Postgraduate</option>
+                    <option value="phd">PhD</option>
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="is_fully_funded" className="text-sm font-semibold">Funding Type</Label>
+                  <select
+                    id="is_fully_funded"
+                    className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm outline-none"
+                    value={formData.is_fully_funded ? "true" : "false"}
+                    onChange={(e) => setFormData({ ...formData, is_fully_funded: e.target.value === "true" })}
+                  >
+                    <option value="false">Partial / Paid</option>
+                    <option value="true">Fully Funded</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
                   <Label htmlFor="amount" className="text-sm font-semibold">Amount</Label>
                   <Input
                     id="amount"
@@ -427,6 +506,18 @@ export default function CreateScholarshipPage() {
                     <option value="EUR">EUR</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="max_applicants" className="text-sm font-semibold">Max Applicants</Label>
+                <Input
+                  id="max_applicants"
+                  type="number"
+                  placeholder="e.g. 100"
+                  className="bg-white/80 dark:bg-slate-950/80"
+                  value={formData.max_applicants}
+                  onChange={(e) => setFormData({ ...formData, max_applicants: Number(e.target.value) })}
+                />
               </div>
             </CardContent>
             <CardFooter className="bg-slate-50/50 dark:bg-slate-800/20 border-t p-4 flex flex-col gap-3">

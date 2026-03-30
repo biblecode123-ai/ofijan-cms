@@ -182,7 +182,19 @@ export default function AdminExamsPage() {
       toast.error("Please select a category");
       return;
     }
-    
+
+    const checkIsRealExam = (categoryId: number) => {
+      const cat = categories.find((c: ExamCategory) => c.id === categoryId);
+      if (!cat) return false;
+      const name = cat.name || cat.category_name || '';
+      return name.toLowerCase() === 'real exam';
+    };
+
+    if (checkIsRealExam(editingExam.category_id) && !editingExam.password?.trim()) {
+      toast.error("Password is required for Real Exam category.");
+      return;
+    }
+
     try {
       setIsUpdating(true);
       await examApi.update(editingExam.id, editingExam);
@@ -228,7 +240,19 @@ export default function AdminExamsPage() {
       toast.error("Total time must be at least 1 minute");
       return;
     }
-    
+
+    const checkIsRealExam = (categoryId: number) => {
+      const cat = categories.find((c: ExamCategory) => c.id === categoryId);
+      if (!cat) return false;
+      const name = cat.name || cat.category_name || '';
+      return name.toLowerCase() === 'real exam';
+    };
+
+    if (checkIsRealExam(newExam.category_id) && !newExam.password?.trim()) {
+      toast.error("Password is required for Real Exam category.");
+      return;
+    }
+
     try {
       setIsCreating(true);
       
@@ -271,18 +295,40 @@ export default function AdminExamsPage() {
       render: (e) => (
         <button 
           onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
-          className="text-left font-medium text-slate-900 hover:text-primary hover:underline underline-offset-4 transition-colors"
+          className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
         >
           {e.exam_title}
         </button>
       ),
     },
     {
+      key: "category_id",
+      header: "Category",
+      render: (e) => {
+        const cat = categories.find(c => c.id === e.category_id);
+        const name = cat ? (cat.name || cat.category_name) : "Uncategorized";
+        return (
+          <Badge variant="outline" className="bg-purple-50 text-purple-600 border-purple-100 font-semibold px-2 py-0.5">
+            {name}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "total_time",
+      header: "Duration",
+      render: (e) => (
+        <div className="flex items-center gap-1.5 text-slate-600 text-sm">
+          {e.total_time} min
+        </div>
+      ),
+    },
+    {
       key: "is_active",
       header: "Status",
-      render: () => (
-        <Badge className="bg-green-100 text-green-700">
-          Active
+      render: (e) => (
+        <Badge variant={e.is_active ? "default" : "secondary"} className={e.is_active ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-500"}>
+          {e.is_active ? "Active" : "Inactive"}
         </Badge>
       ),
     },
@@ -396,19 +442,31 @@ export default function AdminExamsPage() {
                     ))}
                   </select>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="edit_password">Password (Optional)</Label>
-                  <Input
-                    id="edit_password"
-                    type="password"
-                    placeholder="Set password for real exams"
-                    value={editingExam.password || ""}
-                    onChange={(e) => setEditingExam({ ...editingExam, password: e.target.value })}
-                  />
-                  <p className="text-xs text-slate-500">
-                    Required for Real Exams, optional for others.
-                  </p>
-                </div>
+                {(() => {
+                  const cat = categories.find((c: ExamCategory) => c.id === editingExam.category_id);
+                  const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
+                  if (name === "real exam") {
+                    return (
+                      <div className="grid gap-2">
+                        <Label htmlFor="edit_password">
+                          Password <span className="text-red-500"> *</span>
+                        </Label>
+                        <Input
+                          id="edit_password"
+                          type="password"
+                          placeholder="Required for real exams"
+                          value={editingExam.password || ""}
+                          onChange={(e) => setEditingExam({ ...editingExam, password: e.target.value })}
+                          required
+                        />
+                        <p className="text-xs text-slate-500">
+                          Required for Real Exams.
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
 
 
                 <div className="grid gap-4">
@@ -468,7 +526,7 @@ export default function AdminExamsPage() {
           <DialogHeader>
             <DialogTitle>Create New Exam</DialogTitle>
             <DialogDescription>
-              Create a new exam with title, type, duration and points.
+              Create a new exam with title, category, and duration.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateExam}>
@@ -509,19 +567,31 @@ export default function AdminExamsPage() {
                   ))}
                 </select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="password">Password (Optional)</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="Set password for real exams"
-                  value={newExam.password}
-                  onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
-                />
-                <p className="text-xs text-slate-500">
-                  Highly recommended for "Real Exam" category.
-                </p>
-              </div>
+              {(() => {
+                const cat = categories.find((c: ExamCategory) => c.id === newExam.category_id);
+                const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
+                if (name === "real exam") {
+                  return (
+                    <div className="grid gap-2">
+                      <Label htmlFor="password">
+                        Password <span className="text-red-500"> *</span>
+                      </Label>
+                      <Input
+                        id="password"
+                        type="password"
+                        placeholder="Required for real exams"
+                        value={newExam.password}
+                        onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                        required
+                      />
+                      <p className="text-xs text-slate-500">
+                        Required for Real Exam category.
+                      </p>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
 
 
               <div className="grid gap-4">

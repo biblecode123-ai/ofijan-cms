@@ -9,6 +9,15 @@ app.use(express.json());
 
 const PORT = process.env.PORT || 3001;
 
+// Import seeders
+const { 
+    scholarshipTypesSeeder, 
+    scholarshipPreferencesSeeder,
+    allPaymentRequests,
+    paymentPlansSeeder
+} = require('./seeders');
+
+
 // Define system instructions
 const languageSetting = process.env.AI_DEFAULT_LANGUAGE || 'english_amharic';
 const SYSTEM_PROMPT = languageSetting === 'english_amharic' 
@@ -1972,6 +1981,169 @@ app.post('/api/ai/analyze-exam', async (req, res) => {
     }
 });
 
+// ============ SCHOLARSHIP PREFERENCES API ============
+
+/**
+ * Get scholarship preferences dashboard overview
+ * GET /api/student-scholarship-preferences/dashboard
+ */
+app.get('/api/student-scholarship-preferences/dashboard', (req, res) => {
+    try {
+        const total = scholarshipPreferencesSeeder.length;
+        const today = scholarshipPreferencesSeeder.filter(p => 
+            new Date(p.created_at).toDateString() === new Date().toDateString()
+        ).length;
+        
+        return res.json({
+            success: true,
+            overview: {
+                total_preferences: total,
+                today_preferences: today,
+                active_students_today: Math.floor(total * 0.4) + today
+            },
+            recent_preferences: scholarshipPreferencesSeeder.slice(0, 10)
+        });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch dashboard data' });
+    }
+});
+
+/**
+ * Get scholarship preferences distribution stats
+ * GET /api/student-scholarship-preferences/stats
+ */
+app.get('/api/student-scholarship-preferences/stats', (req, res) => {
+    try {
+        const stats = {
+            preferences_by_education_level: [
+                { preferred_education_level: 'high_school', count: scholarshipPreferencesSeeder.filter(p => p.preferred_education_level === 'high_school').length },
+                { preferred_education_level: 'undergraduate', count: scholarshipPreferencesSeeder.filter(p => p.preferred_education_level === 'undergraduate').length },
+                { preferred_education_level: 'postgraduate', count: scholarshipPreferencesSeeder.filter(p => p.preferred_education_level === 'postgraduate').length }
+            ],
+            preferences_by_type: scholarshipTypesSeeder.map(type => ({
+                scholarship_type: type,
+                count: scholarshipPreferencesSeeder.filter(p => p.scholarship_type_id === type.id).length
+            })),
+            preferences_by_deadline_range: [
+                { preferred_deadline_range: 'within_1_month', count: scholarshipPreferencesSeeder.filter(p => p.preferred_deadline_range === 'within_1_month').length },
+                { preferred_deadline_range: 'within_3_months', count: scholarshipPreferencesSeeder.filter(p => p.preferred_deadline_range === 'within_3_months').length },
+                { preferred_deadline_range: 'within_6_months', count: scholarshipPreferencesSeeder.filter(p => p.preferred_deadline_range === 'within_6_months').length },
+                { preferred_deadline_range: 'flexible', count: scholarshipPreferencesSeeder.filter(p => p.preferred_deadline_range === 'flexible').length }
+            ],
+            average_preferences: {
+                average_amount_min: Math.round(scholarshipPreferencesSeeder.reduce((acc, p) => acc + p.preferred_amount_min, 0) / scholarshipPreferencesSeeder.length),
+                average_amount_max: Math.round(scholarshipPreferencesSeeder.reduce((acc, p) => acc + (p.preferred_amount_max || 0), 0) / scholarshipPreferencesSeeder.length)
+            },
+            feature_usage: {
+                auto_apply_enabled: scholarshipPreferencesSeeder.filter(p => p.auto_apply_enabled).length
+            }
+        };
+        
+        return res.json({ success: true, ...stats });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch stats' });
+    }
+});
+
+/**
+ * Get scholarship preferences list/search
+ * GET /api/student-scholarship-preferences
+ */
+app.get('/api/student-scholarship-preferences', (req, res) => {
+    try {
+        const { search } = req.query;
+        let data = scholarshipPreferencesSeeder;
+        
+        if (search) {
+            const query = search.toLowerCase();
+            data = scholarshipPreferencesSeeder.filter(p => 
+                p.student.name.toLowerCase().includes(query) || 
+                p.preferred_location.toLowerCase().includes(query)
+            );
+        }
+        
+        return res.json({ success: true, data });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch preferences' });
+    }
+});
+
+// ============ TOPICS AGGREGATED API ============
+
+/**
+ * Get topics grouped with statistics
+ * GET /api/topics/grouped
+ */
+app.get('/api/topics/grouped', (req, res) => {
+    try {
+        const { category_id } = req.query;
+        let filteredTopics = mockTopicAnalytics;
+        
+        if (category_id) {
+            filteredTopics = mockTopicAnalytics.filter(t => t.category.id === parseInt(category_id));
+        }
+
+        const groupedData = filteredTopics.map(t => {
+            const questions = mockTopicQuestions[t.id] || [];
+            return {
+                id: t.id,
+                topic_id: t.id,
+                topic_name: t.topic_name,
+                category_id: t.category.id,
+                category_name: t.category.category_name,
+                difficulty: t.difficulty_distribution.hard > t.difficulty_distribution.easy ? "hard" : "medium",
+                is_active: true,
+                total_questions: questions.length || t.question_count,
+                total_exams: t.exam_usage_count,
+                approved_questions: questions.filter(q => q.status === 'approved').length || t.question_count,
+                pending_questions: questions.filter(q => q.status === 'pending').length,
+                avg_exam_duration: 30,
+                avg_points: 1,
+                popularity_score: t.popularity_score,
+                exam_categories: [t.category.category_name],
+                question_types: ["multiple_choice"],
+                student_attempts: Math.floor(t.popularity_score / 2),
+                difficulty_distribution: t.difficulty_distribution,
+                created_at: t.created_at
+            };
+        });
+
+        return res.json({ success: true, data: groupedData });
+    } catch (error) {
+        console.error('[Topics Grouped] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch grouped topics' });
+    }
+});
+
+/**
+ * Get specific topic analytics
+ * GET /api/admin/topics/:id/analytics
+ */
+app.get('/api/admin/topics/:id/analytics', (req, res) => {
+    try {
+        const topic = mockTopicAnalytics.find(t => t.id === parseInt(req.params.id));
+        if (!topic) return res.status(404).json({ error: 'Topic not found' });
+        
+        return res.json({ success: true, data: topic });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch topic analytics' });
+    }
+});
+
+/**
+ * Get specific topic questions
+ * GET /api/admin/topics/:id/questions
+ */
+app.get('/api/admin/topics/:id/questions', (req, res) => {
+    try {
+        const questions = mockTopicQuestions[req.params.id] || [];
+        return res.json({ success: true, data: questions });
+    } catch (error) {
+        res.status(500).json({ error: 'Failed to fetch topic questions' });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`OFIJAN AI CORE backend running on port ${PORT}`);
 });
+

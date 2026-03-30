@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { encoderApi, categoryApi, examModeApi, type Exam, type ExamCategory, type ExamMode } from "@/lib/api";
+import { encoderApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,6 @@ import { Plus, Loader2 } from "lucide-react";
 export default function EncoderExamsPage() {
   const [exams, setExams] = useState<Exam[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
-  const [modes, setModes] = useState<ExamMode[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -40,7 +39,7 @@ export default function EncoderExamsPage() {
     exam_title: "",
     description: "",
     category_id: 0 as number,
-    exam_mode_id: 0 as number,
+    password: "",
     total_time: 60,
   });
 
@@ -87,19 +86,9 @@ export default function EncoderExamsPage() {
     }
   };
 
-  const fetchModes = async () => {
-    try {
-      const data = await examModeApi.getAll();
-      setModes(data);
-    } catch (err) {
-      console.error("Failed to fetch modes:", err);
-    }
-  };
-
   useEffect(() => {
     fetchExams();
     fetchCategories();
-    fetchModes();
   }, []);
 
   const handleSearch = (query: string) => {
@@ -140,7 +129,19 @@ export default function EncoderExamsPage() {
       toast.error("Total time must be at least 1 minute");
       return;
     }
-    
+
+    const checkIsRealExam = (categoryId: number) => {
+      const cat = categories.find((c: ExamCategory) => c.id === categoryId);
+      if (!cat) return false;
+      const name = cat.name || cat.category_name || '';
+      return name.toLowerCase() === 'real exam';
+    };
+
+    if (checkIsRealExam(newExam.category_id) && !newExam.password?.trim()) {
+      toast.error("Password is required for Real Exam category.");
+      return;
+    }
+
     try {
       setIsCreating(true);
       await encoderApi.createExam(newExam);
@@ -150,7 +151,7 @@ export default function EncoderExamsPage() {
         exam_title: "",
         description: "",
         category_id: 0,
-        exam_mode_id: 0,
+        password: "",
         total_time: 60,
       });
       fetchExams(pagination.page, searchQuery);
@@ -174,15 +175,7 @@ export default function EncoderExamsPage() {
         <div className="font-medium text-slate-900">{e.exam_title}</div>
       ),
     },
-    {
-      key: "exam_mode_id",
-      header: "Mode",
-      render: (e) => (
-        <Badge variant="outline" className="capitalize">
-          {e.exam_mode?.name || "Standard"}
-        </Badge>
-      ),
-    },
+
     {
       key: "total_time",
       header: "Duration",
@@ -242,7 +235,7 @@ export default function EncoderExamsPage() {
           <DialogHeader>
             <DialogTitle>Create New Exam</DialogTitle>
             <DialogDescription>
-              Create a new exam with title, type, duration and points.
+              Create a new exam with title, category, and duration.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateExam}>
@@ -283,24 +276,32 @@ export default function EncoderExamsPage() {
                   ))}
                 </select>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="exam_mode">Exam Mode</Label>
-                <select
-                  id="exam_mode"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  value={newExam.exam_mode_id}
-                  onChange={(e) => setNewExam({ ...newExam, exam_mode_id: Number(e.target.value) })}
-                  required
-                >
-                  <option value={0}>Select a mode</option>
-                  {modes.map((mode) => (
-                    <option key={mode.id} value={mode.id}>
-                      {mode.name.replace('_', ' ')}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
+              {(() => {
+                const cat = categories.find((c: ExamCategory) => c.id === newExam.category_id);
+                const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
+                if (name === "real exam") {
+                  return (
+                    <div className="grid gap-2">
+                      <Label htmlFor="password">
+                        Password <span className="text-red-500"> *</span>
+                      </Label>
+                      <Input
+                        id="password"
+                        type="password"
+                        placeholder="Required for real exams"
+                        value={newExam.password || ""}
+                        onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                        required
+                      />
+                      <p className="text-xs text-slate-500">
+                        Required for Real Exam category.
+                      </p>
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+              <div className="grid gap-4">
                 <div className="grid gap-2">
                   <Label htmlFor="total_time">Total Time (min)</Label>
                   <Input

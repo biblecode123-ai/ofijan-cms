@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, examModeApi, type ExamCategory, type ExamMode } from "@/lib/api";
+import { examApi, categoryApi, type ExamCategory } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,9 +23,7 @@ interface ExamFormData {
   description?: string;
   category_id: number;
   password?: string;
-  exam_mode_id: number;
   total_time: number;
-  points_per_question: number | null;
 }
 
 export default function CreateExamPage() {
@@ -36,12 +34,9 @@ export default function CreateExamPage() {
     description: "",
     category_id: 0,
     password: "",
-    exam_mode_id: 0,
     total_time: 60,
-    points_per_question: 1,
   });
 
-  const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
 
   useEffect(() => {
@@ -50,13 +45,8 @@ export default function CreateExamPage() {
 
   const fetchData = async () => {
     try {
-      // Fetch categories and modes
-      const [categoriesData, modesData] = await Promise.all([
-        categoryApi.getAll(),
-        examModeApi.getAll()
-      ]);
+      const categoriesData = await categoryApi.getAll();
       setCategories(categoriesData || []);
-      setExamModes(modesData || []);
     } catch (err) {
       console.error("Failed to fetch data:", err);
       toast.error("Failed to load data");
@@ -92,8 +82,15 @@ export default function CreateExamPage() {
       return;
     }
 
+    const checkIsRealExam = (categoryId: number) => {
+      const cat = categories.find((c: ExamCategory) => c.id === categoryId);
+      if (!cat) return false;
+      const name = cat.name || cat.category_name || '';
+      return name.toLowerCase() === 'real exam';
+    };
+
     // If Real Exam category, require password
-    if (selectedCategory?.name === "Real Exam" && !formData.password?.trim()) {
+    if (checkIsRealExam(formData.category_id) && !formData.password?.trim()) {
       toast.error("Password is required for Real Exam category.");
       return;
     }
@@ -107,9 +104,7 @@ export default function CreateExamPage() {
         description: formData.description,
         category_id: formData.category_id,
         password: formData.password || undefined,
-        exam_mode_id: formData.exam_mode_id || undefined,
         total_time: formData.total_time,
-        points_per_question: formData.points_per_question || undefined,
       };
 
       await examApi.create(examData);
@@ -182,63 +177,49 @@ export default function CreateExamPage() {
                   />
                 </div>
 
-                {/* Category and Type */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="category">Category <span className="text-red-500">*</span></Label>
-                    <select
-                      id="category"
-                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                      value={formData.category_id}
-                      onChange={(e) => handleInputChange("category_id", Number(e.target.value))}
-                      required
-                    >
-                      <option value={0}>Select a category</option>
-                      {categories.map((cat: ExamCategory) => (
-                        <option key={cat.id} value={cat.id}>
-                          {cat.name || cat.category_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid gap-2">
-                    <Label htmlFor="exam_mode">Exam Mode</Label>
-                    <select
-                      id="exam_mode"
-                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                      value={formData.exam_mode_id}
-                      onChange={(e) => handleInputChange("exam_mode_id", Number(e.target.value))}
-                    >
-                      <option value={0}>Standard Mode</option>
-                      {examModes.map((mode) => (
-                        <option key={mode.id} value={mode.id}>
-                          {mode.name.replace('_', ' ')}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
                 <div className="grid gap-2">
-                  <Label htmlFor="password">
-                    Exam Password 
-                    {categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam" && (
-                      <span className="text-red-500">*</span>
-                    )}
-                  </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder={categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam" ? "Required for real exams" : "Optional password"}
-                    value={formData.password}
-                    onChange={(e) => handleInputChange("password", e.target.value)}
-                    required={categories.find((c: ExamCategory) => c.id === formData.category_id)?.name === "Real Exam"}
-                  />
-                  <p className="text-xs text-slate-500">
-                    Set a password to restrict access to this exam. Required for Real Exam category.
-                  </p>
+                  <Label htmlFor="category">Category <span className="text-red-500">*</span></Label>
+                  <select
+                    id="category"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    value={formData.category_id}
+                    onChange={(e) => handleInputChange("category_id", Number(e.target.value))}
+                    required
+                  >
+                    <option value={0}>Select a category</option>
+                    {categories.map((cat: ExamCategory) => (
+                      <option key={cat.id} value={cat.id}>
+                        {cat.name || cat.category_name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
+                {(() => {
+                  const cat = categories.find((c: ExamCategory) => c.id === formData.category_id);
+                  const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
+                  if (name === "real exam") {
+                    return (
+                      <div className="grid gap-2">
+                        <Label htmlFor="password">
+                          Exam Password <span className="text-red-500">*</span>
+                        </Label>
+                        <Input
+                          id="password"
+                          type="password"
+                          placeholder="Required for real exams"
+                          value={formData.password}
+                          onChange={(e) => handleInputChange("password", e.target.value)}
+                          required
+                        />
+                        <p className="text-xs text-slate-500">
+                          Set a password to restrict access to this exam. Required for Real Exam category.
+                        </p>
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
               </CardContent>
             </Card>
 
@@ -254,7 +235,7 @@ export default function CreateExamPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-1 gap-4">
                   {/* Total Time */}
                   <div className="grid gap-2">
                     <Label htmlFor="total_time">Total Time (minutes) <span className="text-red-500">*</span></Label>
@@ -269,21 +250,6 @@ export default function CreateExamPage() {
                     />
                     <p className="text-xs text-slate-500">Duration in minutes</p>
                   </div>
-
-                  {/* Points per Question */}
-                  <div className="grid gap-2">
-                    <Label htmlFor="points_per_question">Points per Question</Label>
-                    <Input
-                      id="points_per_question"
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={formData.points_per_question || ""}
-                      onChange={(e) => handleInputChange("points_per_question", e.target.value ? Number(e.target.value) : null)}
-                      placeholder="Optional"
-                    />
-                    <p className="text-xs text-slate-500">Leave empty for default (1 point)</p>
-                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -297,39 +263,38 @@ export default function CreateExamPage() {
                 <CardTitle>Exam Summary</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Title</span>
-                  <span className="font-medium text-slate-900 truncate max-w-[150px]">
-                    {formData.exam_title || "Not set"}
-                  </span>
+                <div className="space-y-1">
+                  <div className="flex justify-between items-center">
+                    <span className="text-slate-600">Title</span>
+                    <span className="font-medium text-slate-900 truncate max-w-[150px]">
+                      {formData.exam_title || "Not set"}
+                    </span>
+                  </div>
+                  <div className="flex justify-end">
+                    <span className="text-[11px] text-slate-400 font-medium italic">admin@ofijan.com</span>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center">
+
+                <div className="flex justify-between items-center border-t border-slate-50 pt-3">
                   <span className="text-slate-600">Category</span>
                   <span className="font-medium text-slate-900 text-sm">
-                    {categories.find((c: ExamCategory) => c.id === formData.category_id)?.category_name || "Not selected"}
+                    {(() => {
+                      const cat = categories.find((c: ExamCategory) => c.id === formData.category_id);
+                      return cat ? (cat.name || cat.category_name) : "Not selected";
+                    })()}
                   </span>
                 </div>
+
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Password</span>
                   <span className="text-sm font-medium text-slate-900">
                     {formData.password ? "Yes (Hidden)" : "No"}
                   </span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Exam Mode</span>
-                  <span className="font-medium text-slate-900 text-sm capitalize">
-                    {examModes.find(m => m.id === formData.exam_mode_id)?.name.replace('_', ' ') || "Standard"}
-                  </span>
-                </div>
+
                 <div className="flex justify-between items-center">
                   <span className="text-slate-600">Duration</span>
                   <span className="font-medium text-slate-900">{formData.total_time} min</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-600">Points/Question</span>
-                  <span className="font-medium text-slate-900">
-                    {formData.points_per_question || "Default (1)"}
-                  </span>
                 </div>
               </CardContent>
             </Card>
