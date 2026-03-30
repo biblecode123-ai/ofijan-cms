@@ -31,6 +31,7 @@ import {
   Edit,
   Save,
   Plus,
+  Trash2,
   Settings
 } from "lucide-react";
 import { adminApi, planApi } from "@/lib/api";
@@ -81,11 +82,21 @@ export default function PaymentsPage() {
   const [selectedPlan, setSelectedPlan] = useState<PaymentPlan | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isPlanEditOpen, setIsPlanEditOpen] = useState(false);
+  const [isPlanCreateOpen, setIsPlanCreateOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<PaginationInfo | undefined>(undefined);
   const [statusFilter, setStatusFilter] = useState('all');
   const [activeTab, setActiveTab] = useState('payments');
+  
+  // Plan management state
+  const [newPlan, setNewPlan] = useState<Partial<PaymentPlan>>({
+    name: "",
+    price: 0,
+    duration: 30,
+    description: "",
+    features: []
+  });
 
   const fetchPayments = async (page = 1, status = 'all') => {
     try {
@@ -193,22 +204,59 @@ export default function PaymentsPage() {
     
     try {
       setIsSubmitting(true);
-      const response = await fetch(`/api/admin/payment-plans/${selectedPlan.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(selectedPlan)
+      await planApi.update(selectedPlan.id, {
+        ...selectedPlan,
+        duration_days: selectedPlan.duration || 30
       });
       
-      if (response.ok) {
-        toast.success("Payment plan updated successfully.");
-        setIsPlanEditOpen(false);
-        fetchPaymentPlans();
-      } else {
-        throw new Error('Failed to update plan');
-      }
-    } catch (error) {
+      toast.success("Payment plan updated successfully.");
+      setIsPlanEditOpen(false);
+      fetchPaymentPlans();
+    } catch (error: any) {
       console.error("Failed to update payment plan:", error);
-      toast.error("Failed to update payment plan.");
+      toast.error(error.message || "Failed to update payment plan.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleCreatePlan = async () => {
+    try {
+      setIsSubmitting(true);
+      await planApi.create({
+        ...newPlan,
+        duration_days: newPlan.duration || 30
+      });
+      
+      toast.success("New payment plan created!");
+      setIsPlanCreateOpen(false);
+      setNewPlan({
+        name: "",
+        price: 0,
+        duration: 30,
+        description: "",
+        features: []
+      });
+      fetchPaymentPlans();
+    } catch (error: any) {
+      console.error("Failed to create plan:", error);
+      toast.error(error.message || "Failed to create plan.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDeletePlan = async (id: number) => {
+    if (!confirm("Are you sure you want to delete this plan? This action cannot be undone.")) return;
+    
+    try {
+      setIsSubmitting(true);
+      await planApi.delete(id);
+      toast.success("Plan deleted successfully.");
+      fetchPaymentPlans();
+    } catch (error: any) {
+      console.error("Failed to delete plan:", error);
+      toast.error(error.message || "Failed to delete plan.");
     } finally {
       setIsSubmitting(false);
     }
@@ -463,6 +511,14 @@ export default function PaymentsPage() {
         </TabsContent>
 
         <TabsContent value="plans" className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold">Manage Subscription Tiers</h2>
+            <Button className="gap-2" onClick={() => setIsPlanCreateOpen(true)}>
+              <Plus className="h-4 w-4" />
+              Create New Plan
+            </Button>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {paymentPlans.map((plan) => (
               <Card key={plan.id} className="relative overflow-hidden">
@@ -483,21 +539,31 @@ export default function PaymentsPage() {
                       </li>
                     ))}
                   </ul>
-                  <Button 
-                    className="w-full gap-2" 
-                    variant="outline"
-                    onClick={() => {
-                      setSelectedPlan(plan);
-                      setIsPlanEditOpen(true);
-                    }}
-                  >
-                    <Edit className="h-4 w-4" />
-                    Edit Plan
-                  </Button>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <div className="flex gap-2">
+                      <Button 
+                        className="flex-1 gap-2" 
+                        variant="outline"
+                        onClick={() => {
+                          setSelectedPlan(plan);
+                          setIsPlanEditOpen(true);
+                        }}
+                      >
+                        <Edit className="h-4 w-4" />
+                        Edit
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="text-slate-400 hover:text-destructive transition-colors"
+                        onClick={() => handleDeletePlan(plan.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
         </TabsContent>
       </Tabs>
 
@@ -514,12 +580,13 @@ export default function PaymentsPage() {
           {selectedPlan && (
             <div className="space-y-4 py-2">
               <div className="grid grid-cols-2 gap-4">
-                <div>
+                <div className="col-span-2">
                   <Label htmlFor="plan-name">Plan Name</Label>
                   <Input
                     id="plan-name"
                     value={selectedPlan.name}
                     onChange={(e) => setSelectedPlan({ ...selectedPlan, name: e.target.value })}
+                    placeholder="e.g. Monthly Standard"
                   />
                 </div>
                 <div>
@@ -527,8 +594,8 @@ export default function PaymentsPage() {
                   <Input
                     id="plan-price"
                     type="number"
-                    value={selectedPlan.price}
-                    onChange={(e) => setSelectedPlan({ ...selectedPlan, price: parseInt(e.target.value) })}
+                    value={selectedPlan.price || 0}
+                    onChange={(e) => setSelectedPlan({ ...selectedPlan, price: parseInt(e.target.value) || 0 })}
                   />
                 </div>
                 <div>
@@ -536,8 +603,8 @@ export default function PaymentsPage() {
                   <Input
                     id="plan-duration"
                     type="number"
-                    value={selectedPlan.duration}
-                    onChange={(e) => setSelectedPlan({ ...selectedPlan, duration: parseInt(e.target.value) })}
+                    value={selectedPlan.duration || 0}
+                    onChange={(e) => setSelectedPlan({ ...selectedPlan, duration: parseInt(e.target.value) || 0 })}
                   />
                 </div>
               </div>
@@ -547,6 +614,7 @@ export default function PaymentsPage() {
                   id="plan-description"
                   value={selectedPlan.description}
                   onChange={(e) => setSelectedPlan({ ...selectedPlan, description: e.target.value })}
+                  placeholder="Short summary of the plan"
                 />
               </div>
             </div>
@@ -563,6 +631,73 @@ export default function PaymentsPage() {
             >
               <Save className="h-4 w-4" />
               {isSubmitting ? "Saving..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* PLAN CREATE DIALOG */}
+      <Dialog open={isPlanCreateOpen} onOpenChange={setIsPlanCreateOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>Create New Plan</DialogTitle>
+            <DialogDescription>
+              Launch a new premium subscription tier for your students.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="col-span-2">
+                <Label htmlFor="new-name">Plan Name</Label>
+                <Input
+                  id="new-name"
+                  value={newPlan.name}
+                  onChange={(e) => setNewPlan({ ...newPlan, name: e.target.value })}
+                  placeholder="e.g. Premium Access Pack"
+                />
+              </div>
+              <div>
+                <Label htmlFor="new-price">Price (ETB)</Label>
+                <Input
+                  id="new-price"
+                  type="number"
+                  value={newPlan.price || 0}
+                  onChange={(e) => setNewPlan({ ...newPlan, price: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+              <div>
+                <Label htmlFor="new-duration">Duration (days)</Label>
+                <Input
+                  id="new-duration"
+                  type="number"
+                  value={newPlan.duration || 0}
+                  onChange={(e) => setNewPlan({ ...newPlan, duration: parseInt(e.target.value) || 0 })}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="new-description">Description</Label>
+              <Input
+                id="new-description"
+                value={newPlan.description}
+                onChange={(e) => setNewPlan({ ...newPlan, description: e.target.value })}
+                placeholder="What do students get with this plan?"
+              />
+            </div>
+          </div>
+
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsPlanCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              className="gap-2 bg-primary hover:bg-primary/90" 
+              onClick={handleCreatePlan} 
+              disabled={isSubmitting || !newPlan.name}
+            >
+              <CheckCircle className="h-4 w-4" />
+              {isSubmitting ? "Creating..." : "Create Plan"}
             </Button>
           </DialogFooter>
         </DialogContent>

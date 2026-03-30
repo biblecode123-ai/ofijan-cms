@@ -1848,13 +1848,13 @@ export interface Plan {
 
 export const planApi = {
   getAll: () => fetchApi<{ plans: Plan[] }>("/plans"),
-  getAdminAll: () => fetchApi<{ plans: Plan[] }>("/admin/plans"),
+  getAdminAll: () => fetchApi<{ plans: Plan[] }>("/admin/subscription-plans"),
   getById: (id: number) => fetchApi<Plan>(`/plans/${id}`),
   create: (data: Partial<Plan>) =>
-    fetchApi<Plan>("/admin/plans", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Plan>("/admin/subscription-plans", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Plan>) =>
-    fetchApi<Plan>(`/admin/plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/admin/plans/${id}`, { method: "DELETE" }),
+    fetchApi<Plan>(`/admin/subscription-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/admin/subscription-plans/${id}`, { method: "DELETE" }),
 };
 
 // Export default
