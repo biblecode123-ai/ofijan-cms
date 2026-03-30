@@ -253,6 +253,12 @@ const additionalPaymentRequests = [
     }
 ];
 
+// Import the scholarship seeder
+const ScholarshipSeeder = require('./database/seeders/ScholarshipSeeder');
+
+// Initialize scholarship seeder
+const scholarshipSeeder = new ScholarshipSeeder();
+
 // Combine all payment requests
 const allPaymentRequests = [...paymentRequestsSeeder, ...additionalPaymentRequests];
 
@@ -373,13 +379,16 @@ module.exports = {
     allPaymentRequests,
     scholarshipTypesSeeder,
     scholarshipPreferencesSeeder,
+    scholarshipSeeder, // Add the scholarship seeder
     seedPaymentPlans,
     seedPaymentRequests,
     seedAllPaymentData,
     seedAllScholarshipData: () => ({
         scholarshipTypes: scholarshipTypesSeeder,
-        scholarshipPreferences: scholarshipPreferencesSeeder
-    })
+        scholarshipPreferences: scholarshipPreferencesSeeder,
+        scholarships: scholarshipSeeder.getData() // Add scholarships data
+    }),
+    seedScholarships: () => scholarshipSeeder.run() // Add function to run scholarship seeder
 };
 
 // If running directly, output the seed data
