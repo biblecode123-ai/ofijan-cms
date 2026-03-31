@@ -218,14 +218,25 @@ export default function AdminTopicsPage() {
       try {
         // Fetch topic analytics + grouped stats (for exam/category linkage) + categories
         const [analyticsData, groupedData, categoriesData] = await Promise.all([
-          questionApi.getQuestionsByTopicAnalytics(100, true),
+          questionApi.getQuestionsByTopicAnalytics(100, true).catch(() => []),
           topicApi.getGroupedWithStats().catch(() => []),
-          categoryApi.getAll(),
+          categoryApi.getAll().catch(() => []),
         ]);
 
-        const analyticsList = Array.isArray(analyticsData) ? analyticsData : (analyticsData as any)?.data || [];
+        let analyticsList = Array.isArray(analyticsData) ? analyticsData : (analyticsData as any)?.data || [];
         const groupedList = Array.isArray(groupedData) ? groupedData : (groupedData as any)?.data || [];
         const allCategories = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
+        
+        // Robust fallback mechanism if getQuestionsByTopicAnalytics endpoints 404/fail
+        if (analyticsList.length === 0) {
+          if (groupedList.length > 0) {
+            analyticsList = groupedList;
+          } else {
+            console.log("Analytics and Grouped Stats API failed, falling back to raw topics API...");
+            const rawTopics = await topicApi.getWithQuestionsCount().catch(() => topicApi.getAll().catch(() => []));
+            analyticsList = Array.isArray(rawTopics) ? rawTopics : (rawTopics as any)?.data || (rawTopics as any)?.topics || [];
+          }
+        }
 
         const categoryMap = new Map<number, string>();
         for (const cat of allCategories) {
@@ -241,17 +252,17 @@ export default function AdminTopicsPage() {
 
         topicsData = analyticsList.map((t: any) => {
           const topicId = t.id || t.topic_id;
-          const totalQuestions = t.question_count || 0;
-          const categoryId = t.category?.id || 0;
-          const grouped = groupedMap.get(topicId);
+          const totalQuestions = t.question_count || t.total_questions || 0;
+          const categoryId = t.category?.id || t.category_id || 0;
+          const grouped = groupedMap.get(topicId) || (groupedList.length > 0 && groupedList.find((g: any) => g.id === topicId || g.topic_id === topicId));
 
           return {
             id: topicId,
             topic_id: topicId,
-            topic_name: t.topic_name || "Unknown Topic",
+            topic_name: t.topic_name || t.name || "Unknown Topic",
             category_id: categoryId,
-            category_name: t.category?.category_name || categoryMap.get(categoryId) || "Uncategorized",
-            difficulty: grouped?.difficulty || "medium",
+            category_name: t.category?.category_name || t.category_name || categoryMap.get(categoryId) || "Uncategorized",
+            difficulty: grouped?.difficulty || t.difficulty || "medium",
             is_active: t.is_active ?? true,
             total_questions: totalQuestions,
             approved_questions: grouped?.approved_questions ?? totalQuestions,
@@ -275,109 +286,8 @@ export default function AdminTopicsPage() {
           };
         });
       } catch (apiError: any) {
-        console.warn("API call failed, using mock data:", apiError);
-        
-        // Fallback to mock data for development
-        topicsData = [
-          {
-            id: 1,
-            topic_id: 1,
-            topic_name: "Algebra Basics",
-            category_id: 1,
-            category_name: "Mathematics",
-            difficulty: "medium",
-            is_active: true,
-            total_questions: 15,
-            approved_questions: 15,
-            pending_questions: 0,
-            total_exams: 3,
-            avg_exam_duration: 30,
-            avg_points: 10,
-            popularity_score: 750,
-            exam_categories: ["Mathematics"],
-            question_types: ["multiple_choice", "essay"],
-            tags: ["algebra", "equations", "basics"],
-            learning_objectives_count: 8,
-            recent_activity: 3,
-            exam_usage_count: 5,
-            student_attempts: 0,
-            difficulty_distribution: {
-              easy: 6,
-              medium: 6,
-              hard: 3,
-            },
-          },
-          {
-            id: 2,
-            topic_id: 2,
-            topic_name: "Advanced Physics",
-            category_id: 2,
-            category_name: "Science",
-            difficulty: "hard",
-            is_active: true,
-            total_questions: 12,
-            approved_questions: 12,
-            pending_questions: 0,
-            total_exams: 2,
-            avg_exam_duration: 45,
-            avg_points: 15,
-            popularity_score: 680,
-            exam_categories: ["Science"],
-            question_types: ["multiple_choice", "blank"],
-            tags: ["physics", "advanced", "quantum"],
-            learning_objectives_count: 6,
-            recent_activity: 2,
-            exam_usage_count: 3,
-            student_attempts: 0,
-            difficulty_distribution: {
-              easy: 2,
-              medium: 5,
-              hard: 5,
-            },
-          },
-          {
-            id: 3,
-            topic_id: 3,
-            topic_name: "World History",
-            category_id: 3,
-            category_name: "Social Studies",
-            difficulty: "easy",
-            is_active: true,
-            total_questions: 8,
-            approved_questions: 8,
-            pending_questions: 0,
-            total_exams: 1,
-            avg_exam_duration: 25,
-            avg_points: 8,
-            popularity_score: 520,
-            exam_categories: ["Social Studies"],
-            question_types: ["multiple_choice", "essay"],
-            tags: ["history", "world", "events"],
-            learning_objectives_count: 4,
-            recent_activity: 1,
-            exam_usage_count: 2,
-            student_attempts: 0,
-            difficulty_distribution: {
-              easy: 5,
-              medium: 2,
-              hard: 1,
-            },
-          },
-        ];
-        
-        // Also fetch categories for the filters
-        try {
-          const categoriesData = await categoryApi.getAll();
-          const allCategories = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
-          setCategories(allCategories);
-        } catch (catError) {
-          console.warn("Failed to fetch categories, using mock:", catError);
-          setCategories([
-            { id: 1, category_name: "Mathematics", name: "Mathematics", is_active: true, created_at: "2024-01-01T00:00:00Z" },
-            { id: 2, category_name: "Science", name: "Science", is_active: true, created_at: "2024-01-01T00:00:00Z" },
-            { id: 3, category_name: "Social Studies", name: "Social Studies", is_active: true, created_at: "2024-01-01T00:00:00Z" },
-          ]);
-        }
+        console.error("API call failed, propagating error:", apiError);
+        throw apiError; // Prevent mock data from loading, trigger error state
       }
 
       setAllTopics(topicsData);

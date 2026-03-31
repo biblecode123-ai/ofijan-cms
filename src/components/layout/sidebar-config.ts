@@ -18,6 +18,7 @@ import {
   List,
   Target,
   Sparkles,
+  MessageSquare,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -137,6 +138,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Analytics",
         items: [
           { title: "Analytics", href: "/admin/analytics", icon: BarChart },
+          { title: "User Feedback", href: "/admin/feedback", icon: MessageSquare },
         ],
       },
     ],
