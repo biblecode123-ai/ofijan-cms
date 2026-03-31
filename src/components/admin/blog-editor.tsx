@@ -106,6 +106,11 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       : (typeof post?.additional_images === 'string' ? JSON.parse(post.additional_images) : []),
   });
 
+  // References list for dynamic UI
+  const [referencesList, setReferencesList] = useState<string[]>(
+    post?.references ? post.references.split('\n').filter(Boolean) : [""]
+  );
+
   const [originalValues, setOriginalValues] = useState<{
     title: string;
     content: string;
@@ -207,16 +212,37 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     return selectedCategory?.name || null;
   };
 
+  const handleReferenceChange = (index: number, value: string) => {
+    const newList = [...referencesList];
+    newList[index] = value;
+    setReferencesList(newList);
+  };
+
+  const handleAddReference = () => {
+    setReferencesList([...referencesList, ""]);
+  };
+
+  const handleRemoveReference = (index: number) => {
+    const newList = [...referencesList];
+    newList.splice(index, 1);
+    setReferencesList(newList.length ? newList : [""]);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
     try {
       setLoading(true);
+      
+      // Clean and join references
+      const finalReferences = referencesList.filter(ref => ref.trim() !== "").join("\n");
+      const submitData = { ...formData, references: finalReferences };
+
       if (isEditing && post) {
-        await blogApi.updatePost(post.id, formData as any);
+        await blogApi.updatePost(post.id, submitData as any);
         toast.success("Post updated successfully");
       } else {
-        await blogApi.createPost(formData as any);
+        await blogApi.createPost(submitData as any);
         toast.success("Post created successfully");
       }
       router.push('/admin/blog');
@@ -323,57 +349,6 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       }
     } catch (error) {
       toast.error("An unexpected error occurred during validation");
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const handleGenerateSEO = async () => {
-    if (!formData.title) {
-      toast.error("Please enter a title first");
-      return;
-    }
-
-    try {
-      setAiLoading(true);
-      // Save original before making changes
-      setOriginalValues(prev => ({ ...prev, seo_title: formData.seo_title }));
-
-      // Generate SEO title based on the main title
-      const seoTitle = formData.title.length > 60
-        ? formData.title.substring(0, 57) + "..."
-        : formData.title + " | Your Site Name";
-
-      setFormData(prev => ({ ...prev, seo_title: seoTitle }));
-      toast.success("SEO title generated!");
-    } catch (error) {
-      toast.error("Failed to generate SEO title");
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const handleGenerateSEODescription = async () => {
-    if (!formData.content) {
-      toast.error("Please enter some content first");
-      return;
-    }
-
-    try {
-      setAiLoading(true);
-      // Save original before making changes
-      setOriginalValues(prev => ({ ...prev, seo_description: formData.seo_description }));
-
-      // Extract first 160 characters from content as description
-      const plainText = formData.content.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ');
-      const description = plainText.length > 160
-        ? plainText.substring(0, 157) + "..."
-        : plainText;
-
-      setFormData(prev => ({ ...prev, seo_description: description }));
-      toast.success("SEO description generated!");
-    } catch (error) {
-      toast.error("Failed to generate SEO description");
     } finally {
       setAiLoading(false);
     }
@@ -568,77 +543,52 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
               </div>
 
               <div className="space-y-4 pt-4 border-t border-slate-100">
-                <div className="flex items-center gap-2">
-                  <Link className="h-4 w-4 text-primary" />
-                  <Label htmlFor="references" className="text-slate-700 font-semibold">References & Citations</Label>
-                </div>
-                <Textarea
-                  id="references"
-                  name="references"
-                  placeholder="Add links, sources, or citations used in this post..."
-                  value={formData.references}
-                  onChange={handleChange}
-                  className="min-h-[100px] border-slate-200 focus:ring-primary/20 resize-none p-4 italic"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
-              <div className="flex items-center gap-2">
-                <Globe className="h-4 w-4 text-blue-600" />
-                <CardTitle className="text-lg">SEO & Meta</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6 pt-6">
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="seo_title" className="text-slate-700">SEO Title (Optional)</Label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleGenerateSEO}
-                    disabled={aiLoading || !formData.title}
-                    className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-7 text-xs"
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Link className="h-4 w-4 text-primary" />
+                    <Label className="text-slate-700 font-semibold">References & Citations</Label>
+                  </div>
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    size="sm" 
+                    onClick={handleAddReference}
+                    className="gap-1 h-8 text-xs bg-slate-50"
                   >
-                    <Sparkles className="h-3 w-3" />
-                    AI SEO
+                    <Plus className="h-3 w-3" />
+                    Add Reference
                   </Button>
                 </div>
-                <Input
-                  id="seo_title"
-                  name="seo_title"
-                  placeholder="Optimized title for search engines"
-                  value={formData.seo_title}
-                  onChange={handleChange}
-                  className="border-slate-200"
-                />
-              </div>
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="seo_description" className="text-slate-700">Meta Description</Label>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleGenerateSEODescription}
-                    disabled={aiLoading || !formData.content}
-                    className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-7 text-xs"
-                  >
-                    <Sparkles className="h-3 w-3" />
-                    AI SEO
-                  </Button>
+                
+                <div className="space-y-3">
+                  {referencesList.map((ref, index) => (
+                    <div key={index} className="flex items-start gap-2 group">
+                      <div className="flex-1">
+                        <Input
+                          placeholder="Add link or source description..."
+                          value={ref}
+                          onChange={(e) => handleReferenceChange(index, e.target.value)}
+                          className="border-slate-200 focus:ring-primary/20 bg-slate-50 italic placeholder:not-italic"
+                        />
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleRemoveReference(index)}
+                        className="text-slate-400 hover:text-red-500 hover:bg-red-50 h-10 w-10 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                        title="Remove reference"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {referencesList.length === 0 && (
+                     <div className="text-center p-4 text-sm text-slate-500 border border-dashed rounded-lg bg-slate-50">
+                       No references added yet. Click "Add Reference" to cite your sources.
+                     </div>
+                  )}
                 </div>
-                <Textarea
-                  id="seo_description"
-                  name="seo_description"
-                  placeholder="Brief summary for Google results (150-160 chars)"
-                  value={formData.seo_description}
-                  onChange={handleChange}
-                  className="min-h-[80px] border-slate-200"
-                />
               </div>
             </CardContent>
           </Card>
@@ -697,32 +647,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 />
               </div>
 
-              {/* Schedule Publication */}
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-100 p-2 rounded-full">
-                    <Calendar className="h-4 w-4 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-700">Schedule Publication</p>
-                    <p className="text-[10px] text-slate-500">Publish at a later date</p>
-                  </div>
-                </div>
-                <Switch
-                  checked={formData.is_scheduled}
-                  onCheckedChange={(checked) => {
-                    setFormData(prev => ({
-                      ...prev,
-                      is_scheduled: checked,
-                      status: checked ? 'scheduled' : (prev.status === 'scheduled' ? 'draft' : prev.status)
-                    }));
-                  }}
-                />
-              </div>
-
-              {/* Schedule Date/Time Picker - shown when scheduling is enabled */}
-              {formData.is_scheduled && (
-                <div className="space-y-2">
+              {/* Schedule Date/Time Picker - shown when scheduling is enabled via status */}
+              {formData.status === 'scheduled' && (
+                <div className="space-y-2 pt-2 border-t border-slate-100 mt-4">
                   <Label className="text-slate-700 text-sm font-medium">Publish Date & Time</Label>
                   <Input
                     type="datetime-local"
@@ -731,7 +658,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     className="border-slate-200"
                   />
                   <p className="text-xs text-slate-500">
-                    Post will be automatically published at this date and time
+                    Post will be automatically published at this date and time.
                   </p>
                 </div>
               )}
@@ -750,9 +677,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {categories
-                  .filter(cat => ['sport', 'healthy', 'jobs', 'tech tips'].includes(cat.name.toLowerCase()))
-                  .map((cat) => (
+                {categories.map((cat) => (
                   <Badge
                     key={cat.id}
                     variant={formData.category_ids.includes(cat.id) ? "secondary" : "outline"}

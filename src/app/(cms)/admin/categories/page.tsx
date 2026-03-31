@@ -57,12 +57,7 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
       
-      // Fetch categories, exams, and questions in parallel
-      const [categoriesData, examsData, questionsData] = await Promise.all([
-        categoryApi.getAll(),
-        examApi.getAll(),
-        questionApi.getAll(),
-      ]);
+      const categoriesData = await categoryApi.getAll();
       
       let filtered = categoriesData || [];
       if (query) {
@@ -72,30 +67,14 @@ export default function AdminCategoriesPage() {
         );
       }
       
-      // Calculate stats for each category
-      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: ExamCategory) => {
-        const categoryId = category.id;
-        
-        // Count exams in this category
-        const categoryExams = (examsData || []).filter((exam: any) => 
-          exam.category_id === categoryId || exam.category?.id === categoryId
-        );
-        
-        // Count questions in this category (through exams)
-        const examIds = categoryExams.map((exam: any) => exam.id);
-        const categoryQuestions = (questionsData || []).filter((question: any) => {
-          const examId = question.exam_id || question.exam?.id;
-          return examIds.includes(examId);
-        });
-        
+      // Map categories with their stats returned directly from the backend
+      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
         return {
           ...category,
-          exam_count: categoryExams.length,
-          question_count: categoryQuestions.length,
-          active_exams: categoryExams.filter((exam: any) => 
-            exam.is_active === true || exam.is_active === 1 || exam.is_active === '1'
-          ).length,
-          total_questions: categoryQuestions.length,
+          exam_count: category.exam_count || 0,
+          question_count: category.question_count || 0,
+          active_exams: category.active_exams || 0,
+          total_questions: category.question_count || 0,
         };
       });
       
