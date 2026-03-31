@@ -1,261 +1,366 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { blogApi, type Post } from "@/lib/api";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import React, { useEffect, useState, useCallback } from "react";
+import { blogApi, type Post, type PostCategory } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { aiService } from "@/lib/ai-service";
-import { Loader2, Sparkles, RefreshCw } from "lucide-react";
+import {
+  Plus,
+  Search,
+  MoreVertical,
+  Edit,
+  Trash2,
+  Eye,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  FileText,
+  BookOpen,
+  Clock,
+  CheckCircle,
+  Tag,
+} from "lucide-react";
 
-// AI Blog Actions Component
-function AIBlogActions({ post }: { post: Post }) {
-  const [isImproving, setIsImproving] = useState(false);
-  const [isGenerating, setIsGenerating] = useState(false);
+const STATUS_TABS = [
+  { key: "all", label: "All Posts", icon: FileText, color: "text-slate-600" },
+  { key: "published", label: "Published", icon: CheckCircle, color: "text-green-600" },
+  { key: "draft", label: "Drafts", icon: Edit, color: "text-yellow-600" },
+  { key: "scheduled", label: "Scheduled", icon: Clock, color: "text-blue-600" },
+];
 
-  const handleImproveContent = async () => {
-    if (!post.content) return;
-    
-    setIsImproving(true);
-    try {
-      const response = await aiService.enhanceContent(
-        post.content.replace(/<[^>]*>/g, ''), // Remove HTML tags
-        'blog',
-        {
-          type: 'blog',
-          userRole: 'admin',
-          subject: 'general'
-        }
-      );
-      
-      if (response.success) {
-        toast.success("Content improvement suggestion ready!");
-        console.log("AI Blog Improvement:", response.content);
-      } else {
-        toast.error(response.error || "Failed to improve content");
-      }
-    } catch (error) {
-      toast.error("AI enhancement failed");
-    } finally {
-      setIsImproving(false);
-    }
-  };
-
-  const handleGenerateIdeas = async () => {
-    if (!post.title) return;
-    
-    setIsGenerating(true);
-    try {
-      const response = await aiService.generateSimilarQuestions(
-        post.title,
-        3,
-        {
-          type: 'blog',
-          userRole: 'admin',
-          subject: 'general'
-        }
-      );
-      
-      if (response.success) {
-        toast.success("Blog post ideas generated!");
-        console.log("Generated Ideas:", response.data);
-      } else {
-        toast.error(response.error || "Failed to generate ideas");
-      }
-    } catch (error) {
-      toast.error("Idea generation failed");
-    } finally {
-      setIsGenerating(false);
-    }
-  };
-
-  return (
-    <div className="flex gap-1">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={handleImproveContent}
-        disabled={isImproving || isGenerating || !post.content}
-        className="h-8 px-2"
-        title="Improve content with AI"
-      >
-        {isImproving ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <Sparkles className="h-3 w-3" />
-        )}
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={handleGenerateIdeas}
-        disabled={isImproving || isGenerating || !post.title}
-        className="h-8 px-2"
-        title="Generate similar post ideas"
-      >
-        {isGenerating ? (
-          <Loader2 className="h-3 w-3 animate-spin" />
-        ) : (
-          <RefreshCw className="h-3 w-3" />
-        )}
-      </Button>
-    </div>
-  );
-}
+const STATUS_BADGE: Record<string, string> = {
+  published: "bg-green-100 text-green-700 border-green-200",
+  draft: "bg-yellow-100 text-yellow-700 border-yellow-200",
+  scheduled: "bg-blue-100 text-blue-700 border-blue-200",
+};
 
 export default function AdminBlogPage() {
   const router = useRouter();
+
   const [posts, setPosts] = useState<Post[]>([]);
+  const [categories, setCategories] = useState<PostCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+
+  const [activeStatus, setActiveStatus] = useState("all");
+  const [activeCategoryId, setActiveCategoryId] = useState<string | number>("all");
+
   const [pagination, setPagination] = useState({
     page: 1,
-    limit: 10,
+    limit: 15,
     total: 0,
     totalPages: 0,
   });
 
-  const fetchPosts = async (page = 1, search = "") => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const response = await blogApi.getAdminPosts(page, pagination.limit, search);
-      console.log('[Blog] Admin API response:', response);
-      
-      if (response && response.data && response.data.data) {
-        // Handle Laravel pagination object nested in { success: true, data: { data: [...], current_page: 1, ... } }
-        const paginationData = response.data;
-        setPosts(paginationData.data);
-        setPagination({
-          page: paginationData.current_page,
-          limit: paginationData.per_page,
-          total: paginationData.total,
-          totalPages: paginationData.last_page,
-        });
-      } else if (response && response.data) {
-        // Fallback for simple { success: true, data: [...] }
-        setPosts(Array.isArray(response.data) ? response.data : []);
-        setPagination(prev => ({ ...prev, total: 0, totalPages: 0 }));
-      } else {
-        // Fallback for direct array or other formats
-        setPosts(Array.isArray(response) ? response : []);
-        setPagination(prev => ({ ...prev, total: 0, totalPages: 0 }));
-      }
-    } catch (err: any) {
-      console.error("[Blog] Failed to fetch posts:", err);
-      setError(err?.message || "Failed to load blog posts. The server might be unreachable (502).");
-      setPosts([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Fetch categories once on mount
   useEffect(() => {
-    fetchPosts();
+    blogApi.getCategories().then((res: any) => {
+      const cats: PostCategory[] = Array.isArray(res)
+        ? res
+        : res?.data
+        ? Array.isArray(res.data)
+          ? res.data
+          : []
+        : [];
+      setCategories(cats);
+    }).catch(() => {});
   }, []);
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    fetchPosts(1, query);
+  const fetchPosts = useCallback(
+    async (page = 1, search = "", status = activeStatus, categoryId: string | number = activeCategoryId) => {
+      try {
+        setLoading(true);
+        setError(null);
+        const response = await blogApi.getAdminPosts(page, pagination.limit, search, status, categoryId);
+        if (response?.data?.data) {
+          const pg = response.data;
+          setPosts(pg.data);
+          setPagination({ page: pg.current_page, limit: pg.per_page, total: pg.total, totalPages: pg.last_page });
+        } else if (response?.data) {
+          setPosts(Array.isArray(response.data) ? response.data : []);
+          setPagination((p) => ({ ...p, total: 0, totalPages: 0 }));
+        } else {
+          setPosts([]);
+        }
+      } catch (err: any) {
+        setError(err?.message || "Failed to load posts.");
+        setPosts([]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [activeStatus, activeCategoryId, pagination.limit]
+  );
+
+  // Refetch when status or category tab changes
+  useEffect(() => {
+    fetchPosts(1, searchQuery, activeStatus, activeCategoryId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeStatus, activeCategoryId]);
+
+  const handleSearch = () => {
+    setSearchQuery(searchInput);
+    fetchPosts(1, searchInput, activeStatus, activeCategoryId);
   };
 
-  const handlePageChange = (page: number) => {
-    fetchPosts(page, searchQuery);
+  const handleStatusTab = (status: string) => {
+    setActiveStatus(status);
+    // fetchPosts triggered by useEffect above
+  };
+
+  const handleCategoryTab = (catId: string | number) => {
+    setActiveCategoryId(catId);
+    // fetchPosts triggered by useEffect above
   };
 
   const handleDelete = async (post: Post) => {
-    if (!confirm(`Are you sure you want to delete "${post.title}"?`)) return;
-
+    if (!confirm(`Delete "${post.title}"?`)) return;
     try {
       await blogApi.deletePost(post.id);
-      toast.success("Post deleted successfully");
-      fetchPosts(pagination.page, searchQuery);
-    } catch (err) {
+      toast.success("Post deleted");
+      fetchPosts(pagination.page, searchQuery, activeStatus, activeCategoryId);
+    } catch {
       toast.error("Failed to delete post");
     }
   };
 
-  const columns: Column<Post>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (p) => <span className="text-slate-500">#{p.id}</span>,
-    },
-    {
-      key: "title",
-      header: "Title",
-      render: (p) => (
-        <button 
-          onClick={() => router.push(`/admin/blog/${p.id}`)}
-          className="font-medium text-slate-900 hover:text-primary transition-colors text-left"
-        >
-          {p.title}
-        </button>
-      ),
-    },
-    {
-      key: "slug",
-      header: "Slug",
-      render: (p) => (
-        <span className="text-slate-500 text-sm">{p.slug}</span>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (p) => (
-        <Badge className={p.status === "published" ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}>
-          {p.status}
-        </Badge>
-      ),
-    },
-    {
-      key: "published_at",
-      header: "Published",
-      render: (p) => (
-        <div className="text-slate-600">
-          {p.published_at ? new Date(p.published_at).toLocaleDateString() : "-"}
-        </div>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (p) => (
-        <div className="text-slate-600">
-          {p.created_at ? new Date(p.created_at).toLocaleDateString() : "-"}
-        </div>
-      ),
-    },
-    {
-      key: "ai_actions",
-      header: "AI Actions",
-      render: (p) => <AIBlogActions post={p} />,
-    },
-  ];
-
   return (
-    <AdminDataTable
-      title="Blog Posts"
-      description="Manage blog content"
-      columns={columns}
-      data={posts}
-      loading={loading}
-      error={error}
-      pagination={pagination}
-      onPageChange={handlePageChange}
-      onSearch={handleSearch}
-      searchPlaceholder="Search posts..."
-      onAdd={() => router.push("/admin/blog/create")}
-      addLabel="Create Post"
-      onView={(p) => router.push(`/admin/blog/${p.id}`)}
-      onEdit={(p) => router.push(`/admin/blog/${p.id}/edit`)}
-      onDelete={handleDelete}
-      emptyMessage="No blog posts found"
-    />
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Blog Posts</h1>
+          <p className="text-slate-500 mt-1">Manage all your blog content</p>
+        </div>
+        <Button onClick={() => router.push("/admin/blog/create")}>
+          <Plus className="h-4 w-4 mr-2" />
+          Create Post
+        </Button>
+      </div>
+
+      {/* Status Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-0">
+        {STATUS_TABS.map(({ key, label, icon: Icon, color }) => (
+          <button
+            key={key}
+            onClick={() => handleStatusTab(key)}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors -mb-px ${
+              activeStatus === key
+                ? "border-primary text-primary"
+                : "border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300"
+            }`}
+          >
+            <Icon className={`h-4 w-4 ${activeStatus === key ? "text-primary" : color}`} />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Category Tabs */}
+      {categories.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => handleCategoryTab("all")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border ${
+              activeCategoryId === "all"
+                ? "bg-primary text-white border-primary"
+                : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+            }`}
+          >
+            <BookOpen className="h-3 w-3" />
+            All Categories
+          </button>
+          {categories.map((cat) => (
+            <button
+              key={cat.id}
+              onClick={() => handleCategoryTab(cat.id)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors border ${
+                activeCategoryId === cat.id
+                  ? "bg-primary text-white border-primary"
+                  : "bg-white text-slate-600 border-slate-200 hover:border-slate-400"
+              }`}
+            >
+              <Tag className="h-3 w-3" />
+              {cat.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Search */}
+      <div className="flex gap-2 max-w-md">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            placeholder="Search posts..."
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSearch()}
+            className="pl-10"
+          />
+        </div>
+        <Button onClick={handleSearch} variant="outline">Search</Button>
+      </div>
+
+      {/* Table */}
+      <Card className="shadow-sm border-slate-200/60">
+        {loading ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm text-slate-500">Loading posts...</p>
+            </div>
+          </CardContent>
+        ) : error ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <p className="text-red-500">{error}</p>
+          </CardContent>
+        ) : posts.length === 0 ? (
+          <CardContent className="flex h-64 items-center justify-center">
+            <div className="text-center">
+              <FileText className="h-10 w-10 mx-auto text-slate-300 mb-3" />
+              <p className="text-slate-500">No posts found</p>
+            </div>
+          </CardContent>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50/50">
+                    <TableHead className="font-semibold text-slate-700 w-12">ID</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Title</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Category</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Status</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Published</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Created</TableHead>
+                    <TableHead className="w-20">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {posts.map((post) => (
+                    <TableRow key={post.id} className="hover:bg-slate-50/50 transition-colors">
+                      <TableCell className="text-slate-400 text-sm">#{post.id}</TableCell>
+                      <TableCell>
+                        <button
+                          onClick={() => router.push(`/admin/blog/${post.id}`)}
+                          className="font-medium text-slate-900 hover:text-primary transition-colors text-left"
+                        >
+                          {post.title}
+                        </button>
+                        {post.is_featured && (
+                          <Badge className="ml-2 text-[10px] bg-amber-100 text-amber-700 border-amber-200">
+                            Featured
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {post.categories && post.categories.length > 0 ? (
+                            post.categories.map((cat) => (
+                              <Badge key={cat.id} variant="outline" className="text-xs">
+                                {cat.name}
+                              </Badge>
+                            ))
+                          ) : (
+                            <span className="text-slate-400 text-xs">—</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge className={`capitalize border ${STATUS_BADGE[post.status] ?? "bg-slate-100 text-slate-700"}`}>
+                          {post.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-slate-600 text-sm">
+                        {post.published_at ? new Date(post.published_at).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell className="text-slate-600 text-sm">
+                        {post.created_at ? new Date(post.created_at).toLocaleDateString() : "—"}
+                      </TableCell>
+                      <TableCell>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8">
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => router.push(`/admin/blog/${post.id}`)}>
+                              <Eye className="h-4 w-4 mr-2" />
+                              View
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => router.push(`/admin/blog/${post.id}/edit`)}>
+                              <Edit className="h-4 w-4 mr-2" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleDelete(post)} className="text-red-600">
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination */}
+            {pagination.totalPages > 1 && (
+              <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200">
+                <p className="text-sm text-slate-500">
+                  Showing {(pagination.page - 1) * pagination.limit + 1}–
+                  {Math.min(pagination.page * pagination.limit, pagination.total)} of {pagination.total} posts
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchPosts(pagination.page - 1, searchQuery)}
+                    disabled={pagination.page <= 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-slate-600">
+                    Page {pagination.page} of {pagination.totalPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => fetchPosts(pagination.page + 1, searchQuery)}
+                    disabled={pagination.page >= pagination.totalPages}
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+    </div>
   );
 }

@@ -1585,8 +1585,16 @@ export const blogApi = {
   // Posts
   getPosts: () => fetchApi<Post[]>("/posts"),
   getAll: () => fetchApi<Post[]>("/posts?per_page=1000"),
-  getAdminPosts: (page = 1, perPage = 10, search = "", status = "all") => 
-    fetchApi<any>(`/admin/posts?page=${page}&per_page=${perPage}&search=${search}&status=${status}`),
+  getAdminPosts: (page = 1, perPage = 10, search = "", status = "all", categoryId: string | number = "all") => {
+    const params = new URLSearchParams({
+      page: String(page),
+      per_page: String(perPage),
+      ...(search && { search }),
+      ...(status !== "all" && { status }),
+      ...(categoryId !== "all" && { category_id: String(categoryId) }),
+    });
+    return fetchApi<any>(`/admin/posts?${params.toString()}`);
+  },
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
   getAdminPostById: (id: number) => fetchApi<Post>(`/admin/posts/${id}`),
   getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
