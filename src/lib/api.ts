@@ -333,6 +333,8 @@ export interface JobAnalyticsData {
     title: string;
     department: string;
     date: string;
+    status?: string;
+    ai_match?: number;
   }>;
 }
 
@@ -1034,6 +1036,7 @@ export const examAttemptApi = {
   getOngoing: () => fetchApi<ExamAttempt[]>("/exam-attempts/ongoing"),
   getExamStatistics: (examId: number) => fetchApi<any>(`/exam-attempts/statistics/${examId}`),
   getStudentPerformance: (studentId: number) => fetchApi<any>(`/exam-attempts/performance/${studentId}`),
+  getByDayOfWeek: () => fetchApi<{ day: string; attempts: number }[]>("/exam-attempts/by-day-of-week"),
 };
 
 // ============ DAILY QUIZZES ============

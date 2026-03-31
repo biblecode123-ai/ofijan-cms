@@ -156,7 +156,7 @@ export function JobAnalytics() {
                  <h3 className="text-3xl font-black text-slate-900 leading-none">{Object.keys(data.skills || {}).length}</h3>
                  <div className="flex items-center gap-1 mt-2 text-emerald-600">
                   <TrendingUp className="h-3 w-3" />
-                  <span className="text-xs font-bold">+12 new skills</span>
+                  <span className="text-xs font-bold">{Object.keys(data.skills || {}).length} skills</span>
                 </div>
               </div>
               <div className="bg-amber-100 p-3 rounded-2xl text-amber-600 group-hover:bg-amber-600 group-hover:text-white transition-colors duration-300 shadow-sm">
@@ -420,16 +420,16 @@ export function JobAnalytics() {
                     <TableCell className="whitespace-nowrap">
                       <div className="flex items-center gap-3">
                         <div className="relative">
-                          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.6)]" />
-                          <div className="absolute top-0 left-0 w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping opacity-75" />
+                          <div className={`w-2.5 h-2.5 rounded-full shadow-[0_0_10px_rgba(16,185,129,0.6)] ${job.status === 'active' ? 'bg-emerald-500' : job.status === 'closed' ? 'bg-red-500' : 'bg-amber-500'}`} />
+                          {job.status === 'active' && <div className="absolute top-0 left-0 w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping opacity-75" />}
                         </div>
-                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-wider">Live & Active</span>
+                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-wider">{job.status || 'Active'}</span>
                       </div>
                     </TableCell>
                     <TableCell className="text-center whitespace-nowrap">
                       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl bg-indigo-50 text-indigo-700 border border-indigo-100 shadow-sm transition-all hover:bg-indigo-100">
                         <Sparkles className="h-3 w-3 animate-pulse" />
-                        <span className="text-[10px] font-black italic">94%</span>
+                        <span className="text-[10px] font-black italic">{job.ai_match != null ? `${job.ai_match}%` : '—'}</span>
                       </div>
                     </TableCell>
                     <TableCell className="text-slate-400 text-xs font-black uppercase tracking-tight whitespace-nowrap">{job.date}</TableCell>

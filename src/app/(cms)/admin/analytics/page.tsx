@@ -208,40 +208,37 @@ function computeDifficulty(
   }));
 }
 
-/** Compute exams grouped by category */
+/** Compute exams grouped by category — always show ALL categories from the API */
 function computeExamsByCategory(
   exams: any[],
   categories: any[]
 ): { category: string; count: number; color: string }[] {
+  if (categories.length === 0) {
+    return [{ category: "No Data", count: 0, color: "#64748B" }];
+  }
+
+  // Build a lookup from category_id -> category name
   const catMap = new Map<number, string>();
   categories.forEach((c: any) => {
     catMap.set(c.id, c.name || c.category_name || "Unnamed");
   });
 
+  // Count exams per category
   const examCounts: Record<string, number> = {};
   exams.forEach((e: any) => {
     const name = catMap.get(e.category_id) || "Uncategorized";
     examCounts[name] = (examCounts[name] || 0) + 1;
   });
 
-  if (Object.keys(examCounts).length === 0) {
-    if (categories.length > 0) {
-      return categories.slice(0, 6).map((c: any, i: number) => ({
-        category: c.name || c.category_name || "Unnamed",
-        count: 0,
-        color: CHART_COLORS[i % CHART_COLORS.length],
-      }));
-    }
-    return [{ category: "No Data", count: 0, color: "#64748B" }];
-  }
-
-  return Object.entries(examCounts)
-    .sort(([, a], [, b]) => b - a)
-    .map(([cat, count], i) => ({
-      category: cat,
-      count,
+  // Return ALL categories, including those with 0 exams
+  return categories.map((c: any, i: number) => {
+    const name = c.name || c.category_name || "Unnamed";
+    return {
+      category: name,
+      count: examCounts[name] || 0,
       color: CHART_COLORS[i % CHART_COLORS.length],
-    }));
+    };
+  });
 }
 
 /** Compute Quiz Participation Histogram (grouped by score range or participants) */
@@ -305,6 +302,8 @@ export default function AnalyticsPage() {
         scholarshipsRes,
         quizzesRes,
         activityRes,
+        detailedAnalyticsRes,
+        attemptsByDayRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
@@ -316,6 +315,8 @@ export default function AnalyticsPage() {
         scholarshipApi.getAll(),
         dailyQuizApi.getAll(),
         studentActivityLogApi.getRecent(10),
+        adminApi.getDetailedAnalytics(),
+        examAttemptApi.getByDayOfWeek(),
       ]);
 
       // Safely extract results
@@ -325,10 +326,17 @@ export default function AnalyticsPage() {
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
       const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
       const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
-      const attempts = attemptsRes.status === "fulfilled" && Array.isArray(attemptsRes.value) ? attemptsRes.value : [];
+      const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
+      const attempts = Array.isArray(rawAttempts)
+        ? rawAttempts
+        : Array.isArray((rawAttempts as any)?.data)
+          ? (rawAttempts as any).data
+          : [];
       const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
       const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
       const activityLogs = activityRes.status === "fulfilled" && Array.isArray(activityRes.value) ? activityRes.value : [];
+      const detailedAnalytics = detailedAnalyticsRes.status === "fulfilled" ? detailedAnalyticsRes.value : null;
+      const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
 
       // Growth percentages from admin/stats
       const sd = (statsData as any)?.data || statsData;
@@ -355,7 +363,12 @@ export default function AnalyticsPage() {
           scholarshipGrowth,
         },
         userGrowthData: groupByMonth(users, "created_at", "users", 6),
-        examAttemptsData: groupByDayOfWeek(attempts, "started_at"),
+        examAttemptsData: attemptsByDay
+          ? DAY_NAMES.map((day) => {
+              const match = attemptsByDay.find((d: any) => d.day === day);
+              return { day, attempts: match ? match.attempts : 0 };
+            })
+          : groupByDayOfWeek(attempts, "started_at"),
         questionDifficultyData: computeDifficulty(questions),
         examByCategoryData: computeExamsByCategory(exams, categories),
         questionsPerExamData: computeQuestionsPerExam(exams),
