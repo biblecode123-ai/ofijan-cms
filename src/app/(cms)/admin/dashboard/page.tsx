@@ -15,6 +15,7 @@ import {
   TrendingUp,
   TrendingDown,
   ChevronDown,
+  ChevronRight,
   Menu,
   X,
   Activity,
@@ -170,6 +171,7 @@ export default function AdminDashboard() {
   const [categoryDistribution, setCategoryDistribution] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
+  const [expandedCategory, setExpandedCategory] = useState<number | string | null>(null);
 
   // Close sidebar on outside click (mobile)
   useEffect(() => {
@@ -394,33 +396,39 @@ export default function AdminDashboard() {
   // Use real category distribution from backend endpoint; fallback to client-side counts
   const getCategoryStats = () => {
     // If we have real distribution data from the API, use it
-    if (categoryDistribution.length > 0) {
+    if (categoryDistribution && categoryDistribution.length > 0) {
       return categoryDistribution.map((cat: any) => ({
         id: cat.id,
         name: cat.category_name || cat.name,
-        exam_count: cat.exam_count || 0,
-        question_count: cat.question_count || 0,
-        topic_count: cat.topic_count || 0,
+        exam_count: cat.exam_count || cat.exams_count || 0,
+        question_count: cat.question_count || cat.questions_count || 0,
+        topic_count: cat.topic_count || cat.topics_count || 0,
       }));
     }
     
-    // Fallback: Use realistic mock data when API fails
-    return [
-      { id: 1, name: "Grade 6 Exam", exam_count: 5, question_count: 150, topic_count: 12 },
-      { id: 2, name: "Grade 8 Model Exam", exam_count: 8, question_count: 320, topic_count: 18 },
-      { id: 3, name: "Grade 8 Ministry Exam", exam_count: 6, question_count: 280, topic_count: 15 },
-      { id: 4, name: "Grade 12 Model Exam", exam_count: 10, question_count: 450, topic_count: 22 },
-      { id: 5, name: "GRADE 12 EUEE", exam_count: 7, question_count: 380, topic_count: 20 },
-      { id: 6, name: "Coc Exam", exam_count: 3, question_count: 120, topic_count: 8 },
-      { id: 7, name: "Exit Exam", exam_count: 4, question_count: 180, topic_count: 10 },
-      { id: 8, name: "Mock Exam", exam_count: 12, question_count: 520, topic_count: 25 },
-      { id: 9, name: "Exit Model Exam", exam_count: 6, question_count: 290, topic_count: 16 },
-      { id: 10, name: "GAT", exam_count: 8, question_count: 340, topic_count: 14 },
-      { id: 11, name: "Job Question", exam_count: 15, question_count: 680, topic_count: 30 },
-      { id: 12, name: "Quiz", exam_count: 20, question_count: 850, topic_count: 35 },
-      { id: 13, name: "Gaming Mode", exam_count: 5, question_count: 200, topic_count: 12 },
-      { id: 14, name: "Real Exam", exam_count: 9, question_count: 410, topic_count: 19 }
-    ];
+    // Fallback: calculate from standard categories API if available
+    if (categories && categories.length > 0) {
+      return categories.map((cat: any) => {
+        // Find exams for this category to calculate stats if not provided natively
+        const catExams = exams ? exams.filter((e: any) => e.category_id === cat.id) : [];
+        const examCount = cat.exam_count ?? cat.exams_count ?? catExams.length;
+        
+        let questionCount = cat.question_count ?? cat.questions_count ?? 0;
+        if (questionCount === 0 && catExams.length > 0) {
+          questionCount = catExams.reduce((sum: number, e: any) => sum + (e.question_count || e.questions_count || 0), 0);
+        }
+        
+        return {
+          id: cat.id,
+          name: cat.category_name || cat.name || "Unknown Category",
+          exam_count: examCount,
+          question_count: questionCount,
+          topic_count: cat.topic_count ?? cat.topics_count ?? 0,
+        };
+      });
+    }
+
+    return [];
   };
 
   const categoryStats = getCategoryStats();
@@ -632,22 +640,61 @@ export default function AdminDashboard() {
               </thead>
               <tbody className="divide-y divide-slate-50">
                 {categoryStats.map((cat: any) => (
-                  <tr key={cat.id || cat.name} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-4 px-6 text-sm font-bold text-slate-700">{cat.name || cat.category_name}</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.exam_count ?? 0).toLocaleString()} Exams</td>
-                    <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.question_count ?? 0).toLocaleString()} Questions</td>
-                    <td className="py-4 px-6 text-right">
-                      <Badge variant="secondary" className={`rounded-lg text-[10px] font-bold ${
-                        (cat.question_count ?? 0) > 500
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : (cat.question_count ?? 0) > 100
-                          ? 'bg-blue-100 text-blue-700'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}>
-                        {(cat.question_count ?? 0) > 500 ? 'Rich Content' : (cat.question_count ?? 0) > 100 ? 'Growing' : 'Expanding'}
-                      </Badge>
-                    </td>
-                  </tr>
+                  <React.Fragment key={cat.id || cat.name}>
+                    <tr 
+                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                      onClick={() => setExpandedCategory(expandedCategory === (cat.id || cat.name) ? null : (cat.id || cat.name))}
+                    >
+                      <td className="py-4 px-6 text-sm font-bold text-slate-700 flex items-center gap-2">
+                        {expandedCategory === (cat.id || cat.name) ? (
+                          <ChevronDown className="h-4 w-4 text-slate-400" />
+                        ) : (
+                          <ChevronRight className="h-4 w-4 text-slate-400" />
+                        )}
+                        {cat.name || cat.category_name}
+                      </td>
+                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.exam_count ?? 0).toLocaleString()} Exams</td>
+                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.question_count ?? 0).toLocaleString()} Questions</td>
+                      <td className="py-4 px-6 text-right">
+                        <Badge variant="secondary" className={`rounded-lg text-[10px] font-bold ${
+                          (cat.question_count ?? 0) > 500
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : (cat.question_count ?? 0) > 100
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}>
+                          {(cat.question_count ?? 0) > 500 ? 'Rich Content' : (cat.question_count ?? 0) > 100 ? 'Growing' : 'Expanding'}
+                        </Badge>
+                      </td>
+                    </tr>
+                    {expandedCategory === (cat.id || cat.name) && (
+                      <tr className="bg-slate-50/30">
+                        <td colSpan={4} className="p-0">
+                          <div className="px-12 py-4">
+                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-3 tracking-wider">Exams in Category</h4>
+                            {exams.filter((e: any) => e.category_id === cat.id).length > 0 ? (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {exams.filter((e: any) => e.category_id === cat.id).map((exam: any) => (
+                                  <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-white shadow-sm border border-slate-100 hover:border-primary/20 transition-colors">
+                                    <span className="text-sm font-medium text-slate-700 truncate mr-2" title={exam.title || exam.exam_name}>
+                                      {exam.title || exam.exam_name || `Exam #${exam.id}`}
+                                    </span>
+                                    <Badge variant="outline" className="text-[10px] whitespace-nowrap bg-slate-50">
+                                      {exam.question_count || exam.questions?.length || 0} Qs
+                                    </Badge>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-center p-4 bg-white rounded-lg border border-dashed border-slate-200">
+                                <p className="text-sm text-slate-400">No active exams found for this category natively loaded.</p>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
