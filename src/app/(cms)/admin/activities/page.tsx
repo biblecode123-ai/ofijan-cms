@@ -23,7 +23,7 @@ import {
   Calendar as CalendarIcon,
   RotateCw
 } from "lucide-react";
-import { studentActivityLogApi, StudentActivityLog } from "@/lib/api";
+import { studentActivityLogApi, StudentActivityLog, adminApi } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function StudentActivitiesPage() {
@@ -48,18 +48,43 @@ export default function StudentActivitiesPage() {
 
   const fetchStats = async () => {
     try {
-      const data = await studentActivityLogApi.getStatistics();
-      if (data) {
-        setStats({
-          total: data.total_activities || 0,
-          today: data.today_activities || 0,
-          examsStarted: data.exams_started || 0,
-          quizzesCompleted: data.quizzes_done || 0
-        });
+      const today = new Date().toISOString().split('T')[0];
+      
+      const [allActivities, todayActivities, dashboardData] = await Promise.all([
+        studentActivityLogApi.getAll({ limit: 1 }).catch(() => null),
+        studentActivityLogApi.getAll({ start: today, end: today, limit: 1 }).catch(() => null),
+        adminApi.getDashboard().catch(() => null)
+      ]);
+
+      const totalActivities = allActivities?.meta?.total || (Array.isArray(allActivities) ? allActivities.length : 0);
+      const todayLogs = todayActivities?.meta?.total || (Array.isArray(todayActivities) ? todayActivities.length : 0);
+
+      let examsStarted = dashboardData?.total_exam_attempts || 0;
+      let quizzesCompleted = dashboardData?.completed_attempts || 0;
+
+      if (examsStarted === 0 || quizzesCompleted === 0) {
+         try {
+           const [startReq, completeReq] = await Promise.all([
+             studentActivityLogApi.getAll({ type: 'exam_start', limit: 1 }).catch(() => null),
+             studentActivityLogApi.getAll({ type: 'exam_complete', limit: 1 }).catch(() => null)
+           ]);
+           if (examsStarted === 0) examsStarted = startReq?.meta?.total || (Array.isArray(startReq) ? startReq.length : 0);
+           if (quizzesCompleted === 0) quizzesCompleted = completeReq?.meta?.total || (Array.isArray(completeReq) ? completeReq.length : 0);
+         } catch (e) {
+           console.error("Failed additional active stats fetch", e);
+         }
       }
+
+      setStats({
+        total: totalActivities,
+        today: todayLogs,
+        examsStarted: examsStarted,
+        quizzesCompleted: quizzesCompleted
+      });
+      
     } catch (error) {
       console.error("Failed to fetch stats:", error);
-      toast.error("Failed to fetch activity statistics.");
+      toast.error("Failed to fetch activity statistics from endpoints.");
     }
   };
 
