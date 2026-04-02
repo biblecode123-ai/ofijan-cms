@@ -10,124 +10,72 @@ import {
     Search,
     Loader2,
     Eye,
-    Download,
-    Filter,
     TrendingUp,
     TrendingDown,
     CheckCircle,
     Clock,
+    FileText,
 } from "lucide-react";
-import { encoderApi, type Exam } from "@/lib/api";
+import { teacherApi } from "@/lib/api";
 
-// Types
-interface ExamResult {
+interface ExamOption {
     id: number;
-    exam_id: number;
     exam_title: string;
-    student_id: number;
-    student_name: string;
-    student_email: string;
-    score: number;
-    total_marks: number;
-    percentage: number;
-    status: string;
-    started_at: string;
-    completed_at: string;
-    time_taken: number;
-}
-
-interface ExamStats {
-    exam_id: number;
-    exam_title: string;
-    total_attempts: number;
-    completed_attempts: number;
-    avg_score: number;
-    highest_score: number;
-    lowest_score: number;
-    pass_rate: number;
+    total_time: number;
 }
 
 export default function TeacherResultsPage() {
     const [loading, setLoading] = useState(true);
-    const [results, setResults] = useState<ExamResult[]>([]);
-    const [examStats, setExamStats] = useState<ExamStats[]>([]);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [filterExam, setFilterExam] = useState<string>("all");
-    const [filterStatus, setFilterStatus] = useState<string>("all");
+    const [exams, setExams] = useState<ExamOption[]>([]);
+    const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
+    const [examResults, setExamResults] = useState<any>(null);
+    const [loadingResults, setLoadingResults] = useState(false);
 
     useEffect(() => {
-        async function fetchResults() {
+        async function fetchExams() {
             try {
                 setLoading(true);
-
-                // Fetch teacher's exams
-                const examsData = await encoderApi.getMyExams();
-                const exams = examsData as Exam[];
-
-                // Create exam stats from real data
-                const stats: ExamStats[] = exams.map(exam => ({
-                    exam_id: exam.id,
-                    exam_title: exam.exam_title,
-                    total_attempts: 0, // Will be populated when attempt API is available
-                    completed_attempts: 0,
-                    avg_score: 0,
-                    highest_score: 0,
-                    lowest_score: 0,
-                    pass_rate: 0,
-                }));
-
-                setExamStats(stats);
-                setResults([]); // Will be populated when attempt API is available
+                const res = await teacherApi.getExams(1, 50);
+                const list = res.data ?? res ?? [];
+                const examList = Array.isArray(list) ? list.map((e: any) => ({
+                    id: e.id,
+                    exam_title: e.exam_title,
+                    total_time: e.total_time,
+                })) : [];
+                setExams(examList);
             } catch (err) {
-                console.error("Failed to fetch results:", err);
+                console.error("Failed to fetch exams:", err);
             } finally {
                 setLoading(false);
             }
         }
-
-        fetchResults();
+        fetchExams();
     }, []);
 
-    const filteredResults = results.filter((result) => {
-        const matchesSearch =
-            result.student_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            result.exam_title.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesExam = filterExam === "all" || result.exam_id.toString() === filterExam;
-        const matchesStatus = filterStatus === "all" || result.status === filterStatus;
-        return matchesSearch && matchesExam && matchesStatus;
-    });
-
-    const getStatusBadge = (status: string) => {
-        switch (status.toLowerCase()) {
-            case "completed":
-                return <Badge className="bg-green-100 text-green-700">Completed</Badge>;
-            case "in_progress":
-                return <Badge className="bg-yellow-100 text-yellow-700">In Progress</Badge>;
-            case "pending":
-                return <Badge className="bg-gray-100 text-gray-700">Pending</Badge>;
-            default:
-                return <Badge variant="outline" className="capitalize">{status}</Badge>;
-        }
-    };
-
-    const formatDate = (dateString: string) => {
-        if (!dateString) return "-";
+    async function loadExamResults(examId: number) {
         try {
-            const date = new Date(dateString);
-            return date.toLocaleString();
-        } catch {
-            return "-";
+            setLoadingResults(true);
+            setSelectedExamId(examId);
+            const res = await teacherApi.getExamResults(examId);
+            setExamResults(res);
+        } catch (err) {
+            console.error("Failed to fetch results:", err);
+            setExamResults(null);
+        } finally {
+            setLoadingResults(false);
         }
+    }
+
+    const formatDate = (d?: string) => {
+        if (!d) return "-";
+        try { return new Date(d).toLocaleDateString(); } catch { return "-"; }
     };
 
-    const formatDuration = (minutes: number) => {
-        if (minutes === 0) return "-";
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        if (hours > 0) {
-            return `${hours}h ${mins}m`;
-        }
-        return `${mins}m`;
+    const formatTime = (seconds?: number) => {
+        if (!seconds) return "-";
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        return `${mins}m ${secs}s`;
     };
 
     if (loading) {
@@ -144,185 +92,159 @@ export default function TeacherResultsPage() {
     return (
         <div className="space-y-6 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-900">Student Results</h1>
-                    <p className="text-slate-500 mt-1">View and analyze exam performance</p>
-                </div>
-                <Button
-                    variant="outline"
-                    className="rounded-xl font-semibold gap-2"
-                >
-                    <Download className="h-4 w-4" />
-                    Export Results
-                </Button>
+            <div>
+                <h1 className="text-3xl font-bold text-slate-900">Student Results</h1>
+                <p className="text-slate-500 mt-1">View exam results and student performance</p>
             </div>
 
-            {/* Exam Stats Cards */}
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {examStats.map((stat) => (
-                    <Card key={stat.exam_id} className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                        <CardContent className="p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="font-semibold text-slate-900">{stat.exam_title}</h3>
-                                <Badge className="bg-blue-100 text-blue-700">
-                                    {stat.completed_attempts}/{stat.total_attempts}
-                                </Badge>
-                            </div>
-                            <div className="space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Average Score</span>
-                                    <span className="font-semibold text-slate-900">{stat.avg_score}%</span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Pass Rate</span>
-                                    <span className="font-semibold text-slate-900">{stat.pass_rate}%</span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Highest Score</span>
-                                    <span className="font-semibold text-green-600">{stat.highest_score}%</span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Lowest Score</span>
-                                    <span className="font-semibold text-red-600">{stat.lowest_score}%</span>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
-            </div>
-
-            {/* Filters */}
+            {/* Exam Selector */}
             <Card className="border-0 shadow-sm rounded-2xl">
-                <CardContent className="p-4">
-                    <div className="flex flex-col md:flex-row gap-4">
-                        <div className="flex-1">
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                                <Input
-                                    placeholder="Search by student name or exam..."
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    className="pl-10 rounded-xl"
-                                />
-                            </div>
-                        </div>
-                        <div className="flex gap-2">
-                            <select
-                                value={filterExam}
-                                onChange={(e) => setFilterExam(e.target.value)}
-                                className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                            >
-                                <option value="all">All Exams</option>
-                                {examStats.map((stat) => (
-                                    <option key={stat.exam_id} value={stat.exam_id.toString()}>
-                                        {stat.exam_title}
-                                    </option>
-                                ))}
-                            </select>
-                            <select
-                                value={filterStatus}
-                                onChange={(e) => setFilterStatus(e.target.value)}
-                                className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                            >
-                                <option value="all">All Status</option>
-                                <option value="completed">Completed</option>
-                                <option value="in_progress">In Progress</option>
-                            </select>
-                        </div>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* Results List */}
-            <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                <CardHeader className="bg-white border-b border-slate-50">
-                    <CardTitle className="text-lg font-bold text-slate-900">
-                        Results ({filteredResults.length})
-                    </CardTitle>
+                <CardHeader>
+                    <CardTitle className="text-lg font-bold text-slate-900">Select an Exam</CardTitle>
                 </CardHeader>
-                <CardContent className="p-0">
-                    {filteredResults.length > 0 ? (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                                        <th className="py-4 px-6 text-left">Student</th>
-                                        <th className="py-4 px-6 text-left">Exam</th>
-                                        <th className="py-4 px-6 text-right">Score</th>
-                                        <th className="py-4 px-6 text-right">Percentage</th>
-                                        <th className="py-4 px-6 text-left">Status</th>
-                                        <th className="py-4 px-6 text-right">Time Taken</th>
-                                        <th className="py-4 px-6 text-right">Completed</th>
-                                        <th className="py-4 px-6 text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {filteredResults.map((result) => (
-                                        <tr key={result.id} className="hover:bg-slate-50/50 transition-colors group">
-                                            <td className="py-4 px-6">
-                                                <div>
-                                                    <span className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition-colors">
-                                                        {result.student_name}
-                                                    </span>
-                                                    <p className="text-xs text-slate-400">{result.student_email}</p>
-                                                </div>
-                                            </td>
-                                            <td className="py-4 px-6">
-                                                <span className="text-slate-700">{result.exam_title}</span>
-                                            </td>
-                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {result.score}/{result.total_marks}
-                                            </td>
-                                            <td className="py-4 px-6 text-right">
-                                                <span
-                                                    className={`font-semibold ${result.percentage >= 70
-                                                            ? "text-green-600"
-                                                            : result.percentage >= 50
-                                                                ? "text-yellow-600"
-                                                                : "text-red-600"
-                                                        }`}
-                                                >
-                                                    {result.percentage}%
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-6">{getStatusBadge(result.status)}</td>
-                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {formatDuration(result.time_taken)}
-                                            </td>
-                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {formatDate(result.completed_at)}
-                                            </td>
-                                            <td className="py-4 px-6 text-right">
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                    onClick={() => (window.location.href = `/teacher/results/${result.id}`)}
-                                                >
-                                                    <Eye className="h-4 w-4" />
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                <CardContent>
+                    {exams.length > 0 ? (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            {exams.map((exam) => (
+                                <Button
+                                    key={exam.id}
+                                    variant={selectedExamId === exam.id ? "default" : "outline"}
+                                    className="rounded-xl justify-start h-auto py-3 px-4"
+                                    onClick={() => loadExamResults(exam.id)}
+                                >
+                                    <div className="text-left">
+                                        <p className="font-semibold">{exam.exam_title}</p>
+                                        <p className="text-xs opacity-70">{exam.total_time} min</p>
+                                    </div>
+                                </Button>
+                            ))}
                         </div>
                     ) : (
-                        <div className="flex flex-col h-48 items-center justify-center text-slate-400 gap-2">
-                            <div className="p-4 rounded-full bg-slate-50">
-                                <BarChart className="h-6 w-6 opacity-20" />
-                            </div>
-                            <p className="text-sm font-medium">No results found.</p>
-                            <p className="text-xs">
-                                {searchQuery || filterExam !== "all" || filterStatus !== "all"
-                                    ? "Try adjusting your search or filters."
-                                    : "Results will appear here once students complete exams."}
-                            </p>
-                        </div>
+                        <p className="text-slate-400 text-sm">No exams found. Create an exam first.</p>
                     )}
                 </CardContent>
             </Card>
+
+            {/* Results */}
+            {loadingResults && (
+                <div className="flex justify-center py-8">
+                    <Loader2 className="h-8 w-8 animate-spin text-[#4F46E5]" />
+                </div>
+            )}
+
+            {examResults && !loadingResults && (
+                <>
+                    {/* Summary Cards */}
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <Card className="border-0 shadow-sm rounded-2xl">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm text-slate-500">Total Assigned</p>
+                                        <p className="text-2xl font-bold text-slate-900">{examResults.summary?.total_students_assigned ?? 0}</p>
+                                    </div>
+                                    <div className="p-3 rounded-xl bg-blue-500 text-white">
+                                        <FileText className="h-5 w-5" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                        <Card className="border-0 shadow-sm rounded-2xl">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm text-slate-500">Completed</p>
+                                        <p className="text-2xl font-bold text-slate-900">{examResults.summary?.total_completed ?? 0}</p>
+                                    </div>
+                                    <div className="p-3 rounded-xl bg-green-500 text-white">
+                                        <CheckCircle className="h-5 w-5" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                        <Card className="border-0 shadow-sm rounded-2xl">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm text-slate-500">Average Score</p>
+                                        <p className="text-2xl font-bold text-slate-900">{examResults.summary?.average_score ?? 0}%</p>
+                                    </div>
+                                    <div className="p-3 rounded-xl bg-purple-500 text-white">
+                                        <TrendingUp className="h-5 w-5" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                        <Card className="border-0 shadow-sm rounded-2xl">
+                            <CardContent className="p-6">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-sm text-slate-500">Pass Rate</p>
+                                        <p className="text-2xl font-bold text-slate-900">{examResults.summary?.pass_rate ?? 0}%</p>
+                                    </div>
+                                    <div className="p-3 rounded-xl bg-orange-500 text-white">
+                                        <BarChart className="h-5 w-5" />
+                                    </div>
+                                </div>
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    {/* Results Table */}
+                    <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
+                        <CardHeader className="bg-white border-b border-slate-50">
+                            <CardTitle className="text-lg font-bold text-slate-900">
+                                {examResults.exam?.exam_title ?? "Exam Results"} - Rankings
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            {examResults.results?.length > 0 ? (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                                                <th className="py-4 px-6 text-left">Rank</th>
+                                                <th className="py-4 px-6 text-left">Student</th>
+                                                <th className="py-4 px-6 text-right">Score</th>
+                                                <th className="py-4 px-6 text-right">Correct</th>
+                                                <th className="py-4 px-6 text-right">Wrong</th>
+                                                <th className="py-4 px-6 text-right">Time</th>
+                                                <th className="py-4 px-6 text-right">Completed</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {examResults.results.map((r: any, idx: number) => (
+                                                <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
+                                                    <td className="py-4 px-6 font-bold text-slate-900">#{r.rank}</td>
+                                                    <td className="py-4 px-6">
+                                                        <div>
+                                                            <span className="font-semibold text-slate-900">{r.student_name}</span>
+                                                            <p className="text-xs text-slate-400">{r.student_email}</p>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-4 px-6 text-right">
+                                                        <Badge className={r.score >= 50 ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}>
+                                                            {r.score}%
+                                                        </Badge>
+                                                    </td>
+                                                    <td className="py-4 px-6 text-right text-green-600 font-medium">{r.correct_answers}</td>
+                                                    <td className="py-4 px-6 text-right text-red-600 font-medium">{r.wrong_answers}</td>
+                                                    <td className="py-4 px-6 text-right text-slate-500">{formatTime(r.time_taken)}</td>
+                                                    <td className="py-4 px-6 text-right text-slate-500">{formatDate(r.completed_at)}</td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col h-48 items-center justify-center text-slate-400 gap-2">
+                                    <p className="text-sm font-medium">No completed attempts yet.</p>
+                                </div>
+                            )}
+                        </CardContent>
+                    </Card>
+                </>
+            )}
         </div>
     );
 }

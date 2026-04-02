@@ -2,12 +2,15 @@
 
 import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
-import "react-quill/dist/quill.snow.css";
-import "katex/dist/katex.min.css";
 
 // Dynamic import to avoid SSR issues
+// CSS imports are placed INSIDE the async callback so they only run client-side.
+// A top-level `import "react-quill/dist/quill.snow.css"` triggers Quill's module
+// init during SSR which calls matchMedia().addListener before the DOM exists.
 const ReactQuill = dynamic(
   async () => {
+    await import("react-quill/dist/quill.snow.css");
+    await import("katex/dist/katex.min.css");
     const { default: RQ } = await import("react-quill");
     // @ts-ignore
     const { default: Katex } = await import("katex");

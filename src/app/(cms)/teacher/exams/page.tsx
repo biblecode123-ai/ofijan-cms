@@ -1,338 +1,236 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { encoderApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-    DialogTrigger,
-} from "@/components/ui/dialog";
-import { toast } from "sonner";
-import { Plus, Loader2 } from "lucide-react";
+    FileText,
+    Plus,
+    Search,
+    Loader2,
+    Edit,
+    Trash2,
+    Eye,
+    Users,
+} from "lucide-react";
+import { teacherApi } from "@/lib/api";
+
+interface Exam {
+    id: number;
+    exam_title: string;
+    is_active: boolean;
+    total_time: number;
+    exam_questions_count: number;
+    exam_attempts_count: number;
+    created_at: string;
+    category?: { id: number; name: string; slug: string };
+}
 
 export default function TeacherExamsPage() {
     const [exams, setExams] = useState<Exam[]>([]);
-    const [categories, setCategories] = useState<ExamCategory[]>([]);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
     const [searchQuery, setSearchQuery] = useState("");
-    const [pagination, setPagination] = useState({
-        page: 1,
-        limit: 10,
-        total: 0,
-        totalPages: 0,
-    });
+    const [filterStatus, setFilterStatus] = useState<string>("all");
 
-    // Create exam dialog state
-    const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-    const [isCreating, setIsCreating] = useState(false);
-    const [newExam, setNewExam] = useState({
-        exam_title: "",
-        description: "",
-        category_id: 0 as number,
-        password: "",
-        total_time: 60,
-    });
+    useEffect(() => {
+        fetchExams();
+    }, []);
 
-    const fetchExams = async (page = 1, search = "") => {
+    async function fetchExams() {
         try {
             setLoading(true);
-            setError(null);
-
-            const data = await encoderApi.getMyExams();
-
-            let filteredData = data as Exam[];
-            if (search) {
-                filteredData = (data as Exam[]).filter(
-                    (e: Exam) =>
-                        e.exam_title.toLowerCase().includes(search.toLowerCase()) ||
-                        e.id.toString().includes(search)
-                );
-            }
-
-            const total = filteredData.length;
-            const totalPages = Math.ceil(total / pagination.limit);
-            const paginatedData = filteredData.slice(
-                (page - 1) * pagination.limit,
-                page * pagination.limit
-            );
-
-            setExams(paginatedData);
-            setPagination({ page, limit: pagination.limit, total, totalPages });
-        } catch (err: any) {
+            const res = await teacherApi.getExams(1, 50);
+            const list = res.data ?? res ?? [];
+            setExams(Array.isArray(list) ? list : []);
+        } catch (err) {
             console.error("Failed to fetch exams:", err);
-            setError(err?.message || "Failed to load exams. Please try again.");
             setExams([]);
         } finally {
             setLoading(false);
         }
-    };
+    }
 
-    const fetchCategories = async () => {
+    async function handleDelete(id: number) {
+        if (!confirm("Are you sure you want to delete this exam?")) return;
         try {
-            const data = await categoryApi.getAll();
-            setCategories(data);
+            await teacherApi.deleteExam(id);
+            setExams((prev) => prev.filter((e) => e.id !== id));
         } catch (err) {
-            console.error("Failed to fetch categories:", err);
+            console.error("Failed to delete exam:", err);
         }
-    };
+    }
 
-    useEffect(() => {
-        fetchExams();
-        fetchCategories();
-    }, []);
+    const filteredExams = exams.filter((exam) => {
+        const matchesSearch = exam.exam_title.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesStatus =
+            filterStatus === "all" ||
+            (filterStatus === "active" && exam.is_active) ||
+            (filterStatus === "inactive" && !exam.is_active);
+        return matchesSearch && matchesStatus;
+    });
 
-    const handleSearch = (query: string) => {
-        setSearchQuery(query);
-        fetchExams(1, query);
-    };
-
-    const handlePageChange = (page: number) => {
-        fetchExams(page, searchQuery);
-    };
-
-    const handleDelete = async (exam: Exam) => {
-        if (!confirm(`Are you sure you want to delete "${exam.exam_title}"?`)) return;
-
+    const formatDate = (dateString: string) => {
         try {
-            await encoderApi.deleteExam(exam.id);
-            toast.success("Exam deleted");
-            fetchExams(pagination.page, searchQuery);
-        } catch (err) {
-            toast.error("Failed to delete exam");
+            return new Date(dateString).toLocaleDateString();
+        } catch {
+            return "Unknown";
         }
     };
 
-    const handleCreateExam = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        if (!newExam.exam_title) {
-            toast.error("Please enter an exam title");
-            return;
-        }
-
-        if (!newExam.category_id) {
-            toast.error("Please select a category");
-            return;
-        }
-
-        if (newExam.total_time < 1) {
-            toast.error("Total time must be at least 1 minute");
-            return;
-        }
-
-        const checkIsRealExam = (categoryId: number) => {
-            const cat = categories.find((c: ExamCategory) => c.id === categoryId);
-            if (!cat) return false;
-            const name = cat.name || cat.category_name || '';
-            return name.toLowerCase() === 'real exam';
-        };
-
-        if (checkIsRealExam(newExam.category_id) && !newExam.password?.trim()) {
-            toast.error("Password is required for Real Exam category.");
-            return;
-        }
-
-        try {
-            setIsCreating(true);
-            await encoderApi.createExam(newExam);
-            toast.success("Exam created successfully!");
-            setIsCreateDialogOpen(false);
-            setNewExam({
-                exam_title: "",
-                description: "",
-                category_id: 0,
-                password: "",
-                total_time: 60,
-            });
-            fetchExams(pagination.page, searchQuery);
-        } catch (err: any) {
-            toast.error(err.message || "Failed to create exam");
-        } finally {
-            setIsCreating(false);
-        }
-    };
-
-    const columns: Column<Exam>[] = [
-        {
-            key: "id",
-            header: "ID",
-            render: (e) => <span className="text-slate-500">#{e.id}</span>,
-        },
-        {
-            key: "exam_title",
-            header: "Title",
-            render: (e) => (
-                <div className="font-medium text-slate-900">{e.exam_title}</div>
-            ),
-        },
-
-        {
-            key: "total_time",
-            header: "Duration",
-            render: (e) => (
-                <span className="text-slate-600">{e.total_time} min</span>
-            ),
-        },
-
-        {
-            key: "is_active",
-            header: "Status",
-            render: (e) => (
-                <Badge className={e.is_active ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-700"}>
-                    {e.is_active ? "Active" : "Inactive"}
-                </Badge>
-            ),
-        },
-        {
-            key: "created_at",
-            header: "Created",
-            render: (e) => (
-                <div className="text-slate-600">
-                    {e.created_at ? new Date(e.created_at).toLocaleDateString() : "-"}
+    if (loading) {
+        return (
+            <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
+                <div className="flex flex-col items-center gap-3">
+                    <Loader2 className="h-10 w-10 animate-spin text-[#4F46E5]" />
+                    <p className="text-sm font-medium text-slate-500">Loading exams...</p>
                 </div>
-            ),
-        },
-    ];
+            </div>
+        );
+    }
 
     return (
-        <>
-            <AdminDataTable
-                title="My Exams"
-                description="Manage exams you've created"
-                columns={columns}
-                data={exams}
-                loading={loading}
-                error={error}
-                pagination={pagination}
-                onPageChange={handlePageChange}
-                onSearch={handleSearch}
-                searchPlaceholder="Search exams..."
-                onAdd={() => setIsCreateDialogOpen(true)}
-                addLabel="Create Exam"
-                onDelete={handleDelete}
-                emptyMessage="No exams found"
-            />
+        <div className="space-y-6 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-3xl font-bold text-slate-900">Exam Management</h1>
+                    <p className="text-slate-500 mt-1">Create and manage your exams</p>
+                </div>
+                <Button 
+                    className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
+                    onClick={() => (window.location.href = "/teacher/exams/create")}
+                >
+                    <Plus className="h-4 w-4" />
+                    New Exam
+                </Button>
+            </div>
 
-            {/* Create Exam Dialog */}
-            <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-                <DialogTrigger asChild>
-                    <Button className="ml-auto">
-                        <Plus className="mr-2 h-4 w-4" />
-                        Create Exam
-                    </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-md">
-                    <DialogHeader>
-                        <DialogTitle>Create New Exam</DialogTitle>
-                        <DialogDescription>
-                            Create a new exam with title, category, and duration.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleCreateExam}>
-                        <div className="grid gap-4 py-4">
-                            <div className="grid gap-2">
-                                <Label htmlFor="exam_title">Exam Title</Label>
+            {/* Filters */}
+            <Card className="border-0 shadow-sm rounded-2xl">
+                <CardContent className="p-4">
+                    <div className="flex flex-col md:flex-row gap-4">
+                        <div className="flex-1">
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
                                 <Input
-                                    id="exam_title"
-                                    placeholder="Enter exam title"
-                                    value={newExam.exam_title}
-                                    onChange={(e) => setNewExam({ ...newExam, exam_title: e.target.value })}
-                                    required
+                                    placeholder="Search exams..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    className="pl-10 rounded-xl"
                                 />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="description">Description (Optional)</Label>
-                                <Input
-                                    id="description"
-                                    placeholder="Enter exam description"
-                                    value={newExam.description}
-                                    onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
-                                />
-                            </div>
-                            <div className="grid gap-2">
-                                <Label htmlFor="category">Category</Label>
-                                <select
-                                    id="category"
-                                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                                    value={newExam.category_id}
-                                    onChange={(e) => setNewExam({ ...newExam, category_id: Number(e.target.value) })}
-                                    required
-                                >
-                                    <option value={0}>Select a category</option>
-                                    {categories.map((cat) => (
-                                        <option key={cat.id} value={cat.id}>
-                                            {cat.category_name}
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-                            {(() => {
-                                const cat = categories.find((c: ExamCategory) => c.id === newExam.category_id);
-                                const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
-                                if (name === "real exam") {
-                                    return (
-                                        <div className="grid gap-2">
-                                            <Label htmlFor="password">
-                                                Password <span className="text-red-500"> *</span>
-                                            </Label>
-                                            <Input
-                                                id="password"
-                                                type="password"
-                                                placeholder="Required for real exams"
-                                                value={newExam.password || ""}
-                                                onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
-                                                required
-                                            />
-                                            <p className="text-xs text-slate-500">
-                                                Required for Real Exam category.
-                                            </p>
-                                        </div>
-                                    );
-                                }
-                                return null;
-                            })()}
-                            <div className="grid gap-4">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="total_time">Total Time (min)</Label>
-                                    <Input
-                                        id="total_time"
-                                        type="number"
-                                        min={1}
-                                        value={newExam.total_time}
-                                        onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
-                                        required
-                                    />
-                                </div>
                             </div>
                         </div>
-                        <DialogFooter>
-                            <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" disabled={isCreating}>
-                                {isCreating ? (
-                                    <>
-                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                        Creating...
-                                    </>
-                                ) : (
-                                    "Create Exam"
-                                )}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
-        </>
+                        <div className="flex gap-2">
+                            {["all", "active", "inactive"].map((status) => (
+                                <Button
+                                    key={status}
+                                    variant={filterStatus === status ? "default" : "outline"}
+                                    size="sm"
+                                    onClick={() => setFilterStatus(status)}
+                                    className="rounded-lg capitalize"
+                                >
+                                    {status}
+                                </Button>
+                            ))}
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Exams List */}
+            <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
+                <CardHeader className="bg-white border-b border-slate-50">
+                    <CardTitle className="text-lg font-bold text-slate-900">
+                        Exams ({filteredExams.length})
+                    </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                    {filteredExams.length > 0 ? (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                                <thead>
+                                    <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                                        <th className="py-4 px-6 text-left">Exam Title</th>
+                                        <th className="py-4 px-6 text-left">Category</th>
+                                        <th className="py-4 px-6 text-left">Status</th>
+                                        <th className="py-4 px-6 text-right">Questions</th>
+                                        <th className="py-4 px-6 text-right">Duration</th>
+                                        <th className="py-4 px-6 text-right">Attempts</th>
+                                        <th className="py-4 px-6 text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {filteredExams.map((exam) => (
+                                        <tr key={exam.id} className="hover:bg-slate-50/50 transition-colors group">
+                                            <td className="py-4 px-6">
+                                                <span className="font-semibold text-slate-900 group-hover:text-[#4F46E5] transition-colors">
+                                                    {exam.exam_title}
+                                                </span>
+                                            </td>
+                                            <td className="py-4 px-6 text-slate-500">
+                                                {exam.category?.name ?? "-"}
+                                            </td>
+                                            <td className="py-4 px-6">
+                                                {exam.is_active ? (
+                                                    <Badge className="bg-green-100 text-green-700">Active</Badge>
+                                                ) : (
+                                                    <Badge className="bg-gray-100 text-gray-700">Inactive</Badge>
+                                                )}
+                                            </td>
+                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
+                                                {exam.exam_questions_count}
+                                            </td>
+                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
+                                                {exam.total_time} min
+                                            </td>
+                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
+                                                {exam.exam_attempts_count}
+                                            </td>
+                                            <td className="py-4 px-6 text-right">
+                                                <div className="flex items-center justify-end gap-2">
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
+                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}`)}
+                                                    >
+                                                        <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
+                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}/assign`)}
+                                                    >
+                                                        <Users className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-400 hover:text-red-500"
+                                                        onClick={() => handleDelete(exam.id)}
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col h-48 items-center justify-center text-slate-400 gap-2">
+                            <div className="p-4 rounded-full bg-slate-50">
+                                <FileText className="h-6 w-6 opacity-20" />
+                            </div>
+                            <p className="text-sm font-medium">No exams found.</p>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
+        </div>
     );
 }

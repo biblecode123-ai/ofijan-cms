@@ -7,15 +7,15 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
     Users,
-    Plus,
     Search,
     Loader2,
     Upload,
     Download,
     Mail,
     BarChart,
+    UserPlus,
 } from "lucide-react";
-import { userApi, type User } from "@/lib/api";
+import { teacherApi } from "@/lib/api";
 
 // Types
 interface Student {
@@ -40,23 +40,20 @@ export default function TeacherStudentsPage() {
             try {
                 setLoading(true);
 
-                // Fetch all users and filter for students
-                const usersData = await userApi.getAll();
-                const users = usersData as User[];
-
-                // Filter for student role only
-                const studentUsers = users.filter(user => user.role === "student");
-
+                // Fetch students assigned to this teacher
+                const res = await teacherApi.getStudents(1, 100);
+                const list = res.data ?? res ?? [];
+                
                 // Transform to Student interface
-                const transformedStudents: Student[] = studentUsers.map(user => ({
-                    id: parseInt(user.id),
-                    name: user.name,
-                    email: user.email,
-                    status: user.is_active ? "active" : "inactive",
-                    exams_taken: 0, // Will be populated when exam attempt API is available
-                    avg_score: 0,
-                    last_activity: user.updated_at || user.created_at,
-                    enrolled_at: user.created_at,
+                const transformedStudents: Student[] = (Array.isArray(list) ? list : []).map((student: any) => ({
+                    id: student.id,
+                    name: student.name,
+                    email: student.email,
+                    status: student.is_active || student.status === 'active' ? "active" : "inactive",
+                    exams_taken: student.exams_count ?? 0,
+                    avg_score: student.average_score ?? 0,
+                    last_activity: student.updated_at || student.created_at,
+                    enrolled_at: student.created_at,
                 }));
 
                 setStudents(transformedStudents);
@@ -90,27 +87,12 @@ export default function TeacherStudentsPage() {
     };
 
     const formatDate = (dateString: string) => {
+        if (!dateString) return "-";
         try {
             const date = new Date(dateString);
             return date.toLocaleDateString();
         } catch {
-            return "Unknown";
-        }
-    };
-
-    const formatTimeAgo = (dateString: string) => {
-        try {
-            const date = new Date(dateString);
-            const now = new Date();
-            const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-            if (seconds < 60) return "Just now";
-            if (seconds < 3600) return `${Math.floor(seconds / 60)} mins ago`;
-            if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
-            if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
-            return date.toLocaleDateString();
-        } catch {
-            return "Unknown";
+            return "-";
         }
     };
 
@@ -130,29 +112,23 @@ export default function TeacherStudentsPage() {
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold text-slate-900">My Students</h1>
-                    <p className="text-slate-500 mt-1">Manage and track your students</p>
+                    <h1 className="text-3xl font-bold text-slate-900">Student Management</h1>
+                    <p className="text-slate-500 mt-1">View and manage students enrolled in your exams</p>
                 </div>
                 <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        className="rounded-xl font-semibold gap-2"
-                        onClick={() => (window.location.href = "/teacher/students/import")}
-                    >
+                    <Button variant="outline" className="rounded-xl font-semibold gap-2">
                         <Upload className="h-4 w-4" />
                         Import Students
                     </Button>
-                    <Button
-                        className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
-                    >
-                        <Download className="h-4 w-4" />
-                        Export
+                    <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2">
+                        <UserPlus className="h-4 w-4" />
+                        Add Student
                     </Button>
                 </div>
             </div>
 
             {/* Stats Cards */}
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
                 <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
                     <CardContent className="p-6">
                         <div className="flex items-center justify-between">
@@ -172,7 +148,7 @@ export default function TeacherStudentsPage() {
                             <div>
                                 <p className="text-sm font-medium text-slate-500 mb-1">Active Students</p>
                                 <p className="text-3xl font-bold text-slate-900">
-                                    {students.filter((s) => s.status === "active").length}
+                                    {students.filter(s => s.status === "active").length}
                                 </p>
                             </div>
                             <div className="p-3 rounded-xl bg-green-500 text-white">
@@ -185,13 +161,26 @@ export default function TeacherStudentsPage() {
                     <CardContent className="p-6">
                         <div className="flex items-center justify-between">
                             <div>
-                                <p className="text-sm font-medium text-slate-500 mb-1">Average Score</p>
+                                <p className="text-sm font-medium text-slate-500 mb-1">Inactive Students</p>
+                                <p className="text-3xl font-bold text-slate-900">
+                                    {students.filter(s => s.status === "inactive").length}
+                                </p>
+                            </div>
+                            <div className="p-3 rounded-xl bg-gray-500 text-white">
+                                <Users className="h-6 w-6" />
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+                <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
+                    <CardContent className="p-6">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <p className="text-sm font-medium text-slate-500 mb-1">Avg Exams Taken</p>
                                 <p className="text-3xl font-bold text-slate-900">
                                     {students.length > 0
-                                        ? `${Math.round(
-                                            students.reduce((sum, s) => sum + s.avg_score, 0) / students.length
-                                        )}%`
-                                        : "0%"}
+                                        ? Math.round(students.reduce((sum, s) => sum + s.exams_taken, 0) / students.length)
+                                        : 0}
                                 </p>
                             </div>
                             <div className="p-3 rounded-xl bg-purple-500 text-white">
@@ -264,7 +253,7 @@ export default function TeacherStudentsPage() {
                                         <th className="py-4 px-6 text-left">Status</th>
                                         <th className="py-4 px-6 text-right">Exams Taken</th>
                                         <th className="py-4 px-6 text-right">Avg Score</th>
-                                        <th className="py-4 px-6 text-right">Last Activity</th>
+                                        <th className="py-4 px-6 text-right">Enrolled</th>
                                         <th className="py-4 px-6 text-right">Actions</th>
                                     </tr>
                                 </thead>
@@ -284,10 +273,10 @@ export default function TeacherStudentsPage() {
                                                 {student.exams_taken}
                                             </td>
                                             <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {student.avg_score}%
+                                                {student.avg_score > 0 ? `${student.avg_score}%` : "-"}
                                             </td>
                                             <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {formatTimeAgo(student.last_activity)}
+                                                {formatDate(student.enrolled_at)}
                                             </td>
                                             <td className="py-4 px-6 text-right">
                                                 <div className="flex items-center justify-end gap-2">
@@ -322,7 +311,7 @@ export default function TeacherStudentsPage() {
                             <p className="text-xs">
                                 {searchQuery || filterStatus !== "all"
                                     ? "Try adjusting your search or filters."
-                                    : "Import students to get started!"}
+                                    : "Students will appear here once they enroll in your exams."}
                             </p>
                         </div>
                     )}

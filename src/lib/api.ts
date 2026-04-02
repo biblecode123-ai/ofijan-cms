@@ -1410,13 +1410,67 @@ export const adApi = {
 
 // ============ FEEDBACK ============
 
+export interface FeedbackUser {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  telegram_username?: string;
+}
+
+export interface FeedbackExam {
+  id: number;
+  exam_title: string;
+  category_id: number;
+  total_time: number;
+  created_by: number;
+}
+
+export interface FeedbackQuestion {
+  id: number;
+  question_text: string;
+  question_type: string;
+  topic_id: number;
+  difficulty_level: string;
+}
+
 export interface Feedback {
   id: number;
   user_id: number;
-  subject: string;
-  message: string;
-  status: "pending" | "reviewed" | "resolved";
+  exam_id?: number;
+  question_id?: number;
+  feedback_type: "bug_report" | "suggestion" | "complaint" | "compliment" | "general";
+  title: string;
+  description: string;
+  severity?: "low" | "medium" | "high" | "critical";
+  status: "pending" | "in_progress" | "resolved" | "rejected";
+  rating?: number;
+  admin_notes?: string;
   created_at: string;
+  updated_at: string;
+  // Relationships
+  user?: FeedbackUser;
+  exam?: FeedbackExam;
+  question?: FeedbackQuestion;
+  // Computed
+  is_critical?: boolean;
+  is_high_priority?: boolean;
+  is_pending?: boolean;
+  is_in_progress?: boolean;
+  is_resolved?: boolean;
+  is_rejected?: boolean;
+  has_rating?: boolean;
+  has_admin_notes?: boolean;
+  is_positive?: boolean;
+  is_negative?: boolean;
+  is_neutral?: boolean;
+  feedback_type_label?: string;
+  severity_label?: string;
+  status_label?: string;
+  rating_stars?: Array<{ star: number; filled: boolean }>;
+  urgency_level?: string;
+  priority_score?: number;
+  resolution_time?: number | null;
 }
 
 export const feedbackApi = {
@@ -1427,8 +1481,17 @@ export const feedbackApi = {
   update: (id: number, data: Partial<Feedback>) =>
     fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }),
-  updateStatus: (id: number, status: string) =>
-    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+  updateStatus: (id: number, status: string, adminNotes?: string) =>
+    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }),
+  getByType: (type: string) => fetchApi<Feedback[]>(`/feedback/type/${type}`),
+  getByStatus: (status: string) => fetchApi<Feedback[]>(`/feedback/status/${status}`),
+  getBySeverity: (severity: string) => fetchApi<Feedback[]>(`/feedback/severity/${severity}`),
+  getByUser: (userId: number) => fetchApi<Feedback[]>(`/feedback/user/${userId}`),
+  getByExam: (examId: number) => fetchApi<Feedback[]>(`/feedback/exam/${examId}`),
+  getByQuestion: (questionId: number) => fetchApi<Feedback[]>(`/feedback/question/${questionId}`),
+  getStatistics: () => fetchApi<any>("/feedback/statistics"),
+  search: (query: string) => fetchApi<Feedback[]>(`/feedback/search?query=${query}`),
+  getDashboard: () => fetchApi<any>("/feedback/dashboard"),
 };
 
 // ============ STUDENT ACTIVITY LOGS ============
@@ -1763,6 +1826,93 @@ export const encoderApi = {
   deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
 };
 
+// ============ TEACHER DASHBOARD ============
+
+export const teacherApi = {
+  // Dashboard
+  getDashboard: () => fetchApi<any>("/teacher/dashboard"),
+
+  // Exam Management
+  getExams: (page = 1, perPage = 15) =>
+    fetchApi<any>(`/teacher/exams?page=${page}&per_page=${perPage}`),
+  getExam: (id: number) => fetchApi<any>(`/teacher/exams/${id}`),
+  createExam: (data: any) =>
+    fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
+  updateExam: (id: number, data: any) =>
+    fetchApi<any>(`/teacher/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteExam: (id: number) =>
+    fetchApi<void>(`/teacher/exams/${id}`, { method: "DELETE" }),
+  addQuestionsToExam: (examId: number, data: any) =>
+    fetchApi<any>(`/teacher/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
+  removeQuestionFromExam: (examId: number, questionId: number) =>
+    fetchApi<void>(`/teacher/exams/${examId}/questions/${questionId}`, { method: "DELETE" }),
+  updateExamTime: (examId: number, totalTime: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/time`, { method: "PUT", body: JSON.stringify({ total_time: totalTime }) }),
+
+  // Reference Data
+  getTopics: () => fetchApi<any>("/teacher/topics"),
+  getCategories: () => fetchApi<any>("/teacher/categories"),
+
+  // Student Management
+  getStudents: (page = 1, perPage = 15) =>
+    fetchApi<any>(`/teacher/students?page=${page}&per_page=${perPage}`),
+  registerStudent: (data: { name: string; email: string; password?: string; phone_number?: string }) =>
+    fetchApi<any>("/teacher/students", { method: "POST", body: JSON.stringify(data) }),
+  importStudents: (data: { students: any[] }) =>
+    fetchApi<any>("/teacher/students/import", { method: "POST", body: JSON.stringify(data) }),
+  importStudentsCsv: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const token = getToken();
+    return fetch(`${API_URL}/teacher/students/import`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    }).then((res) => res.json());
+  },
+  removeStudent: (studentId: number) =>
+    fetchApi<void>(`/teacher/students/${studentId}`, { method: "DELETE" }),
+  searchStudents: (query: string) =>
+    fetchApi<any>(`/teacher/students/search?q=${encodeURIComponent(query)}`),
+
+  // Exam-Student Assignment
+  assignStudents: (examId: number, studentIds: number[]) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assign-students`, {
+      method: "POST",
+      body: JSON.stringify({ student_ids: studentIds }),
+    }),
+  assignAllStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assign-all`, { method: "POST" }),
+  getAssignedStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assigned-students`),
+  unassignStudent: (examId: number, studentId: number) =>
+    fetchApi<void>(`/teacher/exams/${examId}/students/${studentId}`, { method: "DELETE" }),
+  getStudentExams: (studentId: number) =>
+    fetchApi<any>(`/teacher/students/${studentId}/exams`),
+
+  // Question Statistics
+  getQuestionStats: (questionId: number) =>
+    fetchApi<any>(`/teacher/questions/${questionId}/statistics`),
+  getExamQuestionStats: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/question-statistics`),
+  getDifficultyOverview: () =>
+    fetchApi<any>("/teacher/statistics/difficulty-overview"),
+  getQuestionStudentAnswers: (examId: number, questionId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/questions/${questionId}/student-answers`),
+
+  // Exam Results
+  getExamResults: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/results`),
+  getStudentResult: (examId: number, studentId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/students/${studentId}/result`),
+  getStudentAllResults: (studentId: number) =>
+    fetchApi<any>(`/teacher/students/${studentId}/results`),
+  getPendingStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/pending-students`),
+} as const;
+
 // ============ LEADERBOARD ============
 
 export interface Leaderboard {
@@ -1791,7 +1941,7 @@ export interface Leaderboard {
   performance_grade?: string;
   speed_rating?: string;
   // Relationships
-  student?: { id: number; name: string; email?: string; profile_image?: string; telegram_username?: string };
+  student?: { id: number; name: string; email?: string; profile_image?: string; telegram_username?: string; is_premium?: boolean };
   exam?: { id: number; exam_title: string; exam_type?: string };
   // Aliases used by frontend
   user_id?: number;
@@ -1900,6 +2050,7 @@ export default {
   content: contentApi,
   admin: adminApi,
   encoder: encoderApi,
+  teacher: teacherApi,
   milestone: milestoneApi,
   plan: planApi,
 };
