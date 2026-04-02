@@ -15,6 +15,7 @@ import {
     CheckCircle,
     Clock,
     FileText,
+    Download,
 } from "lucide-react";
 import { teacherApi } from "@/lib/api";
 
@@ -30,6 +31,7 @@ export default function TeacherResultsPage() {
     const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
     const [examResults, setExamResults] = useState<any>(null);
     const [loadingResults, setLoadingResults] = useState(false);
+    const [searchQuery, setSearchQuery] = useState("");
 
     useEffect(() => {
         async function fetchExams() {
@@ -37,11 +39,15 @@ export default function TeacherResultsPage() {
                 setLoading(true);
                 const res = await teacherApi.getExams(1, 50);
                 const list = res.data ?? res ?? [];
-                const examList = Array.isArray(list) ? list.map((e: any) => ({
-                    id: e.id,
-                    exam_title: e.exam_title,
-                    total_time: e.total_time,
-                })) : [];
+                const examList = Array.isArray(list) 
+                    ? list
+                        .filter((e: any) => (e.category?.name?.toLowerCase() || '') === 'real exam')
+                        .map((e: any) => ({
+                            id: e.id,
+                            exam_title: e.exam_title,
+                            total_time: e.total_time,
+                        })) 
+                    : [];
                 setExams(examList);
             } catch (err) {
                 console.error("Failed to fetch exams:", err);
@@ -76,6 +82,41 @@ export default function TeacherResultsPage() {
         const mins = Math.floor(seconds / 60);
         const secs = seconds % 60;
         return `${mins}m ${secs}s`;
+    };
+
+    const filteredResults = React.useMemo(() => {
+        if (!examResults?.results) return [];
+        return examResults.results.filter((r: any) =>
+            r.student_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            r.rank?.toString().includes(searchQuery)
+        );
+    }, [examResults, searchQuery]);
+
+    const downloadCSV = () => {
+        if (!filteredResults.length) return;
+
+        const headers = ["Rank", "Student Name", "Student Email", "Score (%)", "Correct", "Wrong", "Time Taken", "Completed At"];
+        const rows = filteredResults.map((r: any) => [
+            `#${r.rank}`,
+            r.student_name,
+            r.student_email,
+            `${r.score}%`,
+            r.correct_answers,
+            r.wrong_answers,
+            formatTime(r.time_taken),
+            formatDate(r.completed_at)
+        ]);
+
+        const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
+        const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.setAttribute("href", url);
+        link.setAttribute("download", `${examResults.exam?.exam_title || "results"}.csv`);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
     };
 
     if (loading) {
@@ -192,13 +233,33 @@ export default function TeacherResultsPage() {
 
                     {/* Results Table */}
                     <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                        <CardHeader className="bg-white border-b border-slate-50">
+                        <CardHeader className="bg-white border-b border-slate-50 flex flex-row items-center justify-between space-y-0">
                             <CardTitle className="text-lg font-bold text-slate-900">
                                 {examResults.exam?.exam_title ?? "Exam Results"} - Rankings
                             </CardTitle>
+                            <div className="flex items-center gap-3">
+                                <div className="relative">
+                                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                                    <Input
+                                        placeholder="Search student..."
+                                        className="pl-9 h-9 w-[200px] lg:w-[300px] bg-slate-50 border-slate-100 rounded-xl"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                    />
+                                </div>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="rounded-xl h-9 gap-2 border-slate-200"
+                                    onClick={downloadCSV}
+                                >
+                                    <Download className="h-4 w-4" />
+                                    Export CSV
+                                </Button>
+                            </div>
                         </CardHeader>
                         <CardContent className="p-0">
-                            {examResults.results?.length > 0 ? (
+                            {filteredResults.length > 0 ? (
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-sm">
                                         <thead>
@@ -213,7 +274,7 @@ export default function TeacherResultsPage() {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {examResults.results.map((r: any, idx: number) => (
+                                            {filteredResults.map((r: any, idx: number) => (
                                                 <tr key={idx} className="hover:bg-slate-50/50 transition-colors">
                                                     <td className="py-4 px-6 font-bold text-slate-900">#{r.rank}</td>
                                                     <td className="py-4 px-6">
