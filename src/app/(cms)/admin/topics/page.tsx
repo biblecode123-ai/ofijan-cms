@@ -213,82 +213,128 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
 
-      let topicsData: TopicDisplayData[] = [];
+      // Fetch all data in parallel from real endpoints
+      const [rawTopics, questionsData, examsData, categoriesData] = await Promise.all([
+        topicApi.getAll().catch(() => []),
+        questionApi.getAll().catch(() => []),
+        examApi.getAll().catch(() => []),
+        categoryApi.getAll().catch(() => []),
+      ]);
 
-      try {
-        // Fetch topic analytics + grouped stats (for exam/category linkage) + categories
-        const [analyticsData, groupedData, categoriesData] = await Promise.all([
-          questionApi.getQuestionsByTopicAnalytics(100, true).catch(() => []),
-          topicApi.getGroupedWithStats().catch(() => []),
-          categoryApi.getAll().catch(() => []),
-        ]);
+      const topicsList = Array.isArray(rawTopics) ? rawTopics : (rawTopics as any)?.data || [];
+      const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
+      const examsList = Array.isArray(examsData) ? examsData : (examsData as any)?.data || [];
+      const categoriesList = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
 
-        let analyticsList = Array.isArray(analyticsData) ? analyticsData : (analyticsData as any)?.data || [];
-        const groupedList = Array.isArray(groupedData) ? groupedData : (groupedData as any)?.data || [];
-        const allCategories = Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || [];
-        
-        // Robust fallback mechanism if getQuestionsByTopicAnalytics endpoints 404/fail
-        if (analyticsList.length === 0) {
-          if (groupedList.length > 0) {
-            analyticsList = groupedList;
-          } else {
-            console.log("Analytics and Grouped Stats API failed, falling back to raw topics API...");
-            const rawTopics = await topicApi.getWithQuestionsCount().catch(() => topicApi.getAll().catch(() => []));
-            analyticsList = Array.isArray(rawTopics) ? rawTopics : (rawTopics as any)?.data || (rawTopics as any)?.topics || [];
+      // Build category lookup map
+      const categoryMap = new Map<number, string>();
+      for (const cat of categoriesList) {
+        categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
+      }
+
+      // Build exam lookup map (exam_id -> exam with category)
+      const examMap = new Map<number, any>();
+      for (const exam of examsList) {
+        examMap.set(exam.id, exam);
+      }
+
+      // Aggregate questions per topic
+      const questionsByTopic = new Map<number, any[]>();
+      const examsByTopic = new Map<number, Set<number>>();
+      const categoryIdsByTopic = new Map<number, Set<number>>();
+      const categoryNamesByTopic = new Map<number, Set<string>>();
+
+      for (const q of questionsList) {
+        const topicId = q.topic_id;
+        if (topicId == null) continue;
+
+        // Count questions per topic
+        if (!questionsByTopic.has(topicId)) questionsByTopic.set(topicId, []);
+        questionsByTopic.get(topicId)!.push(q);
+
+        // Link exams to topics via question's exam_id
+        if (q.exam_id) {
+          if (!examsByTopic.has(topicId)) examsByTopic.set(topicId, new Set());
+          examsByTopic.get(topicId)!.add(q.exam_id);
+
+          // Map category from exam
+          const exam = examMap.get(q.exam_id);
+          if (exam) {
+            const catId = exam.category_id;
+            const catName = exam.category?.category_name || categoryMap.get(catId);
+            if (catId) {
+              if (!categoryIdsByTopic.has(topicId)) categoryIdsByTopic.set(topicId, new Set());
+              categoryIdsByTopic.get(topicId)!.add(catId);
+            }
+            if (catName) {
+              if (!categoryNamesByTopic.has(topicId)) categoryNamesByTopic.set(topicId, new Set());
+              categoryNamesByTopic.get(topicId)!.add(catName);
+            }
           }
         }
 
-        const categoryMap = new Map<number, string>();
-        for (const cat of allCategories) {
-          categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
+        // Also check exams array on question object
+        if (q.exams && Array.isArray(q.exams)) {
+          for (const ex of q.exams) {
+            if (ex.id) {
+              if (!examsByTopic.has(topicId)) examsByTopic.set(topicId, new Set());
+              examsByTopic.get(topicId)!.add(ex.id);
+              if (ex.category?.category_name) {
+                if (!categoryNamesByTopic.has(topicId)) categoryNamesByTopic.set(topicId, new Set());
+                categoryNamesByTopic.get(topicId)!.add(ex.category.category_name);
+              }
+              if (ex.category?.id) {
+                if (!categoryIdsByTopic.has(topicId)) categoryIdsByTopic.set(topicId, new Set());
+                categoryIdsByTopic.get(topicId)!.add(ex.category.id);
+              }
+            }
+          }
         }
-
-        // Build a lookup from grouped stats so we can merge exam_categories and total_exams
-        const groupedMap = new Map<number, any>();
-        for (const g of groupedList) {
-          const gId = g.id || g.topic_id;
-          groupedMap.set(gId, g);
-        }
-
-        topicsData = analyticsList.map((t: any) => {
-          const topicId = t.id || t.topic_id;
-          const totalQuestions = t.question_count || t.total_questions || 0;
-          const categoryId = t.category?.id || t.category_id || 0;
-          const grouped = groupedMap.get(topicId) || (groupedList.length > 0 && groupedList.find((g: any) => g.id === topicId || g.topic_id === topicId));
-
-          return {
-            id: topicId,
-            topic_id: topicId,
-            topic_name: t.topic_name || t.name || "Unknown Topic",
-            category_id: categoryId,
-            category_name: t.category?.category_name || t.category_name || categoryMap.get(categoryId) || "Uncategorized",
-            difficulty: grouped?.difficulty || t.difficulty || "medium",
-            is_active: t.is_active ?? true,
-            total_questions: totalQuestions,
-            approved_questions: grouped?.approved_questions ?? totalQuestions,
-            pending_questions: grouped?.pending_questions ?? 0,
-            total_exams: grouped?.total_exams || t.exam_usage_count || 0,
-            avg_exam_duration: grouped?.avg_exam_duration || 30,
-            avg_points: grouped?.avg_points || 1,
-            popularity_score: t.popularity_score || grouped?.popularity_score || 0,
-            exam_categories: grouped?.exam_categories || [],
-            question_types: grouped?.question_types || [],
-            tags: t.tags || [],
-            learning_objectives_count: t.learning_objectives_count || 0,
-            recent_activity: t.recent_activity || 0,
-            exam_usage_count: grouped?.total_exams || t.exam_usage_count || 0,
-            student_attempts: grouped?.student_attempts || 0,
-            difficulty_distribution: t.difficulty_distribution || grouped?.difficulty_distribution || {
-              easy: Math.floor(totalQuestions * 0.4),
-              medium: Math.floor(totalQuestions * 0.4),
-              hard: Math.floor(totalQuestions * 0.2),
-            },
-          };
-        });
-      } catch (apiError: any) {
-        console.error("API call failed, propagating error:", apiError);
-        throw apiError; // Prevent mock data from loading, trigger error state
       }
+
+      // Build display data
+      const topicsData: TopicDisplayData[] = topicsList.map((t: any) => {
+        const topicId = t.id || t.topic_id;
+        const topicQuestions = questionsByTopic.get(topicId) || [];
+        const totalQuestions = topicQuestions.length;
+        const examIds = examsByTopic.get(topicId) || new Set();
+        const catNames = categoryNamesByTopic.get(topicId) || new Set();
+        const catIds = categoryIdsByTopic.get(topicId) || new Set();
+
+        // Compute difficulty distribution from real questions
+        const easy = topicQuestions.filter((q: any) => q.difficulty === "easy").length;
+        const medium = topicQuestions.filter((q: any) => q.difficulty === "medium").length;
+        const hard = topicQuestions.filter((q: any) => q.difficulty === "hard").length;
+
+        // Get category from topic's own category_id as fallback
+        const topicCategoryId = t.category_id || (catIds.size > 0 ? [...catIds][0] : 0);
+        const topicCategoryName = t.category?.category_name || t.category_name || categoryMap.get(topicCategoryId) || (catNames.size > 0 ? [...catNames][0] : "Uncategorized");
+
+        return {
+          id: topicId,
+          topic_id: topicId,
+          topic_name: t.topic_name || t.name || "Unknown Topic",
+          category_id: topicCategoryId,
+          category_name: topicCategoryName,
+          difficulty: t.difficulty || "medium",
+          is_active: t.is_active ?? true,
+          total_questions: totalQuestions,
+          approved_questions: topicQuestions.filter((q: any) => q.status === "approved").length,
+          pending_questions: topicQuestions.filter((q: any) => q.status === "pending").length,
+          total_exams: examIds.size,
+          avg_exam_duration: 30,
+          avg_points: 1,
+          popularity_score: totalQuestions * 10 + examIds.size * 20,
+          exam_categories: [...catNames],
+          question_types: [...new Set(topicQuestions.map((q: any) => q.question_type).filter(Boolean))],
+          tags: t.tags || [],
+          learning_objectives_count: t.learning_objectives_count || 0,
+          recent_activity: t.recent_activity || 0,
+          exam_usage_count: examIds.size,
+          student_attempts: topicQuestions.reduce((sum: number, q: any) => sum + (q.student_attempts || 0), 0),
+          difficulty_distribution: { easy, medium, hard },
+        };
+      });
 
       setAllTopics(topicsData);
       setPagination(prev => ({
@@ -300,7 +346,6 @@ export default function AdminTopicsPage() {
     } catch (err: any) {
       console.error("[Topics] Error details:", err);
       
-      // Provide more specific error messages based on the error
       if (err.status === 401) {
         setError("Authentication required. Please log in again.");
       } else if (err.status === 403) {

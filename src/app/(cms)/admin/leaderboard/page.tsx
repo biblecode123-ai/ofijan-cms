@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { leaderboardApi, type Leaderboard } from "@/lib/api";
+import { leaderboardApi, userApi, type Leaderboard, type User } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   Zap,
   Target,
   Clock,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -30,6 +31,21 @@ export default function AdminLeaderboardPage() {
   const [activePeriod, setActivePeriod] = useState<LeaderboardPeriod>("daily");
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState<any>(null);
+  const [premiumUserIds, setPremiumUserIds] = useState<Set<number>>(new Set());
+
+  const fetchPremiumUsers = async () => {
+    try {
+      const users = await userApi.getAll();
+      const premiumIds = new Set<number>(
+        users
+          .filter((u: User) => u.is_premium)
+          .map((u: User) => Number(u.id))
+      );
+      setPremiumUserIds(premiumIds);
+    } catch {
+      // Non-critical — if fetch fails, show all leaderboard entries
+    }
+  };
 
   const fetchLeaderboard = async (period: LeaderboardPeriod) => {
     try {
@@ -58,10 +74,18 @@ export default function AdminLeaderboardPage() {
           data = await leaderboardApi.getLifetime();
       }
 
+      // Filter to only include premium users
+      const filteredData = premiumUserIds.size > 0
+        ? (data || []).filter((entry) => {
+            const studentId = entry.student_id ?? entry.user_id;
+            return studentId != null && premiumUserIds.has(Number(studentId));
+          })
+        : (data || []);
+
       // Normalize: ensure rank is present
-      const sorted = (data || [])
+      const sorted = filteredData
         .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-        .map((entry, idx) => ({ ...entry, rank: entry.rank || idx + 1 }));
+        .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
 
       setLeaderboardData(sorted);
     } catch (err: any) {
@@ -83,9 +107,14 @@ export default function AdminLeaderboardPage() {
   };
 
   useEffect(() => {
+    fetchPremiumUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     fetchLeaderboard(activePeriod);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePeriod]);
+  }, [activePeriod, premiumUserIds]);
 
   useEffect(() => {
     fetchStats();
@@ -93,6 +122,7 @@ export default function AdminLeaderboardPage() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    await fetchPremiumUsers();
     await fetchLeaderboard(activePeriod);
     await fetchStats();
     setRefreshing(false);
@@ -103,6 +133,27 @@ export default function AdminLeaderboardPage() {
 
   const getUserEmail = (entry: Leaderboard) =>
     entry.student?.email || entry.user_email || "";
+
+  const getAccuracy = (entry: Leaderboard): number | null => {
+    const correct = entry.correct_answers;
+    const total = entry.total_questions;
+    if (correct != null && total != null && total > 0) {
+      return (correct / total) * 100;
+    }
+    if (entry.accuracy_rate != null) {
+      return Number(entry.accuracy_rate);
+    }
+    return null;
+  };
+
+  const getCorrectDisplay = (entry: Leaderboard): string => {
+    const correct = entry.correct_answers;
+    const total = entry.total_questions;
+    if (correct != null && total != null) {
+      return `${correct}/${total}`;
+    }
+    return "—";
+  };
 
   const getPeriodLabel = (period: LeaderboardPeriod) => {
     switch (period) {
@@ -138,29 +189,41 @@ export default function AdminLeaderboardPage() {
     }
   };
 
-  // Stats cards
+  // Stats cards — computed from actual filtered leaderboard data
+  const computedAvgScore = leaderboardData.length > 0
+    ? (leaderboardData.reduce((sum, e) => sum + (e.score ?? 0), 0) / leaderboardData.length).toFixed(2)
+    : "—";
+
+  const computedAvgTimeSeconds = leaderboardData.length > 0
+    ? leaderboardData.reduce((sum, e) => sum + (e.time_taken ?? 0), 0) / leaderboardData.length
+    : 0;
+
+  const computedAvgTime = leaderboardData.length > 0 && computedAvgTimeSeconds > 0
+    ? `${Math.round(computedAvgTimeSeconds / 60)}m`
+    : "—";
+
   const statsCards = [
     {
-      label: "Total Entries",
-      value: stats?.total_entries ?? "—",
+      label: "Premium Entries",
+      value: leaderboardData.length > 0 ? leaderboardData.length : "—",
       icon: <Target className="h-5 w-5 text-blue-500" />,
       bg: "bg-blue-50 border-blue-100",
     },
     {
       label: "Avg Score",
-      value: stats?.average_score ?? "—",
+      value: computedAvgScore,
       icon: <TrendingUp className="h-5 w-5 text-green-500" />,
       bg: "bg-green-50 border-green-100",
     },
     {
       label: "Avg Time",
-      value: stats?.average_time ? `${Math.round(stats.average_time / 60)}m` : "—",
+      value: computedAvgTime,
       icon: <Clock className="h-5 w-5 text-orange-500" />,
       bg: "bg-orange-50 border-orange-100",
     },
     {
-      label: "Top Performers",
-      value: stats?.top_performers?.length ?? "—",
+      label: "Premium Competing",
+      value: leaderboardData.length > 0 ? leaderboardData.length : "—",
       icon: <Star className="h-5 w-5 text-yellow-500" />,
       bg: "bg-yellow-50 border-yellow-100",
     },
@@ -173,7 +236,7 @@ export default function AdminLeaderboardPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">🏆 Leaderboard</h1>
           <p className="text-muted-foreground mt-1">
-            Track quiz performance — winners are ranked by points earned from correct answers
+            Track quiz performance — premium users ranked by points earned from correct answers
           </p>
         </div>
         <Button
@@ -257,9 +320,9 @@ export default function AdminLeaderboardPage() {
                 ) : leaderboardData.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12">
                     <Trophy className="h-12 w-12 text-slate-300 mb-4" />
-                    <p className="text-muted-foreground">No leaderboard data for this period yet</p>
+                    <p className="text-muted-foreground">No premium user results for this period yet</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Data appears here when students participate in quizzes
+                      Only premium students who completed quizzes appear on the leaderboard
                     </p>
                   </div>
                 ) : (
@@ -327,9 +390,15 @@ export default function AdminLeaderboardPage() {
                               </td>
                               <td className="p-3">
                                 <div>
-                                  <p className="font-medium truncate max-w-[150px]">
-                                    {getUserName(entry)}
-                                  </p>
+                                  <div className="flex items-center gap-1">
+                                    <p className="font-medium truncate max-w-[150px]">
+                                      {getUserName(entry)}
+                                    </p>
+                                    <Badge variant="outline" className="text-[10px] px-1 py-0 border-yellow-400 text-yellow-700 bg-yellow-50">
+                                      <ShieldCheck className="h-3 w-3 mr-0.5" />
+                                      PRO
+                                    </Badge>
+                                  </div>
                                   <p className="text-xs text-muted-foreground truncate max-w-[150px]">
                                     {getUserEmail(entry)}
                                   </p>

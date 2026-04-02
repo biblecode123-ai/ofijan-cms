@@ -1410,13 +1410,67 @@ export const adApi = {
 
 // ============ FEEDBACK ============
 
+export interface FeedbackUser {
+  id: number;
+  name: string;
+  email: string;
+  role: string;
+  telegram_username?: string;
+}
+
+export interface FeedbackExam {
+  id: number;
+  exam_title: string;
+  category_id: number;
+  total_time: number;
+  created_by: number;
+}
+
+export interface FeedbackQuestion {
+  id: number;
+  question_text: string;
+  question_type: string;
+  topic_id: number;
+  difficulty_level: string;
+}
+
 export interface Feedback {
   id: number;
   user_id: number;
-  subject: string;
-  message: string;
-  status: "pending" | "reviewed" | "resolved";
+  exam_id?: number;
+  question_id?: number;
+  feedback_type: "bug_report" | "suggestion" | "complaint" | "compliment" | "general";
+  title: string;
+  description: string;
+  severity?: "low" | "medium" | "high" | "critical";
+  status: "pending" | "in_progress" | "resolved" | "rejected";
+  rating?: number;
+  admin_notes?: string;
   created_at: string;
+  updated_at: string;
+  // Relationships
+  user?: FeedbackUser;
+  exam?: FeedbackExam;
+  question?: FeedbackQuestion;
+  // Computed
+  is_critical?: boolean;
+  is_high_priority?: boolean;
+  is_pending?: boolean;
+  is_in_progress?: boolean;
+  is_resolved?: boolean;
+  is_rejected?: boolean;
+  has_rating?: boolean;
+  has_admin_notes?: boolean;
+  is_positive?: boolean;
+  is_negative?: boolean;
+  is_neutral?: boolean;
+  feedback_type_label?: string;
+  severity_label?: string;
+  status_label?: string;
+  rating_stars?: Array<{ star: number; filled: boolean }>;
+  urgency_level?: string;
+  priority_score?: number;
+  resolution_time?: number | null;
 }
 
 export const feedbackApi = {
@@ -1427,8 +1481,17 @@ export const feedbackApi = {
   update: (id: number, data: Partial<Feedback>) =>
     fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }),
-  updateStatus: (id: number, status: string) =>
-    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status }) }),
+  updateStatus: (id: number, status: string, adminNotes?: string) =>
+    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }),
+  getByType: (type: string) => fetchApi<Feedback[]>(`/feedback/type/${type}`),
+  getByStatus: (status: string) => fetchApi<Feedback[]>(`/feedback/status/${status}`),
+  getBySeverity: (severity: string) => fetchApi<Feedback[]>(`/feedback/severity/${severity}`),
+  getByUser: (userId: number) => fetchApi<Feedback[]>(`/feedback/user/${userId}`),
+  getByExam: (examId: number) => fetchApi<Feedback[]>(`/feedback/exam/${examId}`),
+  getByQuestion: (questionId: number) => fetchApi<Feedback[]>(`/feedback/question/${questionId}`),
+  getStatistics: () => fetchApi<any>("/feedback/statistics"),
+  search: (query: string) => fetchApi<Feedback[]>(`/feedback/search?query=${query}`),
+  getDashboard: () => fetchApi<any>("/feedback/dashboard"),
 };
 
 // ============ STUDENT ACTIVITY LOGS ============
@@ -1791,7 +1854,7 @@ export interface Leaderboard {
   performance_grade?: string;
   speed_rating?: string;
   // Relationships
-  student?: { id: number; name: string; email?: string; profile_image?: string; telegram_username?: string };
+  student?: { id: number; name: string; email?: string; profile_image?: string; telegram_username?: string; is_premium?: boolean };
   exam?: { id: number; exam_title: string; exam_type?: string };
   // Aliases used by frontend
   user_id?: number;
