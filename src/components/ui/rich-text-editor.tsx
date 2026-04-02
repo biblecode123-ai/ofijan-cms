@@ -9,7 +9,9 @@ import dynamic from "next/dynamic";
 // init during SSR which calls matchMedia().addListener before the DOM exists.
 const ReactQuill = dynamic(
   async () => {
+    // @ts-ignore
     await import("react-quill/dist/quill.snow.css");
+    // @ts-ignore
     await import("katex/dist/katex.min.css");
     const { default: RQ } = await import("react-quill");
     // @ts-ignore
