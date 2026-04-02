@@ -1826,6 +1826,93 @@ export const encoderApi = {
   deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
 };
 
+// ============ TEACHER DASHBOARD ============
+
+export const teacherApi = {
+  // Dashboard
+  getDashboard: () => fetchApi<any>("/teacher/dashboard"),
+
+  // Exam Management
+  getExams: (page = 1, perPage = 15) =>
+    fetchApi<any>(`/teacher/exams?page=${page}&per_page=${perPage}`),
+  getExam: (id: number) => fetchApi<any>(`/teacher/exams/${id}`),
+  createExam: (data: any) =>
+    fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
+  updateExam: (id: number, data: any) =>
+    fetchApi<any>(`/teacher/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteExam: (id: number) =>
+    fetchApi<void>(`/teacher/exams/${id}`, { method: "DELETE" }),
+  addQuestionsToExam: (examId: number, data: any) =>
+    fetchApi<any>(`/teacher/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
+  removeQuestionFromExam: (examId: number, questionId: number) =>
+    fetchApi<void>(`/teacher/exams/${examId}/questions/${questionId}`, { method: "DELETE" }),
+  updateExamTime: (examId: number, totalTime: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/time`, { method: "PUT", body: JSON.stringify({ total_time: totalTime }) }),
+
+  // Reference Data
+  getTopics: () => fetchApi<any>("/teacher/topics"),
+  getCategories: () => fetchApi<any>("/teacher/categories"),
+
+  // Student Management
+  getStudents: (page = 1, perPage = 15) =>
+    fetchApi<any>(`/teacher/students?page=${page}&per_page=${perPage}`),
+  registerStudent: (data: { name: string; email: string; password?: string; phone_number?: string }) =>
+    fetchApi<any>("/teacher/students", { method: "POST", body: JSON.stringify(data) }),
+  importStudents: (data: { students: any[] }) =>
+    fetchApi<any>("/teacher/students/import", { method: "POST", body: JSON.stringify(data) }),
+  importStudentsCsv: (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const token = getToken();
+    return fetch(`${API_URL}/teacher/students/import`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+    }).then((res) => res.json());
+  },
+  removeStudent: (studentId: number) =>
+    fetchApi<void>(`/teacher/students/${studentId}`, { method: "DELETE" }),
+  searchStudents: (query: string) =>
+    fetchApi<any>(`/teacher/students/search?q=${encodeURIComponent(query)}`),
+
+  // Exam-Student Assignment
+  assignStudents: (examId: number, studentIds: number[]) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assign-students`, {
+      method: "POST",
+      body: JSON.stringify({ student_ids: studentIds }),
+    }),
+  assignAllStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assign-all`, { method: "POST" }),
+  getAssignedStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/assigned-students`),
+  unassignStudent: (examId: number, studentId: number) =>
+    fetchApi<void>(`/teacher/exams/${examId}/students/${studentId}`, { method: "DELETE" }),
+  getStudentExams: (studentId: number) =>
+    fetchApi<any>(`/teacher/students/${studentId}/exams`),
+
+  // Question Statistics
+  getQuestionStats: (questionId: number) =>
+    fetchApi<any>(`/teacher/questions/${questionId}/statistics`),
+  getExamQuestionStats: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/question-statistics`),
+  getDifficultyOverview: () =>
+    fetchApi<any>("/teacher/statistics/difficulty-overview"),
+  getQuestionStudentAnswers: (examId: number, questionId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/questions/${questionId}/student-answers`),
+
+  // Exam Results
+  getExamResults: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/results`),
+  getStudentResult: (examId: number, studentId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/students/${studentId}/result`),
+  getStudentAllResults: (studentId: number) =>
+    fetchApi<any>(`/teacher/students/${studentId}/results`),
+  getPendingStudents: (examId: number) =>
+    fetchApi<any>(`/teacher/exams/${examId}/pending-students`),
+} as const;
+
 // ============ LEADERBOARD ============
 
 export interface Leaderboard {
@@ -1963,6 +2050,7 @@ export default {
   content: contentApi,
   admin: adminApi,
   encoder: encoderApi,
+  teacher: teacherApi,
   milestone: milestoneApi,
   plan: planApi,
 };
