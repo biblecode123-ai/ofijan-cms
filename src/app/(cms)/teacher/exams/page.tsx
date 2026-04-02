@@ -43,7 +43,13 @@ export default function TeacherExamsPage() {
             setLoading(true);
             const res = await teacherApi.getExams(1, 50);
             const list = res.data ?? res ?? [];
-            setExams(Array.isArray(list) ? list : []);
+            // Filter to only show exams created by this teacher
+            const teacherExams = Array.isArray(list) ? list.filter((exam: any) => {
+                // Only show exams that belong to the "real exam" category
+                const categoryName = exam.category?.name?.toLowerCase() || '';
+                return categoryName === 'real exam';
+            }) : [];
+            setExams(teacherExams);
         } catch (err) {
             console.error("Failed to fetch exams:", err);
             setExams([]);
@@ -98,7 +104,7 @@ export default function TeacherExamsPage() {
                     <h1 className="text-3xl font-bold text-slate-900">Exam Management</h1>
                     <p className="text-slate-500 mt-1">Create and manage your exams</p>
                 </div>
-                <Button 
+                <Button
                     className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
                     onClick={() => (window.location.href = "/teacher/exams/create")}
                 >

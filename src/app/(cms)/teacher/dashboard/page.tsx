@@ -48,9 +48,15 @@ export default function TeacherDashboard() {
 
                 if (dashRes.status === "fulfilled") {
                     const d = dashRes.value;
+                    // Filter stats to only count exams from "real exam" category
+                    const realExamExams = Array.isArray(d.exams) ? d.exams.filter((exam: any) => {
+                        const categoryName = exam.category?.name?.toLowerCase() || '';
+                        return categoryName === 'real exam';
+                    }) : [];
+
                     setDashboardData({
-                        total_exams: d.total_exams ?? 0,
-                        active_exams: d.active_exams ?? 0,
+                        total_exams: realExamExams.length,
+                        active_exams: realExamExams.filter((e: any) => e.is_active).length,
                         total_students: d.total_students ?? 0,
                         total_completed_attempts: d.total_completed_attempts ?? 0,
                         average_score: d.average_score ?? 0,
@@ -60,7 +66,12 @@ export default function TeacherDashboard() {
                 if (examsRes.status === "fulfilled") {
                     const ex = examsRes.value;
                     const list = ex.data ?? ex ?? [];
-                    setRecentExams(Array.isArray(list) ? list.slice(0, 5) : []);
+                    // Filter to only show exams from "real exam" category
+                    const filteredList = Array.isArray(list) ? list.filter((exam: any) => {
+                        const categoryName = exam.category?.name?.toLowerCase() || '';
+                        return categoryName === 'real exam';
+                    }) : [];
+                    setRecentExams(filteredList.slice(0, 5));
                 }
             } catch (err) {
                 console.error("Failed to fetch dashboard data:", err);
