@@ -61,3 +61,6 @@ tsconfig.tsbuildinfo
 
 # Build directories
 .next
+
+# Windows device file created by bash redirect
+nul
