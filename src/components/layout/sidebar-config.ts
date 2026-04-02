@@ -224,6 +224,67 @@ export const encoderSidebarConfig: SidebarConfig = [
   },
 ];
 
+// Teacher Sidebar Configuration - With nested sub-menus
+export const teacherSidebarConfig: SidebarConfig = [
+  {
+    groups: [
+      {
+        title: "Overview",
+        items: [
+          { title: "Dashboard", href: "/teacher/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Exam Management",
+        items: [
+          {
+            title: "Exams",
+            href: "/teacher/exams",
+            icon: FileText,
+            children: [
+              { title: "Browse Exams", href: "/teacher/exams", icon: List },
+              { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Student Management",
+        items: [
+          {
+            title: "Students",
+            href: "/teacher/students",
+            icon: Users,
+            children: [
+              { title: "Browse Students", href: "/teacher/students", icon: List },
+              { title: "Import Students", href: "/teacher/students/import", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Analytics",
+        items: [
+          { title: "Student Results", href: "/teacher/results", icon: BarChart },
+          { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion },
+        ],
+      },
+    ],
+  },
+];
+
 // Flatten config to get all items for backwards compatibility
 export function getFlatMenuItems(config: SidebarConfig) {
   return config.flatMap((section) =>

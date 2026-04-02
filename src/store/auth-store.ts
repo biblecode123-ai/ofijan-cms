@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { authApi } from "@/lib/api";
 
-export type UserRole = "admin" | "encoder" | "student";
+export type UserRole = "admin" | "encoder" | "teacher" | "student";
 
 export interface User {
   id: string;
@@ -33,9 +33,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
   isLoading: true,
-  
+
   setUser: (user) => set({ user, isAuthenticated: !!user }),
-  
+
   login: (user) => {
     // Store in localStorage for persistence
     if (typeof window !== "undefined") {
@@ -43,7 +43,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ user, isAuthenticated: true, isLoading: false });
   },
-  
+
   logout: async () => {
     try {
       await authApi.logout();
@@ -56,12 +56,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     set({ user: null, isAuthenticated: false, isLoading: false });
   },
-  
+
   initializeAuth: () => {
     if (typeof window !== "undefined") {
       const storedUser = localStorage.getItem("user");
       const token = localStorage.getItem("token");
-      
+
       if (storedUser && token) {
         try {
           const user = JSON.parse(storedUser);
@@ -126,14 +126,29 @@ const demoEncoderUser: User | null = isDev ? {
   role: "encoder",
 } : null;
 
-// Helper to switch between admin and encoder for demo purposes
+// Demo teacher user
+const demoTeacherUser: User | null = isDev ? {
+  id: "3",
+  name: "Teacher User",
+  email: "teacher@ofijan.com",
+  role: "teacher",
+} : null;
+
+// Helper to switch between admin, encoder, and teacher for demo purposes
 // Only works in development mode
 export const switchRole = (role: UserRole) => {
   if (!isDev) {
     console.warn("Demo role switching is only available in development mode");
     return;
   }
-  const user = role === "admin" ? demoAdminUser : demoEncoderUser;
+  let user: User | null = null;
+  if (role === "admin") {
+    user = demoAdminUser;
+  } else if (role === "encoder") {
+    user = demoEncoderUser;
+  } else if (role === "teacher") {
+    user = demoTeacherUser;
+  }
   if (user) {
     useAuthStore.getState().login(user);
   }

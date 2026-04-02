@@ -8,30 +8,30 @@ interface AIContextState {
   setContext: (context: AIContext | null) => void;
   isActive: boolean;
   setIsActive: (active: boolean) => void;
-  userRole: "admin" | "encoder" | "student" | null;
-  setUserRole: (role: "admin" | "encoder" | "student" | null) => void;
+  userRole: "admin" | "encoder" | "teacher" | "student" | null;
+  setUserRole: (role: "admin" | "encoder" | "teacher" | "student" | null) => void;
 }
 
 const AIContextProviderContext = createContext<AIContextState | null>(null);
 
 interface AIProviderProps {
   children: ReactNode;
-  defaultRole?: "admin" | "encoder" | "student";
+  defaultRole?: "admin" | "encoder" | "teacher" | "student";
 }
 
 export function AIProvider({ children, defaultRole }: AIProviderProps) {
   const [context, setContext] = useState<AIContext | null>(null);
   const [isActive, setIsActive] = useState(true);
-  const [userRole, setUserRole] = useState<"admin" | "encoder" | "student" | null>(defaultRole || null);
+  const [userRole, setUserRole] = useState<"admin" | "encoder" | "teacher" | "student" | null>(defaultRole || null);
 
   // Auto-detect context based on current page
   const detectContext = (): AIContext => {
     if (typeof window === 'undefined' || !window.location) {
       return { type: 'general' as const, userRole: userRole || undefined };
     }
-    
+
     const pathname = window.location.pathname;
-    
+
     if (pathname.includes('/admin/exams') || pathname.includes('/exam/')) {
       return { type: 'exam' as const, userRole: userRole || undefined };
     }
@@ -47,7 +47,7 @@ export function AIProvider({ children, defaultRole }: AIProviderProps) {
     if (pathname.includes('/student/')) {
       return { type: 'student' as const, userRole: 'student' };
     }
-    
+
     return { type: 'general' as const, userRole: userRole || undefined };
   };
 

@@ -15,6 +15,7 @@ import { SidebarSection } from "./sidebar-section";
 import {
   adminSidebarConfig,
   encoderSidebarConfig,
+  teacherSidebarConfig,
 } from "./sidebar-config";
 
 interface SidebarProps {
@@ -26,7 +27,11 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
 
-  const menuConfig = user?.role === "admin" ? adminSidebarConfig : encoderSidebarConfig;
+  const menuConfig = user?.role === "admin"
+    ? adminSidebarConfig
+    : user?.role === "teacher"
+      ? teacherSidebarConfig
+      : encoderSidebarConfig;
 
   return (
     <>

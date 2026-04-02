@@ -14,8 +14,8 @@ async function fetchApi<T>(
   cacheMode?: string
 ): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-  const API_URL = process.env.NODE_ENV === 'production' 
-    ? "https://ofijan.barakaagroplc.com/api" 
+  const API_URL = process.env.NODE_ENV === 'production'
+    ? "https://ofijan.barakaagroplc.com/api"
     : "https://ofijan.barakaagroplc.com/api";
 
   const headers: HeadersInit = {
@@ -53,7 +53,7 @@ export interface AIResponse {
 export interface AIContext {
   type: "exam" | "question" | "blog" | "admin" | "student" | "general";
   userId?: number;
-  userRole?: "admin" | "encoder" | "student";
+  userRole?: "admin" | "encoder" | "teacher" | "student";
   subject?: string;
   difficulty?: string;
   metadata?: Record<string, any>;
@@ -116,8 +116,8 @@ export const aiService = {
     try {
       const response = await fetchApi<any>("/ai/enhance-content", {
         method: "POST",
-        body: JSON.stringify({ 
-          content, 
+        body: JSON.stringify({
+          content,
           type,
           context: {
             userRole: context?.userRole || 'encoder',
@@ -157,8 +157,8 @@ export const aiService = {
     try {
       const response = await fetchApi<any>("/ai/generate-hint", {
         method: "POST",
-        body: JSON.stringify({ 
-          questionText, 
+        body: JSON.stringify({
+          questionText,
           studentId,
           context: {
             userRole: 'student',
@@ -207,7 +207,7 @@ export const aiService = {
     try {
       const response = await fetchApi<any>("/ai/explain-question", {
         method: "POST",
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           ...questionData,
           context: {
             userRole: context?.userRole || 'student',
@@ -257,7 +257,7 @@ export const aiService = {
     try {
       const response = await fetchApi<any>("/ai/analyze-exam", {
         method: "POST",
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           ...examData,
           context: {
             userRole: context?.userRole || 'admin',
@@ -306,8 +306,8 @@ export const aiService = {
     try {
       const response = await fetchApi<any>("/ai/generate-similar", {
         method: "POST",
-        body: JSON.stringify({ 
-          questionText, 
+        body: JSON.stringify({
+          questionText,
           count,
           context: {
             userRole: context?.userRole || 'encoder',
@@ -353,9 +353,9 @@ export const aiService = {
     }
 
     try {
-      const response = await fetchApi<any>("/ai/optimize-headline", { 
-        method: "POST", 
-        body: JSON.stringify({ content }) 
+      const response = await fetchApi<any>("/ai/optimize-headline", {
+        method: "POST",
+        body: JSON.stringify({ content })
       });
 
       if (response?.success) {
@@ -391,9 +391,9 @@ export const aiService = {
     }
 
     try {
-      const response = await fetchApi<any>("/ai/validate-content", { 
-        method: "POST", 
-        body: JSON.stringify({ title, content }) 
+      const response = await fetchApi<any>("/ai/validate-content", {
+        method: "POST",
+        body: JSON.stringify({ title, content })
       });
 
       if (response?.success) {
@@ -430,9 +430,9 @@ export const aiService = {
     }
 
     try {
-      const response = await fetchApi<any>("/ai/fix-grammar", { 
-        method: "POST", 
-        body: JSON.stringify({ content }) 
+      const response = await fetchApi<any>("/ai/fix-grammar", {
+        method: "POST",
+        body: JSON.stringify({ content })
       });
 
       if (response?.success) {

@@ -20,7 +20,7 @@ export default function CMSLayout({
   const pathname = usePathname();
   const { isAuthenticated, isLoading, user, initializeAuth } = useAuthStore();
   const [initialized, setInitialized] = useState(false);
-  
+
   // AI text selection functionality
   const textSelection = useTextSelection();
   const [showToolbar, setShowToolbar] = useState(false);
@@ -62,26 +62,46 @@ export default function CMSLayout({
         router.push("/admin/dashboard");
       } else if (user?.role === "encoder") {
         router.push("/encoder/dashboard");
+      } else if (user?.role === "teacher") {
+        router.push("/teacher/dashboard");
       }
     }
 
     // Role-based route protection
     // Admins can access both admin and encoder routes
     // Encoders can only access encoder routes
+    // Teachers can only access teacher routes
     // Students should not access CMS routes
     if (pathname.startsWith("/admin") && user?.role !== "admin") {
-      // Encoders and students can't access admin routes
+      // Encoders, teachers, and students can't access admin routes
       if (user?.role === "encoder") {
         router.push("/encoder/dashboard");
+      } else if (user?.role === "teacher") {
+        router.push("/teacher/dashboard");
       } else {
         // Unknown role - redirect to login
         router.push("/login");
       }
     }
-    
-    if (pathname.startsWith("/encoder") && user?.role === "student") {
-      // Students shouldn't access encoder/admin routes
-      router.push("/login");
+
+    if (pathname.startsWith("/encoder") && (user?.role === "student" || user?.role === "teacher")) {
+      // Students and teachers shouldn't access encoder routes
+      if (user?.role === "teacher") {
+        router.push("/teacher/dashboard");
+      } else {
+        router.push("/login");
+      }
+    }
+
+    if (pathname.startsWith("/teacher") && user?.role !== "teacher") {
+      // Only teachers can access teacher routes
+      if (user?.role === "admin") {
+        router.push("/admin/dashboard");
+      } else if (user?.role === "encoder") {
+        router.push("/encoder/dashboard");
+      } else {
+        router.push("/login");
+      }
     }
   }, [initialized, isLoading, isAuthenticated, user, pathname, router]);
 
@@ -103,7 +123,7 @@ export default function CMSLayout({
   }
 
   return (
-    <AIProvider defaultRole={user?.role as "admin" | "encoder" | "student"}>
+    <AIProvider defaultRole={user?.role as "admin" | "encoder" | "teacher" | "student"}>
       <div className="min-h-screen bg-slate-50 flex">
         <Sidebar />
         <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
@@ -111,29 +131,29 @@ export default function CMSLayout({
           <main className="flex-1 p-6">{children}</main>
           <Footer />
         </div>
-        
+
         {/* AI Components */}
-        <AIFloatingWidget 
+        <AIFloatingWidget
           context={{
-            type: pathname.includes('/admin/exams') ? 'exam' : 
-                   pathname.includes('/admin/questions') ? 'question' : 
-                   pathname.includes('/admin/blog') ? 'blog' : 
-                   pathname.includes('/admin') ? 'admin' : 'general',
-            userRole: user?.role as "admin" | "encoder" | "student"
-          }} 
+            type: pathname.includes('/admin/exams') ? 'exam' :
+              pathname.includes('/admin/questions') ? 'question' :
+                pathname.includes('/admin/blog') ? 'blog' :
+                  pathname.includes('/admin') ? 'admin' : 'general',
+            userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
+          }}
         />
-        
+
         {showToolbar && textSelection && (
           <AITextToolbar
             selectedText={textSelection.text}
             position={textSelection.position}
             onClose={() => setShowToolbar(false)}
             context={{
-              type: pathname.includes('/admin/exams') ? 'exam' : 
-                     pathname.includes('/admin/questions') ? 'question' : 
-                     pathname.includes('/admin/blog') ? 'blog' : 
-                     pathname.includes('/admin') ? 'admin' : 'general',
-              userRole: user?.role as "admin" | "encoder" | "student"
+              type: pathname.includes('/admin/exams') ? 'exam' :
+                pathname.includes('/admin/questions') ? 'question' :
+                  pathname.includes('/admin/blog') ? 'blog' :
+                    pathname.includes('/admin') ? 'admin' : 'general',
+              userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
             }}
           />
         )}
