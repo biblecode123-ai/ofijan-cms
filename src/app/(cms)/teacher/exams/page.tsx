@@ -14,6 +14,7 @@ import {
     Trash2,
     Eye,
     Users,
+    FileQuestion,
 } from "lucide-react";
 import { teacherApi } from "@/lib/api";
 
@@ -203,6 +204,14 @@ export default function TeacherExamsPage() {
                                                         onClick={() => (window.location.href = `/teacher/exams/${exam.id}`)}
                                                     >
                                                         <Eye className="h-4 w-4" />
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
+                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}/questions`)}
+                                                    >
+                                                        <FileQuestion className="h-4 w-4" />
                                                     </Button>
                                                     <Button
                                                         variant="ghost"
