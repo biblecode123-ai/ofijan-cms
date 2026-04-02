@@ -3,13 +3,12 @@
 import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
 
-// @ts-ignore – no type declarations for these CSS files
-import "react-quill/dist/quill.snow.css";
-// @ts-ignore – no type declarations for these CSS files
-import "katex/dist/katex.min.css";
-
 const ReactQuill = dynamic(
   async () => {
+    // @ts-ignore – no type declarations for these CSS files
+    await import("react-quill/dist/quill.snow.css");
+    // @ts-ignore – no type declarations for these CSS files
+    await import("katex/dist/katex.min.css");
     const { default: RQ } = await import("react-quill");
     const { default: Katex } = await import("katex");
     // @ts-ignore
