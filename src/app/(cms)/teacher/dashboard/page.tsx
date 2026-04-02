@@ -15,6 +15,7 @@ import {
     CheckCircle,
     Clock,
 } from "lucide-react";
+import { encoderApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
 
 // Types for teacher's dashboard
 interface DashboardData {
@@ -61,72 +62,38 @@ export default function TeacherDashboard() {
         async function fetchDashboardData() {
             try {
                 setLoading(true);
-                // Simulate API call - replace with actual API calls
-                await new Promise((resolve) => setTimeout(resolve, 1000));
 
-                // Mock data for demonstration
+                // Fetch teacher's exams
+                const examsData = await encoderApi.getMyExams();
+                const exams = examsData as Exam[];
+
+                // Calculate dashboard stats from real data
+                const totalExams = exams.length;
+                const activeExams = exams.filter(e => e.is_active).length;
+
+                // Set dashboard data
                 setDashboardData({
-                    total_exams: 12,
-                    total_students: 156,
-                    total_attempts: 423,
-                    completed_attempts: 398,
-                    average_score: 72.5,
-                    pending_results: 25,
+                    total_exams: totalExams,
+                    total_students: 0, // Will be populated when student API is available
+                    total_attempts: 0,
+                    completed_attempts: 0,
+                    average_score: 0,
+                    pending_results: 0,
                 });
 
-                setRecentExams([
-                    {
-                        id: 1,
-                        title: "Mathematics Final Exam",
-                        status: "active",
-                        attempts: 45,
-                        avg_score: 75.2,
-                        created_at: new Date().toISOString(),
-                    },
-                    {
-                        id: 2,
-                        title: "Physics Midterm",
-                        status: "active",
-                        attempts: 38,
-                        avg_score: 68.8,
-                        created_at: new Date(Date.now() - 86400000).toISOString(),
-                    },
-                    {
-                        id: 3,
-                        title: "Chemistry Quiz",
-                        status: "completed",
-                        attempts: 52,
-                        avg_score: 81.3,
-                        created_at: new Date(Date.now() - 172800000).toISOString(),
-                    },
-                ]);
+                // Set recent exams from real data
+                const recentExamsData: RecentExam[] = exams.slice(0, 5).map(exam => ({
+                    id: exam.id,
+                    title: exam.exam_title,
+                    status: exam.is_active ? "active" : "inactive",
+                    attempts: 0, // Will be populated when attempt API is available
+                    avg_score: 0,
+                    created_at: exam.created_at,
+                }));
+                setRecentExams(recentExamsData);
 
-                setRecentStudents([
-                    {
-                        id: 1,
-                        name: "John Smith",
-                        email: "john.smith@example.com",
-                        exams_taken: 5,
-                        avg_score: 85.2,
-                        last_activity: new Date().toISOString(),
-                    },
-                    {
-                        id: 2,
-                        name: "Sarah Johnson",
-                        email: "sarah.j@example.com",
-                        exams_taken: 4,
-                        avg_score: 78.9,
-                        last_activity: new Date(Date.now() - 3600000).toISOString(),
-                    },
-                    {
-                        id: 3,
-                        name: "Michael Brown",
-                        email: "michael.b@example.com",
-                        exams_taken: 6,
-                        avg_score: 92.1,
-                        last_activity: new Date(Date.now() - 7200000).toISOString(),
-                    },
-                ]);
+                // Recent students will be populated when student API is available
+                setRecentStudents([]);
             } catch (err) {
                 console.error("Failed to fetch dashboard data:", err);
             } finally {
@@ -143,28 +110,28 @@ export default function TeacherDashboard() {
             value: dashboardData.total_exams.toString(),
             icon: FileText,
             iconColor: "bg-blue-500",
-            change: "+2 this month",
+            change: `${recentExams.filter(e => e.status === "active").length} active`,
         },
         {
             title: "Total Students",
             value: dashboardData.total_students.toString(),
             icon: Users,
             iconColor: "bg-green-500",
-            change: "+12 this week",
+            change: "Enrolled students",
         },
         {
             title: "Completed Attempts",
             value: dashboardData.completed_attempts.toString(),
             icon: CheckCircle,
             iconColor: "bg-purple-500",
-            change: `${Math.round((dashboardData.completed_attempts / dashboardData.total_attempts) * 100)}% completion rate`,
+            change: `${dashboardData.total_attempts} total attempts`,
         },
         {
             title: "Average Score",
             value: `${dashboardData.average_score}%`,
             icon: TrendingUp,
             iconColor: "bg-orange-500",
-            change: "+3.2% vs last month",
+            change: "Overall performance",
         },
     ];
 
@@ -172,14 +139,14 @@ export default function TeacherDashboard() {
         {
             label: "Create Exam",
             icon: Plus,
-            href: "/teacher/exams/create",
+            href: "/teacher/exams",
             iconColor: "text-blue-600",
             bgColor: "bg-blue-50",
         },
         {
             label: "Import Students",
             icon: Users,
-            href: "/teacher/students/import",
+            href: "/teacher/students",
             iconColor: "text-green-600",
             bgColor: "bg-green-50",
         },
@@ -244,7 +211,10 @@ export default function TeacherDashboard() {
                     <p className="text-slate-500 mt-1">Manage your exams, students, and track performance</p>
                 </div>
                 <div className="flex items-center gap-3">
-                    <Button className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2">
+                    <Button
+                        className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
+                        onClick={() => window.location.href = "/teacher/exams"}
+                    >
                         <Plus className="h-4 w-4" />
                         New Exam
                     </Button>

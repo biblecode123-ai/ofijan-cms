@@ -17,6 +17,7 @@ import {
     CheckCircle,
     Clock,
 } from "lucide-react";
+import { encoderApi, type Exam } from "@/lib/api";
 
 // Types
 interface ExamResult {
@@ -58,120 +59,25 @@ export default function TeacherResultsPage() {
         async function fetchResults() {
             try {
                 setLoading(true);
-                // Simulate API call - replace with actual API calls
-                await new Promise((resolve) => setTimeout(resolve, 1000));
 
-                // Mock data for demonstration
-                setResults([
-                    {
-                        id: 1,
-                        exam_id: 1,
-                        exam_title: "Mathematics Final Exam",
-                        student_id: 1,
-                        student_name: "John Smith",
-                        student_email: "john.smith@example.com",
-                        score: 85,
-                        total_marks: 100,
-                        percentage: 85,
-                        status: "completed",
-                        started_at: new Date(Date.now() - 7200000).toISOString(),
-                        completed_at: new Date(Date.now() - 3600000).toISOString(),
-                        time_taken: 95,
-                    },
-                    {
-                        id: 2,
-                        exam_id: 1,
-                        exam_title: "Mathematics Final Exam",
-                        student_id: 2,
-                        student_name: "Sarah Johnson",
-                        student_email: "sarah.j@example.com",
-                        score: 72,
-                        total_marks: 100,
-                        percentage: 72,
-                        status: "completed",
-                        started_at: new Date(Date.now() - 10800000).toISOString(),
-                        completed_at: new Date(Date.now() - 7200000).toISOString(),
-                        time_taken: 88,
-                    },
-                    {
-                        id: 3,
-                        exam_id: 2,
-                        exam_title: "Physics Midterm",
-                        student_id: 1,
-                        student_name: "John Smith",
-                        student_email: "john.smith@example.com",
-                        score: 68,
-                        total_marks: 80,
-                        percentage: 85,
-                        status: "completed",
-                        started_at: new Date(Date.now() - 86400000).toISOString(),
-                        completed_at: new Date(Date.now() - 82800000).toISOString(),
-                        time_taken: 75,
-                    },
-                    {
-                        id: 4,
-                        exam_id: 2,
-                        exam_title: "Physics Midterm",
-                        student_id: 3,
-                        student_name: "Michael Brown",
-                        student_email: "michael.b@example.com",
-                        score: 75,
-                        total_marks: 80,
-                        percentage: 93.75,
-                        status: "completed",
-                        started_at: new Date(Date.now() - 172800000).toISOString(),
-                        completed_at: new Date(Date.now() - 169200000).toISOString(),
-                        time_taken: 82,
-                    },
-                    {
-                        id: 5,
-                        exam_id: 1,
-                        exam_title: "Mathematics Final Exam",
-                        student_id: 4,
-                        student_name: "Emily Davis",
-                        student_email: "emily.d@example.com",
-                        score: 0,
-                        total_marks: 100,
-                        percentage: 0,
-                        status: "in_progress",
-                        started_at: new Date().toISOString(),
-                        completed_at: "",
-                        time_taken: 0,
-                    },
-                ]);
+                // Fetch teacher's exams
+                const examsData = await encoderApi.getMyExams();
+                const exams = examsData as Exam[];
 
-                setExamStats([
-                    {
-                        exam_id: 1,
-                        exam_title: "Mathematics Final Exam",
-                        total_attempts: 45,
-                        completed_attempts: 42,
-                        avg_score: 75.2,
-                        highest_score: 98,
-                        lowest_score: 45,
-                        pass_rate: 82,
-                    },
-                    {
-                        exam_id: 2,
-                        exam_title: "Physics Midterm",
-                        total_attempts: 38,
-                        completed_attempts: 36,
-                        avg_score: 68.8,
-                        highest_score: 95,
-                        lowest_score: 42,
-                        pass_rate: 75,
-                    },
-                    {
-                        exam_id: 3,
-                        exam_title: "Chemistry Quiz",
-                        total_attempts: 52,
-                        completed_attempts: 52,
-                        avg_score: 81.3,
-                        highest_score: 100,
-                        lowest_score: 55,
-                        pass_rate: 92,
-                    },
-                ]);
+                // Create exam stats from real data
+                const stats: ExamStats[] = exams.map(exam => ({
+                    exam_id: exam.id,
+                    exam_title: exam.exam_title,
+                    total_attempts: 0, // Will be populated when attempt API is available
+                    completed_attempts: 0,
+                    avg_score: 0,
+                    highest_score: 0,
+                    lowest_score: 0,
+                    pass_rate: 0,
+                }));
+
+                setExamStats(stats);
+                setResults([]); // Will be populated when attempt API is available
             } catch (err) {
                 console.error("Failed to fetch results:", err);
             } finally {

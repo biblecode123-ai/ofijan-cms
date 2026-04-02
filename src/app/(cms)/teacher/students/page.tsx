@@ -15,6 +15,7 @@ import {
     Mail,
     BarChart,
 } from "lucide-react";
+import { userApi, type User } from "@/lib/api";
 
 // Types
 interface Student {
@@ -38,62 +39,27 @@ export default function TeacherStudentsPage() {
         async function fetchStudents() {
             try {
                 setLoading(true);
-                // Simulate API call - replace with actual API calls
-                await new Promise((resolve) => setTimeout(resolve, 1000));
 
-                // Mock data for demonstration
-                setStudents([
-                    {
-                        id: 1,
-                        name: "John Smith",
-                        email: "john.smith@example.com",
-                        status: "active",
-                        exams_taken: 5,
-                        avg_score: 85.2,
-                        last_activity: new Date().toISOString(),
-                        enrolled_at: new Date(Date.now() - 2592000000).toISOString(),
-                    },
-                    {
-                        id: 2,
-                        name: "Sarah Johnson",
-                        email: "sarah.j@example.com",
-                        status: "active",
-                        exams_taken: 4,
-                        avg_score: 78.9,
-                        last_activity: new Date(Date.now() - 3600000).toISOString(),
-                        enrolled_at: new Date(Date.now() - 2592000000).toISOString(),
-                    },
-                    {
-                        id: 3,
-                        name: "Michael Brown",
-                        email: "michael.b@example.com",
-                        status: "active",
-                        exams_taken: 6,
-                        avg_score: 92.1,
-                        last_activity: new Date(Date.now() - 7200000).toISOString(),
-                        enrolled_at: new Date(Date.now() - 5184000000).toISOString(),
-                    },
-                    {
-                        id: 4,
-                        name: "Emily Davis",
-                        email: "emily.d@example.com",
-                        status: "inactive",
-                        exams_taken: 2,
-                        avg_score: 65.4,
-                        last_activity: new Date(Date.now() - 604800000).toISOString(),
-                        enrolled_at: new Date(Date.now() - 7776000000).toISOString(),
-                    },
-                    {
-                        id: 5,
-                        name: "David Wilson",
-                        email: "david.w@example.com",
-                        status: "active",
-                        exams_taken: 3,
-                        avg_score: 88.7,
-                        last_activity: new Date(Date.now() - 86400000).toISOString(),
-                        enrolled_at: new Date(Date.now() - 15552000000).toISOString(),
-                    },
-                ]);
+                // Fetch all users and filter for students
+                const usersData = await userApi.getAll();
+                const users = usersData as User[];
+
+                // Filter for student role only
+                const studentUsers = users.filter(user => user.role === "student");
+
+                // Transform to Student interface
+                const transformedStudents: Student[] = studentUsers.map(user => ({
+                    id: parseInt(user.id),
+                    name: user.name,
+                    email: user.email,
+                    status: user.is_active ? "active" : "inactive",
+                    exams_taken: 0, // Will be populated when exam attempt API is available
+                    avg_score: 0,
+                    last_activity: user.updated_at || user.created_at,
+                    enrolled_at: user.created_at,
+                }));
+
+                setStudents(transformedStudents);
             } catch (err) {
                 console.error("Failed to fetch students:", err);
             } finally {
