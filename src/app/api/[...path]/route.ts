@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Use production backend for both development and production
+// Use production backend URL
 const LARAVEL_API_URL = "https://ofijan.barakaagroplc.com";
 
 export async function GET(
