@@ -1836,8 +1836,7 @@ export const teacherApi = {
   getExams: (page = 1, perPage = 15) =>
     fetchApi<any>(`/teacher/exams?page=${page}&per_page=${perPage}`),
   getExam: (id: number) => fetchApi<any>(`/teacher/exams/${id}`),
-  createExam: (data: any) =>
-    fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
+  createExam: (data: any) => fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
   updateExam: (id: number, data: any) =>
     fetchApi<any>(`/teacher/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteExam: (id: number) =>
