@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { Shield, Lock, Clock, Eye, AlertTriangle, CheckCircle } from 'lucide-react';
 
@@ -33,6 +33,7 @@ interface SecureQuestion {
   question_type: string;
   options?: SecureOption[];
   points?: number;
+  explanation?: string;
 }
 
 interface SecureOption {
@@ -58,7 +59,7 @@ export default function SecureExamTaking() {
     if (session) {
       const timer = setInterval(() => {
         const now = new Date().getTime();
-        const expires = new Date(session.expires_at).getTime();
+        const expires = new Date(session.exam.expires_at).getTime();
         const remaining = Math.max(0, Math.floor((expires - now) / 1000));
         setTimeLeft(remaining);
 
@@ -73,7 +74,7 @@ export default function SecureExamTaking() {
     }
   }, [session]);
 
-  const startExam = async (e: React.FormEvent) => {
+  const startExam = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setLoading(true);
 
