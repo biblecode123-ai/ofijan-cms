@@ -15,7 +15,7 @@ export function SimpleRadioGroup({ children, className, value, onValueChange }: 
       {React.Children.map(children, (child, index) => {
         if (React.isValidElement(child)) {
           return React.cloneElement(child, {
-            onClick: () => onValueChange?.(value)
+            onClick: () => onValueChange?.(value || '')
           });
         }
         return child;
