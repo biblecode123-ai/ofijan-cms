@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
+import { Label } from "@radix-ui/react-label"
 import { Circle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -34,11 +35,11 @@ const RadioGroupItem = React.forwardRef<
     {...props}
   >
     <div className="flex h-4 w-4 items-center justify-center">
-      <RadioGroupPrimitive.ItemIndicator className="flex items-center justify-center">
+      <RadioGroupPrimitive.Indicator className="flex items-center justify-center">
         <Circle className="h-2.5 w-2.5 fill-current" />
-      </RadioGroupPrimitive.ItemIndicator>
+      </RadioGroupPrimitive.Indicator>
     </div>
-    <RadioGroupPrimitive.Label className="font-normal" />
+    <Label className="font-normal" />
   </RadioGroupPrimitive.Item>
 ))
 RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName

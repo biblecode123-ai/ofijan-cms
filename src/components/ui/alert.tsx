@@ -1,18 +1,20 @@
 import * as React from "react";
-import { cva, type Variant } from "class-variance-authority";
+import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "default",
-  cva(
-    "relative rounded-lg border p-4",
-    {
-      variants: {
+  "relative rounded-lg border p-4",
+  {
+    variants: {
+      variant: {
         default: "border-slate-200 bg-white text-slate-950",
         destructive: "border-red-200 bg-red-50 text-red-900",
       },
-    }
+    },
+    defaultVariants: {
+      variant: "default",
+    },
   }
 );
 
