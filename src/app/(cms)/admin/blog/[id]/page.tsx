@@ -2,11 +2,11 @@
  
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { blogApi } from "@/lib/api";
+import { blogApi, Post } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, Edit, Trash2, Eye, Calendar, User, Tag, Clock, FileText } from "lucide-react";
+import { ArrowLeft, Edit, Trash2, Eye, Calendar, User, Tag, Clock, FileText, Loader2, AlertCircle, ExternalLink, Layers, TagIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SafeHTML } from "@/components/ui/safe-html";
  
