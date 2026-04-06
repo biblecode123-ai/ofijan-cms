@@ -1029,6 +1029,553 @@ app.get('/api/admin/topics/:id/questions', (req, res) => {
     }
 });
 
+// ============ ADMIN EXAM MANAGEMENT ============
+
+// Mock data for teacher endpoints (must be declared first)
+const mockTeacherCategories = [
+    { id: 1, name: "Real Exam", category_name: "Real Exam", is_active: true },
+    { id: 2, name: "Practice Exam", category_name: "Practice Exam", is_active: true },
+];
+
+const mockTeacherExams = [
+    {
+        id: 1,
+        exam_title: "Mathematics Final Exam",
+        category_id: 1,
+        total_time: 120,
+        password: "math123",
+        is_active: true,
+        created_at: "2024-01-15T10:00:00Z",
+        questions_count: 50
+    },
+    {
+        id: 2,
+        exam_title: "Physics Midterm",
+        category_id: 1,
+        total_time: 90,
+        password: "phys123",
+        is_active: true,
+        created_at: "2024-01-20T14:30:00Z",
+        questions_count: 30
+    }
+];
+
+// Mock data for admin exams
+const mockAdminExams = [
+    ...mockTeacherExams,
+    {
+        id: 3,
+        exam_title: "Practice Quiz",
+        category_id: 2,
+        total_time: 30,
+        password: "",
+        is_active: true,
+        created_at: "2024-01-25T09:00:00Z",
+        questions_count: 20
+    }
+];
+
+const mockAllCategories = [
+    ...mockTeacherCategories,
+    { id: 3, name: "Practice Quiz", category_name: "Practice Quiz", is_active: true },
+    { id: 4, name: "Mock Test", category_name: "Mock Test", is_active: true }
+];
+
+let nextAdminExamId = 4;
+let nextExamId = 3;
+
+// GET /api/admin/exams - Get all exams (admin)
+app.get('/api/admin/exams', (req, res) => {
+    try {
+        const { page = 1, per_page = 15 } = req.query;
+        const pageNum = parseInt(page);
+        const perPage = parseInt(per_page);
+        
+        const startIndex = (pageNum - 1) * perPage;
+        const endIndex = startIndex + perPage;
+        
+        const paginatedExams = mockAdminExams.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedExams,
+            current_page: pageNum,
+            total: mockAdminExams.length,
+            per_page: perPage,
+            last_page: Math.ceil(mockAdminExams.length / perPage)
+        });
+    } catch (error) {
+        console.error('Admin exams error:', error);
+        res.status(500).json({ error: 'Failed to fetch exams' });
+    }
+});
+
+// POST /api/admin/exams - Create new exam (admin - any category allowed)
+app.post('/api/admin/exams', (req, res) => {
+    try {
+        const { exam_title, category_id, total_time, password, is_active, questions } = req.body;
+        
+        // Validation
+        if (!exam_title || !category_id || !total_time) {
+            return res.status(400).json({ error: 'Missing required fields: exam_title, category_id, total_time' });
+        }
+        
+        // Verify category exists
+        const category = mockAllCategories.find(c => c.id === parseInt(category_id));
+        if (!category) {
+            return res.status(400).json({ error: 'Invalid category' });
+        }
+        
+        // Password is only required for Real Exam
+        if (category.name.toLowerCase() === "real exam" && (!password || password.trim() === '')) {
+            return res.status(400).json({ error: 'Password is required for Real Exam' });
+        }
+        
+        // Create new exam
+        const newExam = {
+            id: nextAdminExamId++,
+            exam_title,
+            category_id: parseInt(category_id),
+            total_time: parseInt(total_time),
+            password: password || "",
+            is_active: is_active !== undefined ? is_active : true,
+            created_at: new Date().toISOString(),
+            questions_count: questions ? questions.length : 0
+        };
+        
+        mockAdminExams.push(newExam);
+        
+        console.log('Created new admin exam:', newExam);
+        
+        return res.status(201).json(newExam);
+    } catch (error) {
+        console.error('Admin exam creation error:', error);
+        res.status(500).json({ error: 'Failed to create exam' });
+    }
+});
+
+// GET /api/admin/categories - Get all categories (admin)
+app.get('/api/admin/categories', (req, res) => {
+    try {
+        return res.json(mockAllCategories);
+    } catch (error) {
+        console.error('Admin categories error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories' });
+    }
+});
+
+// ============ TEACHER API ENDPOINTS ============
+
+// GET /api/teacher/dashboard - Get teacher dashboard data
+app.get('/api/teacher/dashboard', (req, res) => {
+    try {
+        const dashboardData = {
+            total_exams: mockTeacherExams.length,
+            active_exams: mockTeacherExams.filter(e => e.is_active).length,
+            total_students: 45,
+            recent_exams: mockTeacherExams.slice(0, 3),
+            upcoming_exams: mockTeacherExams.filter(e => e.is_active).slice(0, 2)
+        };
+        return res.json(dashboardData);
+    } catch (error) {
+        console.error('Teacher dashboard error:', error);
+        res.status(500).json({ error: 'Failed to fetch dashboard data' });
+    }
+});
+
+// GET /api/teacher/categories - Get categories available for teachers
+app.get('/api/teacher/categories', (req, res) => {
+    try {
+        // Only return Real Exam category for teachers
+        const teacherCategories = mockTeacherCategories.filter(cat => 
+            cat.name.toLowerCase() === "real exam"
+        );
+        return res.json(teacherCategories);
+    } catch (error) {
+        console.error('Teacher categories error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories' });
+    }
+});
+
+// GET /api/teacher/exams - Get teacher's exams with pagination
+app.get('/api/teacher/exams', (req, res) => {
+    try {
+        const { page = 1, per_page = 15 } = req.query;
+        const pageNum = parseInt(page);
+        const perPage = parseInt(per_page);
+        
+        const startIndex = (pageNum - 1) * perPage;
+        const endIndex = startIndex + perPage;
+        
+        const paginatedExams = mockTeacherExams.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedExams,
+            current_page: pageNum,
+            total: mockTeacherExams.length,
+            per_page: perPage,
+            last_page: Math.ceil(mockTeacherExams.length / perPage)
+        });
+    } catch (error) {
+        console.error('Teacher exams error:', error);
+        res.status(500).json({ error: 'Failed to fetch exams' });
+    }
+});
+
+// GET /api/teacher/exams/:id - Get specific exam
+app.get('/api/teacher/exams/:id', (req, res) => {
+    try {
+        const exam = mockTeacherExams.find(e => e.id === parseInt(req.params.id));
+        if (!exam) {
+            return res.status(404).json({ error: 'Exam not found' });
+        }
+        return res.json(exam);
+    } catch (error) {
+        console.error('Teacher exam detail error:', error);
+        res.status(500).json({ error: 'Failed to fetch exam' });
+    }
+});
+
+// GET /api/teacher/exams/:id/questions - Get exam questions with analytics
+app.get('/api/teacher/exams/:id/questions', (req, res) => {
+    try {
+        const examId = parseInt(req.params.id);
+        const exam = mockTeacherExams.find(e => e.id === examId);
+        if (!exam) {
+            return res.status(404).json({ error: 'Exam not found' });
+        }
+        
+        // Return mock questions for this exam
+        const mockQuestions = [
+            {
+                id: 1,
+                exam_question_id: 1,
+                question_text: "What is 2 + 2?",
+                question_type: "multiple_choice",
+                points: 10,
+                order: 1,
+                topic: "Mathematics Basics",
+                analytics: {
+                    total_attempts: 45,
+                    correct_answers: 40,
+                    wrong_answers: 3,
+                    skipped_answers: 2,
+                    difficulty_index: 0.89,
+                    difficulty_classification: "easy"
+                }
+            },
+            {
+                id: 2,
+                exam_question_id: 2,
+                question_text: "Solve for x: 3x + 5 = 20",
+                question_type: "multiple_choice",
+                points: 15,
+                order: 2,
+                topic: "Mathematics Basics",
+                analytics: {
+                    total_attempts: 45,
+                    correct_answers: 35,
+                    wrong_answers: 8,
+                    skipped_answers: 2,
+                    difficulty_index: 0.78,
+                    difficulty_classification: "medium"
+                }
+            }
+        ];
+        
+        return res.json({
+            exam: exam,
+            questions: mockQuestions,
+            total_questions: mockQuestions.length
+        });
+    } catch (error) {
+        console.error('Teacher exam questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch exam questions' });
+    }
+});
+
+// GET /api/teacher/exams/:id/analytics - Get exam question analytics
+app.get('/api/teacher/exams/:id/analytics', (req, res) => {
+    try {
+        const examId = parseInt(req.params.id);
+        const exam = mockTeacherExams.find(e => e.id === examId);
+        if (!exam) {
+            return res.status(404).json({ error: 'Exam not found' });
+        }
+        
+        // Return mock analytics
+        const mockAnalytics = [
+            {
+                question_id: 1,
+                total_attempts: 45,
+                correct_answers: 40,
+                wrong_answers: 3,
+                skipped_answers: 2,
+                difficulty_index: 0.89,
+                difficulty_classification: "easy"
+            },
+            {
+                question_id: 2,
+                total_attempts: 45,
+                correct_answers: 35,
+                wrong_answers: 8,
+                skipped_answers: 2,
+                difficulty_index: 0.78,
+                difficulty_classification: "medium"
+            }
+        ];
+        
+        return res.json(mockAnalytics);
+    } catch (error) {
+        console.error('Teacher exam analytics error:', error);
+        res.status(500).json({ error: 'Failed to fetch exam analytics' });
+    }
+});
+
+// POST /api/teacher/exams - Create new exam (only Real Exam allowed)
+app.post('/api/teacher/exams', (req, res) => {
+    try {
+        const { exam_title, category_id, total_time, password, is_active, questions } = req.body;
+        
+        // Validation - same as admin
+        if (!exam_title || !category_id || !total_time) {
+            return res.status(400).json({ error: 'Missing required fields: exam_title, category_id, total_time' });
+        }
+        
+        // Verify category exists (using same categories as admin)
+        const category = mockAllCategories.find(c => c.id === parseInt(category_id));
+        if (!category) {
+            return res.status(400).json({ error: 'Invalid category' });
+        }
+        
+        // TEACHER RESTRICTION: Only allow Real Exam category
+        if (category.name.toLowerCase() !== "real exam") {
+            return res.status(400).json({ error: 'Teachers can only create Real Exams' });
+        }
+        
+        // Password is required for Real Exam (same as admin)
+        if (!password || password.trim() === '') {
+            return res.status(400).json({ error: 'Password is required for Real Exam' });
+        }
+        
+        // Create new exam (same logic as admin)
+        const newExam = {
+            id: nextExamId++,
+            exam_title,
+            category_id: parseInt(category_id),
+            total_time: parseInt(total_time),
+            password,
+            is_active: is_active !== undefined ? is_active : true,
+            created_at: new Date().toISOString(),
+            questions_count: questions ? questions.length : 0
+        };
+        
+        mockTeacherExams.push(newExam);
+        
+        console.log('Created new teacher exam:', newExam);
+        
+        return res.status(201).json(newExam);
+    } catch (error) {
+        console.error('Teacher exam creation error:', error);
+        res.status(500).json({ error: 'Failed to create exam' });
+    }
+});
+
+// PUT /api/teacher/exams/:id - Update exam
+app.put('/api/teacher/exams/:id', (req, res) => {
+    try {
+        const examIndex = mockTeacherExams.findIndex(e => e.id === parseInt(req.params.id));
+        if (examIndex === -1) {
+            return res.status(404).json({ error: 'Exam not found' });
+        }
+        
+        const updatedExam = { ...mockTeacherExams[examIndex], ...req.body };
+        mockTeacherExams[examIndex] = updatedExam;
+        
+        return res.json(updatedExam);
+    } catch (error) {
+        console.error('Teacher exam update error:', error);
+        res.status(500).json({ error: 'Failed to update exam' });
+    }
+});
+
+// DELETE /api/teacher/exams/:id - Delete exam
+app.delete('/api/teacher/exams/:id', (req, res) => {
+    try {
+        const examIndex = mockTeacherExams.findIndex(e => e.id === parseInt(req.params.id));
+        if (examIndex === -1) {
+            return res.status(404).json({ error: 'Exam not found' });
+        }
+        
+        mockTeacherExams.splice(examIndex, 1);
+        return res.status(204).send();
+    } catch (error) {
+        console.error('Teacher exam deletion error:', error);
+        res.status(500).json({ error: 'Failed to delete exam' });
+    }
+});
+
+// GET /api/teacher/topics - Get topics for teachers
+app.get('/api/teacher/topics', (req, res) => {
+    try {
+        // Return mock topics for teachers
+        const topics = [
+            { id: 1, topic_name: "Mathematics Basics", category_id: 1, is_active: true },
+            { id: 2, topic_name: "Advanced Physics", category_id: 1, is_active: true },
+            { id: 3, topic_name: "Chemistry Fundamentals", category_id: 1, is_active: true }
+        ];
+        return res.json(topics);
+    } catch (error) {
+        console.error('Teacher topics error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
+// ============ QUESTION MANAGEMENT ============
+
+// Mock questions data
+const mockQuestions = [
+    {
+        id: 1,
+        question_text: "What is 2 + 2?",
+        question_type: "multiple_choice",
+        topic_id: 1,
+        topic_name: "Mathematics Basics",
+        status: "approved",
+        points: 10
+    },
+    {
+        id: 2,
+        question_text: "Solve for x: 3x + 5 = 20",
+        question_type: "multiple_choice",
+        topic_id: 1,
+        topic_name: "Mathematics Basics",
+        status: "approved",
+        points: 15
+    },
+    {
+        id: 3,
+        question_text: "What is the derivative of x²?",
+        question_type: "multiple_choice",
+        topic_id: 2,
+        topic_name: "Advanced Physics",
+        status: "approved",
+        points: 20
+    }
+];
+
+// Mock exam questions mapping
+const mockExamQuestions = [
+    { exam_id: 1, question_id: 1, exam_question_id: 1, order: 1, points: 10 },
+    { exam_id: 1, question_id: 2, exam_question_id: 2, order: 2, points: 15 },
+    { exam_id: 2, question_id: 1, exam_question_id: 3, order: 1, points: 10 }
+];
+
+// GET /api/questions/topic/:topicId - Get questions by topic
+app.get('/api/questions/topic/:topicId', (req, res) => {
+    try {
+        const topicId = parseInt(req.params.topicId);
+        const questions = mockQuestions.filter(q => q.topic_id === topicId);
+        return res.json(questions);
+    } catch (error) {
+        console.error('Questions by topic error:', error);
+        res.status(500).json({ error: 'Failed to fetch questions by topic' });
+    }
+});
+
+// POST /api/exam-questions/batch - Batch add questions to exam
+app.post('/api/exam-questions/batch', (req, res) => {
+    try {
+        const { exam_id, question_ids } = req.body;
+        
+        if (!exam_id || !question_ids || !Array.isArray(question_ids)) {
+            return res.status(400).json({ error: 'Missing required fields: exam_id, question_ids' });
+        }
+        
+        // Mock adding questions to exam
+        const addedQuestions = question_ids.map((questionId, index) => ({
+            exam_id,
+            question_id: questionId,
+            exam_question_id: mockExamQuestions.length + index + 1,
+            order: mockExamQuestions.filter(eq => eq.exam_id === exam_id).length + index + 1,
+            points: 10
+        }));
+        
+        mockExamQuestions.push(...addedQuestions);
+        
+        return res.json({ success: true, added_count: addedQuestions.length });
+    } catch (error) {
+        console.error('Batch add questions error:', error);
+        res.status(500).json({ error: 'Failed to add questions to exam' });
+    }
+});
+
+// DELETE /api/exam-questions/:examQuestionId - Remove question from exam
+app.delete('/api/exam-questions/:examQuestionId', (req, res) => {
+    try {
+        const examQuestionId = parseInt(req.params.examQuestionId);
+        const index = mockExamQuestions.findIndex(eq => eq.exam_question_id === examQuestionId);
+        
+        if (index === -1) {
+            return res.status(404).json({ error: 'Exam question not found' });
+        }
+        
+        mockExamQuestions.splice(index, 1);
+        return res.status(204).send();
+    } catch (error) {
+        console.error('Remove exam question error:', error);
+        res.status(500).json({ error: 'Failed to remove question from exam' });
+    }
+});
+
+// DELETE /api/questions/:questionId - Delete question
+app.delete('/api/questions/:questionId', (req, res) => {
+    try {
+        const questionId = parseInt(req.params.questionId);
+        const index = mockQuestions.findIndex(q => q.id === questionId);
+        
+        if (index === -1) {
+            return res.status(404).json({ error: 'Question not found' });
+        }
+        
+        mockQuestions.splice(index, 1);
+        
+        // Also remove from exam questions
+        const examQuestionIndices = mockExamQuestions
+            .map((eq, index) => eq.question_id === questionId ? index : -1)
+            .filter(index => index !== -1)
+            .reverse(); // Reverse to remove from end to beginning
+        
+        examQuestionIndices.forEach(index => {
+            mockExamQuestions.splice(index, 1);
+        });
+        
+        return res.status(204).send();
+    } catch (error) {
+        console.error('Delete question error:', error);
+        res.status(500).json({ error: 'Failed to delete question' });
+    }
+});
+
+// GET /api/notifications - Get notifications (mock endpoint)
+app.get('/api/notifications', (req, res) => {
+    try {
+        const notifications = [
+            {
+                id: 1,
+                title: "Welcome to Teacher Dashboard",
+                message: "You can now create and manage exams",
+                type: "info",
+                read: false,
+                created_at: new Date().toISOString()
+            }
+        ];
+        return res.json(notifications);
+    } catch (error) {
+        console.error('Notifications error:', error);
+        res.status(500).json({ error: 'Failed to fetch notifications' });
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`OFIJAN AI CORE backend running on port ${PORT}`);
 });

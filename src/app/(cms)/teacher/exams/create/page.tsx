@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { teacherApi } from "@/lib/api";
+import { toast } from "sonner";
 
 export default function TeacherCreateExamPage() {
     const [creating, setCreating] = useState(false);
@@ -21,31 +22,119 @@ export default function TeacherCreateExamPage() {
     useEffect(() => {
         async function fetchData() {
             try {
+                console.log('[Teacher Create Exam] Fetching categories...');
                 const catRes = await teacherApi.getCategories();
-                setCategories(catRes.categories ?? catRes ?? []);
-            } catch (err) {
-                console.error("Failed to fetch categories:", err);
+                console.log('[Teacher Create Exam] Categories response:', catRes);
+                
+                const allCategories = catRes.categories ?? catRes ?? [];
+                console.log('[Teacher Create Exam] All categories:', allCategories);
+                
+                // Filter for Real Exam category only
+                const realExamCategories = allCategories.filter((c: any) => {
+                    const name = c.name || c.category_name || "";
+                    const isRealExam = name.toLowerCase() === "real exam";
+                    console.log(`[Teacher Create Exam] Category "${name}" isRealExam:`, isRealExam);
+                    return isRealExam;
+                });
+                
+                console.log('[Teacher Create Exam] Real exam categories:', realExamCategories);
+                setCategories(realExamCategories);
+                
+                // If no real exam category exists, show error
+                if (realExamCategories.length === 0) {
+                    console.error('[Teacher Create Exam] No Real Exam category found');
+                    toast.error("No Real Exam category available. Please contact administrator.");
+                }
+            } catch (err: any) {
+                console.error("[Teacher Create Exam] Failed to fetch categories:", err);
+                toast.error(err?.message || "Failed to load categories. Please try again.");
+                
+                // Fallback: Try to create a mock Real Exam category for development
+                const mockRealExamCategory = {
+                    id: 1,
+                    name: "Real Exam",
+                    category_name: "Real Exam",
+                    is_active: true
+                };
+                setCategories([mockRealExamCategory]);
+                console.log('[Teacher Create Exam] Using mock Real Exam category for development');
             }
         }
         fetchData();
     }, []);
 
+    const isRealExamCategory = () => {
+        const cat = categories.find((c: any) => c.id === parseInt(exam.category_id));
+        if (!cat) return false;
+        const name = cat.name || cat.category_name || "";
+        return name.toLowerCase() === "real exam";
+    };
+
     async function handleCreate() {
-        if (!exam.exam_title || !exam.category_id || !exam.total_time) return;
+        console.log('[Teacher Create Exam] Create exam button clicked');
+        console.log('[Teacher Create Exam] Current exam data:', exam);
+        
+        if (!exam.exam_title || !exam.category_id || !exam.total_time) {
+            toast.error("Please fill in all required fields");
+            return;
+        }
+
+        // Verify that selected category is Real Exam
+        if (!isRealExamCategory()) {
+            toast.error("Teachers can only create Real Exams");
+            return;
+        }
+
+        if (isRealExamCategory() && !exam.password?.trim()) {
+            toast.error("Password is required for Real Exam category");
+            return;
+        }
+
         try {
             setCreating(true);
-            const payload = {
+            console.log('[Teacher Create Exam] Creating exam with payload:', {
                 exam_title: exam.exam_title,
                 category_id: parseInt(exam.category_id),
                 total_time: parseInt(exam.total_time),
                 password: exam.password || undefined,
                 is_active: exam.is_active,
-            };
-            const res = await teacherApi.createExam(payload);
-            // Redirect to the exam questions page to add questions
-            window.location.href = `/teacher/exams/${res.id}/questions`;
-        } catch (err) {
-            console.error("Failed to create exam:", err);
+                questions: [],
+            });
+            
+            const res = await teacherApi.createExam({
+                exam_title: exam.exam_title,
+                category_id: parseInt(exam.category_id),
+                total_time: parseInt(exam.total_time),
+                password: exam.password || undefined,
+                is_active: exam.is_active,
+                questions: [],
+            });
+            
+            console.log('[Teacher Create Exam] Exam created successfully:', res);
+            toast.success("Exam created successfully!");
+            
+            // Redirect to questions page
+            if (res?.id) {
+                window.location.href = `/teacher/exams/${res.id}/questions`;
+            } else {
+                toast.error("Invalid response from server");
+            }
+        } catch (err: any) {
+            console.error("[Teacher Create Exam] Failed to create exam:", err);
+            
+            // Handle specific error messages
+            let errorMessage = "Failed to create exam";
+            if (err?.message) {
+                if (err.message.includes("Unauthenticated")) {
+                    errorMessage = "You are not logged in. Please login again.";
+                } else if (err.message.includes("Unauthorized")) {
+                    errorMessage = "You don't have permission to create exams.";
+                } else {
+                    errorMessage = err.message;
+                }
+            }
+            
+            toast.error(errorMessage);
         } finally {
             setCreating(false);
         }
@@ -59,7 +148,7 @@ export default function TeacherCreateExamPage() {
                 </Button>
                 <div>
                     <h1 className="text-3xl font-bold text-slate-900">Create Exam</h1>
-                    <p className="text-slate-500 mt-1">Create a new exam. You can add questions after creating the exam.</p>
+                    <p className="text-slate-500 mt-1">Create a new Real Exam. You can add questions after creating the exam.</p>
                 </div>
             </div>
 
@@ -83,7 +172,9 @@ export default function TeacherCreateExamPage() {
                         >
                             <option value="">Select Category *</option>
                             {categories.map((c: any) => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
+                                <option key={c.id} value={c.id}>
+                                    {c.name || c.category_name}
+                                </option>
                             ))}
                         </select>
                         <Input
@@ -93,12 +184,15 @@ export default function TeacherCreateExamPage() {
                             onChange={(e) => setExam({ ...exam, total_time: e.target.value })}
                             className="rounded-xl"
                         />
-                        <Input
-                            placeholder="Password (optional)"
-                            value={exam.password}
-                            onChange={(e) => setExam({ ...exam, password: e.target.value })}
-                            className="rounded-xl"
-                        />
+                        {isRealExamCategory() && (
+                            <Input
+                                placeholder="Password *"
+                                type="password"
+                                value={exam.password}
+                                onChange={(e) => setExam({ ...exam, password: e.target.value })}
+                                className="rounded-xl"
+                            />
+                        )}
                     </div>
                 </CardContent>
             </Card>

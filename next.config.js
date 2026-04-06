@@ -27,11 +27,12 @@ const nextConfig = {
     optimizePackageImports: ['lucide-react', 'recharts', '@radix-ui/react-*'],
   },
   
+  // Use production backend rewrites
   async rewrites() {
     return [
       {
         source: '/api/:path*',
-        destination: `${process.env.NEXT_PUBLIC_BACKEND_URL || 'https://ofijan.barakaagroplc.com'}/api/:path*`,
+        destination: 'https://ofijan.barakaagroplc.com/api/:path*',
       },
     ];
   },
