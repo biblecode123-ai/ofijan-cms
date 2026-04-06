@@ -176,6 +176,8 @@ export default function LoginPage() {
         router.replace("/encoder/dashboard");
       } else if (user.role === "teacher") {
         router.replace("/teacher/dashboard");
+      } else if (user.role === "student") {
+        router.replace("/student/dashboard");
       } else {
         router.replace("/");
       }
@@ -281,6 +283,15 @@ export default function LoginPage() {
                 )}
               </Button>
             </form>
+
+            <div className="mt-6 text-center">
+              <p className="text-sm text-slate-600">
+                Don't have an account?{" "}
+                <a href="/register" className="text-primary hover:underline font-medium">
+                  Create one
+                </a>
+              </p>
+            </div>
           </CardContent>
         </Card>
 

@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { teacherApi } from "@/lib/api";
+import { teacherApi, examApi } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function TeacherCreateExamPage() {
@@ -23,10 +23,16 @@ export default function TeacherCreateExamPage() {
         async function fetchData() {
             try {
                 console.log('[Teacher Create Exam] Fetching categories...');
-                const catRes = await teacherApi.getCategories();
+                const catRes = await examApi.getPublicCategories();
                 console.log('[Teacher Create Exam] Categories response:', catRes);
                 
-                const allCategories = catRes.categories ?? catRes ?? [];
+                // Handle different response formats
+                let allCategories: any[] = [];
+                if (Array.isArray(catRes)) {
+                    allCategories = catRes;
+                } else if (catRes && typeof catRes === 'object') {
+                    allCategories = (catRes as any).categories ?? (catRes as any).data ?? [];
+                }
                 console.log('[Teacher Create Exam] All categories:', allCategories);
                 
                 // Filter for Real Exam category only
@@ -48,16 +54,6 @@ export default function TeacherCreateExamPage() {
             } catch (err: any) {
                 console.error("[Teacher Create Exam] Failed to fetch categories:", err);
                 toast.error(err?.message || "Failed to load categories. Please try again.");
-                
-                // Fallback: Try to create a mock Real Exam category for development
-                const mockRealExamCategory = {
-                    id: 1,
-                    name: "Real Exam",
-                    category_name: "Real Exam",
-                    is_active: true
-                };
-                setCategories([mockRealExamCategory]);
-                console.log('[Teacher Create Exam] Using mock Real Exam category for development');
             }
         }
         fetchData();

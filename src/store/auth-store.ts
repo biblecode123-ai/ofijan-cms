@@ -11,6 +11,7 @@ export interface User {
   avatar?: string;
   is_active?: boolean;
   must_change_password?: boolean;
+  email_verified_at?: string | null;
 }
 
 interface AuthState {

@@ -22,8 +22,11 @@ import {
     CheckCircle,
     AlertCircle,
     FileQuestion,
+    FileSpreadsheet,
+    Upload,
+    X,
 } from "lucide-react";
-import { teacherApi, categoryApi, questionApi, topicApi } from "@/lib/api";
+import { teacherApi, categoryApi, questionApi, topicApi, examApi } from "@/lib/api";
 
 interface ExamFormData {
     exam_title: string;
@@ -70,6 +73,12 @@ export default function TeacherDashboard() {
         password: "",
         total_time: 60,
     });
+    const [showQuestionOptions, setShowQuestionOptions] = useState(false);
+    const [selectedExamForQuestions, setSelectedExamForQuestions] = useState<any>(null);
+    const [excelFile, setExcelFile] = useState<File | null>(null);
+    const [excelUploading, setExcelUploading] = useState(false);
+    const [uploadResults, setUploadResults] = useState<any>(null);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [questionForm, setQuestionForm] = useState<QuestionFormData>({
         question_text: "",
         question_type: "multiple_choice",
@@ -113,7 +122,23 @@ export default function TeacherDashboard() {
                 console.log("Teacher Exams Response:", examsRes);
                 console.log("Exams Response Type:", typeof examsRes);
                 console.log("Exams Response Keys:", examsRes ? Object.keys(examsRes) : 'null');
-                exams = Array.isArray((examsRes as any)?.data) ? (examsRes as any).data : (Array.isArray(examsRes) ? examsRes : []);
+                
+                // Handle multiple response formats
+                if (Array.isArray(examsRes)) {
+                    exams = examsRes;
+                } else if (examsRes && Array.isArray(examsRes.data)) {
+                    exams = examsRes.data;
+                } else if (examsRes && Array.isArray(examsRes.exams)) {
+                    exams = examsRes.exams;
+                } else if (examsRes && typeof examsRes === 'object') {
+                    // Try to find any array property that might contain exams
+                    const possibleArrays = Object.values(examsRes).filter(val => Array.isArray(val) && val.length > 0 && val[0]?.exam_title);
+                    if (possibleArrays.length > 0) {
+                        exams = possibleArrays[0] as any[];
+                    }
+                }
+                
+                console.log("Parsed exams:", exams);
             } catch (examsError: any) {
                 console.error("Teacher exams failed:", examsError);
                 exams = []; // Fallback
@@ -180,25 +205,74 @@ export default function TeacherDashboard() {
 
     const fetchCategories = async () => {
         try {
-            const res = await teacherApi.getCategories();
-            const allCategories = Array.isArray(res.categories) ? res.categories : (Array.isArray(res) ? res : []);
-            // Filter for Real Exam category only (same as admin logic)
+            // Use public categories endpoint since teacher endpoint doesn't support GET
+            const res = await examApi.getPublicCategories();
+            console.log("Categories API Response:", res);
+            
+            // Handle different response formats
+            let allCategories: any[] = [];
+            if (Array.isArray(res)) {
+                allCategories = res;
+            } else if (res && typeof res === 'object') {
+                if (Array.isArray((res as any).data)) {
+                    allCategories = (res as any).data;
+                } else if (Array.isArray((res as any).categories)) {
+                    allCategories = (res as any).categories;
+                } else {
+                    const possibleArrays = Object.values(res).filter(val => Array.isArray(val));
+                    if (possibleArrays.length > 0) {
+                        allCategories = possibleArrays[0] as any[];
+                    }
+                }
+            }
+            
+            console.log("Parsed categories:", allCategories);
+            
+            // Filter for Real Exam category only
             const realExamCategories = allCategories.filter((c: any) => {
                 const name = c.name || c.category_name || "";
                 return name.toLowerCase() === "real exam";
             });
+            
+            console.log("Filtered Real Exam categories:", realExamCategories);
             setCategories(realExamCategories);
-        } catch (error) {
+            
+            // Set Real Exam category as default if available
+            if (realExamCategories.length > 0 && examForm.category_id === 0) {
+                setExamForm(prev => ({ ...prev, category_id: realExamCategories[0].id }));
+            }
+        } catch (error: any) {
             console.error("Failed to fetch categories:", error);
-            toast.error("Failed to load categories");
+            // Silently fail and set empty categories - the UI will show "Real Exam (Default)"
+            setCategories([]);
         }
     };
 
     const handleExamSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!examForm.exam_title || !examForm.category_id || !examForm.total_time) {
-            toast.error("Please fill in all required fields");
+        // Check if we have the Real Exam category ID, otherwise try to get it from the categories array
+        let realExamCategoryId = examForm.category_id;
+        if ((!realExamCategoryId || realExamCategoryId === 0) && categories.length > 0) {
+            realExamCategoryId = categories[0].id;
+        }
+        
+        // Log for debugging
+        console.log("Exam submission values:", {
+            exam_title: examForm.exam_title,
+            category_id: realExamCategoryId,
+            total_time: examForm.total_time,
+            categories_loaded: categories.length,
+            form_category_id: examForm.category_id
+        });
+        
+        if (!examForm.exam_title || !realExamCategoryId || realExamCategoryId === 0 || !examForm.total_time) {
+            toast.error("Please fill in all required fields (including category)");
+            console.log("Missing fields:", {
+                exam_title: examForm.exam_title,
+                category_id: realExamCategoryId,
+                total_time: examForm.total_time
+            });
             return;
         }
 
@@ -208,7 +282,7 @@ export default function TeacherDashboard() {
         }
 
         // Verify that selected category is Real Exam (same as admin logic)
-        const selectedCategory = categories.find((c: any) => c.id === examForm.category_id);
+        const selectedCategory = categories.find((c: any) => c.id === realExamCategoryId);
         if (!selectedCategory) {
             toast.error("Please select a valid category");
             return;
@@ -227,22 +301,24 @@ export default function TeacherDashboard() {
 
         try {
             setLoading(true);
+            
             const examData = {
                 exam_title: examForm.exam_title,
                 description: examForm.description,
-                category_id: examForm.category_id,
+                category_id: realExamCategoryId,
                 password: examForm.password || undefined,
                 total_time: examForm.total_time,
-                // Teacher create-exam endpoint validates this field as required
                 questions: [],
             };
 
-            const res = await teacherApi.createExam(examData);
+            const res = await examApi.create(examData);
             toast.success("Exam created successfully!");
+            
+            // Reset form but keep Real Exam category as default
             setExamForm({
                 exam_title: "",
                 description: "",
-                category_id: 0,
+                category_id: realExamCategoryId,
                 password: "",
                 total_time: 60,
             });
@@ -315,6 +391,328 @@ export default function TeacherDashboard() {
         } finally {
             setLoading(false);
         }
+    };
+
+    // Handle exam title click - show question options modal
+    const handleExamTitleClick = (exam: any) => {
+        setSelectedExamForQuestions(exam);
+        setShowQuestionOptions(true);
+    };
+
+    // Handle Excel file selection
+    const handleExcelFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        // Validation: Check file type
+        const validTypes = [
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
+            'application/vnd.ms-excel', // .xls
+            'text/csv', // .csv
+        ];
+        
+        if (!validTypes.includes(file.type) && !file.name.endsWith('.xlsx') && !file.name.endsWith('.xls') && !file.name.endsWith('.csv')) {
+            toast.error("Invalid file type. Please upload an Excel file (.xlsx, .xls) or CSV file (.csv)");
+            return;
+        }
+
+        // Validation: Check file size (max 10MB)
+        const maxSize = 10 * 1024 * 1024; // 10MB
+        if (file.size > maxSize) {
+            toast.error("File size too large. Maximum size is 10MB");
+            return;
+        }
+
+        setExcelFile(file);
+        toast.success(`File "${file.name}" selected successfully`);
+    };
+
+    // Validate Excel data structure
+    const validateExcelData = (data: any[]): { isValid: boolean; errors: string[]; validData: any[] } => {
+        const errors: string[] = [];
+        const validData: any[] = [];
+
+        if (!Array.isArray(data) || data.length === 0) {
+            return { isValid: false, errors: ["No data found in the file"], validData: [] };
+        }
+
+        // Required columns
+        const requiredColumns = ['question_text', 'question_type', 'answer'];
+        const firstRow = data[0];
+        const missingColumns = requiredColumns.filter(col => !(col in firstRow));
+
+        if (missingColumns.length > 0) {
+            return { 
+                isValid: false, 
+                errors: [`Missing required columns: ${missingColumns.join(', ')}. Required columns are: ${requiredColumns.join(', ')}`],
+                validData: []
+            };
+        }
+
+        // Validate each row
+        data.forEach((row, index) => {
+            const rowErrors: string[] = [];
+            const rowNum = index + 2; // +2 because index starts at 0 and we skip header
+
+            // Check question_text
+            if (!row.question_text || String(row.question_text).trim() === '') {
+                rowErrors.push(`Row ${rowNum}: Question text is required`);
+            }
+
+            // Check question_type
+            const validQuestionTypes = ['multiple_choice', 'essay', 'blank', 'matching', 'true_false'];
+            const questionType = String(row.question_type || '').toLowerCase().trim();
+            if (!questionType) {
+                rowErrors.push(`Row ${rowNum}: Question type is required`);
+            } else if (!validQuestionTypes.includes(questionType)) {
+                rowErrors.push(`Row ${rowNum}: Invalid question type "${questionType}". Must be one of: ${validQuestionTypes.join(', ')}`);
+            }
+
+            // Check answer
+            if (!row.answer || String(row.answer).trim() === '') {
+                rowErrors.push(`Row ${rowNum}: Answer is required`);
+            }
+
+            // Validate multiple choice specific fields
+            if (questionType === 'multiple_choice') {
+                const options = ['option_a', 'option_b', 'option_c', 'option_d'];
+                const hasOptions = options.some(opt => row[opt] && String(row[opt]).trim() !== '');
+                if (!hasOptions) {
+                    rowErrors.push(`Row ${rowNum}: Multiple choice questions require at least 2 options (option_a, option_b, etc.)`);
+                }
+                
+                // Check if correct_option is valid
+                const correctOption = String(row.correct_option || '').toUpperCase().trim();
+                if (!correctOption) {
+                    rowErrors.push(`Row ${rowNum}: Multiple choice questions require a correct_option (A, B, C, or D)`);
+                } else if (!['A', 'B', 'C', 'D'].includes(correctOption)) {
+                    rowErrors.push(`Row ${rowNum}: correct_option must be A, B, C, or D`);
+                }
+            }
+
+            // Validate points (if provided)
+            if (row.points !== undefined && row.points !== '') {
+                const points = parseInt(row.points);
+                if (isNaN(points) || points < 1) {
+                    rowErrors.push(`Row ${rowNum}: Points must be a positive number`);
+                }
+            }
+
+            if (rowErrors.length > 0) {
+                errors.push(...rowErrors);
+            } else {
+                validData.push({
+                    question_text: String(row.question_text).trim(),
+                    question_type: questionType,
+                    answer: String(row.answer).trim(),
+                    explanation: row.explanation ? String(row.explanation).trim() : '',
+                    topic_name: row.topic ? String(row.topic).trim() : '',
+                    points: parseInt(row.points) || 1,
+                    option_a: row.option_a ? String(row.option_a).trim() : '',
+                    option_b: row.option_b ? String(row.option_b).trim() : '',
+                    option_c: row.option_c ? String(row.option_c).trim() : '',
+                    option_d: row.option_d ? String(row.option_d).trim() : '',
+                    correct_option: row.correct_option ? String(row.correct_option).toUpperCase().trim() : '',
+                });
+            }
+        });
+
+        return {
+            isValid: errors.length === 0,
+            errors,
+            validData
+        };
+    };
+
+    // Handle Excel upload
+    const handleExcelUpload = async () => {
+        if (!excelFile || !selectedExamForQuestions) {
+            toast.error("Please select a file and exam first");
+            return;
+        }
+
+        try {
+            setExcelUploading(true);
+            setUploadProgress(0);
+            setUploadResults(null);
+
+            // Read the Excel file
+            const reader = new FileReader();
+            
+            reader.onload = async (e) => {
+                try {
+                    const data = e.target?.result;
+                    if (!data) {
+                        toast.error("Failed to read file");
+                        setExcelUploading(false);
+                        return;
+                    }
+
+                    let parsedData: any[] = [];
+
+                    // Parse based on file type
+                    if (excelFile.name.endsWith('.csv')) {
+                        // Parse CSV
+                        const lines = String(data).split('\n');
+                        const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+                        
+                        for (let i = 1; i < lines.length; i++) {
+                            if (!lines[i].trim()) continue;
+                            const values = lines[i].split(',').map(v => v.trim().replace(/^"|"$/g, ''));
+                            const row: any = {};
+                            headers.forEach((header, idx) => {
+                                row[header] = values[idx] || '';
+                            });
+                            parsedData.push(row);
+                        }
+                    } else {
+                        // Parse Excel using XLSX library (we'll need to import it)
+                        toast.error("Excel parsing requires additional library. Please use CSV format for now.");
+                        setExcelUploading(false);
+                        return;
+                    }
+
+                    setUploadProgress(30);
+
+                    // Validate the data
+                    const validation = validateExcelData(parsedData);
+                    
+                    if (!validation.isValid) {
+                        toast.error(`Validation failed with ${validation.errors.length} errors`);
+                        console.error("Validation errors:", validation.errors);
+                        setUploadResults({
+                            success: false,
+                            errors: validation.errors,
+                            totalRows: parsedData.length,
+                            validRows: 0
+                        });
+                        setExcelUploading(false);
+                        return;
+                    }
+
+                    setUploadProgress(50);
+
+                    // Upload questions
+                    const examId = selectedExamForQuestions.id;
+                    const results = {
+                        success: true,
+                        created: 0,
+                        failed: 0,
+                        errors: [] as string[]
+                    };
+
+                    for (let i = 0; i < validation.validData.length; i++) {
+                        const row = validation.validData[i];
+                        
+                        try {
+                            // Prepare question data
+                            const questionData: any = {
+                                question_text: row.question_text,
+                                question_type: row.question_type,
+                                answer: row.answer,
+                                explanation: row.explanation,
+                                points: row.points,
+                            };
+
+                            // Handle multiple choice options
+                            if (row.question_type === 'multiple_choice') {
+                                const options = [];
+                                if (row.option_a) options.push({ option_text: row.option_a, is_correct: row.correct_option === 'A' });
+                                if (row.option_b) options.push({ option_text: row.option_b, is_correct: row.correct_option === 'B' });
+                                if (row.option_c) options.push({ option_text: row.option_c, is_correct: row.correct_option === 'C' });
+                                if (row.option_d) options.push({ option_text: row.option_d, is_correct: row.correct_option === 'D' });
+                                questionData.options = options;
+                            }
+
+                            // Handle topic
+                            if (row.topic_name) {
+                                // Try to create or use existing topic
+                                try {
+                                    const topicRes = await topicApi.create({ topic_name: row.topic_name });
+                                    questionData.topic_id = topicRes.id;
+                                } catch (topicError) {
+                                    // If topic creation fails, we'll try to find it or use a default
+                                    console.log("Topic creation failed, continuing without topic");
+                                }
+                            }
+
+            // Create the question - use create method and associate with exam
+                            await questionApi.create({...questionData, exam_id: examId});
+                            results.created++;
+                            
+                        } catch (error: any) {
+                            results.failed++;
+                            results.errors.push(`Row ${i + 2}: ${error.message || 'Failed to create question'}`);
+                        }
+
+                        // Update progress
+                        setUploadProgress(50 + Math.round((i / validation.validData.length) * 50));
+                    }
+
+                    setUploadResults({
+                        success: results.failed === 0,
+                        created: results.created,
+                        failed: results.failed,
+                        errors: results.errors,
+                        totalRows: validation.validData.length
+                    });
+
+                    if (results.failed === 0) {
+                        toast.success(`Successfully created ${results.created} questions!`);
+                        setExcelFile(null);
+                        setShowQuestionOptions(false);
+                        setSelectedExamForQuestions(null);
+                        fetchDashboardData();
+                    } else {
+                        toast.error(`Created ${results.created} questions, ${results.failed} failed. Check console for details.`);
+                    }
+
+                } catch (error: any) {
+                    console.error("Upload error:", error);
+                    toast.error(error.message || "Failed to process Excel file");
+                } finally {
+                    setExcelUploading(false);
+                    setUploadProgress(0);
+                }
+            };
+
+            reader.onerror = () => {
+                toast.error("Failed to read file");
+                setExcelUploading(false);
+            };
+
+            if (excelFile.name.endsWith('.csv')) {
+                reader.readAsText(excelFile);
+            } else {
+                reader.readAsArrayBuffer(excelFile);
+            }
+
+        } catch (error: any) {
+            console.error("Upload error:", error);
+            toast.error(error.message || "Failed to upload questions");
+            setExcelUploading(false);
+        }
+    };
+
+    // Download Excel template
+    const downloadExcelTemplate = () => {
+        const csvContent = `question_text,question_type,answer,explanation,topic,points,option_a,option_b,option_c,option_d,correct_option
+What is the capital of France?,multiple_choice,Paris,Paris is the capital city of France,Geography,5,Paris,London,Berlin,Madrid,A
+Explain photosynthesis,essay,Photosynthesis is the process by which plants convert light energy into chemical energy,The process uses sunlight to synthesize foods from carbon dioxide and water,Biology,10,,,,,
+The Earth is flat.,true_false,False,The Earth is approximately spherical in shape,Geography,5,,,,,
+[Blank] is the largest planet in our solar system.,blank,Jupiter,Jupiter is the largest planet in the solar system,Astronomy,5,,,,,`;
+
+        const blob = new Blob([csvContent], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'question_template.csv';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+        
+        toast.success("Template downloaded successfully!");
     };
 
     if (loading) {
@@ -432,9 +830,15 @@ export default function TeacherDashboard() {
                     {stats.recent_exams.length > 0 ? (
                         <div className="space-y-3">
                             {stats.recent_exams.map((exam: any) => (
-                                <div key={exam.id} className="flex items-center justify-between p-3 border-b border-slate-100">
-                                    <div>
-                                        <h4 className="font-semibold text-slate-900">{exam.exam_title}</h4>
+                                <div key={exam.id} className="flex items-center justify-between p-3 border-b border-slate-100 hover:bg-slate-50 transition-colors rounded-lg">
+                                    <div className="flex-1">
+                                        <h4 
+                                            className="font-semibold text-slate-900 cursor-pointer hover:text-blue-600 hover:underline transition-colors"
+                                            onClick={() => handleExamTitleClick(exam)}
+                                            title="Click to add questions to this exam"
+                                        >
+                                            {exam.exam_title}
+                                        </h4>
                                         <p className="text-sm text-slate-500">
                                             Category: {exam.category?.name || "Unknown"} | 
                                             Duration: {exam.total_time}min | 
@@ -501,21 +905,32 @@ export default function TeacherDashboard() {
                                         />
                                     </div>
                                     <div>
-                                        <Label htmlFor="category">Category *</Label>
+                                        <Label htmlFor="category">Category</Label>
                                         <select
                                             id="category"
-                                            className="w-full p-2 border rounded-md"
+                                            className="w-full p-2 border rounded-md bg-slate-100"
                                             value={examForm.category_id}
                                             onChange={(e) => setExamForm({ ...examForm, category_id: parseInt(e.target.value) })}
-                                            required
+                                            disabled={categories.length === 1}
                                         >
-                                            <option value="">Select a category</option>
-                                            {categories.map((cat: any) => (
-                                                <option key={cat.id} value={cat.id}>
-                                                    {cat.name || cat.category_name}
+                                            {categories.length === 0 ? (
+                                                <option value="0">Real Exam (Default)</option>
+                                            ) : categories.length === 1 ? (
+                                                <option value={categories[0].id}>
+                                                    {categories[0].name || categories[0].category_name}
                                                 </option>
-                                            ))}
+                                            ) : (
+                                                categories.map((cat: any) => (
+                                                    <option key={cat.id} value={cat.id}>
+                                                        {cat.name || cat.category_name}
+                                                        {cat.name?.toLowerCase() === 'real exam' ? ' (Default)' : ''}
+                                                    </option>
+                                                ))
+                                            )}
                                         </select>
+                                        <p className="text-xs text-slate-500 mt-1">
+                                            Only "Real Exam" category is available for teachers
+                                        </p>
                                     </div>
                                 </div>
                                 <div>
@@ -635,19 +1050,14 @@ export default function TeacherDashboard() {
                                     </div>
                                     <div>
                                         <Label htmlFor="topic_id">Topic</Label>
-                                        <select
+                                        <Input
                                             id="topic_id"
-                                            className="w-full p-2 border rounded-md"
-                                            value={questionForm.topic_id}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, topic_id: parseInt(e.target.value) })}
-                                        >
-                                            <option value="">Select a topic</option>
-                                            {topics.map((topic: any) => (
-                                                <option key={topic.id} value={topic.id}>
-                                                    {topic.topic_name}
-                                                </option>
-                                            ))}
-                                        </select>
+                                            type="text"
+                                            placeholder="Enter topic name..."
+                                            value={questionForm.topic_id ? String(questionForm.topic_id) : ""}
+                                            onChange={(e) => setQuestionForm({ ...questionForm, topic_id: e.target.value ? parseInt(e.target.value) || 0 : 0 })}
+                                        />
+                                        <p className="text-xs text-slate-500 mt-1">Enter a topic name or number</p>
                                     </div>
                                 </div>
                                 <div>
@@ -685,6 +1095,220 @@ export default function TeacherDashboard() {
                                     </Button>
                                 </div>
                             </form>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Question Options Modal - Choose between single question or Excel upload */}
+            {showQuestionOptions && selectedExamForQuestions && (
+                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                    <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden">
+                        <div className="p-6">
+                            <div className="flex items-center justify-between mb-4">
+                                <h2 className="text-xl font-bold text-slate-900">
+                                    Add Questions to: {selectedExamForQuestions.exam_title}
+                                </h2>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() => {
+                                        setShowQuestionOptions(false);
+                                        setSelectedExamForQuestions(null);
+                                        setExcelFile(null);
+                                        setUploadResults(null);
+                                    }}
+                                >
+                                    <X className="h-4 w-4" />
+                                </Button>
+                            </div>
+
+                            {!excelFile ? (
+                                <div className="space-y-4">
+                                    {/* Option 1: Single Question */}
+                                    <div className="p-4 border-2 border-blue-100 rounded-xl hover:border-blue-300 transition-colors">
+                                        <div className="flex items-start gap-4">
+                                            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                                                <Plus className="h-6 w-6 text-blue-600" />
+                                            </div>
+                                            <div className="flex-1">
+                                                <h3 className="font-semibold text-slate-900 mb-1">Add Single Question</h3>
+                                                <p className="text-sm text-slate-500 mb-3">
+                                                    Create a single question manually with all details and options.
+                                                </p>
+                                                <Button 
+                                                    onClick={() => {
+                                                        setQuestionForm({ ...questionForm, exam_id: selectedExamForQuestions.id });
+                                                        setShowQuestionOptions(false);
+                                                        setShowQuestionForm(true);
+                                                    }}
+                                                    className="w-full"
+                                                >
+                                                    <Plus className="h-4 w-4 mr-2" />
+                                                    Create Single Question
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Option 2: Bulk Upload via Excel */}
+                                    <div className="p-4 border-2 border-green-100 rounded-xl hover:border-green-300 transition-colors">
+                                        <div className="flex items-start gap-4">
+                                            <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center flex-shrink-0">
+                                                <FileSpreadsheet className="h-6 w-6 text-green-600" />
+                                            </div>
+                                            <div className="flex-1">
+                                                <h3 className="font-semibold text-slate-900 mb-1">Bulk Upload (Excel/CSV)</h3>
+                                                <p className="text-sm text-slate-500 mb-3">
+                                                    Upload multiple questions at once using an Excel or CSV file.
+                                                </p>
+                                                
+                                                {/* Download Template Button */}
+                                                <Button 
+                                                    variant="outline"
+                                                    onClick={downloadExcelTemplate}
+                                                    className="w-full mb-3"
+                                                >
+                                                    <FileText className="h-4 w-4 mr-2" />
+                                                    Download Template
+                                                </Button>
+
+                                                {/* File Upload Area */}
+                                                <div className="relative">
+                                                    <input
+                                                        type="file"
+                                                        accept=".xlsx,.xls,.csv"
+                                                        onChange={handleExcelFileChange}
+                                                        className="hidden"
+                                                        id="excel-upload"
+                                                    />
+                                                    <label
+                                                        htmlFor="excel-upload"
+                                                        className="flex items-center justify-center w-full h-24 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-slate-50 transition-colors"
+                                                    >
+                                                        <div className="text-center">
+                                                            <Upload className="h-8 w-8 text-slate-400 mx-auto mb-2" />
+                                                            <p className="text-sm text-slate-600">Click to upload Excel/CSV file</p>
+                                                            <p className="text-xs text-slate-400">.xlsx, .xls, or .csv (max 10MB)</p>
+                                                        </div>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Supported Question Types */}
+                                    <div className="bg-slate-50 rounded-lg p-3">
+                                        <h4 className="text-xs font-semibold text-slate-700 mb-2">Supported Question Types:</h4>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Badge variant="outline" className="text-xs">Multiple Choice</Badge>
+                                            <Badge variant="outline" className="text-xs">Essay</Badge>
+                                            <Badge variant="outline" className="text-xs">True/False</Badge>
+                                            <Badge variant="outline" className="text-xs">Fill in Blank</Badge>
+                                            <Badge variant="outline" className="text-xs">Matching</Badge>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : (
+                                /* Excel File Selected - Show Upload Progress */
+                                <div className="space-y-4">
+                                    <div className="flex items-center gap-3 p-4 bg-green-50 rounded-xl">
+                                        <FileSpreadsheet className="h-8 w-8 text-green-600" />
+                                        <div className="flex-1 min-w-0">
+                                            <p className="font-medium text-slate-900 truncate">{excelFile.name}</p>
+                                            <p className="text-sm text-slate-500">{(excelFile.size / 1024).toFixed(1)} KB</p>
+                                        </div>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => setExcelFile(null)}
+                                            disabled={excelUploading}
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </Button>
+                                    </div>
+
+                                    {/* Progress Bar */}
+                                    {excelUploading && (
+                                        <div className="space-y-2">
+                                            <div className="flex justify-between text-sm">
+                                                <span className="text-slate-600">Uploading...</span>
+                                                <span className="font-medium text-slate-900">{uploadProgress}%</span>
+                                            </div>
+                                            <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                                                <div 
+                                                    className="h-full bg-blue-500 transition-all duration-300"
+                                                    style={{ width: `${uploadProgress}%` }}
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Results */}
+                                    {uploadResults && (
+                                        <div className={`p-4 rounded-xl ${uploadResults.success ? 'bg-green-50 border border-green-200' : 'bg-yellow-50 border border-yellow-200'}`}>
+                                            <h4 className="font-semibold mb-2">
+                                                {uploadResults.success ? 'Upload Complete!' : 'Upload Completed with Errors'}
+                                            </h4>
+                                            <div className="space-y-1 text-sm">
+                                                <p className="text-slate-700">
+                                                    <span className="font-medium">Total rows:</span> {uploadResults.totalRows}
+                                                </p>
+                                                <p className="text-green-700">
+                                                    <span className="font-medium">Created:</span> {uploadResults.created} questions
+                                                </p>
+                                                {uploadResults.failed > 0 && (
+                                                    <p className="text-red-700">
+                                                        <span className="font-medium">Failed:</span> {uploadResults.failed} questions
+                                                    </p>
+                                                )}
+                                            </div>
+                                            {uploadResults.errors && uploadResults.errors.length > 0 && (
+                                                <div className="mt-3">
+                                                    <p className="text-xs font-semibold text-slate-700 mb-1">Errors:</p>
+                                                    <div className="max-h-32 overflow-y-auto text-xs space-y-1">
+                                                        {uploadResults.errors.slice(0, 5).map((error: string, idx: number) => (
+                                                            <p key={idx} className="text-red-600">{error}</p>
+                                                        ))}
+                                                        {uploadResults.errors.length > 5 && (
+                                                            <p className="text-slate-500">
+                                                                ...and {uploadResults.errors.length - 5} more errors
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <div className="flex gap-2">
+                                        <Button
+                                            onClick={handleExcelUpload}
+                                            disabled={excelUploading}
+                                            className="flex-1"
+                                        >
+                                            {excelUploading ? (
+                                                <>
+                                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                                                    Uploading...
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Upload className="h-4 w-4 mr-2" />
+                                                    Upload Questions
+                                                </>
+                                            )}
+                                        </Button>
+                                        <Button
+                                            variant="outline"
+                                            onClick={() => setExcelFile(null)}
+                                            disabled={excelUploading}
+                                        >
+                                            Change File
+                                        </Button>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>

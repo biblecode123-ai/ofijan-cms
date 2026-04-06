@@ -297,6 +297,38 @@ export const authApi = {
     setToken(token);
     return { user: userData, token };
   },
+
+  verifyEmail: async (token: string) => {
+    const response = await fetch(`${API_URL}/verify-email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Email verification failed");
+    }
+
+    return response.json();
+  },
+
+  resendVerification: async () => {
+    const response = await fetch(`${API_URL}/resend-verification`, {
+      method: "POST",
+      headers: { 
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${getToken()}`
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to resend verification email");
+    }
+
+    return response.json();
+  },
 };
 
 // Types for API responses
