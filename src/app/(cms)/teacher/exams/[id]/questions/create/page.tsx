@@ -427,8 +427,8 @@ export default function TeacherCreateExamQuestionPage() {
                                                     </button>
 
                                                     <Input
-                                                        placeholder={questionType === "true_false" ? option.option_text : `Option ${index + 1} text...`}
-                                                        value={option.option_text}
+                                                        placeholder={questionType === "true_false" ? option.option_text || "" : `Option ${index + 1} text...`}
+                                                        value={option.option_text || ""}
                                                         onChange={(e) => {
                                                             if (questionType === "true_false") return;
                                                             const newOptions = options.map((opt) => opt.id === option.id ? { ...opt, option_text: e.target.value } : opt);
@@ -510,7 +510,7 @@ export default function TeacherCreateExamQuestionPage() {
 
                                                     <Input
                                                         placeholder={`Pair ${index + 1}: Left item = Right item`}
-                                                        value={option.option_text}
+                                                        value={option.option_text || ""}
                                                         onChange={(e) => {
                                                             const newOptions = options.map((opt) => opt.id === option.id ? { ...opt, option_text: e.target.value } : opt);
                                                             setOptions(newOptions);
@@ -778,7 +778,7 @@ export default function TeacherCreateExamQuestionPage() {
                                             <span className={`flex-1 ${
                                                 option.is_correct ? 'font-medium text-green-800' : 'text-slate-700'
                                             }`}>
-                                                {String.fromCharCode(65 + index)}. {option.option_text}
+                                                {String.fromCharCode(65 + index)}. {option.option_text || ""}
                                             </span>
                                             {option.is_correct && (
                                                 <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
@@ -816,7 +816,7 @@ export default function TeacherCreateExamQuestionPage() {
                                 <h3 className="font-semibold text-lg">Matching Pairs:</h3>
                                 <div className="space-y-2">
                                     {options.filter(o => o.option_text && o.option_text.trim()).map((option, index) => {
-                                        const [left, right] = option.option_text.split('=', 2);
+                                        const [left, right] = (option.option_text || '').split('=', 2);
                                         return (
                                             <div key={option.id} className="p-3 bg-purple-50 rounded-lg border border-purple-200">
                                                 <div className="flex items-center gap-3">
