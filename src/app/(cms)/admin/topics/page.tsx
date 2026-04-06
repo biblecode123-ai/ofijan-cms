@@ -403,10 +403,13 @@ export default function AdminTopicsPage() {
       setIsQuestionsDialogOpen(true);
 
       try {
+        // Get token safely for client-side only
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        
         // Use the new topic questions API endpoint
         const questionsResponse = await fetch(`/api/admin/questions/topic/${topic.topic_id}?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
           headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
+            'Authorization': token ? `Bearer ${token}` : '',
             'Content-Type': 'application/json',
           },
         });
@@ -480,6 +483,10 @@ export default function AdminTopicsPage() {
     } finally {
       setLoadingTopicQuestions(false);
     }
+  };
+
+  const handleExamClick = (examId: number, examTitle: string) => {
+    router.push(`/teacher/exams/${examId}/questions`);
   };
 
   const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
@@ -1101,14 +1108,19 @@ export default function AdminTopicsPage() {
                               <FileText className="h-3 w-3" /> Linked to:
                             </span>
                             {question.exams.map((exam) => (
-                              <div key={exam.id} className="flex items-center gap-1 bg-slate-100 px-1.5 py-0.5 rounded text-[10px] border border-slate-200">
-                                <span className="font-semibold text-slate-700">{exam.exam_title}</span>
+                              <button
+                                key={exam.id}
+                                onClick={() => handleExamClick(exam.id, exam.exam_title)}
+                                className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
+                                title={`Click to manage questions in "${exam.exam_title}"`}
+                              >
+                                <span className="font-semibold text-blue-700 group-hover:text-blue-800">{exam.exam_title}</span>
                                 {exam.category && (
                                   <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
                                     {exam.category.category_name}
                                   </span>
                                 )}
-                              </div>
+                              </button>
                             ))}
                           </div>
                         )}
