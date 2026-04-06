@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group"
-import { Label } from "@radix-ui/react-label"
+import { Label } from "@/components/ui/label"
 import { Circle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
