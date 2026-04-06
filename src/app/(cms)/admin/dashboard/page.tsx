@@ -192,7 +192,7 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, questionsData, topicsResponse, categoriesWithTopics] = await Promise.all([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData] = await Promise.all([
           adminApi.getDashboard().catch((e: Error) => {
             console.error("Dashboard API error:", e);
             return null;
@@ -221,6 +221,10 @@ export default function AdminDashboard() {
             console.error("Categories API error:", e);
             return [];
           }),
+        ]);
+
+        // Fetch questions and topics separately
+        const [questionsData, topicsResponse] = await Promise.all([
           questionApi.getAll().catch((e: Error) => {
             console.error("Questions API error:", e);
             return [];
@@ -229,11 +233,101 @@ export default function AdminDashboard() {
             console.error("Topics API error:", e);
             return null;
           }),
-          categoryApi.getWithTopicsQuestions().catch((e: Error) => {
-            console.error("Categories with topics API error:", e);
-            return null;
-          }),
         ]);
+
+        // Test backend connectivity first
+        let backendTest = false;
+        try {
+          console.log("🔄 Testing backend connectivity...");
+          const testResult = await categoryApi.test();
+          console.log("✅ Backend test result:", testResult);
+          backendTest = true;
+        } catch (testError: any) {
+          console.error("❌ Backend connectivity test failed:", testError);
+          
+          // Check if it's a 404 (endpoint not found) or other error
+          if (testError.status === 404) {
+            setError("Backend server is running but test endpoint not found - production server may need update");
+          } else if (testError.status >= 500) {
+            setError("Backend server error - please check server logs");
+          } else if (testError.name === 'TypeError' && testError.message.includes('fetch')) {
+            setError("Network error - unable to connect to production server");
+          } else {
+            setError(`Backend server error: ${testError.message || 'Unknown error'}`);
+          }
+        }
+
+        // Fetch real category distribution data from backend
+        let categoryDistributionResponse;
+        if (backendTest) {
+          try {
+            console.log("🔄 Fetching category distribution...");
+            categoryDistributionResponse = await categoryApi.getWithTopicsQuestions();
+            console.log("✅ Category distribution response:", categoryDistributionResponse);
+          } catch (categoryError: any) {
+            console.error("❌ Category distribution API error:", categoryError);
+            console.error("❌ Error details:", {
+              status: categoryError.status,
+              message: categoryError.message,
+              stack: categoryError.stack
+            });
+            
+            // If distribution endpoint fails, try fallback to basic categories
+            if (categoryError.status === 404) {
+              console.log("🔄 Distribution endpoint not found, trying fallback...");
+              try {
+                const basicCategories = await categoryApi.getAll();
+                console.log("✅ Basic categories loaded as fallback:", basicCategories);
+                categoryDistributionResponse = basicCategories.map((cat: any) => ({
+                  id: cat.id,
+                  name: cat.name,
+                  exam_count: 0, // Will be calculated later
+                  question_count: 0, // Will be calculated later
+                }));
+              } catch (fallbackError: any) {
+                console.error("❌ Fallback also failed:", fallbackError);
+                setError("Unable to load any category data from backend");
+              }
+            } else {
+              // Set specific error message based on error type
+              let errorMessage = "Failed to load category data";
+              if (categoryError.status === 401) {
+                errorMessage = "Authentication required - please log in again";
+              } else if (categoryError.status === 403) {
+                errorMessage = "Access denied - insufficient permissions";
+              } else if (categoryError.status >= 500) {
+                errorMessage = "Backend server error - please check server logs";
+              } else if (categoryError.name === 'TypeError' && categoryError.message.includes('fetch')) {
+                errorMessage = "Network error - check if backend server is running";
+              }
+              
+              setError(errorMessage);
+              categoryDistributionResponse = null;
+            }
+          }
+        }
+        
+        // Extract data from response
+        const categoryDistribution = categoryDistributionResponse?.success 
+          ? categoryDistributionResponse.data 
+          : (Array.isArray(categoryDistributionResponse) ? categoryDistributionResponse : []);
+
+        // If we used fallback data, calculate exam counts from the exams we already fetched
+        if (categoryDistribution.length > 0 && categoryDistribution.every((cat: any) => cat.exam_count === 0)) {
+          console.log("🔄 Calculating exam counts for fallback data...");
+          const enhancedDistribution = categoryDistribution.map((cat: any) => {
+            const categoryExams = exams.filter((exam: any) => exam.category_id === cat.id);
+            return {
+              ...cat,
+              exam_count: categoryExams.length,
+              question_count: 0, // Still 0 since we can't calculate questions without the proper endpoint
+            };
+          });
+          console.log("✅ Enhanced distribution with exam counts:", enhancedDistribution);
+          setCategoryDistribution(enhancedDistribution);
+        } else {
+          setCategoryDistribution(categoryDistribution);
+        }
 
         // Backend returns data wrapped in a 'data' property for stats and detailed analytics
         setDashboardData(dashboard);
@@ -252,17 +346,11 @@ export default function AdminDashboard() {
         setExams(examsData || []);
         setCategories(categoriesData || []);
         setQuestions(questionsData || []);
-
-        // Set real per-category distribution from dedicated endpoint
-        if (categoriesWithTopics?.success && Array.isArray(categoriesWithTopics.data)) {
-          setCategoryDistribution(categoriesWithTopics.data);
-        } else if (categoriesWithTopics && Array.isArray(categoriesWithTopics)) {
-          setCategoryDistribution(categoriesWithTopics);
-        }
+        setCategoryDistribution(categoryDistribution);
         
         // Process topics data
-        if (topicsResponse && topicsResponse.topics) {
-          const processedTopics = topicsResponse.topics.map((t: any) => ({
+        if (topicsResponse && (topicsResponse as any).topics) {
+          const processedTopics = (topicsResponse as any).topics.map((t: any) => ({
             id: t.topic_id,
             name: t.topic_name,
             question_count: t.exams.reduce((sum: number, e: any) => sum + (e.question_count || 0), 0),
@@ -393,41 +481,22 @@ export default function AdminDashboard() {
   const userGrowth = statsData?.total_users?.percentage || 12.5; // Realistic fallback
   const examGrowth = statsData?.active_exams?.percentage || 8.2;
 
-  // Use real category distribution from backend endpoint; fallback to client-side counts
+  // Use real category distribution from backend endpoint; show error if API fails
   const getCategoryStats = () => {
-    // If we have real distribution data from the API, use it
+    // If we have real distribution data from API, use it
     if (categoryDistribution && categoryDistribution.length > 0) {
+      console.log("Using real API data for category stats:", categoryDistribution);
       return categoryDistribution.map((cat: any) => ({
         id: cat.id,
         name: cat.category_name || cat.name,
         exam_count: cat.exam_count || cat.exams_count || 0,
-        question_count: cat.question_count || cat.questions_count || 0,
-        topic_count: cat.topic_count || cat.topics_count || 0,
+        question_count: cat.question_count || 0,
+        topic_count: cat.topic_count || 0,
       }));
     }
     
-    // Fallback: calculate from standard categories API if available
-    if (categories && categories.length > 0) {
-      return categories.map((cat: any) => {
-        // Find exams for this category to calculate stats if not provided natively
-        const catExams = exams ? exams.filter((e: any) => e.category_id === cat.id) : [];
-        const examCount = cat.exam_count ?? cat.exams_count ?? catExams.length;
-        
-        let questionCount = cat.question_count ?? cat.questions_count ?? 0;
-        if (questionCount === 0 && catExams.length > 0) {
-          questionCount = catExams.reduce((sum: number, e: any) => sum + (e.question_count || e.questions_count || 0), 0);
-        }
-        
-        return {
-          id: cat.id,
-          name: cat.category_name || cat.name || "Unknown Category",
-          exam_count: examCount,
-          question_count: questionCount,
-          topic_count: cat.topic_count ?? cat.topics_count ?? 0,
-        };
-      });
-    }
-
+    // If API failed, return empty to trigger error state
+    console.log("❌ No category distribution data available - API failed");
     return [];
   };
 
@@ -639,63 +708,105 @@ export default function AdminDashboard() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50">
-                {categoryStats.map((cat: any) => (
-                  <React.Fragment key={cat.id || cat.name}>
-                    <tr 
-                      className="hover:bg-slate-50/50 transition-colors cursor-pointer"
-                      onClick={() => setExpandedCategory(expandedCategory === (cat.id || cat.name) ? null : (cat.id || cat.name))}
-                    >
-                      <td className="py-4 px-6 text-sm font-bold text-slate-700 flex items-center gap-2">
-                        {expandedCategory === (cat.id || cat.name) ? (
-                          <ChevronDown className="h-4 w-4 text-slate-400" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4 text-slate-400" />
-                        )}
-                        {cat.name || cat.category_name}
-                      </td>
-                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.exam_count ?? 0).toLocaleString()} Exams</td>
-                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.question_count ?? 0).toLocaleString()} Questions</td>
-                      <td className="py-4 px-6 text-right">
-                        <Badge variant="secondary" className={`rounded-lg text-[10px] font-bold ${
-                          (cat.question_count ?? 0) > 500
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : (cat.question_count ?? 0) > 100
-                            ? 'bg-blue-100 text-blue-700'
-                            : 'bg-slate-100 text-slate-500'
-                        }`}>
-                          {(cat.question_count ?? 0) > 500 ? 'Rich Content' : (cat.question_count ?? 0) > 100 ? 'Growing' : 'Expanding'}
-                        </Badge>
-                      </td>
-                    </tr>
-                    {expandedCategory === (cat.id || cat.name) && (
-                      <tr className="bg-slate-50/30">
-                        <td colSpan={4} className="p-0">
-                          <div className="px-12 py-4">
-                            <h4 className="text-xs font-bold text-slate-500 uppercase mb-3 tracking-wider">Exams in Category</h4>
-                            {exams.filter((e: any) => e.category_id === cat.id).length > 0 ? (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {exams.filter((e: any) => e.category_id === cat.id).map((exam: any) => (
-                                  <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-white shadow-sm border border-slate-100 hover:border-primary/20 transition-colors">
-                                    <span className="text-sm font-medium text-slate-700 truncate mr-2" title={exam.title || exam.exam_name}>
-                                      {exam.title || exam.exam_name || `Exam #${exam.id}`}
-                                    </span>
-                                    <Badge variant="outline" className="text-[10px] whitespace-nowrap bg-slate-50">
-                                      {exam.question_count || exam.questions?.length || 0} Qs
-                                    </Badge>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-center p-4 bg-white rounded-lg border border-dashed border-slate-200">
-                                <p className="text-sm text-slate-400">No active exams found for this category natively loaded.</p>
-                              </div>
-                            )}
-                          </div>
+                {categoryStats.length > 0 ? (
+                  categoryStats.map((cat: any) => (
+                    <React.Fragment key={cat.id || cat.name}>
+                      <tr 
+                        className="hover:bg-slate-50/50 transition-colors cursor-pointer"
+                        onClick={() => setExpandedCategory(expandedCategory === (cat.id || cat.name) ? null : (cat.id || cat.name))}
+                      >
+                        <td className="py-4 px-6 text-sm font-bold text-slate-700 flex items-center gap-2">
+                          {expandedCategory === (cat.id || cat.name) ? (
+                            <ChevronDown className="h-4 w-4 text-slate-400" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4 text-slate-400" />
+                          )}
+                          {cat.name || cat.category_name}
+                        </td>
+                        <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.exam_count ?? 0).toLocaleString()} Exams</td>
+                        <td className="py-4 px-6 text-sm text-slate-600 font-medium">{(cat.question_count ?? 0).toLocaleString()} Questions</td>
+                        <td className="py-4 px-6 text-right">
+                          <Badge variant="secondary" className={`rounded-lg text-[10px] font-bold ${
+                            (cat.question_count ?? 0) > 500
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : (cat.question_count ?? 0) > 100
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}>
+                            {(cat.question_count ?? 0) > 500 ? 'Rich Content' : (cat.question_count ?? 0) > 100 ? 'Growing' : 'Expanding'}
+                          </Badge>
                         </td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                ))}
+                      {expandedCategory === (cat.id || cat.name) && (
+                        <tr className="bg-slate-50/30">
+                          <td colSpan={4} className="p-0">
+                            <div className="px-12 py-4">
+                              <h4 className="text-xs font-bold text-slate-500 uppercase mb-3 tracking-wider">Exams in Category</h4>
+                              {exams.filter((e: any) => e.category_id === cat.id).length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                  {exams.filter((e: any) => e.category_id === cat.id).map((exam: any) => (
+                                    <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-white shadow-sm border border-slate-100 hover:border-primary/20 transition-colors">
+                                      <span className="text-sm font-medium text-slate-700 truncate mr-2" title={exam.title || exam.exam_name}>
+                                        {exam.title || exam.exam_name || `Exam #${exam.id}`}
+                                      </span>
+                                      <Badge variant="outline" className="text-[10px] whitespace-nowrap bg-slate-50">
+                                        {exam.question_count || exam.questions?.length || 0} Qs
+                                      </Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-center p-4 bg-white rounded-lg border border-dashed border-slate-200">
+                                  <p className="text-sm text-slate-400">No active exams found for this category</p>
+                                  <Button 
+                                    onClick={() => window.location.reload()} 
+                                    className="mt-4"
+                                    variant="outline"
+                                  >
+                                    <Loader2 className="h-4 w-4 mr-2" />
+                                    Retry Loading Data
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={4} className="p-8">
+                      <div className="flex flex-col items-center justify-center gap-4 text-center">
+                        <AlertCircle className="h-12 w-12 text-red-500 mb-2" />
+                        <h3 className="text-lg font-semibold text-red-700 mb-2">Unable to Load Category Data</h3>
+                        <p className="text-sm text-slate-600 mb-2">The system couldn't fetch exam and question distribution from the backend.</p>
+                        {error && (
+                          <div className="bg-red-50 border border-red-200 rounded-lg p-3 mb-4">
+                            <p className="text-sm text-red-700 font-medium">Error: {error}</p>
+                          </div>
+                        )}
+                        <div className="space-y-2 text-left">
+                          <p className="text-xs text-slate-500"><strong>Possible causes:</strong></p>
+                          <ul className="text-xs text-slate-600 list-disc list-inside space-y-1 ml-4">
+                            <li>Backend server is not running</li>
+                            <li>Authentication issues - try logging out and back in</li>
+                            <li>Network connectivity problems</li>
+                            <li>API endpoint is not responding</li>
+                          </ul>
+                          <Button 
+                            onClick={() => window.location.reload()} 
+                            className="mt-4"
+                            variant="outline"
+                          >
+                            <Loader2 className="h-4 w-4 mr-2" />
+                            Retry Loading Data
+                          </Button>
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

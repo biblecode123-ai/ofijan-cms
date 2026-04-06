@@ -122,13 +122,13 @@ async function fetchApi<T>(
 
   // Debug: Log what headers are being sent
   console.log(`[API] Token extracted: ${token ? 'YES' : 'NO'}`);
-  if (token) {
-    console.log(`[API] Token value: ${token.substring(0, 20)}...`);
-    console.log(`[API] Full Authorization header: Bearer ${token.substring(0, 30)}...`);
-  }
 
   // Get cache options based on mode
   const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
+
+  console.log(`[API] Requesting: ${options.method || 'GET'} ${fullUrl}`);
+  console.log(`[API] Headers:`, headers);
+  console.log(`[API] Body:`, options.body ? JSON.stringify(options.body) : 'none');
 
   let response;
   try {
@@ -141,7 +141,7 @@ async function fetchApi<T>(
         revalidate: cacheOptions.revalidate,
       },
     });
-    console.log(`API Response: ${response.status} ${response.statusText}`);
+    console.log(`[API] Response: ${response.status} ${response.statusText}`);
   } catch (networkError: any) {
     // Network error (no connection, CORS, etc.)
     console.error("Network error details:", networkError);
@@ -559,8 +559,23 @@ export const categoryApi = {
   getStatistics: () => fetchApi<any>("/exam-categories/statistics"),
   search: (query: string) => fetchApi<ExamCategory[]>(`/exam-categories/search?q=${query}`),
   getByName: (name: string) => fetchApi<ExamCategory[]>(`/exam-categories/name/${name}`),
-  getWithTopicsQuestions: () => fetchApi<any>("/exam-categories/topics-questions"),
+  getWithTopicsQuestions: () => {
+    console.log(`[Category API] Calling /exam-categories/distribution endpoint`);
+    return fetchApi<any>("/exam-categories/distribution").then(response => {
+      console.log(`[Category API] Raw response:`, response);
+      return response;
+    }).catch(error => {
+      console.error(`[Category API] Failed to fetch distribution:`, error);
+      console.error(`[Category API] Error details:`, {
+        status: error.status,
+        message: error.message,
+        stack: error.stack
+      });
+      throw error;
+    });
+  },
   getDashboard: () => fetchApi<any>("/exam-categories/dashboard"),
+  test: () => fetchApi<any>("/exam-categories/test"),
 };
 
 // Exam Types API - fetch from database or use defaults
@@ -1573,8 +1588,9 @@ export interface Post {
   excerpt?: string;
   featured_image?: string;
   additional_images?: string[] | string; // Can be JSON string or array
-  category_id: number;
-  categories?: PostCategory[];
+  category_id?: number; // Deprecated - use categories relationship
+  categories?: PostCategory[]; // Many-to-many relationship
+  category?: PostCategory; // Primary category (from accessor)
   author_id: number;
   author?: Author;
   status: "draft" | "published" | "scheduled";
@@ -1582,8 +1598,12 @@ export interface Post {
   scheduled_publish_date?: string;
   is_scheduled?: boolean;
   is_featured?: boolean;
+  seo_title?: string;
+  seo_description?: string;
+  seo_keywords?: string;
   references?: string;
   metadata?: any;
+  telegram_sent_at?: string;
   created_at: string;
   updated_at: string;
   // Additional properties for detail view
@@ -1591,14 +1611,27 @@ export interface Post {
   tags?: PostTag[];
   view_count?: number;
   comment_count?: number;
+  // Related posts based on categories and tags
+  related_posts?: Post[];
 }
 
 export interface PostCategory {
   id: number;
   name: string;
   slug: string;
+  description?: string;
   telegram_channel_id?: string;
   telegram_channel_username?: string;
+  created_at?: string;
+  updated_at?: string;
+  // Additional fields from backend
+  posts_count?: number;
+  total_questions?: number;
+  average_score?: number;
+  pass_rate?: number;
+  difficulty_level?: string;
+  average_completion_time?: number;
+  student_participation?: number;
 }
 
 // Image upload response interface
@@ -1664,15 +1697,21 @@ export const blogApi = {
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
   getAdminPostById: (id: number) => fetchApi<Post>(`/admin/posts/${id}`),
   getPostBySlug: (slug: string) => fetchApi<Post>(`/posts/slug/${slug}`),
-  createPost: (data: Partial<Post>) =>
+  createPost: (data: Partial<Post> & { category_ids?: number[] }) =>
     fetchApi<Post>("/posts", { method: "POST", body: JSON.stringify(data) }),
-  updatePost: (id: number, data: Partial<Post>) =>
+  updatePost: (id: number, data: Partial<Post> & { category_ids?: number[] }) =>
     fetchApi<Post>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
 
   // Categories
   getCategories: () => fetchApi<PostCategory[]>("/categories"),
+  getCategoriesWithStats: () => fetchApi<PostCategory[]>("/categories/statistics"),
   getCategoryById: (id: number) => fetchApi<PostCategory>(`/categories/${id}`),
+  getCategoryBySlug: (slug: string) => fetchApi<PostCategory>(`/categories/slug/${slug}`),
+  searchCategories: (query: string) => fetchApi<PostCategory[]>(`/categories/search?q=${query}`),
+  getCategoryByName: (name: string) => fetchApi<PostCategory>(`/categories/name/${name}`),
+  getCategoriesWithTopicsAndQuestions: () => fetchApi<any>("/categories/topics-questions"),
+  getCategoryDistribution: () => fetchApi<any>("/categories/distribution"),
   createCategory: (data: Partial<PostCategory>) =>
     fetchApi<PostCategory>("/categories", { method: "POST", body: JSON.stringify(data) }),
   updateCategory: (id: number, data: Partial<PostCategory>) =>

@@ -1,19 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardFooter
-} from "@/components/ui/card";
+import React, { useState, useEffect } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Calendar } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { SafeHTML } from "@/components/ui/safe-html";
 import {
   Select,
   SelectContent,
@@ -40,9 +35,7 @@ import {
 } from "lucide-react";
 import { blogApi, type ImageUploadResponse } from "@/lib/api";
 import { PostCategory } from "@/lib/api";
-import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { aiService } from "@/lib/ai-service";
 import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
@@ -379,7 +372,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           <p className="text-xl text-slate-500 italic mb-10 leading-relaxed border-l-4 border-primary pl-4">
             {formData.excerpt || "No excerpt provided."}
           </p>
-          <div className="whitespace-pre-wrap text-slate-700 leading-loose ql-editor" dangerouslySetInnerHTML={{ __html: formData.content || "No content written yet..." }} />
+          <div className="whitespace-pre-wrap text-slate-700 leading-loose ql-editor">
+            <SafeHTML html={formData.content || "No content written yet..."} />
+          </div>
 
           {formData.references && (
             <div className="mt-12 pt-8 border-t border-slate-100">

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
 import { GraduationCap, Loader2, Eye, EyeOff, Lock } from "lucide-react";
+import { validate, sanitize } from "@/lib/security";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -41,8 +42,15 @@ export default function ChangePasswordPage() {
       return;
     }
 
-    if (password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+    if (!currentPassword) {
+      toast.error("Please enter your current password");
+      return;
+    }
+
+    // Enhanced password validation
+    const passwordValidation = validate.password(password);
+    if (!passwordValidation.valid) {
+      toast.error(passwordValidation.error || "Password does not meet security requirements");
       return;
     }
 
@@ -50,8 +58,8 @@ export default function ChangePasswordPage() {
     
     try {
       await userApi.changePassword(user!.id, {
-        current_password: currentPassword,
-        password,
+        current_password: sanitize.html(currentPassword),
+        password: password, // Don't sanitize new password
         password_confirmation: confirmPassword,
       });
 
@@ -65,6 +73,8 @@ export default function ChangePasswordPage() {
         router.push("/admin/dashboard");
       } else if (user?.role === "encoder") {
         router.push("/encoder/dashboard");
+      } else if (user?.role === "teacher") {
+        router.push("/teacher/dashboard");
       } else {
         router.push("/");
       }

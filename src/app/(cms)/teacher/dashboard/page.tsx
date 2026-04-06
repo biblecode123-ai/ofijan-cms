@@ -146,9 +146,14 @@ export default function TeacherDashboard() {
 
     const handleExamSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        
+
         if (!examForm.exam_title || !examForm.category_id || !examForm.total_time) {
             toast.error("Please fill in all required fields");
+            return;
+        }
+
+        if (examForm.total_time < 1) {
+            toast.error("Total time must be at least 1 minute");
             return;
         }
 
@@ -178,6 +183,8 @@ export default function TeacherDashboard() {
                 category_id: examForm.category_id,
                 password: examForm.password || undefined,
                 total_time: examForm.total_time,
+                // Teacher create-exam endpoint validates this field as required
+                questions: [],
             };
 
             const res = await teacherApi.createExam(examData);
@@ -203,9 +210,24 @@ export default function TeacherDashboard() {
 
     const handleQuestionSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        
+
         if (!questionForm.question_text || !questionForm.exam_id) {
             toast.error("Please fill in all required fields");
+            return;
+        }
+
+        if (!questionForm.topic_id) {
+            toast.error("Please select a topic for this question");
+            return;
+        }
+
+        if (!questionForm.answer?.trim()) {
+            toast.error("Please provide an answer for this question");
+            return;
+        }
+
+        if (questionForm.points <= 0) {
+            toast.error("Points must be at least 1");
             return;
         }
 

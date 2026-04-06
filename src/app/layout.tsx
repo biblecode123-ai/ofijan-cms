@@ -1,3 +1,4 @@
+import { SafeHTML } from "@/components/ui/safe-html";
 import type { Metadata } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
@@ -57,7 +58,7 @@ export default function RootLayout({
                   }
                 } catch(e) { console.error("[Polyfill] early-patch failed", e); }
               })();
-            `,
+            `
           }}
         />
       </head>

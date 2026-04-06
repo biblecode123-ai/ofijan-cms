@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { GraduationCap, Loader2, Eye, EyeOff } from "lucide-react";
+import { validate, rateLimiters, sanitize } from "@/lib/security";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -46,16 +47,37 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!email || !password) {
-      toast.error("Please enter email and password");
+    // Rate limiting check
+    const clientIdentifier = typeof window !== 'undefined' ? 
+      localStorage.getItem('login_attempts') || 'anonymous' : 'anonymous';
+    
+    if (!rateLimiters.login.isAllowed(clientIdentifier)) {
+      setRateLimited(true);
+      setRateLimitSeconds(900); // 15 minutes
+      toast.error("Too many login attempts. Please try again later.");
       return;
     }
+    
+    // Input validation
+    const emailValidation = validate.email(email);
+    if (!emailValidation.valid) {
+      toast.error(emailValidation.error || "Invalid email address");
+      return;
+    }
+    
+    if (!password || password.length < 1) {
+      toast.error("Please enter your password");
+      return;
+    }
+    
+    // Sanitize inputs
+    const sanitizedEmail = sanitize.html(email.toLowerCase().trim());
+    const sanitizedPassword = password; // Don't sanitize password, send as-is
 
     setLoading(true);
     
     try {
       // Use proxy for API calls to avoid CORS issues
-      // Try local proxy first, then fall back to direct URL
       let API_BASE_URL = "/api";
       let response;
       
@@ -65,32 +87,22 @@ export default function LoginPage() {
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ 
+        email: sanitizedEmail, 
+        password: sanitizedPassword 
+      }),
     });
 
       let data;
       
       // First check if response is OK before parsing JSON
-      // This avoids the "body stream already read" error
       const contentType = response.headers.get("content-type") || "";
       
       if (!response.ok) {
         // Check for rate limiting (429)
         if (response.status === 429) {
-          // Try to get retry-after from headers
-          const retryAfter = response.headers.get("Retry-After") || response.headers.get("X-RateLimit-Reset");
-          let seconds = 60; // default
-          
-          if (retryAfter) {
-            seconds = parseInt(retryAfter, 10);
-            if (isNaN(seconds)) {
-              // If it's a timestamp, calculate seconds
-              seconds = Math.max(0, Math.ceil((new Date(retryAfter).getTime() - Date.now()) / 1000));
-            }
-          }
-          
           setRateLimited(true);
-          setRateLimitSeconds(seconds);
+          setRateLimitSeconds(900);
           
           // Start countdown
           const interval = setInterval(() => {
@@ -104,7 +116,7 @@ export default function LoginPage() {
             });
           }, 1000);
           
-          throw new Error(`Too many login attempts. Please try again in ${seconds} seconds.`);
+          throw new Error(`Too many login attempts. Please try again in 15 minutes.`);
         }
         
         // Try to get error message from response
@@ -112,7 +124,6 @@ export default function LoginPage() {
           data = await response.json();
           throw new Error(data.message || `Login failed (${response.status})`);
         } else {
-          // Response is likely HTML error page
           const responseText = await response.text();
           console.error("[Login] Error response:", response.status, responseText.substring(0, 500));
           throw new Error(`Server error (${response.status}). Please try again later.`);
@@ -137,8 +148,13 @@ export default function LoginPage() {
       if (typeof window !== "undefined") {
         const token = data.data?.token || data.token;
         const user = data.data?.user || data.user;
-        localStorage.setItem("token", token);
-        localStorage.setItem("user", JSON.stringify(user));
+        
+        if (token && user) {
+          localStorage.setItem("token", token);
+          localStorage.setItem("user", JSON.stringify(user));
+          // Reset rate limit on successful login
+          rateLimiters.login.reset(clientIdentifier);
+        }
       }
 
       // Login with user data
@@ -158,6 +174,8 @@ export default function LoginPage() {
         router.replace("/admin/dashboard");
       } else if (user.role === "encoder") {
         router.replace("/encoder/dashboard");
+      } else if (user.role === "teacher") {
+        router.replace("/teacher/dashboard");
       } else {
         router.replace("/");
       }

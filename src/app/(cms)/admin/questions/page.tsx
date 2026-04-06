@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { questionApi, topicApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
+import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -339,8 +340,9 @@ export default function AdminQuestionsPage() {
       render: (q) => (
         <div 
           className="max-w-md truncate font-medium text-slate-900"
-          dangerouslySetInnerHTML={{ __html: q.question_text }}
-        />
+        >
+          <SafeHTML html={q.question_text} />
+        </div>
       ),
     },
     {

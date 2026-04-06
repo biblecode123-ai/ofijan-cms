@@ -98,6 +98,8 @@ export default function TeacherCreateExamPage() {
                 category_id: parseInt(exam.category_id),
                 total_time: parseInt(exam.total_time),
                 password: exam.password || undefined,
+                // Teacher create-exam endpoint validates this field as required
+                questions: [],
             };
             
             console.log('[Teacher Create Exam] Creating exam:', examData);

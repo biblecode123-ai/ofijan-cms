@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Textarea } from "@/components/ui/textarea";
+import { SafeHTML } from "@/components/ui/safe-html";
 import {
     ArrowLeft,
     Calendar,
@@ -224,7 +225,7 @@ export default function BlogPostPage() {
                     {/* Content */}
                     <div className="prose prose-lg dark:prose-invert max-w-none">
                         {post.content ? (
-                            <div dangerouslySetInnerHTML={{ __html: post.content }} />
+                            <SafeHTML html={post.content} />
                         ) : (
                             <p className="text-muted-foreground">No content available.</p>
                         )}

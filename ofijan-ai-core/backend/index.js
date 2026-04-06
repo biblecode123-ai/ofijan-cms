@@ -1112,7 +1112,8 @@ app.get('/api/admin/exams', (req, res) => {
 // POST /api/admin/exams - Create new exam (admin - any category allowed)
 app.post('/api/admin/exams', (req, res) => {
     try {
-        const { exam_title, category_id, total_time, password, is_active, questions } = req.body;
+        const { exam_title, category_id, total_time, password, is_active } = req.body;
+        const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
         
         // Validation
         if (!exam_title || !category_id || !total_time) {
@@ -1139,7 +1140,7 @@ app.post('/api/admin/exams', (req, res) => {
             password: password || "",
             is_active: is_active !== undefined ? is_active : true,
             created_at: new Date().toISOString(),
-            questions_count: questions ? questions.length : 0
+            questions_count: questions.length
         };
         
         mockAdminExams.push(newExam);
@@ -1334,7 +1335,8 @@ app.get('/api/teacher/exams/:id/analytics', (req, res) => {
 // POST /api/teacher/exams - Create new exam (only Real Exam allowed)
 app.post('/api/teacher/exams', (req, res) => {
     try {
-        const { exam_title, category_id, total_time, password, is_active, questions } = req.body;
+        const { exam_title, category_id, total_time, password, is_active } = req.body;
+        const questions = Array.isArray(req.body?.questions) ? req.body.questions : [];
         
         // Validation - same as admin
         if (!exam_title || !category_id || !total_time) {
@@ -1366,7 +1368,7 @@ app.post('/api/teacher/exams', (req, res) => {
             password,
             is_active: is_active !== undefined ? is_active : true,
             created_at: new Date().toISOString(),
-            questions_count: questions ? questions.length : 0
+            questions_count: questions.length
         };
         
         mockTeacherExams.push(newExam);
