@@ -1972,7 +1972,43 @@ export const teacherApi = {
     fetchApi<any>(`/teacher/students/${studentId}/results`),
   getPendingStudents: (examId: number) =>
     fetchApi<any>(`/teacher/exams/${examId}/pending-students`),
+
+  // Secure Exam Management
+  createSecureExam: (data: any) => 
+    fetchApi<any>("/teacher/exams/secure", { 
+      method: "POST", 
+      body: JSON.stringify(data) 
+    }),
+  
+  getSecureExam: (id: number, checksum?: string) => {
+    const url = checksum ? `/teacher/exams/secure/${id}?checksum=${checksum}` : `/teacher/exams/secure/${id}`;
+    return fetchApi<any>(url);
+  },
 } as const;
+
+// Secure Exam API for students
+export const secureExamApi = {
+  startSecureExam: (examId: number, password?: string) => 
+    fetchApi<any>(`/student/exams/${examId}/start`, { 
+      method: "POST", 
+      body: JSON.stringify({ exam_password: password }) 
+    }),
+  
+  submitSecureAnswer: (attemptId: number, answerData: any, accessToken: string) => 
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/answer`, { 
+      method: "POST", 
+      body: JSON.stringify({
+        ...answerData,
+        access_token: accessToken
+      }) 
+    }),
+  
+  completeSecureExam: (attemptId: number, accessToken: string) => 
+    fetchApi<any>(`/student/exams/attempts/${attemptId}/complete`, { 
+      method: "POST", 
+      body: JSON.stringify({ access_token: accessToken }) 
+    }),
+};
 
 // ============ LEADERBOARD ============
 
