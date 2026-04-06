@@ -734,6 +734,8 @@ export interface QuestionOption {
   question_id: number;
   option_text: string;
   is_correct: boolean;
+  column_a?: string; // For matching questions
+  column_b?: string; // For matching questions
   order: number;
 }
 
