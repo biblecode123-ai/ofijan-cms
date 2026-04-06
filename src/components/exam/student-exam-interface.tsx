@@ -1,12 +1,16 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Button } from "@/components/ui/button";
+import React, { useState, useEffect, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { Separator } from "@/components/ui/separator";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SafeHTML } from "@/components/ui/safe-html";
 import { 
   Clock, 
   ChevronRight, 
@@ -304,7 +308,7 @@ export function StudentExamInterface({
                 </Badge>
               </div>
               <CardTitle className="text-lg leading-relaxed">
-                <div dangerouslySetInnerHTML={{ __html: currentQuestion.question_text }} />
+                <SafeHTML html={currentQuestion.question_text} />
               </CardTitle>
             </div>
             <div className="flex gap-2 ml-4">

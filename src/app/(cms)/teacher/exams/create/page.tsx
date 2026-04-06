@@ -92,23 +92,19 @@ export default function TeacherCreateExamPage() {
 
         try {
             setCreating(true);
-            console.log('[Teacher Create Exam] Creating exam with payload:', {
+            console.log('[Teacher Create Exam] Create exam object');
+            const examData = {
                 exam_title: exam.exam_title,
                 category_id: parseInt(exam.category_id),
                 total_time: parseInt(exam.total_time),
                 password: exam.password || undefined,
-                is_active: exam.is_active,
+                // Teacher create-exam endpoint validates this field as required
                 questions: [],
-            });
+            };
             
-            const res = await teacherApi.createExam({
-                exam_title: exam.exam_title,
-                category_id: parseInt(exam.category_id),
-                total_time: parseInt(exam.total_time),
-                password: exam.password || undefined,
-                is_active: exam.is_active,
-                questions: [],
-            });
+            console.log('[Teacher Create Exam] Creating exam:', examData);
+            
+            const res = await teacherApi.createExam(examData);
             
             console.log('[Teacher Create Exam] Exam created successfully:', res);
             toast.success("Exam created successfully!");

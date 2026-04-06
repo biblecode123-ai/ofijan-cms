@@ -32,6 +32,7 @@ export default function BlogCategoriesPage() {
   // Form state
   const [formData, setFormData] = useState({
     name: "",
+    description: "",
     telegram_channel_id: "",
     telegram_channel_username: "",
   });
@@ -65,6 +66,7 @@ export default function BlogCategoriesPage() {
       setIsSubmitting(true);
       await blogApi.createCategory({
         name: formData.name,
+        description: formData.description,
         telegram_channel_id: formData.telegram_channel_id,
         telegram_channel_username: formData.telegram_channel_username,
       });
@@ -89,6 +91,7 @@ export default function BlogCategoriesPage() {
       setIsSubmitting(true);
       await blogApi.updateCategory(selectedCategory.id, {
         name: formData.name,
+        description: formData.description,
         telegram_channel_id: formData.telegram_channel_id,
         telegram_channel_username: formData.telegram_channel_username,
       });
@@ -119,7 +122,7 @@ export default function BlogCategoriesPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", telegram_channel_id: "", telegram_channel_username: "" });
+    setFormData({ name: "", description: "", telegram_channel_id: "", telegram_channel_username: "" });
     setSelectedCategory(null);
   };
 
@@ -132,6 +135,7 @@ export default function BlogCategoriesPage() {
     setSelectedCategory(category);
     setFormData({
       name: category.name,
+      description: category.description || "",
       telegram_channel_id: category.telegram_channel_id || "",
       telegram_channel_username: category.telegram_channel_username || "",
     });
@@ -155,9 +159,27 @@ export default function BlogCategoriesPage() {
       render: (item) => <span className="font-medium text-slate-900">{item.name}</span>
     },
     {
+      key: "description",
+      header: "Description",
+      render: (item) => (
+        <span className="text-slate-600 text-sm max-w-xs truncate">
+          {item.description || <span className="text-slate-400 italic">No description</span>}
+        </span>
+      )
+    },
+    {
       key: "slug",
       header: "Slug",
       render: (item) => <span className="text-slate-500 text-sm italic">{item.slug}</span>
+    },
+    {
+      key: "posts_count",
+      header: "Posts",
+      render: (item) => (
+        <span className="text-slate-600 text-sm font-medium">
+          {item.posts_count || 0}
+        </span>
+      )
     },
     {
       key: "telegram_channel_id",
@@ -238,6 +260,16 @@ export default function BlogCategoriesPage() {
                 placeholder="e.g. Science, Health, Career"
               />
             </div>
+            <div className="grid gap-2">
+              <Label htmlFor="create-description">Description</Label>
+              <textarea
+                id="create-description"
+                className="w-full min-h-[60px] px-3 py-2 text-sm border border-slate-200 rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Brief description of this category..."
+              />
+            </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label htmlFor="create-telegram-id">Chat ID</Label>
@@ -297,6 +329,16 @@ export default function BlogCategoriesPage() {
                 id="edit-name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-description">Description</Label>
+              <textarea
+                id="edit-description"
+                className="w-full min-h-[60px] px-3 py-2 text-sm border border-slate-200 rounded-md resize-none focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                placeholder="Brief description of this category..."
               />
             </div>
             <div className="grid grid-cols-2 gap-4">

@@ -2,22 +2,13 @@
  
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { blogApi, type Post } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { blogApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { 
-  ArrowLeft, 
-  Edit, 
-  Calendar, 
-  User, 
-  Tag as TagIcon, 
-  Layers, 
-  ExternalLink,
-  Loader2,
-  AlertCircle
-} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ArrowLeft, Edit, Trash2, Eye, Calendar, User, Tag, Clock, FileText } from "lucide-react";
 import { toast } from "sonner";
+import { SafeHTML } from "@/components/ui/safe-html";
  
 export default function AdminBlogDetailPage() {
   const params = useParams();
@@ -149,7 +140,7 @@ export default function AdminBlogDetailPage() {
             <CardContent className="pt-6">
               <div className="prose prose-slate max-w-none prose-headings:text-slate-900 prose-p:text-slate-700 prose-a:text-primary">
                 {post.content ? (
-                  <div dangerouslySetInnerHTML={{ __html: post.content }} />
+                  <SafeHTML html={post.content} />
                 ) : (
                   <p className="italic text-slate-400">No content available for this post.</p>
                 )}

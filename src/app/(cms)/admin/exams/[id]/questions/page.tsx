@@ -83,20 +83,61 @@ export default function ExamQuestionsViewPage() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      const [examData, analyticsData] = await Promise.allSettled([
-        examApi.getQuestions(examId),
-        examApi.getQuestionAnalytics(examId),
-      ]);
-
-      if (examData.status === "fulfilled") {
-        setExam(examData.value);
-      } else {
-        throw new Error("Failed to load exam questions");
+      console.log(`🔄 Fetching exam questions for exam ID: ${examId}`);
+      
+      // First try to get basic exam info
+      let examData;
+      try {
+        examData = await examApi.getById(examId);
+        console.log(`✅ Basic exam data loaded:`, examData);
+      } catch (basicError) {
+        console.error(`❌ Failed to load basic exam data:`, basicError);
+        throw new Error(`Exam with ID ${examId} not found or access denied`);
+      }
+      
+      // Try to get exam questions - use alternative approach if main endpoint fails
+      let examWithQuestions;
+      try {
+        // Try the main endpoint first
+        examWithQuestions = await examApi.getQuestions(examId);
+        console.log(`✅ Exam questions loaded via main endpoint:`, examWithQuestions);
+      } catch (questionsError) {
+        console.warn(`⚠️ Main exam questions endpoint failed:`, questionsError);
+        
+        // Fallback: Get exam with examQuestions relation
+        try {
+          const examWithRelations = await fetch(`/api/exams/${examId}?include=examQuestions`).then(r => r.json());
+          console.log(`✅ Got exam with relations:`, examWithRelations);
+          
+          // If exam has exam_questions, use that
+          if (examWithRelations.exam_questions) {
+            examWithQuestions = { ...examWithRelations, exam_questions: examWithRelations.exam_questions };
+          } else {
+            // Create empty questions array as fallback
+            examWithQuestions = { ...examWithRelations, exam_questions: [] };
+            console.log(`ℹ️ No questions found for this exam, using empty array`);
+          }
+        } catch (fallbackError) {
+          console.error(`❌ Fallback also failed:`, fallbackError);
+          examWithQuestions = { ...examData, exam_questions: [] };
+        }
+      }
+      
+      // Try to get analytics (optional)
+      let analyticsData;
+      try {
+        analyticsData = await examApi.getQuestionAnalytics(examId);
+        console.log(`✅ Question analytics loaded:`, analyticsData);
+      } catch (analyticsError) {
+        console.warn(`⚠️ Failed to load question analytics:`, analyticsError);
+        analyticsData = null;
       }
 
-      if (analyticsData.status === "fulfilled" && analyticsData.value?.questions) {
+      setExam(examWithQuestions);
+
+      if (analyticsData?.questions) {
         const map: Record<number, QuestionAnalytics> = {};
-        for (const q of analyticsData.value.questions) {
+        for (const q of analyticsData.questions) {
           map[q.question_id] = q;
         }
         setAnalytics(map);
