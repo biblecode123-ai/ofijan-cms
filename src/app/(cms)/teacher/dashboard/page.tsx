@@ -63,7 +63,6 @@ export default function TeacherDashboard() {
     const [showExamForm, setShowExamForm] = useState(false);
     const [showQuestionForm, setShowQuestionForm] = useState(false);
     const [categories, setCategories] = useState<any[]>([]);
-    const [topics, setTopics] = useState<any[]>([]);
     const [examForm, setExamForm] = useState<ExamFormData>({
         exam_title: "",
         description: "",
@@ -84,33 +83,96 @@ export default function TeacherDashboard() {
     useEffect(() => {
         fetchDashboardData();
         fetchCategories();
-        fetchTopics();
+        // Topics not needed for teacher dashboard - removed fetchTopics()
     }, []);
 
     const fetchDashboardData = async () => {
         try {
             setLoading(true);
-            const [examsRes, questionsRes, categoriesRes] = await Promise.all([
-                teacherApi.getExams(1, 10),
-                questionApi.getAll(),
-                categoryApi.getAll(),
-            ]);
+            
+            // Fetch teacher-specific dashboard data with fallback
+            let dashboardData: any = null;
+            let exams: any[] = [];
+            let categories: any[] = [];
+            
+            try {
+                // Try teacher-specific dashboard first
+                const dashboardRes = await teacherApi.getDashboard();
+                console.log("Teacher Dashboard Response:", dashboardRes);
+                console.log("Dashboard Response Type:", typeof dashboardRes);
+                console.log("Dashboard Response Keys:", dashboardRes ? Object.keys(dashboardRes) : 'null');
+                dashboardData = Array.isArray((dashboardRes as any)?.data) ? (dashboardRes as any).data : dashboardRes;
+            } catch (dashboardError: any) {
+                console.error("Teacher dashboard failed:", dashboardError);
+                dashboardData = { total_questions: 0 }; // Fallback
+            }
+            
+            try {
+                // Fetch exams data with fallback
+                const examsRes = await teacherApi.getExams(1, 10);
+                console.log("Teacher Exams Response:", examsRes);
+                console.log("Exams Response Type:", typeof examsRes);
+                console.log("Exams Response Keys:", examsRes ? Object.keys(examsRes) : 'null');
+                exams = Array.isArray((examsRes as any)?.data) ? (examsRes as any).data : (Array.isArray(examsRes) ? examsRes : []);
+            } catch (examsError: any) {
+                console.error("Teacher exams failed:", examsError);
+                exams = []; // Fallback
+            }
+            
+            // Categories are fetched separately in fetchCategories()
 
-            // Handle API responses that may or may not have .data property
-            const exams = Array.isArray((examsRes as any)?.data) ? (examsRes as any).data : (Array.isArray(examsRes) ? examsRes : []);
-            const questions = Array.isArray((questionsRes as any)?.data) ? (questionsRes as any).data : (Array.isArray(questionsRes) ? questionsRes : []);
-            const categories = Array.isArray((categoriesRes as any)?.data) ? (categoriesRes as any).data : (Array.isArray(categoriesRes) ? categoriesRes : []);
+            console.log("Processed Dashboard Data:", {
+                dashboardData,
+                dashboardDataType: typeof dashboardData,
+                dashboardDataKeys: dashboardData ? Object.keys(dashboardData) : 'null',
+                totalExams: exams?.length || 0,
+                totalQuestions: dashboardData?.total_questions || 0,
+                totalCategories: categories?.length || 0
+            });
+
+            // Calculate stats from real data
+            const totalExams = Array.isArray(exams) ? exams.length : 0;
+            const totalQuestions = dashboardData?.total_questions || 0;
+            const totalCategories = Array.isArray(categories) ? categories.length : 0;
+            const activeExams = Array.isArray(exams) ? exams.filter((e: any) => e.is_active).length : 0;
+            const recentExams = Array.isArray(exams) ? exams.slice(0, 5) : [];
+
+            console.log("Final Stats to Set:", {
+                total_exams: totalExams,
+                total_questions: totalQuestions,
+                total_categories: totalCategories,
+                active_exams: activeExams,
+                recent_exams: recentExams
+            });
 
             setStats({
-                total_exams: Array.isArray(exams) ? exams.length : 0,
-                total_questions: Array.isArray(questions) ? questions.length : 0,
-                total_categories: Array.isArray(categories) ? categories.length : 0,
-                active_exams: Array.isArray(exams) ? exams.filter((e: any) => e.is_active).length : 0,
-                recent_exams: Array.isArray(exams) ? exams.slice(0, 5) : [],
+                total_exams: totalExams,
+                total_questions: totalQuestions,
+                total_categories: totalCategories,
+                active_exams: activeExams,
+                recent_exams: recentExams,
             });
-        } catch (error) {
+        } catch (error: any) {
             console.error("Failed to fetch dashboard data:", error);
-            toast.error("Failed to load dashboard data");
+            console.error("Error details:", {
+                message: error.message,
+                status: error.status,
+                statusText: error.statusText
+            });
+            
+            // Provide specific error messages based on status code
+            let errorMessage = "Failed to load dashboard data";
+            if (error.status === 401) {
+                errorMessage = "Authentication required. Please log in again.";
+            } else if (error.status === 403) {
+                errorMessage = "Permission denied. You do not have access to dashboard data.";
+            } else if (error.status === 404) {
+                errorMessage = "Dashboard endpoint not found. Please check API configuration.";
+            } else if (error.status >= 500) {
+                errorMessage = "Server error. Please contact administrator if this persists.";
+            }
+            
+            toast.error(errorMessage);
         } finally {
             setLoading(false);
         }
@@ -129,18 +191,6 @@ export default function TeacherDashboard() {
         } catch (error) {
             console.error("Failed to fetch categories:", error);
             toast.error("Failed to load categories");
-        }
-    };
-
-    const fetchTopics = async () => {
-        try {
-            const res = await topicApi.getAll();
-            // Handle API response that may or may not have .data property
-            const topicsData = Array.isArray((res as any)?.data) ? (res as any).data : (Array.isArray(res) ? res : []);
-            setTopics(topicsData);
-        } catch (error) {
-            console.error("Failed to fetch topics:", error);
-            toast.error("Failed to load topics");
         }
     };
 

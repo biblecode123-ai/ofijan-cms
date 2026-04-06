@@ -13,87 +13,143 @@ import {
     TrendingDown,
     BarChart,
     Filter,
+    ChevronDown,
+    ChevronUp,
+    Users,
+    CheckCircle,
+    XCircle,
+    Clock,
+    Brain,
 } from "lucide-react";
-import { questionApi, type Question } from "@/lib/api";
+import { teacherApi, questionApi, examApi, type Question, type Exam } from "@/lib/api";
 
 // Types
-interface QuestionStat {
+interface QuestionAnalytics {
     id: number;
     question_text: string;
-    exam_title: string;
-    topic: string;
+    question_type: string;
     difficulty: string;
+    topic: string;
     total_attempts: number;
     correct_attempts: number;
     incorrect_attempts: number;
     success_rate: number;
     avg_time_taken: number;
+    difficulty_score: number;
 }
 
-interface TopicStats {
-    topic: string;
+interface ExamAnalytics {
+    id: number;
+    exam_title: string;
+    total_students_attempted: number;
     total_questions: number;
-    avg_success_rate: number;
-    total_attempts: number;
+    questions: QuestionAnalytics[];
+    exam_success_rate: number;
+    avg_completion_time: number;
+    created_at: string;
 }
 
 export default function TeacherQuestionStatsPage() {
     const [loading, setLoading] = useState(true);
-    const [questionStats, setQuestionStats] = useState<QuestionStat[]>([]);
-    const [topicStats, setTopicStats] = useState<TopicStats[]>([]);
+    const [exams, setExams] = useState<ExamAnalytics[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
     const [filterDifficulty, setFilterDifficulty] = useState<string>("all");
     const [filterTopic, setFilterTopic] = useState<string>("all");
+    const [expandedExams, setExpandedExams] = useState<Set<number>>(new Set());
 
     useEffect(() => {
         async function fetchQuestionStats() {
             try {
                 setLoading(true);
 
-                // Fetch all questions
-                const questionsData = await questionApi.getAll();
-                const questions = questionsData as Question[];
+                // Fetch teacher's exams
+                const examsData = await teacherApi.getExams();
+                const teacherExams = Array.isArray((examsData as any)?.data) ? (examsData as any).data : (Array.isArray(examsData) ? examsData : []);
 
-                // Transform to QuestionStat interface
-                const transformedStats: QuestionStat[] = questions.map(q => ({
-                    id: q.id,
-                    question_text: q.question_text,
-                    exam_title: q.exam?.exam_title || "Unknown Exam",
-                    topic: q.topic?.topic_name || "Unknown Topic",
-                    difficulty: q.difficulty,
-                    total_attempts: q.student_attempts || 0,
-                    correct_attempts: 0, // Will be populated when attempt API is available
-                    incorrect_attempts: 0,
-                    success_rate: 0,
-                    avg_time_taken: 0,
-                }));
+                // Process each exam with its questions
+                const examAnalytics: ExamAnalytics[] = [];
 
-                setQuestionStats(transformedStats);
+                for (const exam of teacherExams) {
+                    try {
+                        // Fetch questions for this exam
+                        const examQuestionsData = await examApi.getQuestions(exam.id);
+                        const examQuestions = Array.isArray((examQuestionsData as any)?.data) ? (examQuestionsData as any).data : (Array.isArray(examQuestionsData) ? examQuestionsData : []);
 
-                // Calculate topic stats
-                const topicMap = new Map<string, TopicStats>();
-                transformedStats.forEach(stat => {
-                    if (!topicMap.has(stat.topic)) {
-                        topicMap.set(stat.topic, {
-                            topic: stat.topic,
+                        // Calculate analytics for each question
+                        const questionAnalytics: QuestionAnalytics[] = examQuestions.map((q: any) => {
+                            const totalAttempts = q.student_attempts || 0;
+                            const correctAttempts = q.correct_attempts || 0;
+                            const incorrectAttempts = totalAttempts - correctAttempts;
+                            const successRate = totalAttempts > 0 ? Math.round((correctAttempts / totalAttempts) * 100) : 0;
+
+                            // Calculate difficulty based on success rate
+                            let difficulty = "Medium";
+                            let difficultyScore = 50;
+                            
+                            if (successRate >= 80) {
+                                difficulty = "Easy";
+                                difficultyScore = 20;
+                            } else if (successRate >= 60) {
+                                difficulty = "Medium";
+                                difficultyScore = 50;
+                            } else if (successRate >= 40) {
+                                difficulty = "Hard";
+                                difficultyScore = 70;
+                            } else {
+                                difficulty = "Very Hard";
+                                difficultyScore = 90;
+                            }
+
+                            return {
+                                id: q.id,
+                                question_text: q.question_text,
+                                question_type: q.question_type,
+                                difficulty,
+                                topic: q.topic?.topic_name || q.topic_name || "Unknown Topic",
+                                total_attempts: totalAttempts,
+                                correct_attempts: correctAttempts,
+                                incorrect_attempts: incorrectAttempts,
+                                success_rate: successRate,
+                                avg_time_taken: q.avg_time_taken || 0,
+                                difficulty_score: difficultyScore,
+                            };
+                        });
+
+                        // Calculate exam-level analytics
+                        const totalStudentsAttempted = exam.total_students || 0;
+                        const totalQuestionsCount = examQuestions.length;
+                        const examSuccessRate = questionAnalytics.length > 0 
+                            ? Math.round(questionAnalytics.reduce((sum, q) => sum + q.success_rate, 0) / questionAnalytics.length)
+                            : 0;
+                        const avgCompletionTime = exam.avg_completion_time || 0;
+
+                        examAnalytics.push({
+                            id: exam.id,
+                            exam_title: exam.exam_title,
+                            total_students_attempted: totalStudentsAttempted,
+                            total_questions: totalQuestionsCount,
+                            questions: questionAnalytics,
+                            exam_success_rate: examSuccessRate,
+                            avg_completion_time: avgCompletionTime,
+                            created_at: exam.created_at,
+                        });
+                    } catch (questionError) {
+                        console.error(`Failed to fetch questions for exam ${exam.id}:`, questionError);
+                        // Add exam without questions
+                        examAnalytics.push({
+                            id: exam.id,
+                            exam_title: exam.exam_title,
+                            total_students_attempted: exam.total_students || 0,
                             total_questions: 0,
-                            avg_success_rate: 0,
-                            total_attempts: 0,
+                            questions: [],
+                            exam_success_rate: 0,
+                            avg_completion_time: 0,
+                            created_at: exam.created_at,
                         });
                     }
-                    const topicStat = topicMap.get(stat.topic)!;
-                    topicStat.total_questions++;
-                    topicStat.total_attempts += stat.total_attempts;
-                });
+                }
 
-                // Calculate average success rate for each topic
-                topicMap.forEach((stat, topic) => {
-                    const topicQuestions = transformedStats.filter(q => q.topic === topic);
-                    const totalSuccessRate = topicQuestions.reduce((sum, q) => sum + q.success_rate, 0);
-                    stat.avg_success_rate = topicQuestions.length > 0 ? totalSuccessRate / topicQuestions.length : 0;
-                });
-
-                setTopicStats(Array.from(topicMap.values()));
+                setExams(examAnalytics);
             } catch (err) {
                 console.error("Failed to fetch question stats:", err);
             } finally {
@@ -104,12 +160,15 @@ export default function TeacherQuestionStatsPage() {
         fetchQuestionStats();
     }, []);
 
-    const filteredQuestions = questionStats.filter((question) => {
-        const matchesSearch = question.question_text.toLowerCase().includes(searchQuery.toLowerCase());
-        const matchesDifficulty = filterDifficulty === "all" || question.difficulty === filterDifficulty;
-        const matchesTopic = filterTopic === "all" || question.topic === filterTopic;
-        return matchesSearch && matchesDifficulty && matchesTopic;
-    });
+    const toggleExamExpansion = (examId: number) => {
+        const newExpanded = new Set(expandedExams);
+        if (newExpanded.has(examId)) {
+            newExpanded.delete(examId);
+        } else {
+            newExpanded.add(examId);
+        }
+        setExpandedExams(newExpanded);
+    };
 
     const getDifficultyBadge = (difficulty: string) => {
         switch (difficulty.toLowerCase()) {
@@ -118,7 +177,9 @@ export default function TeacherQuestionStatsPage() {
             case "medium":
                 return <Badge className="bg-yellow-100 text-yellow-700">Medium</Badge>;
             case "hard":
-                return <Badge className="bg-red-100 text-red-700">Hard</Badge>;
+                return <Badge className="bg-orange-100 text-orange-700">Hard</Badge>;
+            case "very hard":
+                return <Badge className="bg-red-100 text-red-700">Very Hard</Badge>;
             default:
                 return <Badge variant="outline" className="capitalize">{difficulty}</Badge>;
         }
@@ -137,12 +198,27 @@ export default function TeacherQuestionStatsPage() {
         return `${minutes}m ${secs}s`;
     };
 
+    const getDifficultyIcon = (difficulty: string) => {
+        switch (difficulty.toLowerCase()) {
+            case "easy":
+                return <Brain className="h-4 w-4 text-green-500" />;
+            case "medium":
+                return <Brain className="h-4 w-4 text-yellow-500" />;
+            case "hard":
+                return <Brain className="h-4 w-4 text-orange-500" />;
+            case "very hard":
+                return <Brain className="h-4 w-4 text-red-500" />;
+            default:
+                return <Brain className="h-4 w-4 text-gray-500" />;
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
                 <div className="flex flex-col items-center gap-3">
                     <Loader2 className="h-10 w-10 animate-spin text-[#4F46E5]" />
-                    <p className="text-sm font-medium text-slate-500">Loading question stats...</p>
+                    <p className="text-sm font-medium text-slate-500">Loading question statistics...</p>
                 </div>
             </div>
         );
@@ -154,36 +230,8 @@ export default function TeacherQuestionStatsPage() {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h1 className="text-3xl font-bold text-slate-900">Question Statistics</h1>
-                    <p className="text-slate-500 mt-1">Analyze question performance and difficulty</p>
+                    <p className="text-slate-500 mt-1">Analyze exam performance and question difficulty</p>
                 </div>
-            </div>
-
-            {/* Topic Stats Cards */}
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {topicStats.map((stat, index) => (
-                    <Card key={index} className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                        <CardContent className="p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <h3 className="font-semibold text-slate-900">{stat.topic}</h3>
-                                <Badge className="bg-blue-100 text-blue-700">
-                                    {stat.total_questions} questions
-                                </Badge>
-                            </div>
-                            <div className="space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Avg Success Rate</span>
-                                    <span className={`font-semibold ${getSuccessRateColor(stat.avg_success_rate)}`}>
-                                        {stat.avg_success_rate}%
-                                    </span>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm text-slate-500">Total Attempts</span>
-                                    <span className="font-semibold text-slate-900">{stat.total_attempts}</span>
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-                ))}
             </div>
 
             {/* Filters */}
@@ -194,7 +242,7 @@ export default function TeacherQuestionStatsPage() {
                             <div className="relative">
                                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
                                 <Input
-                                    placeholder="Search questions..."
+                                    placeholder="Search exams or questions..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     className="pl-10 rounded-xl"
@@ -202,18 +250,6 @@ export default function TeacherQuestionStatsPage() {
                             </div>
                         </div>
                         <div className="flex gap-2">
-                            <select
-                                value={filterTopic}
-                                onChange={(e) => setFilterTopic(e.target.value)}
-                                className="px-3 py-2 rounded-xl border border-slate-200 text-sm"
-                            >
-                                <option value="all">All Topics</option>
-                                {topicStats.map((stat) => (
-                                    <option key={stat.topic} value={stat.topic}>
-                                        {stat.topic}
-                                    </option>
-                                ))}
-                            </select>
                             <select
                                 value={filterDifficulty}
                                 onChange={(e) => setFilterDifficulty(e.target.value)}
@@ -223,87 +259,189 @@ export default function TeacherQuestionStatsPage() {
                                 <option value="easy">Easy</option>
                                 <option value="medium">Medium</option>
                                 <option value="hard">Hard</option>
+                                <option value="very hard">Very Hard</option>
                             </select>
                         </div>
                     </div>
                 </CardContent>
             </Card>
 
-            {/* Question Stats List */}
-            <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                <CardHeader className="bg-white border-b border-slate-50">
-                    <CardTitle className="text-lg font-bold text-slate-900">
-                        Questions ({filteredQuestions.length})
-                    </CardTitle>
-                </CardHeader>
-                <CardContent className="p-0">
-                    {filteredQuestions.length > 0 ? (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                                        <th className="py-4 px-6 text-left">Question</th>
-                                        <th className="py-4 px-6 text-left">Exam</th>
-                                        <th className="py-4 px-6 text-left">Topic</th>
-                                        <th className="py-4 px-6 text-left">Difficulty</th>
-                                        <th className="py-4 px-6 text-right">Attempts</th>
-                                        <th className="py-4 px-6 text-right">Success Rate</th>
-                                        <th className="py-4 px-6 text-right">Avg Time</th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-100">
-                                    {filteredQuestions.map((question) => (
-                                        <tr key={question.id} className="hover:bg-slate-50/50 transition-colors group">
-                                            <td className="py-4 px-6">
-                                                <span className="font-medium text-slate-900 group-hover:text-[#4F46E5] transition-colors line-clamp-2">
-                                                    {question.question_text}
-                                                </span>
-                                            </td>
-                                            <td className="py-4 px-6">
-                                                <span className="text-slate-600">{question.exam_title}</span>
-                                            </td>
-                                            <td className="py-4 px-6">
-                                                <Badge variant="outline">{question.topic}</Badge>
-                                            </td>
-                                            <td className="py-4 px-6">{getDifficultyBadge(question.difficulty)}</td>
-                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {question.total_attempts}
-                                            </td>
-                                            <td className="py-4 px-6 text-right">
-                                                <div className="flex items-center justify-end gap-2">
-                                                    <span className={`font-semibold ${getSuccessRateColor(question.success_rate)}`}>
-                                                        {question.success_rate}%
-                                                    </span>
-                                                    {question.success_rate >= 70 ? (
-                                                        <TrendingUp className="h-4 w-4 text-green-500" />
-                                                    ) : (
-                                                        <TrendingDown className="h-4 w-4 text-red-500" />
-                                                    )}
+            {/* Exams List */}
+            <div className="space-y-4">
+                {exams.length > 0 ? (
+                    exams
+                        .filter(exam => 
+                            exam.exam_title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            exam.questions.some(q => q.question_text.toLowerCase().includes(searchQuery.toLowerCase()))
+                        )
+                        .map((exam) => (
+                            <Card key={exam.id} className="border-0 shadow-sm rounded-2xl overflow-hidden">
+                                <CardHeader className="bg-gradient-to-r from-slate-50 to-blue-50">
+                                    <div className="flex items-center justify-between">
+                                        <div className="flex-1">
+                                            <CardTitle className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                                                <BarChart className="h-5 w-5 text-blue-500" />
+                                                {exam.exam_title}
+                                            </CardTitle>
+                                            <div className="flex flex-wrap items-center gap-4 mt-2 text-sm text-slate-600">
+                                                <div className="flex items-center gap-1">
+                                                    <Users className="h-4 w-4" />
+                                                    <span>{exam.total_students_attempted} students</span>
                                                 </div>
-                                            </td>
-                                            <td className="py-4 px-6 text-right text-slate-500 font-medium">
-                                                {formatTime(question.avg_time_taken)}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    ) : (
-                        <div className="flex flex-col h-48 items-center justify-center text-slate-400 gap-2">
-                            <div className="p-4 rounded-full bg-slate-50">
-                                <FileQuestion className="h-6 w-6 opacity-20" />
+                                                <div className="flex items-center gap-1">
+                                                    <FileQuestion className="h-4 w-4" />
+                                                    <span>{exam.total_questions} questions</span>
+                                                </div>
+                                                <div className="flex items-center gap-1">
+                                                    <TrendingUp className="h-4 w-4" />
+                                                    <span className={getSuccessRateColor(exam.exam_success_rate)}>
+                                                        {exam.exam_success_rate}% success rate
+                                                    </span>
+                                                </div>
+                                                {exam.avg_completion_time > 0 && (
+                                                    <div className="flex items-center gap-1">
+                                                        <Clock className="h-4 w-4" />
+                                                        <span>{formatTime(exam.avg_completion_time)} avg time</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => toggleExamExpansion(exam.id)}
+                                            className="flex items-center gap-2"
+                                        >
+                                            {expandedExams.has(exam.id) ? (
+                                                <ChevronUp className="h-4 w-4" />
+                                            ) : (
+                                                <ChevronDown className="h-4 w-4" />
+                                            )}
+                                            {expandedExams.has(exam.id) ? "Hide" : "Show"} Questions
+                                        </Button>
+                                    </div>
+                                </CardHeader>
+
+                                {/* Questions Section */}
+                                {expandedExams.has(exam.id) && (
+                                    <CardContent className="p-0">
+                                        {exam.questions.length > 0 ? (
+                                            <div className="divide-y divide-slate-100">
+                                                {exam.questions
+                                                    .filter(question => 
+                                                        question.question_text.toLowerCase().includes(searchQuery.toLowerCase()) &&
+                                                        (filterDifficulty === "all" || question.difficulty === filterDifficulty)
+                                                    )
+                                                    .map((question) => (
+                                                        <div key={question.id} className="p-6 hover:bg-slate-50/50 transition-colors">
+                                                            <div className="flex items-start justify-between mb-4">
+                                                                <div className="flex-1">
+                                                                    <div className="flex items-center gap-2 mb-2">
+                                                                        {getDifficultyIcon(question.difficulty)}
+                                                                        <h4 className="font-semibold text-slate-900">
+                                                                            Question {question.id}
+                                                                        </h4>
+                                                                        <Badge variant="outline" className="capitalize">
+                                                                            {question.question_type}
+                                                                        </Badge>
+                                                                        {getDifficultyBadge(question.difficulty)}
+                                                                    </div>
+                                                                    <p className="text-slate-700 mb-2 line-clamp-3">
+                                                                        {question.question_text}
+                                                                    </p>
+                                                                    <div className="flex items-center gap-2 text-sm text-slate-500">
+                                                                        <span>Topic: {question.topic}</span>
+                                                                        <span>•</span>
+                                                                        <span>Difficulty Score: {question.difficulty_score}/100</span>
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+
+                                                            {/* Performance Metrics */}
+                                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+                                                                <div className="bg-blue-50 rounded-lg p-3">
+                                                                    <div className="flex items-center gap-2 text-blue-700">
+                                                                        <Users className="h-4 w-4" />
+                                                                        <span className="text-sm font-medium">Total Attempts</span>
+                                                                    </div>
+                                                                    <div className="text-2xl font-bold text-blue-900 mt-1">
+                                                                        {question.total_attempts}
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="bg-green-50 rounded-lg p-3">
+                                                                    <div className="flex items-center gap-2 text-green-700">
+                                                                        <CheckCircle className="h-4 w-4" />
+                                                                        <span className="text-sm font-medium">Correct</span>
+                                                                    </div>
+                                                                    <div className="text-2xl font-bold text-green-900 mt-1">
+                                                                        {question.correct_attempts}
+                                                                    </div>
+                                                                    <div className="text-xs text-green-600 mt-1">
+                                                                        {question.total_attempts > 0 
+                                                                            ? Math.round((question.correct_attempts / question.total_attempts) * 100) 
+                                                                            : 0}%
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="bg-red-50 rounded-lg p-3">
+                                                                    <div className="flex items-center gap-2 text-red-700">
+                                                                        <XCircle className="h-4 w-4" />
+                                                                        <span className="text-sm font-medium">Incorrect</span>
+                                                                    </div>
+                                                                    <div className="text-2xl font-bold text-red-900 mt-1">
+                                                                        {question.incorrect_attempts}
+                                                                    </div>
+                                                                    <div className="text-xs text-red-600 mt-1">
+                                                                        {question.total_attempts > 0 
+                                                                            ? Math.round((question.incorrect_attempts / question.total_attempts) * 100) 
+                                                                            : 0}%
+                                                                    </div>
+                                                                </div>
+
+                                                                <div className="bg-purple-50 rounded-lg p-3">
+                                                                    <div className="flex items-center gap-2 text-purple-700">
+                                                                        <TrendingUp className="h-4 w-4" />
+                                                                        <span className="text-sm font-medium">Success Rate</span>
+                                                                    </div>
+                                                                    <div className={`text-2xl font-bold mt-1 ${getSuccessRateColor(question.success_rate)}`}>
+                                                                        {question.success_rate}%
+                                                                    </div>
+                                                                    {question.avg_time_taken > 0 && (
+                                                                        <div className="text-xs text-purple-600 mt-1">
+                                            Avg: {formatTime(question.avg_time_taken)}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
-                            <p className="text-sm font-medium">No questions found.</p>
-                            <p className="text-xs">
-                                {searchQuery || filterDifficulty !== "all" || filterTopic !== "all"
-                                    ? "Try adjusting your search or filters."
-                                    : "Question statistics will appear here once students attempt exams."}
-                            </p>
                         </div>
-                    )}
-                </CardContent>
-            </Card>
+                    ))}
+                </div>
+            ) : (
+                <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+                                            <FileQuestion className="h-12 w-12 opacity-20 mb-4" />
+                                            <p className="text-sm font-medium">No questions found</p>
+                                            <p className="text-xs mt-1">
+                                                {searchQuery || filterDifficulty !== "all" 
+                                                    ? "Try adjusting your search or filters."
+                                                    : "This exam doesn't have any questions yet."}
+                                            </p>
+                                        </div>
+                                    )}
+                                </CardContent>
+                                )}
+                            </Card>
+                        ))
+                ) : (
+                    <div className="flex flex-col items-center justify-center py-12 text-slate-400">
+                        <BarChart className="h-12 w-12 opacity-20 mb-4" />
+                        <p className="text-sm font-medium">No exams found</p>
+                        <p className="text-xs mt-1">
+                            {searchQuery ? "Try adjusting your search." : "Create exams to see question statistics here."}
+                        </p>
+                    </div>
+                )}
+            </div>
         </div>
     );
 }

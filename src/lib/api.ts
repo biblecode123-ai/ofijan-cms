@@ -922,6 +922,27 @@ export const examApi = {
   getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
 
+  // ============ EXAM ASSIGNMENTS ============
+  getAssignments: (examId: number) => fetchApi<any>(`/exams/${examId}/assignments`),
+  assignToStudents: (examId: number, data: {
+    student_ids: number[];
+    start_date: string;
+    end_date: string;
+    time_limit: number;
+    attempts_allowed: number;
+    show_results: boolean;
+    randomize_questions: boolean;
+    prevent_cheating: boolean;
+    instructions?: string;
+  }) => fetchApi<any>(`/exams/${examId}/assign`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
+  removeAssignment: (examId: number, studentId: number) =>
+    fetchApi<void>(`/exams/${examId}/assignments/${studentId}`, { method: "DELETE" }),
+  getAssignmentResults: (examId: number, studentId: number) =>
+    fetchApi<any>(`/exams/${examId}/results/${studentId}`),
+
   // ============ PUBLIC EXAM ENDPOINTS (For Students) ============
   // These endpoints allow students to browse and take exams without authentication
   getPublicExams: () => fetchApi<PublicExam[]>("/exams/public"),
