@@ -47,7 +47,19 @@ export default function RootLayout({
                       var originalMatchMedia = window.matchMedia;
                       window.matchMedia = function(query) {
                         var mql = originalMatchMedia(query);
-                        if (mql && !mql.addListener) {
+                        if (!mql) {
+                          return {
+                            matches: false,
+                            media: query,
+                            onchange: null,
+                            addListener: function() {},
+                            removeListener: function() {},
+                            addEventListener: function() {},
+                            removeEventListener: function() {},
+                            dispatchEvent: function() { return false; },
+                          };
+                        }
+                        if (!mql.addListener) {
                           mql.addListener = function(listener) { mql.addEventListener("change", listener); };
                           mql.removeListener = function(listener) { mql.removeEventListener("change", listener); };
                         }

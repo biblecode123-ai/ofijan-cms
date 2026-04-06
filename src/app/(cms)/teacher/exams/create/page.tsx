@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { teacherApi, examApi } from "@/lib/api";
+import { teacherApi, categoryApi } from "@/lib/api";
 import { toast } from "sonner";
 
 export default function TeacherCreateExamPage() {
@@ -23,7 +23,7 @@ export default function TeacherCreateExamPage() {
         async function fetchData() {
             try {
                 console.log('[Teacher Create Exam] Fetching categories...');
-                const catRes = await examApi.getPublicCategories();
+                const catRes = await categoryApi.getAll();
                 console.log('[Teacher Create Exam] Categories response:', catRes);
                 
                 // Handle different response formats

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
 
 // Use environment variables for backend configuration (using same variables as Laravel backend)
-const LARAVEL_API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
+const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
   'https://ofijan.barakaagroplc.com'; // Default to production backend
+// Remove trailing /api if present to avoid double prefix
+const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const JWT_SECRET = process.env.JWT_SECRET;
 
 // Role-based access control mapping
