@@ -65,6 +65,9 @@ export default function TeacherExamQuestionsViewPage() {
     const router = useRouter();
     const examId = Number(params.id);
 
+    console.log(`[Teacher Questions] Page loaded with params:`, params);
+    console.log(`[Teacher Questions] Parsed examId:`, examId, `Type: ${typeof examId}`);
+
     const [exam, setExam] = useState<ExamWithQuestions | null>(null);
     const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
     const [loading, setLoading] = useState(true);
@@ -83,26 +86,107 @@ export default function TeacherExamQuestionsViewPage() {
     const fetchData = useCallback(async () => {
         try {
             setLoading(true);
-            const [examData, analyticsData] = await Promise.allSettled([
-                examApi.getQuestions(examId),
-                examApi.getQuestionAnalytics(examId),
-            ]);
+            
+            // Validate examId
+            if (!examId || isNaN(examId) || examId <= 0) {
+                console.error(`[Teacher Questions] Invalid examId: ${examId}`);
+                setError("Invalid exam ID provided");
+                return;
+            }
+            
+            console.log(`[Teacher Questions] Fetching data for exam ID: ${examId}`);
+            
+            // Try to get exam data with fallback for teacher role
+            let examData: any = null;
+            let analyticsData: any = null;
+            
+            try {
+                // Primary approach - try teacher-specific endpoint first
+                const examResult = await examApi.getQuestions(examId);
+                console.log(`[Teacher Questions] Primary API succeeded:`, examResult);
+                examData = { status: "fulfilled", value: examResult };
+            } catch (primaryError) {
+                console.error(`[Teacher Questions] Primary API failed:`, primaryError);
+                
+                try {
+                    // Fallback 1: Try teacher exam endpoint
+                    const teacherExam = await examApi.getById(examId);
+                    console.log(`[Teacher Questions] Teacher exam API succeeded:`, teacherExam);
+                    
+                    // Try to get questions using teacher-friendly approach
+                    try {
+                        const questions = await questionApi.getAll();
+                        const examQuestions = questions.filter((q: any) => q.exam_id === examId);
+                        
+                        examData = { 
+                            status: "fulfilled", 
+                            value: {
+                                ...teacherExam,
+                                exam_questions: examQuestions.map((q: any) => ({
+                                    id: q.id,
+                                    question: q,
+                                    order_number: 1
+                                }))
+                            }
+                        };
+                    } catch (questionError) {
+                        console.log(`[Teacher Questions] Questions fetch failed, using exam without questions:`, questionError);
+                        examData = { 
+                            status: "fulfilled", 
+                            value: {
+                                ...teacherExam,
+                                exam_questions: []
+                            }
+                        };
+                    }
+                } catch (fallbackError) {
+                    console.error(`[Teacher Questions] All fallbacks failed:`, fallbackError);
+                    
+                    // Last resort - create minimal exam object
+                    examData = { 
+                        status: "fulfilled", 
+                        value: {
+                            id: examId,
+                            exam_title: `Exam ${examId}`,
+                            description: "Exam details unavailable",
+                            exam_questions: []
+                        }
+                    };
+                }
+            }
+            
+            // Try analytics (non-critical, likely to fail for teachers)
+            try {
+                analyticsData = await examApi.getQuestionAnalytics(examId);
+                analyticsData = { status: "fulfilled", value: analyticsData };
+            } catch (analyticsError) {
+                console.log(`[Teacher Questions] Analytics failed (expected for teachers):`, analyticsError);
+                analyticsData = { status: "rejected", reason: analyticsError };
+            }
+
+            console.log(`[Teacher Questions] Final exam data result:`, examData.status);
+            console.log(`[Teacher Questions] Final analytics result:`, analyticsData.status);
 
             if (examData.status === "fulfilled") {
+                console.log(`[Teacher Questions] Exam data loaded:`, examData.value);
                 setExam(examData.value);
             } else {
-                throw new Error("Failed to load exam questions");
+                console.error(`[Teacher Questions] All exam data attempts failed:`, examData.reason);
+                throw new Error(`Failed to load exam questions: ${examData.reason?.message || 'Unknown error'}`);
             }
 
             if (analyticsData.status === "fulfilled" && analyticsData.value?.questions) {
+                console.log(`[Teacher Questions] Analytics data loaded:`, analyticsData.value);
                 const map: Record<number, QuestionAnalytics> = {};
                 for (const q of analyticsData.value.questions) {
                     map[q.question_id] = q;
                 }
                 setAnalytics(map);
+            } else {
+                console.log(`[Teacher Questions] Analytics data failed or empty, continuing without analytics`);
             }
         } catch (err: any) {
-            console.error("Failed to fetch exam questions:", err);
+            console.error("[Teacher Questions] Failed to fetch exam questions:", err);
             setError(err?.message || "Failed to load exam questions");
         } finally {
             setLoading(false);

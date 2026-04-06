@@ -140,6 +140,11 @@ interface TopicDisplayData {
     medium: number;
     hard: number;
   };
+  exam_details: Array<{
+    id: number;
+    exam_title: string;
+    category_name?: string;
+  }>;
 }
 
 
@@ -310,6 +315,19 @@ export default function AdminTopicsPage() {
         const topicCategoryId = t.category_id || (catIds.size > 0 ? [...catIds][0] : 0);
         const topicCategoryName = t.category?.category_name || t.category_name || categoryMap.get(topicCategoryId) || (catNames.size > 0 ? [...catNames][0] : "Uncategorized");
 
+        // Build exam details array for clickable exam names
+        const examDetails: Array<{id: number, exam_title: string, category_name?: string}> = [];
+        for (const examId of examIds) {
+          const exam = examMap.get(examId);
+          if (exam) {
+            examDetails.push({
+              id: exam.id,
+              exam_title: exam.exam_title || exam.title || 'Unknown Exam',
+              category_name: exam.category?.category_name || categoryMap.get(exam.category_id)
+            });
+          }
+        }
+
         return {
           id: topicId,
           topic_id: topicId,
@@ -333,6 +351,7 @@ export default function AdminTopicsPage() {
           exam_usage_count: examIds.size,
           student_attempts: topicQuestions.reduce((sum: number, q: any) => sum + (q.student_attempts || 0), 0),
           difficulty_distribution: { easy, medium, hard },
+          exam_details: examDetails,
         };
       });
 
@@ -393,7 +412,9 @@ export default function AdminTopicsPage() {
   };
 
   const handleTopicClick = (topic: TopicDisplayData) => {
-    router.push(`/admin/topics/${topic.topic_id}`);
+    if (typeof window !== 'undefined') {
+      router.push(`/admin/topics/${topic.topic_id}`);
+    }
   };
 
   const handleViewTopicQuestions = async (topic: TopicDisplayData) => {
@@ -486,7 +507,13 @@ export default function AdminTopicsPage() {
   };
 
   const handleExamClick = (examId: number, examTitle: string) => {
-    router.push(`/teacher/exams/${examId}/questions`);
+    console.log(`[Topics] Clicking exam: ${examTitle} (ID: ${examId})`);
+    if (typeof window !== 'undefined') {
+      console.log(`[Topics] Navigating to: /teacher/exams/${examId}/questions`);
+      router.push(`/teacher/exams/${examId}/questions`);
+    } else {
+      console.log(`[Topics] Window not available, cannot navigate`);
+    }
   };
 
   const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
@@ -514,11 +541,14 @@ export default function AdminTopicsPage() {
       setIsCreatingExam(true);
 
       try {
+        // Get token safely for client-side only
+        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+        
         // Use the new create exam from topic API endpoint
         const examResponse = await fetch(`/api/admin/topics/${selectedTopicForQuestions.topic_id}/create-exam`, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${localStorage.getItem('token')}`,
+            'Authorization': token ? `Bearer ${token}` : '',
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
@@ -668,7 +698,7 @@ export default function AdminTopicsPage() {
       key: "total_exams",
       header: "Exam Usage",
       render: (topic) => (
-        <div className="min-w-[150px] space-y-2">
+        <div className="min-w-[200px] space-y-2">
           {topic.total_exams > 0 ? (
             <>
               <div className="flex items-center gap-1.5">
@@ -679,16 +709,23 @@ export default function AdminTopicsPage() {
                 <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Exam{topic.total_exams !== 1 ? 's' : ''}</span>
               </div>
               
-              {topic.exam_categories && topic.exam_categories.length > 0 && (
+              {/* Clickable Exam Names */}
+              {topic.exam_details && topic.exam_details.length > 0 && (
                 <div className="flex flex-wrap gap-1">
-                  {topic.exam_categories.map((cat, idx) => (
-                    <Badge 
-                      key={idx} 
-                      variant="outline" 
-                      className="text-[9px] px-1.5 py-0 h-4 bg-slate-50 text-slate-500 border border-slate-200"
+                  {topic.exam_details.map((exam) => (
+                    <button
+                      key={exam.id}
+                      onClick={() => handleExamClick(exam.id, exam.exam_title)}
+                      className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
+                      title={`Click to manage questions in "${exam.exam_title}"`}
                     >
-                      {cat}
-                    </Badge>
+                      <span className="font-semibold text-blue-700 group-hover:text-blue-800">{exam.exam_title}</span>
+                      {exam.category_name && (
+                        <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
+                          {exam.category_name}
+                        </span>
+                      )}
+                    </button>
                   ))}
                 </div>
               )}
