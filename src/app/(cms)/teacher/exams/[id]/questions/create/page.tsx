@@ -9,8 +9,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye } from "lucide-react";
 
 export default function TeacherCreateExamQuestionPage() {
     const router = useRouter();
@@ -23,10 +37,11 @@ export default function TeacherCreateExamQuestionPage() {
     const [saving, setSaving] = useState(false);
     const [exam, setExam] = useState<Exam | null>(null);
     const [topics, setTopics] = useState<Topic[]>([]);
+    const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
 
     // Settings (Persistent for Rapid Encoding)
     const [topicName, setTopicName] = useState("");
-    const [questionType, setQuestionType] = useState<"multiple_choice" | "true_false" | "essay" | "matching">("multiple_choice");
+    const [questionType, setQuestionType] = useState<"multiple_choice" | "true_false" | "essay" | "matching" | "blank">("multiple_choice");
     const [points, setPoints] = useState<number>(1);
 
     // Question Specific Data (Cleared after saving)
@@ -63,14 +78,25 @@ export default function TeacherCreateExamQuestionPage() {
         }
     }, [examId, router]);
 
-    // Handle switching to True/False options explicitly
+    // Handle switching question types
     useEffect(() => {
         if (questionType === "true_false") {
             setOptions([
                 { id: 1 as any, option_text: "True", is_correct: false },
                 { id: 2 as any, option_text: "False", is_correct: false },
             ]);
+        } else if (questionType === "blank") {
+            setOptions([
+                { id: 1 as any, option_text: "", is_correct: false },
+            ]);
         } else if (questionType === "multiple_choice" && options.length === 2 && options[0].option_text === "True") {
+            setOptions([
+                { id: 1 as any, option_text: "", is_correct: false },
+                { id: 2 as any, option_text: "", is_correct: false },
+                { id: 3 as any, option_text: "", is_correct: false },
+                { id: 4 as any, option_text: "", is_correct: false },
+            ]);
+        } else if (questionType === "matching") {
             setOptions([
                 { id: 1 as any, option_text: "", is_correct: false },
                 { id: 2 as any, option_text: "", is_correct: false },
@@ -174,8 +200,27 @@ export default function TeacherCreateExamQuestionPage() {
                 toast.error("Please fill in and select the correct answer");
                 return false;
             }
+        } else if (questionType === "blank") {
+            const hasCorrectOption = options.some((o) => o.option_text && o.option_text.trim());
+            if (!hasCorrectOption) {
+                toast.error("Please provide the correct answer for the blank");
+                return false;
+            }
         }
         return true;
+    };
+
+    const validateFormForPreview = (): boolean => {
+        if (!questionText.trim()) {
+            toast.error("Please enter question text to preview");
+            return false;
+        }
+        return true;
+    };
+
+    const handlePreview = () => {
+        if (!validateFormForPreview()) return;
+        setIsPreviewDialogOpen(true);
     };
 
     const resetFormFields = () => {
@@ -187,6 +232,17 @@ export default function TeacherCreateExamQuestionPage() {
             setOptions([
                 { id: Date.now() as any, option_text: "True", is_correct: false },
                 { id: (Date.now() + 1) as any, option_text: "False", is_correct: false },
+            ]);
+        } else if (questionType === "blank") {
+            setOptions([
+                { id: Date.now() as any, option_text: "", is_correct: false },
+            ]);
+        } else if (questionType === "matching") {
+            setOptions([
+                { id: Date.now() as any, option_text: "", is_correct: false },
+                { id: (Date.now() + 1) as any, option_text: "", is_correct: false },
+                { id: (Date.now() + 2) as any, option_text: "", is_correct: false },
+                { id: (Date.now() + 3) as any, option_text: "", is_correct: false },
             ]);
         } else {
             setOptions([
@@ -202,14 +258,14 @@ export default function TeacherCreateExamQuestionPage() {
         e.preventDefault();
         if (!validateForm()) return;
         if (!user) {
-            toast.error("Authentication required");
+            toast.error("User not authenticated");
             return;
         }
 
         try {
             setSaving(true);
 
-            // 0. Auto-resolve or Auto-create Topic
+            // 0. Auto-resolve Topic (no auto-creation due to API limitations)
             const finalTopicName = topicName.trim();
             let resolvedTopicId = 0;
 
@@ -221,16 +277,10 @@ export default function TeacherCreateExamQuestionPage() {
             if (existingTopic) {
                 resolvedTopicId = existingTopic.id;
             } else {
-                // Create new topic on the fly!
-                const newTopic = await topicApi.create({
-                    name: finalTopicName,
-                    topic_name: finalTopicName,
-                    category_id: exam?.category_id || 1, // Fallback to 1 if missing for some reason
-                    difficulty: "medium", // Default
-                    is_active: true
-                });
-                resolvedTopicId = newTopic.id;
-                setTopics([...topics, newTopic]);
+                // Cannot auto-create topics due to API limitations
+                toast.error(`Topic "${finalTopicName}" not found. Please create this topic first from the admin panel, or select an existing topic.`);
+                setSaving(false);
+                return;
             }
 
             // 1. Create Question
@@ -346,7 +396,9 @@ export default function TeacherCreateExamQuestionPage() {
                                 </div>
 
                                 {/* ANSWER OPTIONS (Required part) */}
-                                {(questionType === "multiple_choice" || questionType === "true_false" || questionType === "matching") && (
+                                
+                                {/* Multiple Choice & True/False */}
+                                {(questionType === "multiple_choice" || questionType === "true_false") && (
                                     <div className="space-y-3 pt-4 border-t border-slate-100">
                                         <div className="flex items-center justify-between">
                                             <Label className="text-sm font-semibold flex items-center gap-2">
@@ -360,23 +412,19 @@ export default function TeacherCreateExamQuestionPage() {
                                         </div>
 
                                         <p className="text-xs text-slate-500 mb-2">
-                                            {questionType === "matching"
-                                                ? "Enter matching pair formats (optional ones can be left blank)."
-                                                : "Type an answer and select its radio button to mark it correct."}
+                                            Type an answer and select its radio button to mark it correct.
                                         </p>
 
                                         <div className="space-y-3">
                                             {options.map((option, index) => (
                                                 <div key={option.id} className="flex items-center gap-3 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
-                                                    {questionType !== "matching" && (
-                                                        <button
-                                                            type="button"
-                                                            className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-blue-400"}`}
-                                                            onClick={() => setCorrectOption(option.id as number)}
-                                                        >
-                                                            {option.is_correct && <div className="h-2.5 w-2.5 rounded-full bg-white" />}
-                                                        </button>
-                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-blue-400"}`}
+                                                        onClick={() => setCorrectOption(option.id as number)}
+                                                    >
+                                                        {option.is_correct && <div className="h-2.5 w-2.5 rounded-full bg-white" />}
+                                                    </button>
 
                                                     <Input
                                                         placeholder={questionType === "true_false" ? option.option_text : `Option ${index + 1} text...`}
@@ -391,7 +439,7 @@ export default function TeacherCreateExamQuestionPage() {
                                                     />
 
                                                     {questionType !== "true_false" && (
-                                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(option.id as number)} disabled={options.length <= 1} className="text-slate-400 hover:text-red-500">
+                                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(option.id as number)} disabled={options.length <= 2} className="text-slate-400 hover:text-red-500">
                                                             <Trash2 className="h-4 w-4" />
                                                         </Button>
                                                     )}
@@ -401,17 +449,124 @@ export default function TeacherCreateExamQuestionPage() {
                                     </div>
                                 )}
 
+                                {/* Fill in the Blank */}
+                                {questionType === "blank" && (
+                                    <div className="space-y-3 pt-4 border-t border-slate-100">
+                                        <Label className="text-sm font-semibold flex items-center gap-2">
+                                            2. Correct Answer *
+                                        </Label>
+
+                                        <p className="text-xs text-slate-500 mb-2">
+                                            Enter the correct answer for the blank. Use _______ in the question text to indicate where the blank should appear.
+                                        </p>
+
+                                        <div className="flex items-center gap-3 bg-blue-50/50 p-3 rounded-lg border border-blue-200">
+                                            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-500 border-blue-500">
+                                                <div className="h-2.5 w-2.5 rounded-full bg-white" />
+                                            </div>
+                                            <Input
+                                                placeholder="Enter the correct answer..."
+                                                value={options[0]?.option_text || ""}
+                                                onChange={(e) => {
+                                                    const newOptions = options.map((opt, index) => 
+                                                        index === 0 ? { ...opt, option_text: e.target.value, is_correct: true } : opt
+                                                    );
+                                                    setOptions(newOptions);
+                                                }}
+                                                className="flex-1 border-blue-200 bg-blue-50/30"
+                                            />
+                                        </div>
+
+                                        <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                                            <p className="text-xs text-amber-800">
+                                                <strong>Example:</strong> "The capital of France is _______" and the answer would be "Paris"
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Matching */}
+                                {questionType === "matching" && (
+                                    <div className="space-y-3 pt-4 border-t border-slate-100">
+                                        <div className="flex items-center justify-between">
+                                            <Label className="text-sm font-semibold flex items-center gap-2">
+                                                2. Matching Pairs *
+                                            </Label>
+                                            <Button type="button" variant="outline" size="sm" onClick={addOption} className="h-8 text-xs bg-white hover:bg-slate-50">
+                                                <Plus className="h-3 w-3 mr-1" /> Add Pair
+                                            </Button>
+                                        </div>
+
+                                        <p className="text-xs text-slate-500 mb-2">
+                                            Enter matching pairs in the format: "Item A = Item B" (e.g., "Paris = France")
+                                        </p>
+
+                                        <div className="space-y-3">
+                                            {options.map((option, index) => (
+                                                <div key={option.id} className="flex items-center gap-3 bg-purple-50/50 p-3 rounded-lg border border-purple-200">
+                                                    <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 border-purple-300">
+                                                        <span className="text-xs font-medium text-purple-600">{index + 1}</span>
+                                                    </div>
+
+                                                    <Input
+                                                        placeholder={`Pair ${index + 1}: Left item = Right item`}
+                                                        value={option.option_text}
+                                                        onChange={(e) => {
+                                                            const newOptions = options.map((opt) => opt.id === option.id ? { ...opt, option_text: e.target.value } : opt);
+                                                            setOptions(newOptions);
+                                                        }}
+                                                        className="flex-1 border-purple-200 bg-purple-50/30"
+                                                    />
+
+                                                    <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(option.id as number)} disabled={options.length <= 2} className="text-slate-400 hover:text-red-500">
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                                            <p className="text-xs text-purple-800">
+                                                <strong>Format:</strong> Use "=" to separate left and right items. Example: "Capital = Paris" or "2+2 = 4"
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* Essay */}
+                                {questionType === "essay" && (
+                                    <div className="space-y-3 pt-4 border-t border-slate-100">
+                                        <Label className="text-sm font-semibold flex items-center gap-2">
+                                            2. Essay Settings
+                                        </Label>
+
+                                        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                                            <p className="text-sm text-green-800 mb-2">
+                                                <strong>Essay Question:</strong> Students will provide written answers.
+                                            </p>
+                                            <p className="text-xs text-green-700">
+                                                No answer options needed. Students will type their response during the exam.
+                                            </p>
+                                        </div>
+                                    </div>
+                                )}
+
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
                                     <div className="space-y-2">
                                         <Label htmlFor="topic" className="text-sm font-semibold">3. Topic *</Label>
-                                        <Input
-                                            id="topic"
-                                            placeholder="e.g. Mathematics"
-                                            value={topicName}
-                                            onChange={(e) => setTopicName(e.target.value)}
-                                            className="h-10 border-blue-200 focus-visible:ring-blue-500"
-                                        />
-                                        <p className="text-[10px] text-slate-500">Auto-created if new. Auto-saves for next question.</p>
+                                        <Select value={topicName} onValueChange={setTopicName}>
+                                            <SelectTrigger className="h-10 border-blue-200 focus-visible:ring-blue-500">
+                                                <SelectValue placeholder="Select a topic..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {topics.map((topic) => (
+                                                    <SelectItem key={topic.id} value={topic.name || topic.topic_name || ''}>
+                                                        {topic.name || topic.topic_name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-[10px] text-slate-500">Select from existing topics. Auto-saves for next question.</p>
                                     </div>
                                 </div>
 
@@ -454,6 +609,7 @@ export default function TeacherCreateExamQuestionPage() {
                                         >
                                             <option value="multiple_choice">Multiple Choice</option>
                                             <option value="true_false">True / False</option>
+                                            <option value="blank">Fill in the Blank</option>
                                             <option value="matching">Matching</option>
                                             <option value="essay">Essay</option>
                                         </select>
@@ -510,6 +666,15 @@ export default function TeacherCreateExamQuestionPage() {
                             </CardHeader>
                             <CardContent className="pt-4 space-y-3">
                                 <Button
+                                    className="w-full bg-blue-600 hover:bg-blue-700"
+                                    variant="outline"
+                                    disabled={saving}
+                                    onClick={handlePreview}
+                                >
+                                    <Eye className="mr-2 h-4 w-4" />
+                                    Preview Question
+                                </Button>
+                                <Button
                                     className="w-full bg-green-600 hover:bg-green-700"
                                     disabled={saving}
                                     onClick={(e) => handleSubmit(e, false)}
@@ -538,6 +703,183 @@ export default function TeacherCreateExamQuestionPage() {
                     </div>
                 </div>
             </form>
+
+            {/* Preview Dialog */}
+            <Dialog open={isPreviewDialogOpen} onOpenChange={setIsPreviewDialogOpen}>
+                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Eye className="h-5 w-5" />
+                            Question Preview
+                        </DialogTitle>
+                        <DialogDescription>
+                            Review how your question will appear to students
+                        </DialogDescription>
+                    </DialogHeader>
+                    
+                    <div className="space-y-6">
+                        {/* Question Header */}
+                        <div className="border-b pb-4">
+                            <div className="flex items-center gap-2 text-sm text-slate-500 mb-2">
+                                <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium">
+                                    {questionType.replace('_', ' ').toUpperCase()}
+                                </span>
+                                <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
+                                    {points} {points === 1 ? 'Point' : 'Points'}
+                                </span>
+                                {topicName && (
+                                    <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+                                        Topic: {topicName}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Question Text */}
+                        <div className="space-y-3">
+                            <h3 className="font-semibold text-lg">Question:</h3>
+                            <div className="p-4 bg-slate-50 rounded-lg border">
+                                <p className="text-base whitespace-pre-wrap">{questionText || "No question text provided"}</p>
+                                {imagePreview && (
+                                    <div className="mt-3">
+                                        <img 
+                                            src={imagePreview} 
+                                            alt="Question image" 
+                                            className="max-w-full h-auto rounded border"
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Answer Options */}
+                        {(questionType === "multiple_choice" || questionType === "true_false") && (
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-lg">Answer Options:</h3>
+                                <div className="space-y-2">
+                                    {options.filter(o => o.option_text && o.option_text.trim()).map((option, index) => (
+                                        <div 
+                                            key={option.id} 
+                                            className={`p-3 rounded-lg border flex items-center gap-3 ${
+                                                option.is_correct 
+                                                    ? 'bg-green-50 border-green-200' 
+                                                    : 'bg-white border-slate-200'
+                                            }`}
+                                        >
+                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                                                option.is_correct 
+                                                    ? 'bg-green-500 border-green-500' 
+                                                    : 'border-slate-300'
+                                            }`}>
+                                                {option.is_correct && (
+                                                    <div className="w-2 h-2 rounded-full bg-white" />
+                                                )}
+                                            </div>
+                                            <span className={`flex-1 ${
+                                                option.is_correct ? 'font-medium text-green-800' : 'text-slate-700'
+                                            }`}>
+                                                {String.fromCharCode(65 + index)}. {option.option_text}
+                                            </span>
+                                            {option.is_correct && (
+                                                <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
+                                                    Correct Answer
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Fill in the Blank */}
+                        {questionType === "blank" && (
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-lg">Answer:</h3>
+                                <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                                    <p className="text-blue-800 font-medium">
+                                        Answer: {options[0]?.option_text || "No answer provided"}
+                                    </p>
+                                </div>
+                                {options[0]?.option_text && (
+                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                                        <p className="text-xs text-amber-800">
+                                            <strong>Preview:</strong> "{questionText.replace(/_______/g, `<span class="font-bold text-blue-600">${options[0].option_text}</span>`)}"
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Matching */}
+                        {questionType === "matching" && (
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-lg">Matching Pairs:</h3>
+                                <div className="space-y-2">
+                                    {options.filter(o => o.option_text && o.option_text.trim()).map((option, index) => {
+                                        const [left, right] = option.option_text.split('=', 2);
+                                        return (
+                                            <div key={option.id} className="p-3 bg-purple-50 rounded-lg border border-purple-200">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-6 h-6 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-medium">
+                                                        {index + 1}
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <span className="font-medium text-purple-800">{left?.trim()}</span>
+                                                        <span className="mx-2 text-purple-600">=</span>
+                                                        <span className="text-purple-700">{right?.trim()}</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Essay Type */}
+                        {questionType === "essay" && (
+                            <div className="space-y-3">
+                                <h3 className="font-semibold text-lg">Answer:</h3>
+                                <div className="p-4 bg-slate-50 rounded-lg border">
+                                    <p className="text-slate-500 italic">Student will provide a written answer...</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Explanation */}
+                        {explanation && (
+                            <div className="space-y-3 border-t pt-4">
+                                <h3 className="font-semibold text-lg">Explanation:</h3>
+                                <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                                    <p className="text-sm whitespace-pre-wrap">{explanation}</p>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Missing Fields Warning */}
+                        {!topicName.trim() || !explanation.trim() || (
+                            questionType !== "essay" && 
+                            questionType !== "blank" &&
+                            !options.some(o => o.is_correct && o.option_text && o.option_text.trim())
+                        ) || (
+                            questionType === "blank" &&
+                            !options.some(o => o.option_text && o.option_text.trim())
+                        ) ? (
+                            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                <p className="text-sm text-yellow-800">
+                                    <strong>Note:</strong> Some required fields are missing. Complete all fields before saving.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                                <p className="text-sm text-green-800">
+                                    <strong>Ready to save!</strong> This question looks complete.
+                                </p>
+                            </div>
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
