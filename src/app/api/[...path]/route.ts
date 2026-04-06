@@ -9,7 +9,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
   admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics'],
-  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch'], // Added exam-questions permissions
+  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
 };
