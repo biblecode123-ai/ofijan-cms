@@ -26,7 +26,7 @@ import {
     Upload,
     FileQuestion,
 } from "lucide-react";
-import { teacherApi, examApi, type Exam, type Student } from "@/lib/api";
+import { teacherApi, examApi, type Exam } from "@/lib/api";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
 

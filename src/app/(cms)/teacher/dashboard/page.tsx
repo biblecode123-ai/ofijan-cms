@@ -71,11 +71,12 @@ export default function TeacherDashboard() {
         password: "",
         total_time: 60,
     });
-    const [questionForm, setQuestionForm] = useState<QuestionFormData>({
+    const [questionForm, setQuestionForm] = useState<QuestionFormData & { topic_name?: string }>({
         question_text: "",
         question_type: "multiple_choice",
         exam_id: 0,
         topic_id: 0,
+        topic_name: "",
         explanation: "",
         answer: "",
         points: 1,
@@ -329,46 +330,81 @@ export default function TeacherDashboard() {
     const handleQuestionSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!questionForm.question_text || !questionForm.exam_id) {
-            toast.error("Please fill in all required fields");
+        // Validate required fields
+        if (!questionForm.question_text.trim()) {
+            toast.error("Please enter question text");
             return;
         }
-
-        if (!questionForm.topic_id) {
-            toast.error("Please select a topic for this question");
+        if (!questionForm.question_type) {
+            toast.error("Please select question type");
             return;
         }
-
-        if (!questionForm.answer?.trim()) {
-            toast.error("Please provide an answer for this question");
+        if (!questionForm.exam_id) {
+            toast.error("Please select an exam");
             return;
         }
-
-        if (questionForm.points <= 0) {
-            toast.error("Points must be at least 1");
+        if (!questionForm.answer.trim()) {
+            toast.error("Please enter an answer");
             return;
         }
 
         try {
             setLoading(true);
+            
+            // Handle topic creation/selection
+            let topicId = questionForm.topic_id;
+            
+            // If topic name is provided, try to create or find the topic
+            if (questionForm.topic_name && questionForm.topic_name.trim()) {
+                try {
+                    const topicRes = await topicApi.create({ 
+                        topic_name: questionForm.topic_name.trim(),
+                        category_id: 1 // Default category, can be made configurable
+                    });
+                    topicId = topicRes.id;
+                    console.log(`[Teacher Dashboard] Created topic: ${questionForm.topic_name} with ID: ${topicId}`);
+                } catch (topicError: any) {
+                    console.error("[Teacher Dashboard] Topic creation failed:", topicError);
+                    toast.error(`Failed to create topic: ${topicError.message || 'Unknown error'}`);
+                    return;
+                }
+            }
+
             const questionData = {
                 question_text: questionForm.question_text,
                 question_type: questionForm.question_type,
-                topic_id: questionForm.topic_id,
+                topic_id: topicId,
                 explanation: questionForm.explanation,
                 answer: questionForm.answer,
                 points: questionForm.points,
+                exam_id: questionForm.exam_id,
             };
 
-            // Use teacher-specific endpoint to add questions to exam
-            const payload = { questions: [questionData] };
-            const res = await teacherApi.addQuestionsToExam(questionForm.exam_id, payload);
+            console.log("[Teacher Dashboard] Creating question with data:", questionData);
+            console.log("[Teacher Dashboard] Validation check:", {
+                hasTopicId: !!topicId,
+                topicIdValue: topicId,
+                hasExamId: !!questionForm.exam_id,
+                examIdValue: questionForm.exam_id,
+                topicName: questionForm.topic_name
+            });
+
+            // Additional validation before API call
+            if (!questionForm.exam_id || questionForm.exam_id === 0) {
+                throw new Error("Please select an exam before creating the question");
+            }
+
+            // Create the question using the teacher-specific API
+            await teacherApi.addQuestionsToExam(questionForm.exam_id, { questions: [questionData] });
             toast.success("Question created successfully!");
+            
+            // Reset form
             setQuestionForm({
                 question_text: "",
                 question_type: "multiple_choice",
                 exam_id: 0,
                 topic_id: 0,
+                topic_name: "",
                 explanation: "",
                 answer: "",
                 points: 1,
@@ -620,16 +656,29 @@ export default function TeacherDashboard() {
                             if (row.topic_name) {
                                 // Try to create or use existing topic
                                 try {
-                                    const topicRes = await topicApi.create({ topic_name: row.topic_name });
+                                    const topicRes = await topicApi.create({ 
+                                        topic_name: row.topic_name,
+                                        category_id: 1 // Default category
+                                    });
                                     questionData.topic_id = topicRes.id;
-                                } catch (topicError) {
-                                    // If topic creation fails, we'll try to find it or use a default
-                                    console.log("Topic creation failed, continuing without topic");
+                                    console.log(`[Excel Upload] Created topic: ${row.topic_name} with ID: ${topicRes.id}`);
+                                } catch (topicError: any) {
+                                    console.error("[Excel Upload] Topic creation failed:", topicError);
+                                    // Continue without topic if creation fails
+                                    questionData.topic_id = 0;
                                 }
+                            } else {
+                                // No topic provided, set to 0
+                                questionData.topic_id = 0;
                             }
 
-            // Create the question - use create method and associate with exam
-                            await questionApi.create({...questionData, exam_id: examId});
+            // Validate required fields before creating question
+            if (!examId || examId === 0) {
+                                throw new Error("Exam ID is required for question creation");
+                            }
+
+            // Create the question using the teacher-specific API
+                            await teacherApi.addQuestionsToExam(examId, { questions: [questionData] });
                             results.created++;
                             
                         } catch (error: any) {
@@ -1046,10 +1095,10 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                                             id="topic_id"
                                             type="text"
                                             placeholder="Enter topic name..."
-                                            value={questionForm.topic_id ? String(questionForm.topic_id) : ""}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, topic_id: e.target.value ? parseInt(e.target.value) || 0 : 0 })}
+                                            value={questionForm.topic_name || ""}
+                                            onChange={(e) => setQuestionForm({ ...questionForm, topic_name: e.target.value })}
                                         />
-                                        <p className="text-xs text-slate-500 mt-1">Enter a topic name or number</p>
+                                        <p className="text-xs text-slate-500 mt-1">Enter topic name (will be created if doesn't exist)</p>
                                     </div>
                                 </div>
                                 <div>

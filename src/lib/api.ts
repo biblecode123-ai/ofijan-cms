@@ -882,6 +882,7 @@ export interface Exam {
   passing_score?: number;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
+  total_questions?: number; // Dynamically returned from API
 }
 
 export interface ExamQuestionReference {
