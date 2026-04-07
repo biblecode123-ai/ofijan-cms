@@ -30,6 +30,7 @@ export default function RootLayout({
               (function() {
                 try {
                   if (typeof window !== 'undefined') {
+                    // Patch matchMedia
                     if (!window.matchMedia) {
                       window.matchMedia = function(query) {
                         return {
@@ -46,8 +47,30 @@ export default function RootLayout({
                     } else {
                       var originalMatchMedia = window.matchMedia;
                       window.matchMedia = function(query) {
-                        var mql = originalMatchMedia(query);
-                        if (!mql) {
+                        try {
+                          var mql = originalMatchMedia(query);
+                          if (!mql) {
+                            return {
+                              matches: false,
+                              media: query,
+                              onchange: null,
+                              addListener: function() {},
+                              removeListener: function() {},
+                              addEventListener: function() {},
+                              removeEventListener: function() {},
+                              dispatchEvent: function() { return false; },
+                            };
+                          }
+                          if (!mql.addListener) {
+                            mql.addListener = function(listener) { 
+                              if (mql.addEventListener) mql.addEventListener("change", listener); 
+                            };
+                            mql.removeListener = function(listener) { 
+                              if (mql.removeEventListener) mql.removeEventListener("change", listener); 
+                            };
+                          }
+                          return mql;
+                        } catch(e) {
                           return {
                             matches: false,
                             media: query,
@@ -59,16 +82,33 @@ export default function RootLayout({
                             dispatchEvent: function() { return false; },
                           };
                         }
-                        if (!mql.addListener) {
-                          mql.addListener = function(listener) { mql.addEventListener("change", listener); };
-                          mql.removeListener = function(listener) { mql.removeEventListener("change", listener); };
-                        }
-                        return mql;
                       };
                     }
-                    console.log("[Polyfill] matchMedia/addListener early-patched");
+                    
+                    // Patch chrome.runtime for extensions
+                    if (typeof chrome === 'undefined') {
+                      window.chrome = {};
+                    }
+                    if (!chrome.runtime) {
+                      chrome.runtime = {
+                        onMessage: { addListener: function() {}, removeListener: function() {} },
+                        onConnect: { addListener: function() {}, removeListener: function() {} },
+                        sendMessage: function() {},
+                        connect: function() { return { disconnect: function() {}, onMessage: { addListener: function() {} } }; }
+                      };
+                    } else {
+                      if (!chrome.runtime.onMessage) chrome.runtime.onMessage = { addListener: function() {}, removeListener: function() {} };
+                      if (!chrome.runtime.onConnect) chrome.runtime.onConnect = { addListener: function() {}, removeListener: function() {} };
+                    }
+                    
+                    // Patch browser API for Firefox extensions
+                    if (typeof browser === 'undefined') {
+                      window.browser = chrome;
+                    }
+                    
+                    console.log("[Polyfill] APIs patched for browser compatibility");
                   }
-                } catch(e) { console.error("[Polyfill] early-patch failed", e); }
+                } catch(e) { console.error("[Polyfill] patch failed", e); }
               })();
             `
           }}

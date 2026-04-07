@@ -4,9 +4,6 @@ import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
     Plus,
@@ -19,22 +16,12 @@ import {
     Settings,
     Loader2,
     ArrowLeft,
-    CheckCircle,
-    AlertCircle,
     FileQuestion,
     FileSpreadsheet,
     Upload,
     X,
 } from "lucide-react";
 import { teacherApi, categoryApi, questionApi, topicApi, examApi } from "@/lib/api";
-
-interface ExamFormData {
-    exam_title: string;
-    description?: string;
-    category_id: number;
-    password?: string;
-    total_time: number;
-}
 
 interface QuestionFormData {
     question_text: string;
@@ -63,16 +50,8 @@ export default function TeacherDashboard() {
         recent_exams: []
     });
     const [loading, setLoading] = useState(true);
-    const [showExamForm, setShowExamForm] = useState(false);
     const [showQuestionForm, setShowQuestionForm] = useState(false);
     const [categories, setCategories] = useState<any[]>([]);
-    const [examForm, setExamForm] = useState<ExamFormData>({
-        exam_title: "",
-        description: "",
-        category_id: 0,
-        password: "",
-        total_time: 60,
-    });
     const [showQuestionOptions, setShowQuestionOptions] = useState(false);
     const [selectedExamForQuestions, setSelectedExamForQuestions] = useState<any>(null);
     const [excelFile, setExcelFile] = useState<File | null>(null);
@@ -736,7 +715,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                 </div>
                 <div className="flex gap-2">
                     <Button
-                        onClick={() => setShowExamForm(true)}
+                        onClick={() => window.location.href = "/teacher/exams/create"}
                         className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md"
                     >
                         <Plus className="h-4 w-4 mr-2" />
@@ -866,7 +845,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                             <p className="font-semibold">No exams created yet</p>
                             <p className="text-sm mb-4">Create your first exam to start adding questions</p>
                             <Button
-                                onClick={() => setShowExamForm(true)}
+                                onClick={() => window.location.href = "/teacher/exams/create"}
                                 className="mt-2"
                             >
                                 <Plus className="h-4 w-4 mr-2" />
