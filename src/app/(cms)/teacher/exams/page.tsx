@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
 import {
     FileText,
     Plus,
@@ -42,17 +43,27 @@ export default function TeacherExamsPage() {
     async function fetchExams() {
         try {
             setLoading(true);
+            console.log('[Teacher Exams] Fetching teacher exams...');
             const res = await teacherApi.getExams(1, 50);
-            const list = res.data ?? res ?? [];
-            // Filter to only show exams created by this teacher
-            const teacherExams = Array.isArray(list) ? list.filter((exam: any) => {
-                // Only show exams that belong to the "real exam" category
-                const categoryName = exam.category?.name?.toLowerCase() || '';
-                return categoryName === 'real exam';
-            }) : [];
+            console.log('[Teacher Exams] API response:', res);
+            
+            // The backend /teacher/exams endpoint should already return only this teacher's exams
+            const list = res.data ?? res.exams ?? res ?? [];
+            const teacherExams = Array.isArray(list) ? list : [];
+            
+            console.log('[Teacher Exams] Teacher exams:', teacherExams);
             setExams(teacherExams);
-        } catch (err) {
-            console.error("Failed to fetch exams:", err);
+        } catch (err: any) {
+            console.error("[Teacher Exams] Failed to fetch exams:", err);
+            
+            // Handle 500 errors gracefully
+            if (err.message?.includes('500') || err.status === 500) {
+                console.warn('[Teacher Exams] Backend error, using empty array');
+                toast.error("Unable to load exams. Backend server may be experiencing issues.");
+            } else {
+                toast.error("Failed to load exams. Please try again.");
+            }
+            
             setExams([]);
         } finally {
             setLoading(false);
@@ -60,12 +71,24 @@ export default function TeacherExamsPage() {
     }
 
     async function handleDelete(id: number) {
-        if (!confirm("Are you sure you want to delete this exam?")) return;
+        if (!confirm("Are you sure you want to delete this exam? This action cannot be undone.")) return;
         try {
+            console.log(`[Teacher Exams] Deleting exam ${id}`);
             await teacherApi.deleteExam(id);
+            console.log(`[Teacher Exams] Exam ${id} deleted successfully`);
+            toast.success("Exam deleted successfully");
             setExams((prev) => prev.filter((e) => e.id !== id));
-        } catch (err) {
-            console.error("Failed to delete exam:", err);
+        } catch (err: any) {
+            console.error("[Teacher Exams] Failed to delete exam:", err);
+            
+            // Handle 500 errors gracefully
+            if (err.message?.includes('500') || err.status === 500) {
+                toast.error("Unable to delete exam. Backend server may be experiencing issues.");
+            } else if (err.message?.includes("Unauthorized")) {
+                toast.error("You don't have permission to delete this exam.");
+            } else {
+                toast.error("Failed to delete exam. Please try again.");
+            }
         }
     }
 

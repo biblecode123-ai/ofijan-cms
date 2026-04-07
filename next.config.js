@@ -77,7 +77,7 @@ const nextConfig = {
   
   // Use environment-based backend rewrites (using same variables as Laravel backend)
   async rewrites() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.APP_URL || 'https://ofijan.barakaagroplc.com';
     
     return [
       {
