@@ -20,7 +20,12 @@ import {
     FileSpreadsheet,
     Upload,
     X,
+    AlertCircle,
+    CheckCircle,
 } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { teacherApi, categoryApi, questionApi, topicApi, examApi } from "@/lib/api";
 
 interface QuestionFormData {
@@ -58,6 +63,14 @@ export default function TeacherDashboard() {
     const [excelUploading, setExcelUploading] = useState(false);
     const [uploadResults, setUploadResults] = useState<any>(null);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [showExamForm, setShowExamForm] = useState(false);
+    const [examForm, setExamForm] = useState({
+        exam_title: "",
+        description: "",
+        category_id: 0,
+        password: "",
+        total_time: 60,
+    });
     const [questionForm, setQuestionForm] = useState<QuestionFormData>({
         question_text: "",
         question_type: "multiple_choice",

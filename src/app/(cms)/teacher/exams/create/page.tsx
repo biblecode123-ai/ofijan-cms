@@ -105,11 +105,15 @@ export default function TeacherCreateExamPage() {
             console.log('[Teacher Create Exam] Exam created successfully:', res);
             toast.success("Exam created successfully!");
             
+            // Safely resolve the ID from the response format
+            const resolvedExamId = res?.id || res?.exam?.id || res?.data?.id;
+            
             // Redirect to questions page
-            if (res?.id) {
-                window.location.href = `/teacher/exams/${res.id}/questions`;
+            if (resolvedExamId) {
+                window.location.href = `/teacher/exams/${resolvedExamId}/questions`;
             } else {
-                toast.error("Invalid response from server");
+                toast.warning("Exam created, but could not read ID to redirect.");
+                window.location.href = `/teacher/exams`;
             }
         } catch (err: any) {
             console.error("[Teacher Create Exam] Failed to create exam:", err);
