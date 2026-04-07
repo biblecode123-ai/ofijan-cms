@@ -63,14 +63,6 @@ export default function TeacherDashboard() {
     const [excelUploading, setExcelUploading] = useState(false);
     const [uploadResults, setUploadResults] = useState<any>(null);
     const [uploadProgress, setUploadProgress] = useState(0);
-    const [showExamForm, setShowExamForm] = useState(false);
-    const [examForm, setExamForm] = useState({
-        exam_title: "",
-        description: "",
-        category_id: 0,
-        password: "",
-        total_time: 60,
-    });
     const [questionForm, setQuestionForm] = useState<QuestionFormData & { topic_name?: string }>({
         question_text: "",
         question_type: "multiple_choice",
@@ -231,99 +223,15 @@ export default function TeacherDashboard() {
             setCategories(realExamCategories);
             
             // Set Real Exam category as default if available
-            if (realExamCategories.length > 0 && examForm.category_id === 0) {
-                setExamForm(prev => ({ ...prev, category_id: realExamCategories[0].id }));
+            if (realExamCategories.length > 0) {
+                console.log("Setting default Real Exam category:", realExamCategories[0]);
+            } else {
+                console.warn("No Real Exam category found - teacher may need to contact admin");
             }
         } catch (error: any) {
             console.error("Failed to fetch categories:", error);
             // Silently fail and set empty categories - the UI will show "Real Exam (Default)"
             setCategories([]);
-        }
-    };
-
-    const handleExamSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-
-        // Check if we have the Real Exam category ID, otherwise try to get it from the categories array
-        let realExamCategoryId = examForm.category_id;
-        if ((!realExamCategoryId || realExamCategoryId === 0) && categories.length > 0) {
-            realExamCategoryId = categories[0].id;
-        }
-        
-        // Log for debugging
-        console.log("Exam submission values:", {
-            exam_title: examForm.exam_title,
-            category_id: realExamCategoryId,
-            total_time: examForm.total_time,
-            categories_loaded: categories.length,
-            form_category_id: examForm.category_id
-        });
-        
-        if (!examForm.exam_title || !realExamCategoryId || realExamCategoryId === 0 || !examForm.total_time) {
-            toast.error("Please fill in all required fields (including category)");
-            console.log("Missing fields:", {
-                exam_title: examForm.exam_title,
-                category_id: realExamCategoryId,
-                total_time: examForm.total_time
-            });
-            return;
-        }
-
-        if (examForm.total_time < 1) {
-            toast.error("Total time must be at least 1 minute");
-            return;
-        }
-
-        // Verify that selected category is Real Exam (same as admin logic)
-        const selectedCategory = categories.find((c: any) => c.id === realExamCategoryId);
-        if (!selectedCategory) {
-            toast.error("Please select a valid category");
-            return;
-        }
-
-        const categoryName = selectedCategory?.name || selectedCategory?.category_name || "";
-        if (categoryName.toLowerCase() !== "real exam") {
-            toast.error("Teachers can only create Real Exams");
-            return;
-        }
-
-        if (categoryName.toLowerCase() === "real exam" && !examForm.password?.trim()) {
-            toast.error("Password is required for Real Exam category");
-            return;
-        }
-
-        try {
-            setLoading(true);
-            
-            const examData = {
-                exam_title: examForm.exam_title,
-                description: examForm.description,
-                category_id: realExamCategoryId,
-                password: examForm.password || undefined,
-                total_time: examForm.total_time,
-                questions: [],
-            };
-
-            const res = await examApi.create(examData);
-            toast.success("Exam created successfully!");
-            
-            // Reset form but keep Real Exam category as default
-            setExamForm({
-                exam_title: "",
-                description: "",
-                category_id: realExamCategoryId,
-                password: "",
-                total_time: 60,
-            });
-            setShowExamForm(false);
-            
-            // Refresh dashboard data
-            fetchDashboardData();
-        } catch (error: any) {
-            console.error("Failed to create exam:", error);
-            toast.error(error.message || "Failed to create exam");
-        } finally {
-            setLoading(false);
         }
     };
 
@@ -921,115 +829,6 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                     )}
                 </CardContent>
             </Card>
-
-            {/* Create Exam Modal */}
-            {showExamForm && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
-                        <div className="p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-xl font-bold text-slate-900">Create New Exam</h2>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => setShowExamForm(false)}
-                                >
-                                    <AlertCircle className="h-4 w-4" />
-                                </Button>
-                            </div>
-                            <form onSubmit={handleExamSubmit} className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <Label htmlFor="exam_title">Exam Title *</Label>
-                                        <Input
-                                            id="exam_title"
-                                            value={examForm.exam_title}
-                                            onChange={(e) => setExamForm({ ...examForm, exam_title: e.target.value })}
-                                            placeholder="e.g., Mathematics Final Exam"
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="category">Category</Label>
-                                        <select
-                                            id="category"
-                                            className="w-full p-2 border rounded-md bg-slate-100"
-                                            value={examForm.category_id}
-                                            onChange={(e) => setExamForm({ ...examForm, category_id: parseInt(e.target.value) })}
-                                            disabled={categories.length === 1}
-                                        >
-                                            {categories.length === 0 ? (
-                                                <option value="0">Real Exam (Default)</option>
-                                            ) : categories.length === 1 ? (
-                                                <option value={categories[0].id}>
-                                                    {categories[0].name || categories[0].category_name}
-                                                </option>
-                                            ) : (
-                                                categories.map((cat: any) => (
-                                                    <option key={cat.id} value={cat.id}>
-                                                        {cat.name || cat.category_name}
-                                                        {cat.name?.toLowerCase() === 'real exam' ? ' (Default)' : ''}
-                                                    </option>
-                                                ))
-                                            )}
-                                        </select>
-                                        <p className="text-xs text-slate-500 mt-1">
-                                            Only "Real Exam" category is available for teachers
-                                        </p>
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label htmlFor="description">Description</Label>
-                                    <Textarea
-                                        id="description"
-                                        value={examForm.description}
-                                        onChange={(e) => setExamForm({ ...examForm, description: e.target.value })}
-                                        placeholder="Enter exam description..."
-                                        rows={3}
-                                    />
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <Label htmlFor="total_time">Total Time (minutes) *</Label>
-                                        <Input
-                                            id="total_time"
-                                            type="number"
-                                            min="1"
-                                            max="180"
-                                            value={examForm.total_time}
-                                            onChange={(e) => setExamForm({ ...examForm, total_time: parseInt(e.target.value) })}
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="password">Password</Label>
-                                        <Input
-                                            id="password"
-                                            type="password"
-                                            value={examForm.password}
-                                            onChange={(e) => setExamForm({ ...examForm, password: e.target.value })}
-                                            placeholder="Required for Real Exam category"
-                                        />
-                                    </div>
-                                </div>
-                                <div className="flex gap-2 pt-4">
-                                    <Button type="submit" disabled={loading} className="flex-1">
-                                        {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle className="h-4 w-4 mr-2" />}
-                                        {loading ? "Creating..." : "Create Exam"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setShowExamForm(false)}
-                                    >
-                                        Cancel
-                                    </Button>
-                                </div>
-                            </form>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Create Question Modal */}
             {showQuestionForm && (
