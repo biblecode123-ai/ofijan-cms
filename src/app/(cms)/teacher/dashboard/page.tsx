@@ -370,19 +370,23 @@ export default function TeacherDashboard() {
                 }
             }
 
-            const questionData = {
+            const questionData: any = {
                 question_text: questionForm.question_text,
                 question_type: questionForm.question_type,
-                topic_id: topicId,
                 explanation: questionForm.explanation,
                 answer: questionForm.answer,
                 points: questionForm.points,
-                exam_id: questionForm.exam_id,
+                exam_id: Number(questionForm.exam_id),
             };
+
+            // Only include topic_id if it's a valid value (> 0)
+            if (topicId && topicId > 0) {
+                questionData.topic_id = topicId;
+            }
 
             console.log("[Teacher Dashboard] Creating question with data:", questionData);
             console.log("[Teacher Dashboard] Validation check:", {
-                hasTopicId: !!topicId,
+                hasTopicId: !!(topicId && topicId > 0),
                 topicIdValue: topicId,
                 hasExamId: !!questionForm.exam_id,
                 examIdValue: questionForm.exam_id,
@@ -394,8 +398,8 @@ export default function TeacherDashboard() {
                 throw new Error("Please select an exam before creating the question");
             }
 
-            // Create the question using the teacher-specific API
-            await teacherApi.addQuestionsToExam(questionForm.exam_id, { questions: [questionData] });
+            // Create question using questionApi (includes exam_id in body)
+            await questionApi.create(questionData);
             toast.success("Question created successfully!");
             
             // Reset form
@@ -664,21 +668,21 @@ export default function TeacherDashboard() {
                                     console.log(`[Excel Upload] Created topic: ${row.topic_name} with ID: ${topicRes.id}`);
                                 } catch (topicError: any) {
                                     console.error("[Excel Upload] Topic creation failed:", topicError);
-                                    // Continue without topic if creation fails
-                                    questionData.topic_id = 0;
+                                    // Don't set topic_id if it fails - leave it undefined
                                 }
-                            } else {
-                                // No topic provided, set to 0
-                                questionData.topic_id = 0;
                             }
+                            // Note: We don't set topic_id if it fails since the backend validates it
 
             // Validate required fields before creating question
             if (!examId || examId === 0) {
                                 throw new Error("Exam ID is required for question creation");
                             }
 
-            // Create the question using the teacher-specific API
-                            await teacherApi.addQuestionsToExam(examId, { questions: [questionData] });
+                            // Add exam_id to the question data
+                            questionData.exam_id = Number(examId);
+
+                            // Create question using questionApi
+                            await questionApi.create(questionData);
                             results.created++;
                             
                         } catch (error: any) {
