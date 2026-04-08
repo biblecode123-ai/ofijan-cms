@@ -172,6 +172,9 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
   const [expandedCategory, setExpandedCategory] = useState<number | string | null>(null);
+  const [allUsers, setAllUsers] = useState<any[]>([]);
+  const [allExams, setAllExams] = useState<any[]>([]);
+  const [allCategories, setAllCategories] = useState<any[]>([]);
 
   // Close sidebar on outside click (mobile)
   useEffect(() => {
@@ -235,118 +238,65 @@ export default function AdminDashboard() {
           }),
         ]);
 
-        // Test backend connectivity first
-        let backendTest = false;
-        try {
-          console.log("🔄 Testing backend connectivity...");
-          const testResult = await categoryApi.test();
-          console.log("✅ Backend test result:", testResult);
-          backendTest = true;
-        } catch (testError: any) {
-          console.error("❌ Backend connectivity test failed:", testError);
-          
-          // Check if it's a 404 (endpoint not found) or other error
-          if (testError.status === 404) {
-            setError("Backend server is running but test endpoint not found - production server may need update");
-          } else if (testError.status >= 500) {
-            setError("Backend server error - please check server logs");
-          } else if (testError.name === 'TypeError' && testError.message.includes('fetch')) {
-            setError("Network error - unable to connect to production server");
-          } else {
-            setError(`Backend server error: ${testError.message || 'Unknown error'}`);
-          }
-        }
-
         // Fetch real category distribution data from backend
         let categoryDistributionResponse;
-        if (backendTest) {
-          try {
-            console.log("🔄 Fetching category distribution...");
-            categoryDistributionResponse = await categoryApi.getWithTopicsQuestions();
-            console.log("✅ Category distribution response:", categoryDistributionResponse);
-          } catch (categoryError: any) {
-            console.error("❌ Category distribution API error:", categoryError);
-            console.error("❌ Error details:", {
-              status: categoryError.status,
-              message: categoryError.message,
-              stack: categoryError.stack
-            });
-            
-            // If distribution endpoint fails, try fallback to basic categories
-            if (categoryError.status === 404) {
-              console.log("🔄 Distribution endpoint not found, trying fallback...");
-              try {
-                const basicCategories = await categoryApi.getAll();
-                console.log("✅ Basic categories loaded as fallback:", basicCategories);
-                categoryDistributionResponse = basicCategories.map((cat: any) => ({
-                  id: cat.id,
-                  name: cat.name,
-                  exam_count: 0, // Will be calculated later
-                  question_count: 0, // Will be calculated later
-                }));
-              } catch (fallbackError: any) {
-                console.error("❌ Fallback also failed:", fallbackError);
-                setError("Unable to load any category data from backend");
-              }
-            } else {
-              // Set specific error message based on error type
-              let errorMessage = "Failed to load category data";
-              if (categoryError.status === 401) {
-                errorMessage = "Authentication required - please log in again";
-              } else if (categoryError.status === 403) {
-                errorMessage = "Access denied - insufficient permissions";
-              } else if (categoryError.status >= 500) {
-                errorMessage = "Backend server error - please check server logs";
-              } else if (categoryError.name === 'TypeError' && categoryError.message.includes('fetch')) {
-                errorMessage = "Network error - check if backend server is running";
-              }
-              
-              setError(errorMessage);
-              categoryDistributionResponse = null;
-            }
-          }
+        try {
+          console.log("🔄 Fetching category distribution...");
+          categoryDistributionResponse = await categoryApi.getWithTopicsQuestions();
+          console.log("✅ Category distribution response:", categoryDistributionResponse);
+        } catch (categoryError: any) {
+          console.error("❌ Category distribution API error:", categoryError);
+          console.log("🔄 Trying fallback to basic categories...");
+          
+          // Always fallback to basic categories - use local variables from Promise.all
+          const basicCategories = Array.isArray(categoriesData) && categoriesData.length > 0 
+            ? categoriesData 
+            : [];
+          console.log("✅ Basic categories loaded as fallback:", basicCategories);
+          
+          // Map categories and calculate exam counts from fetched data
+          categoryDistributionResponse = basicCategories.map((cat: any) => ({
+            id: cat.id,
+            name: cat.name || cat.category_name,
+            exam_count: (Array.isArray(examsData) ? examsData : []).filter((e: any) => e.category_id === cat.id).length,
+            question_count: 0,
+          }));
+          console.log("✅ Category distribution with calculated exam counts:", categoryDistributionResponse);
         }
         
         // Extract data from response
-        const categoryDistribution = categoryDistributionResponse?.success 
-          ? categoryDistributionResponse.data 
-          : (Array.isArray(categoryDistributionResponse) ? categoryDistributionResponse : []);
+        const categoryDistribution = Array.isArray(categoryDistributionResponse) 
+          ? categoryDistributionResponse 
+          : [];
+        
+        console.log("✅ Final category distribution:", categoryDistribution);
+        setCategoryDistribution(categoryDistribution);
 
-        // If we used fallback data, calculate exam counts from the exams we already fetched
-        if (categoryDistribution.length > 0 && categoryDistribution.every((cat: any) => cat.exam_count === 0)) {
-          console.log("🔄 Calculating exam counts for fallback data...");
-          const enhancedDistribution = categoryDistribution.map((cat: any) => {
-            const categoryExams = exams.filter((exam: any) => exam.category_id === cat.id);
-            return {
-              ...cat,
-              exam_count: categoryExams.length,
-              question_count: 0, // Still 0 since we can't calculate questions without the proper endpoint
-            };
-          });
-          console.log("✅ Enhanced distribution with exam counts:", enhancedDistribution);
-          setCategoryDistribution(enhancedDistribution);
-        } else {
-          setCategoryDistribution(categoryDistribution);
-        }
+        // Handle wrapped responses properly for Laravel API format
+        const getData = (response: any) => {
+          if (!response) return null;
+          return (response as any).success === true ? (response as any).data : response;
+        };
 
-        // Backend returns data wrapped in a 'data' property for stats and detailed analytics
-        setDashboardData(dashboard);
+        setDashboardData(getData(dashboard));
 
-        // Handle potential wrapped response from Laravel/API
         if (stats) {
-          setStatsData((stats as any).success ? (stats as any).data : stats);
+          const statsData = getData(stats);
+          setStatsData(statsData);
         }
 
         if (detailed) {
-          setDetailedAnalytics((detailed as any).success ? (detailed as any).data : detailed);
+          setDetailedAnalytics(getData(detailed));
         }
 
         setRecentActivity((activityData || []) as any);
         setUsers(usersData || []);
+        setAllUsers(usersData || []);
         setExams(examsData || []);
+        setAllExams(examsData || []);
         setCategories(categoriesData || []);
+        setAllCategories(categoriesData || []);
         setQuestions(questionsData || []);
-        setCategoryDistribution(categoryDistribution);
         
         // Process topics data
         if (topicsResponse && (topicsResponse as any).topics) {
@@ -473,13 +423,14 @@ export default function AdminDashboard() {
     return result;
   };
 
-  // Get stats values
-  const totalStudents = dashboardData?.total_users || users.length || 1042; // Fallback to realistic total
-  const totalExams = dashboardData?.total_exams || exams.length || 86;
-  const activeExams = exams.filter((exam: any) => exam.is_active === true || exam.is_active === 1 || exam.is_active === '1').length || Math.floor(totalExams * 0.85);
-  const totalCategories = dashboardData?.total_categories || categories.length || 12;
-  const userGrowth = statsData?.total_users?.percentage || 12.5; // Realistic fallback
-  const examGrowth = statsData?.active_exams?.percentage || 8.2;
+  // Get stats values from API or calculate from fetched data
+  const totalStudents = dashboardData?.total_users ?? (allUsers.length > 0 ? allUsers.filter(u => u.role === "student").length : 0);
+  const totalExams = dashboardData?.total_exams ?? (Array.isArray(allExams) ? allExams.length : 0);
+  const activeExams = statsData?.active_exams?.count ?? (Array.isArray(allExams) ? allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length : 0);
+  const totalCategories = dashboardData?.total_categories ?? (Array.isArray(allCategories) ? allCategories.length : 0);
+  
+  const studentGrowth = statsData?.total_users?.percentage; 
+  const activeExamGrowth = statsData?.active_exams?.percentage;
 
   // Use real category distribution from backend endpoint; show error if API fails
   const getCategoryStats = () => {
@@ -492,6 +443,7 @@ export default function AdminDashboard() {
         exam_count: cat.exam_count || cat.exams_count || 0,
         question_count: cat.question_count || 0,
         topic_count: cat.topic_count || 0,
+        exams: cat.exams || [], // Include exams from distribution
       }));
     }
     
@@ -544,28 +496,26 @@ export default function AdminDashboard() {
         <KPICard
           title="Active Exams"
           value={activeExams.toLocaleString()}
-          change={examGrowth}
+          change={activeExamGrowth}
           icon={FileText}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
         />
         <KPICard
           title="Categories"
           value={totalCategories.toLocaleString()}
-          change={statsData?.total_questions?.percentage || 5.4}
           icon={Activity}
           gradient="bg-gradient-to-br from-[#F59E0B] to-[#D97706]"
         />
         <KPICard
           title="All Exams"
           value={totalExams.toLocaleString()}
-          change={examGrowth}
           icon={CheckCircle}
           gradient="bg-gradient-to-br from-[#EC4899] to-[#DB2777]"
         />
         <KPICard
           title="Total Students"
           value={totalStudents.toLocaleString()}
-          change={userGrowth}
+          change={studentGrowth}
           icon={Users}
           gradient="bg-gradient-to-br from-[#4F46E5] to-[#7C3AED]"
         />
@@ -737,14 +687,27 @@ export default function AdminDashboard() {
                           </Badge>
                         </td>
                       </tr>
-                      {expandedCategory === (cat.id || cat.name) && (
+                              {expandedCategory === (cat.id || cat.name) && (
                         <tr className="bg-slate-50/30">
                           <td colSpan={4} className="p-0">
                             <div className="px-12 py-4">
                               <h4 className="text-xs font-bold text-slate-500 uppercase mb-3 tracking-wider">Exams in Category</h4>
-                              {exams.filter((e: any) => e.category_id === cat.id).length > 0 ? (
+                              {cat.exams && cat.exams.length > 0 ? (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                  {exams.filter((e: any) => e.category_id === cat.id).map((exam: any) => (
+                                  {cat.exams.map((exam: any) => (
+                                    <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-white shadow-sm border border-slate-100 hover:border-primary/20 transition-colors">
+                                      <span className="text-sm font-medium text-slate-700 truncate mr-2" title={exam.title || exam.exam_name}>
+                                        {exam.title || exam.exam_name || `Exam #${exam.id}`}
+                                      </span>
+                                      <Badge variant="outline" className="text-[10px] whitespace-nowrap bg-slate-50">
+                                        {exam.question_count || exam.questions?.length || 0} Qs
+                                      </Badge>
+                                    </div>
+                                  ))}
+                                </div>
+                              ) : allExams.filter((e: any) => e.category_id === cat.id).length > 0 ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                  {allExams.filter((e: any) => e.category_id === cat.id).map((exam: any) => (
                                     <div key={exam.id} className="flex items-center justify-between p-3 rounded-lg bg-white shadow-sm border border-slate-100 hover:border-primary/20 transition-colors">
                                       <span className="text-sm font-medium text-slate-700 truncate mr-2" title={exam.title || exam.exam_name}>
                                         {exam.title || exam.exam_name || `Exam #${exam.id}`}

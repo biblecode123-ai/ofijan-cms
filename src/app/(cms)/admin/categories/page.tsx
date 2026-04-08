@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { Plus, Edit, Trash2, BookOpen, FileQuestion } from "lucide-react";
+import { Plus, BookOpen, FileQuestion } from "lucide-react";
 import { categoryApi, examApi, questionApi, ExamCategory } from "@/lib/api";
 
 // Enhanced interface for category with counts
@@ -255,19 +255,6 @@ export default function AdminCategoriesPage() {
     },
   ];
 
-  const actions = [
-    {
-      label: "Edit",
-      icon: Edit,
-      onClick: openEditDialog,
-    },
-    {
-      label: "Delete",
-      icon: Trash2,
-      onClick: openDeleteDialog,
-    },
-  ];
-
   return (
     <div className="space-y-6">
       <AdminDataTable
@@ -275,10 +262,11 @@ export default function AdminCategoriesPage() {
         description="Manage categories with real-time exam and question statistics."
         data={categories}
         columns={columns}
-        actions={actions}
         loading={loading}
         onSearch={handleSearch}
         onAdd={openCreateDialog}
+        onEdit={openEditDialog}
+        onDelete={openDeleteDialog}
         addLabel="Create Category"
         emptyMessage="No categories found. Create one to get started."
       />

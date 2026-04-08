@@ -1,54 +1,73 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const categoryDistribution = [
-  {
-    id: 1,
-    name: "Real Exam",
-    category_name: "Real Exam",
-    exam_count: 12,
-    question_count: 450,
-    topic_count: 25,
-    status: "active"
-  },
-  {
-    id: 2,
-    name: "Daily Quiz",
-    category_name: "Daily Quiz",
-    exam_count: 8,
-    question_count: 120,
-    topic_count: 15,
-    status: "active"
-  },
-  {
-    id: 3,
-    name: "Practice Test",
-    category_name: "Practice Test",
-    exam_count: 5,
-    question_count: 200,
-    topic_count: 10,
-    status: "active"
-  },
-  {
-    id: 4,
-    name: "Mock Exam",
-    category_name: "Mock Exam",
-    exam_count: 3,
-    question_count: 100,
-    topic_count: 8,
-    status: "inactive"
+const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
+
+async function fetchFromLaravel(endpoint: string) {
+  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const response = await fetch(url, {
+    headers: {
+      "Accept": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    },
+    credentials: "include",
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch ${endpoint}: ${response.status}`);
   }
-];
+  return response.json();
+}
 
 export async function GET() {
   try {
+    const [categoriesRes, examsRes, questionsRes] = await Promise.allSettled([
+      fetchFromLaravel('/exam-categories'),
+      fetchFromLaravel('/admin/exams'),
+      fetchFromLaravel('/questions')
+    ]);
+
+    const categories = categoriesRes.status === 'fulfilled' && categoriesRes.value.data 
+      ? categoriesRes.value.data 
+      : [];
+    const exams = examsRes.status === 'fulfilled' && examsRes.value.data 
+      ? examsRes.value.data 
+      : [];
+    const questions = questionsRes.status === 'fulfilled' && questionsRes.value.data 
+      ? questionsRes.value.data 
+      : [];
+
+    const categoryDistribution = categories.map((cat: any) => {
+      const categoryExams = exams.filter((exam: any) => 
+        exam.category_id === cat.id || exam.category?.id === cat.id
+      );
+      const examIds = categoryExams.map((e: any) => e.id);
+      const categoryQuestions = questions.filter((q: any) => 
+        examIds.includes(q.exam_id)
+      );
+
+      return {
+        id: cat.id,
+        name: cat.name,
+        category_name: cat.category_name || cat.name,
+        exam_count: categoryExams.length,
+        question_count: categoryQuestions.length,
+        topic_count: 0,
+        status: cat.is_active ? "active" : "inactive",
+        exams: categoryExams.slice(0, 5).map((e: any) => ({
+          id: e.id,
+          title: e.exam_title || e.title,
+          question_count: questions.filter((q: any) => q.exam_id === e.id).length
+        }))
+      };
+    });
+
     return NextResponse.json({
       success: true,
       data: categoryDistribution
     });
-  } catch (error) {
-    console.error("[GET /exam-categories/distribution] Error:", error);
+  } catch (error: any) {
+    console.error("[GET /exam-categories/distribution] Error:", error.message);
     return NextResponse.json(
-      { error: "Failed to fetch category distribution" },
+      { error: "Failed to fetch category distribution", message: error.message },
       { status: 500 }
     );
   }

@@ -1,27 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { questionApi, topicApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw } from "lucide-react";
-import { RichTextEditor } from "@/components/ui/rich-text-editor";
+import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, Loader2 } from "lucide-react";
 import { aiService } from "@/lib/ai-service";
 
 // AI Question Actions Component
@@ -131,6 +119,7 @@ import {
 } from "recharts";
 
 export default function AdminQuestionsPage() {
+  const router = useRouter();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
@@ -142,24 +131,6 @@ export default function AdminQuestionsPage() {
     limit: 10,
     total: 0,
     totalPages: 0,
-  });
-
-  // Create question dialog state
-  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [newQuestion, setNewQuestion] = useState({
-    question_text: "",
-    question_type: "multiple_choice" as "multiple_choice" | "essay" | "blank" | "matching",
-    exam_id: 0 as number,
-    topic_id: 0 as number,
-    explanation: "",
-    answer: "",
-    points: 1,
-  });
-
-  const [aiLoading, setAiLoading] = useState({
-    question_text: false,
-    explanation: false,
   });
 
   const fetchQuestions = async (page = 1, search = "") => {
@@ -261,63 +232,7 @@ export default function AdminQuestionsPage() {
     }
   };
 
-  const handleCreateQuestion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!newQuestion.question_text) {
-      toast.error("Please enter question text");
-      return;
-    }
-    
-    if (!newQuestion.exam_id) {
-      toast.error("Please select an exam");
-      return;
-    }
-    
-    try {
-      setIsCreating(true);
-      await questionApi.create(newQuestion);
-      toast.success("Question created successfully!");
-      setIsCreateDialogOpen(false);
-      setNewQuestion({
-        question_text: "",
-        question_type: "multiple_choice",
-        exam_id: 0,
-        topic_id: 0,
-        explanation: "",
-        answer: "",
-        points: 1,
-      });
-      fetchQuestions(pagination.page, searchQuery);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create question");
-    } finally {
-      setIsCreating(false);
-    }
-  };
 
-  const handleEnhance = async (field: 'question_text' | 'explanation') => {
-    const currentText = newQuestion[field];
-    if (!currentText || currentText.trim().length < 5) {
-      toast.error(`Please enter some ${field.replace('_', ' ')} first`);
-      return;
-    }
-
-    try {
-      setAiLoading(prev => ({ ...prev, [field]: true }));
-      const response = await aiService.enhanceContent(currentText, 'question');
-      if (response.success) {
-        setNewQuestion(prev => ({ ...prev, [field]: response.content }));
-        toast.success(`${field.replace('_', ' ')} enhanced with AI!`);
-      } else {
-        toast.error(response.error || "AI enhancement failed");
-      }
-    } catch (error) {
-      toast.error("An unexpected error occurred during AI enhancement");
-    } finally {
-      setAiLoading(prev => ({ ...prev, [field]: false }));
-    }
-  };
 
   const columns: Column<Question>[] = [
     {
@@ -548,7 +463,7 @@ export default function AdminQuestionsPage() {
         onPageChange={handlePageChange}
         onSearch={handleSearch}
         searchPlaceholder="Search questions..."
-        onAdd={() => setIsCreateDialogOpen(true)}
+        onAdd={() => router.push("/admin/questions/create")}
         addLabel="Add Question"
         onDelete={handleDelete}
         actions={[
@@ -563,155 +478,6 @@ export default function AdminQuestionsPage() {
         ]}
         emptyMessage="No questions found"
       />
-      
-      {/* Create Question Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogTrigger asChild>
-          <Button className="ml-auto">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Question
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Create New Question</DialogTitle>
-            <DialogDescription>
-              Add a new question to the question bank.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateQuestion}>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="question_text">Question Text</Label>
-                  <Button 
-                    type="button" 
-                    variant="ghost" 
-                    size="sm" 
-                    onClick={() => handleEnhance('question_text')}
-                    disabled={aiLoading.question_text}
-                    className="h-7 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10"
-                  >
-                    <Sparkles className={`h-3 w-3 ${aiLoading.question_text ? 'animate-pulse' : ''}`} />
-                    {aiLoading.question_text ? "Enhancing..." : "AI Assist"}
-                  </Button>
-                </div>
-                <RichTextEditor
-                  value={newQuestion.question_text}
-                  onChange={(val) => setNewQuestion({ ...newQuestion, question_text: val })}
-                  placeholder="Enter your question here (supports rich text and math formulas)"
-                  className="mb-0 h-[200px]"
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="question_type">Question Type</Label>
-                  <select
-                    id="question_type"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={newQuestion.question_type}
-                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setNewQuestion({ ...newQuestion, question_type: e.target.value as any })}
-                  >
-                    <option value="multiple_choice">Multiple Choice</option>
-                    <option value="essay">Essay</option>
-                    <option value="blank">Fill in the Blank</option>
-                    <option value="matching">Matching</option>
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="exam">Exam *</Label>
-                  <select
-                    id="exam"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={newQuestion.exam_id}
-                    onChange={(e) => setNewQuestion({ ...newQuestion, exam_id: Number(e.target.value) })}
-                    required
-                  >
-                    <option value={0}>Select an exam</option>
-                    {exams.map((exam) => (
-                      <option key={exam.id} value={exam.id}>
-                        {exam.exam_title}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="topic">Topic (Optional)</Label>
-                  <select
-                    id="topic"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={newQuestion.topic_id}
-                    onChange={(e) => setNewQuestion({ ...newQuestion, topic_id: Number(e.target.value) })}
-                  >
-                    <option value={0}>Select a topic</option>
-                    {topics.map((topic) => (
-                      <option key={topic.id} value={topic.id}>
-                        {topic.name || topic.topic_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="answer">Answer</Label>
-                <Input
-                  id="answer"
-                  placeholder="Correct answer"
-                  value={newQuestion.answer}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewQuestion({ ...newQuestion, answer: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="explanation">Explanation (Optional)</Label>
-                  <Button 
-                    type="button" 
-                    variant="ghost" 
-                    size="sm" 
-                    onClick={() => handleEnhance('explanation')}
-                    disabled={aiLoading.explanation}
-                    className="h-7 text-xs gap-1 text-primary hover:text-primary hover:bg-primary/10"
-                  >
-                    <Sparkles className={`h-3 w-3 ${aiLoading.explanation ? 'animate-pulse' : ''}`} />
-                    {aiLoading.explanation ? "Enhancing..." : "AI Assist"}
-                  </Button>
-                </div>
-                <RichTextEditor
-                  value={newQuestion.explanation}
-                  onChange={(val) => setNewQuestion({ ...newQuestion, explanation: val })}
-                  placeholder="Explain why this is the correct answer"
-                  className="mb-0 h-[150px]"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="points">Points</Label>
-                <Input
-                  id="points"
-                  type="number"
-                  min={1}
-                  value={newQuestion.points}
-                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewQuestion({ ...newQuestion, points: Number(e.target.value) })}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Question"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }
