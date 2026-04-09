@@ -31,7 +31,8 @@ import {
   Type,
   FileText,
   X,
-  RefreshCw
+  RefreshCw,
+  ChevronRight
 } from "lucide-react";
 import { blogApi, type ImageUploadResponse } from "@/lib/api";
 import { PostCategory } from "@/lib/api";
@@ -39,6 +40,7 @@ import { useRouter } from "next/navigation";
 import { RichTextEditor } from "@/components/ui/rich-text-editor";
 import { aiService } from "@/lib/ai-service";
 import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
+import { cn } from "@/lib/utils";
 
 interface BlogEditorProps {
   post?: any;
@@ -393,60 +395,73 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-8 max-w-5xl mx-auto pb-20">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <form onSubmit={handleSubmit} className="max-w-6xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      {/* Premium Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
         <div className="flex items-center gap-4">
-          <Button variant="ghost" size="icon" type="button" onClick={() => router.back()}>
+          <Button 
+            variant="ghost" 
+            size="icon"
+            type="button"
+            onClick={() => router.back()}
+            className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
+          >
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">
-              {isEditing ? "Edit Blog Post" : "Create New Post"}
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
+              <FileText className="h-3 w-3" />
+              Content Management
+              <ChevronRight className="h-3 w-3" />
+              Blog
+            </div>
+            <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">
+              {isEditing ? "Edit Story" : "Draft New Story"}
             </h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Draft your story and prepare it for publication.
-            </p>
           </div>
         </div>
-        <div className="flex gap-2 w-full sm:w-auto">
-          <Button variant="outline" type="button" onClick={() => setPreviewMode(true)} className="gap-2 flex-1 sm:flex-none">
-            <Eye className="h-4 w-4" />
+        <div className="flex items-center gap-3">
+          <Button 
+            variant="outline" 
+            type="button" 
+            onClick={() => setPreviewMode(true)} 
+            className="rounded-2xl border-slate-200 dark:border-slate-800 font-bold"
+          >
+            <Eye className="h-4 w-4 mr-2" />
             Preview
           </Button>
-          <Button type="submit" disabled={loading} className="gap-2 flex-1 sm:flex-none bg-primary hover:bg-primary/90">
-            <Save className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            {isEditing ? "Update Post" : "Publish Post"}
+          <Button 
+            type="submit" 
+            disabled={loading} 
+            className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
+          >
+            {loading ? <RefreshCw className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+            {isEditing ? "Update Story" : "Publish Now"}
           </Button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Main Content Area */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
-              <div className="flex items-center gap-2">
-                <Type className="h-4 w-4 text-primary" />
-                <CardTitle className="text-lg">Title & Editor</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6 pt-6">
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="title" className="text-slate-700 font-semibold">Post Title</Label>
-                  <div className="flex gap-2 items-center">
+        <div className="lg:col-span-2 space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                      <Type className="h-6 w-6" />
+                  </div>
+                  <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Story Editor</CardTitle>
+                </div>
+                <div className="flex gap-2">
                     {originalValues.title && originalValues.title !== formData.title && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => {
-                          setFormData(prev => ({ ...prev, title: originalValues.title || '' }));
-                          toast.info("Title reverted to original");
-                        }}
-                        className="text-red-500 hover:text-red-700 h-7 px-2"
+                        onClick={() => setFormData(prev => ({ ...prev, title: originalValues.title || '' }))}
+                        className="text-red-500 hover:text-red-700 h-9 font-bold"
                       >
-                        <RefreshCw className="h-3 w-3 mr-1" />
                         Revert
                       </Button>
                     )}
@@ -456,66 +471,41 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                       size="sm"
                       onClick={handleOptimizeTitle}
                       disabled={aiLoading || !formData.title}
-                      className="gap-2 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                      className="rounded-xl bg-indigo-500 text-white border-none hover:bg-indigo-600 h-9 px-4 font-bold shadow-md shadow-indigo-500/20"
                     >
-                      <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
-                      {aiLoading ? "AI Working..." : "AI Assist"}
+                      <Sparkles className="h-3.5 w-3.5 mr-2" />
+                      {aiLoading ? "Optimizing..." : "AI Headline"}
                     </Button>
-                  </div>
                 </div>
+              </div>
+            </CardHeader>
+            <CardContent className="p-8 space-y-8">
+              <div className="grid gap-3">
+                <Label htmlFor="title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Title</Label>
                 <Input
                   id="title"
                   name="title"
-                  placeholder="Enter a catchy title..."
+                  placeholder="The future of education in..."
                   value={formData.title}
                   onChange={handleChange}
                   required
-                  className="text-lg font-medium py-6 border-slate-200 focus:ring-primary/20"
+                  className="rounded-2xl h-16 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-2xl font-extrabold focus:ring-indigo-500 transition-all placeholder:text-slate-300"
                 />
               </div>
 
-              <div className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="content" className="text-slate-700 font-semibold">Content</Label>
-                  <div className="flex gap-2 items-center">
-                    {originalValues.content && originalValues.content !== formData.content && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setFormData(prev => ({ ...prev, content: originalValues.content || '' }));
-                          toast.info("Content reverted to original");
-                        }}
-                        className="text-red-500 hover:text-red-700 h-7 px-2"
-                      >
-                        <RefreshCw className="h-3 w-3 mr-1" />
-                        Revert
-                      </Button>
-                    )}
+              <div className="grid gap-3 pt-4">
+                <div className="flex items-center justify-between mb-1">
+                  <Label htmlFor="content" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Content</Label>
+                  <div className="flex gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       onClick={handleFixGrammar}
                       disabled={aiLoading || !formData.content}
-                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
-                      title="Fix Grammar & Spelling"
+                      className="rounded-xl h-8 text-xs font-bold"
                     >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Grammar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleValidateContent}
-                      disabled={aiLoading || !formData.title || !formData.content}
-                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
-                      title="Validate Originality & Value"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Validate
+                      Grammar Fix
                     </Button>
                     <Button
                       type="button"
@@ -523,102 +513,96 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                       size="sm"
                       onClick={handleEnhanceContent}
                       disabled={aiLoading || !formData.content}
-                      className="gap-1 bg-[hsl(var(--tade-color))] text-white border-0 hover:bg-[hsl(var(--tade-color-hover))] h-8"
+                      className="rounded-xl h-8 text-xs font-bold bg-indigo-50 dark:bg-indigo-900/10 text-indigo-600 dark:text-indigo-400 border-indigo-100 dark:border-indigo-900/20"
                     >
-                      <Sparkles className={`h-3.5 w-3.5 ${aiLoading ? 'animate-pulse' : ''}`} />
-                      {aiLoading ? "Enhancing..." : "Enhance"}
+                      AI Enhance
                     </Button>
                   </div>
                 </div>
-                <RichTextEditor
-                  value={formData.content}
-                  onChange={(val) => setFormData(prev => ({ ...prev, content: val }))}
-                  placeholder="Start writing your story with rich formatting and math..."
-                />
+                <div className="rounded-[2rem] overflow-hidden border border-slate-200 dark:border-slate-800 shadow-inner">
+                  <RichTextEditor
+                    value={formData.content}
+                    onChange={(val) => setFormData(prev => ({ ...prev, content: val }))}
+                    placeholder="Focus on your message..."
+                  />
+                </div>
               </div>
 
-              <div className="space-y-4 pt-4 border-t border-slate-100">
+              <div className="space-y-4 pt-8 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Link className="h-4 w-4 text-primary" />
-                    <Label className="text-slate-700 font-semibold">References & Citations</Label>
+                   <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-500">
+                      <Link className="h-5 w-5" />
+                    </div>
+                    <Label className="text-lg font-bold text-slate-800 dark:text-slate-200">References</Label>
                   </div>
                   <Button 
                     type="button" 
-                    variant="outline" 
+                    variant="ghost" 
                     size="sm" 
                     onClick={handleAddReference}
-                    className="gap-1 h-8 text-xs bg-slate-50"
+                    className="text-indigo-600 font-bold hover:bg-indigo-50"
                   >
-                    <Plus className="h-3 w-3" />
-                    Add Reference
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Link
                   </Button>
                 </div>
                 
-                <div className="space-y-3">
+                <div className="grid gap-4">
                   {referencesList.map((ref, index) => (
-                    <div key={index} className="flex items-start gap-2 group">
-                      <div className="flex-1">
-                        <Input
-                          placeholder="Add link or source description..."
-                          value={ref}
-                          onChange={(e) => handleReferenceChange(index, e.target.value)}
-                          className="border-slate-200 focus:ring-primary/20 bg-slate-50 italic placeholder:not-italic"
-                        />
-                      </div>
+                    <div key={index} className="flex items-center gap-3 animate-in fade-in slide-in-from-right-2 duration-300">
+                      <Input
+                        placeholder="https://source-domain.com/article"
+                        value={ref}
+                        onChange={(e) => handleReferenceChange(index, e.target.value)}
+                        className="rounded-xl h-11 bg-slate-50/50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 italic"
+                      />
                       <Button
                         type="button"
                         variant="ghost"
                         size="icon"
                         onClick={() => handleRemoveReference(index)}
-                        className="text-slate-400 hover:text-red-500 hover:bg-red-50 h-10 w-10 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                        title="Remove reference"
+                        className="text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-xl"
                       >
                         <X className="h-4 w-4" />
                       </Button>
                     </div>
                   ))}
-                  {referencesList.length === 0 && (
-                     <div className="text-center p-4 text-sm text-slate-500 border border-dashed rounded-lg bg-slate-50">
-                       No references added yet. Click "Add Reference" to cite your sources.
-                     </div>
-                  )}
                 </div>
               </div>
             </CardContent>
           </Card>
-
         </div>
 
         {/* Sidebar Controls */}
-        <div className="space-y-6">
-          <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-slate-500">Publishing Settings</CardTitle>
+        <div className="space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80">Publication</CardTitle>
             </CardHeader>
-            <CardContent className="pt-6 space-y-6">
-              <div className="space-y-2">
-                <Label className="text-slate-700 font-semibold">Status</Label>
+            <CardContent className="p-8 space-y-8">
+              <div className="grid gap-3">
+                <Label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Status</Label>
                 <Select value={formData.status} onValueChange={handleStatusChange}>
-                  <SelectTrigger className="w-full bg-slate-50 border-slate-200">
-                    <SelectValue placeholder="Select status" />
+                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800">
+                    <SelectValue placeholder="Status" />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="draft">
+                  <SelectContent className="rounded-2xl border-none shadow-2xl">
+                    <SelectItem value="draft" className="rounded-xl my-1">
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-yellow-400" />
-                        Draft
+                        <div className="w-2 h-2 rounded-full bg-amber-400" />
+                        Draft Mode
                       </div>
                     </SelectItem>
-                    <SelectItem value="published">
+                    <SelectItem value="published" className="rounded-xl my-1 text-emerald-600">
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-green-500" />
-                        Published
+                        <div className="w-2 h-2 rounded-full bg-emerald-500" />
+                        Live Now
                       </div>
                     </SelectItem>
-                    <SelectItem value="scheduled">
+                    <SelectItem value="scheduled" className="rounded-xl my-1 text-indigo-600">
                       <div className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full bg-blue-500" />
+                        <div className="w-2 h-2 rounded-full bg-indigo-500" />
                         Scheduled
                       </div>
                     </SelectItem>
@@ -626,60 +610,54 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 </Select>
               </div>
 
-              <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <div className="flex items-center gap-3">
-                  <div className="bg-primary/10 p-2 rounded-full">
-                    <FileText className="h-4 w-4 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-700">Featured Post</p>
-                    <p className="text-[10px] text-slate-500">Show on homepage</p>
-                  </div>
+              <div className="p-6 rounded-3xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30">
+                <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                        <Sparkles className="h-5 w-5 text-indigo-500" />
+                        <span className="font-bold text-slate-800 dark:text-slate-200">Highlight</span>
+                    </div>
+                     <Switch
+                      checked={formData.is_featured}
+                      onCheckedChange={handleToggleFeature}
+                    />
                 </div>
-                <Switch
-                  checked={formData.is_featured}
-                  onCheckedChange={handleToggleFeature}
-                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                    Featured stories appear in the top section of the news feed for maximum visibility.
+                </p>
               </div>
 
-              {/* Schedule Date/Time Picker - shown when scheduling is enabled via status */}
               {formData.status === 'scheduled' && (
-                <div className="space-y-2 pt-2 border-t border-slate-100 mt-4">
-                  <Label className="text-slate-700 text-sm font-medium">Publish Date & Time</Label>
+                <div className="space-y-3 animate-in slide-in-from-top-4 duration-500">
+                  <Label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Launch Time</Label>
                   <Input
                     type="datetime-local"
                     value={formData.scheduled_publish_date}
                     onChange={(e) => setFormData(prev => ({ ...prev, scheduled_publish_date: e.target.value }))}
-                    className="border-slate-200"
+                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 font-mono"
                   />
-                  <p className="text-xs text-slate-500">
-                    Post will be automatically published at this date and time.
-                  </p>
                 </div>
               )}
             </CardContent>
           </Card>
 
-          
-          <Card className="border-slate-200/60 shadow-sm overflow-hidden">
-            <CardHeader className="bg-slate-50/50 border-b pb-4">
-              <CardTitle className="text-sm font-bold uppercase tracking-wider text-slate-500">Categories</CardTitle>
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80">Category</CardTitle>
             </CardHeader>
-            <CardContent className="pt-6">
-              <div className="mb-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <p className="text-xs text-slate-600">
-                  <strong>Note:</strong> Select one category that best fits your blog post.
-                </p>
-              </div>
+            <CardContent className="p-8">
               <div className="flex flex-wrap gap-2">
                 {categories.map((cat) => (
                   <Badge
                     key={cat.id}
                     variant={formData.category_ids.includes(cat.id) ? "secondary" : "outline"}
-                    className="cursor-pointer py-1.5 px-3 transition-all duration-200"
+                    className={cn(
+                        "cursor-pointer py-2 px-4 rounded-xl transition-all border-slate-200 text-xs font-bold",
+                        formData.category_ids.includes(cat.id) 
+                            ? "bg-indigo-500 text-white border-none shadow-lg shadow-indigo-500/20" 
+                            : "bg-white/50 hover:bg-slate-50"
+                    )}
                     onClick={() => handleCategoryToggle(cat.id)}
                   >
-                    {formData.category_ids.includes(cat.id) && <Check className="h-3 w-3 mr-1" />}
                     {cat.name}
                   </Badge>
                 ))}

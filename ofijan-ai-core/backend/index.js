@@ -17,6 +17,55 @@ const {
     paymentPlansSeeder
 } = require('./seeders');
 
+// ============ MOCK DATA FOR ADMIN DASHBOARD ============
+
+// Mock Users
+const mockAllUsers = [
+    { id: 1, name: "Admin User", email: "admin@ofijan.com", role: "admin", created_at: "2024-01-01T00:00:00Z" },
+    { id: 2, name: "Teacher 1", email: "teacher1@ofijan.com", role: "teacher", created_at: "2024-01-05T00:00:00Z" },
+    { id: 3, name: "Teacher 2", email: "teacher2@ofijan.com", role: "teacher", created_at: "2024-01-10T00:00:00Z" },
+    { id: 4, name: "Student 1", email: "student1@email.com", role: "student", created_at: "2024-02-01T00:00:00Z" },
+    { id: 5, name: "Student 2", email: "student2@email.com", role: "student", created_at: "2024-02-05T00:00:00Z" },
+    { id: 6, name: "Student 3", email: "student3@email.com", role: "student", created_at: "2024-02-10T00:00:00Z" },
+    { id: 7, name: "Student 4", email: "student4@email.com", role: "student", created_at: "2024-02-15T00:00:00Z" },
+    { id: 8, name: "Student 5", email: "student5@email.com", role: "student", created_at: "2024-02-20T00:00:00Z" },
+    { id: 9, name: "Student 6", email: "student6@email.com", role: "student", created_at: "2024-03-01T00:00:00Z" },
+    { id: 10, name: "Student 7", email: "student7@email.com", role: "student", created_at: "2024-03-05T00:00:00Z" },
+    { id: 11, name: "Student 8", email: "student8@email.com", role: "student", created_at: "2024-03-10T00:00:00Z" },
+    { id: 12, name: "Student 9", email: "student9@email.com", role: "student", created_at: "2024-03-15T00:00:00Z" },
+    { id: 13, name: "Student 10", email: "student10@email.com", role: "student", created_at: "2024-03-20T00:00:00Z" },
+    { id: 14, name: "Student 11", email: "student11@email.com", role: "student", created_at: "2024-04-01T00:00:00Z" },
+    { id: 15, name: "Student 12", email: "student12@email.com", role: "student", created_at: "2024-04-05T00:00:00Z" },
+    { id: 16, name: "Student 13", email: "student13@email.com", role: "student", created_at: "2024-04-10T00:00:00Z" },
+    { id: 17, name: "Student 14", email: "student14@email.com", role: "student", created_at: "2024-04-15T00:00:00Z" },
+    { id: 18, name: "Student 15", email: "student15@email.com", role: "student", created_at: "2024-04-20T00:00:00Z" },
+    { id: 19, name: "Student 16", email: "student16@email.com", role: "student", created_at: "2024-05-01T00:00:00Z" },
+    { id: 20, name: "Student 17", email: "student17@email.com", role: "student", created_at: "2024-05-05T00:00:00Z" },
+];
+
+// Mock Questions
+const mockAllQuestions = [
+    { id: 1, question_text: "What is the capital of Ethiopia?", topic_id: 1, created_at: "2024-01-15T00:00:00Z" },
+    { id: 2, question_text: "Solve: 2x + 5 = 15", topic_id: 2, created_at: "2024-01-16T00:00:00Z" },
+    { id: 3, question_text: "What is photosynthesis?", topic_id: 3, created_at: "2024-01-17T00:00:00Z" },
+    { id: 4, question_text: "Define acceleration", topic_id: 4, created_at: "2024-01-18T00:00:00Z" },
+    { id: 5, question_text: "What is the chemical formula for water?", topic_id: 5, created_at: "2024-01-19T00:00:00Z" },
+    { id: 6, question_text: "Explain Newton's first law", topic_id: 4, created_at: "2024-01-20T00:00:00Z" },
+    { id: 7, question_text: "What is the square root of 144?", topic_id: 2, created_at: "2024-01-21T00:00:00Z" },
+    { id: 8, question_text: "What are the parts of a cell?", topic_id: 3, created_at: "2024-01-22T00:00:00Z" },
+    { id: 9, question_text: "What is the speed of light?", topic_id: 4, created_at: "2024-01-23T00:00:00Z" },
+    { id: 10, question_text: "What is the atomic number of Carbon?", topic_id: 5, created_at: "2024-01-24T00:00:00Z" },
+    { id: 11, question_text: "Simplify: 3(x + 2) = 12", topic_id: 2, created_at: "2024-01-25T00:00:00Z" },
+    { id: 12, question_text: "What is the mitochondria?", topic_id: 3, created_at: "2024-01-26T00:00:00Z" },
+    { id: 13, question_text: "Define velocity", topic_id: 4, created_at: "2024-01-27T00:00:00Z" },
+    { id: 14, question_text: "What is H2O?", topic_id: 5, created_at: "2024-01-28T00:00:00Z" },
+    { id: 15, question_text: "What is the capital of Kenya?", topic_id: 1, created_at: "2024-01-29T00:00:00Z" },
+    { id: 16, question_text: "Calculate: 15 * 4", topic_id: 2, created_at: "2024-01-30T00:00:00Z" },
+    { id: 17, question_text: "What is DNA?", topic_id: 3, created_at: "2024-01-31T00:00:00Z" },
+    { id: 18, question_text: "What is force?", topic_id: 4, created_at: "2024-02-01T00:00:00Z" },
+    { id: 19, question_text: "What is the periodic table?", topic_id: 5, created_at: "2024-02-02T00:00:00Z" },
+    { id: 20, question_text: "What is Addis Ababa in Amharic?", topic_id: 1, created_at: "2024-02-03T00:00:00Z" },
+];
 
 // Define system instructions
 const languageSetting = process.env.AI_DEFAULT_LANGUAGE || 'english_amharic';
@@ -239,6 +288,58 @@ async function proxyToLaravel(req, res, laravelPath) {
  */
 app.get('/api/exam-categories', (req, res) => proxyToLaravel(req, res, '/exam-categories'));
 
+// GET /api/exam-categories/dashboard - Get exam categories dashboard data
+app.get('/api/exam-categories/dashboard', (req, res) => {
+    try {
+        const dashboardData = {
+            active_exams: mockAdminExams.filter(e => e.is_active).length,
+            total_categories: mockAllCategories.length,
+            total_exams: mockAdminExams.length,
+            total_students: mockAllUsers.filter(u => u.role === 'student').length,
+            recent_activity: []
+        };
+        return res.json(dashboardData);
+    } catch (error) {
+        console.error('Exam categories dashboard error:', error);
+        res.status(500).json({ error: 'Failed to fetch dashboard data' });
+    }
+});
+
+// GET /api/exam-categories/distribution - Get exam categories distribution
+app.get('/api/exam-categories/distribution', (req, res) => {
+    try {
+        const distribution = mockAllCategories.map(cat => ({
+            id: cat.id,
+            name: cat.name,
+            exam_count: mockAdminExams.filter(e => e.category_id === cat.id).length,
+            question_count: 0
+        }));
+        return res.json(distribution);
+    } catch (error) {
+        console.error('Exam categories distribution error:', error);
+        res.status(500).json({ error: 'Failed to fetch distribution' });
+    }
+});
+
+// GET /api/exam-categories/statistics - Get exam categories statistics
+app.get('/api/exam-categories/statistics', (req, res) => {
+    try {
+        const statistics = mockAllCategories.map(cat => ({
+            ...cat,
+            exams_count: mockAdminExams.filter(e => e.category_id === cat.id).length,
+            questions_count: 0,
+            topics_count: 0
+        }));
+        return res.json(statistics);
+    } catch (error) {
+        console.error('Exam categories statistics error:', error);
+        res.status(500).json({ error: 'Failed to fetch statistics' });
+    }
+});
+
+// GET /api/exam-categories/topics-questions - Get topics and questions per category
+app.get('/api/exam-categories/topics-questions', (req, res) => proxyToLaravel(req, res, '/exam-categories/topics-questions'));
+
 /**
  * Get questions grouped by topic with analytics - proxy to Laravel
  * GET /api/admin/questions/by-topic-analytics
@@ -274,14 +375,254 @@ app.put('/api/posts/:id', (req, res) => proxyToLaravel(req, res, `/posts/${req.p
 // DELETE /api/posts/:id - Delete post
 app.delete('/api/posts/:id', (req, res) => proxyToLaravel(req, res, `/posts/${req.params.id}`));
 
-// GET /api/categories - Get all categories
-app.get('/api/categories', (req, res) => proxyToLaravel(req, res, '/categories'));
+// GET /api/categories - Get all blog categories (from mock data)
+const mockBlogCategories = [
+    { id: 1, name: "Academics", slug: "academics", description: "Academic content and educational materials", is_active: true },
+    { id: 2, name: "English Language", slug: "english-language", description: "English language learning content", is_active: true },
+    { id: 3, name: "Exam Tips", slug: "exam-tips", description: "Tips and strategies for exam preparation", is_active: true },
+    { id: 4, name: "Exit Exam Tips", slug: "exit-exam-tips", description: "Exit exam preparation guides", is_active: true },
+    { id: 5, name: "Finance", slug: "finance", description: "Financial education and tips", is_active: true },
+    { id: 6, name: "Grade 12 Study Materials", slug: "grade-12-study-materials", description: "Study materials for Grade 12 students", is_active: true },
+    { id: 7, name: "Healthy", slug: "healthy", description: "Health and wellness content", is_active: true },
+    { id: 8, name: "Jobs", slug: "jobs", description: "Job opportunities and career advice", is_active: true },
+    { id: 9, name: "Mathematics", slug: "mathematics", description: "Mathematics content and tutorials", is_active: true },
+    { id: 10, name: "News", slug: "news", description: "Latest news and updates", is_active: true },
+    { id: 11, name: "Past Exam Questions", slug: "past-exam-questions", description: "Previous exam questions and answers", is_active: true },
+    { id: 12, name: "Scholarship Opportunities", slug: "scholarship-opportunities", description: "Scholarship information and applications", is_active: true },
+    { id: 13, name: "Science", slug: "science", description: "Science content and discoveries", is_active: true },
+    { id: 14, name: "Science Subjects", slug: "science-subjects", description: "Science subject-specific content", is_active: true },
+    { id: 15, name: "Sport", slug: "sport", description: "Sports news and training tips", is_active: true }
+];
+
+app.get('/api/categories', (req, res) => {
+    try {
+        return res.json(mockBlogCategories);
+    } catch (error) {
+        console.error('Categories error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories' });
+    }
+});
 
 // GET /api/categories/:id - Get single category
-app.get('/api/categories/:id', (req, res) => proxyToLaravel(req, res, `/categories/${req.params.id}`));
+app.get('/api/categories/:id', (req, res) => {
+    try {
+        const category = mockBlogCategories.find(c => c.id === parseInt(req.params.id));
+        if (!category) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        return res.json(category);
+    } catch (error) {
+        console.error('Category error:', error);
+        res.status(500).json({ error: 'Failed to fetch category' });
+    }
+});
+
+// GET /api/categories/slug/:slug - Get category by slug
+app.get('/api/categories/slug/:slug', (req, res) => {
+    try {
+        const category = mockBlogCategories.find(c => c.slug === req.params.slug);
+        if (!category) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        return res.json(category);
+    } catch (error) {
+        console.error('Category error:', error);
+        res.status(500).json({ error: 'Failed to fetch category' });
+    }
+});
+
+// GET /api/categories/search - Search categories
+app.get('/api/categories/search', (req, res) => {
+    try {
+        const { q } = req.query;
+        if (!q) return res.json(mockBlogCategories);
+        
+        const searchTerm = q.toString().toLowerCase();
+        const results = mockBlogCategories.filter(c => 
+            c.name.toLowerCase().includes(searchTerm) || 
+            c.description.toLowerCase().includes(searchTerm)
+        );
+        return res.json(results);
+    } catch (error) {
+        console.error('Search error:', error);
+        res.status(500).json({ error: 'Failed to search categories' });
+    }
+});
+
+// GET /api/categories/name/:name - Get category by name
+app.get('/api/categories/name/:name', (req, res) => {
+    try {
+        const category = mockBlogCategories.find(c => 
+            c.name.toLowerCase() === req.params.name.toLowerCase()
+        );
+        if (!category) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        return res.json(category);
+    } catch (error) {
+        console.error('Category error:', error);
+        res.status(500).json({ error: 'Failed to fetch category' });
+    }
+});
+
+// GET /api/categories/distribution - Get category distribution
+app.get('/api/categories/distribution', (req, res) => {
+    try {
+        const distribution = mockBlogCategories.map(c => ({
+            name: c.name,
+            count: 0
+        }));
+        return res.json(distribution);
+    } catch (error) {
+        console.error('Distribution error:', error);
+        res.status(500).json({ error: 'Failed to fetch distribution' });
+    }
+});
+
+// GET /api/categories/statistics - Get categories with stats
+app.get('/api/categories/statistics', (req, res) => {
+    try {
+        const categoriesWithStats = mockBlogCategories.map(c => ({
+            ...c,
+            posts_count: 0,
+            latest_post: null
+        }));
+        return res.json(categoriesWithStats);
+    } catch (error) {
+        console.error('Categories statistics error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories statistics' });
+    }
+});
+
+// GET /api/categories/topics-questions - Get categories with topics and questions
+app.get('/api/categories/topics-questions', (req, res) => {
+    try {
+        const categoriesWithTopics = mockBlogCategories.map(c => ({
+            ...c,
+            topics: [],
+            questions_count: 0
+        }));
+        return res.json(categoriesWithTopics);
+    } catch (error) {
+        console.error('Categories topics-questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch categories with topics and questions' });
+    }
+});
+
+// ============ BLOG CATEGORIES CRUD ENDPOINTS ============
+
+let nextCategoryId = 16;
+
+// POST /api/categories - Create new category
+app.post('/api/categories', (req, res) => {
+    try {
+        const { name, description, telegram_channel_id, telegram_channel_username } = req.body;
+        
+        if (!name || !name.trim()) {
+            return res.status(400).json({ error: 'Category name is required' });
+        }
+        
+        const newCategory = {
+            id: nextCategoryId++,
+            name: name.trim(),
+            slug: name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+            description: description || '',
+            telegram_channel_id: telegram_channel_id || '',
+            telegram_channel_username: telegram_channel_username || '',
+            is_active: true
+        };
+        
+        mockBlogCategories.push(newCategory);
+        return res.status(201).json(newCategory);
+    } catch (error) {
+        console.error('Create category error:', error);
+        res.status(500).json({ error: 'Failed to create category' });
+    }
+});
+
+// PUT /api/categories/:id - Update category
+app.put('/api/categories/:id', (req, res) => {
+    try {
+        const categoryId = parseInt(req.params.id);
+        const categoryIndex = mockBlogCategories.findIndex(c => c.id === categoryId);
+        
+        if (categoryIndex === -1) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        
+        const { name, description, telegram_channel_id, telegram_channel_username, is_active } = req.body;
+        
+        const updatedCategory = {
+            ...mockBlogCategories[categoryIndex],
+            ...(name && { name: name.trim(), slug: name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') }),
+            ...(description !== undefined && { description }),
+            ...(telegram_channel_id !== undefined && { telegram_channel_id }),
+            ...(telegram_channel_username !== undefined && { telegram_channel_username }),
+            ...(is_active !== undefined && { is_active })
+        };
+        
+        mockBlogCategories[categoryIndex] = updatedCategory;
+        return res.json(updatedCategory);
+    } catch (error) {
+        console.error('Update category error:', error);
+        res.status(500).json({ error: 'Failed to update category' });
+    }
+});
+
+// DELETE /api/categories/:id - Delete category
+app.delete('/api/categories/:id', (req, res) => {
+    try {
+        const categoryId = parseInt(req.params.id);
+        const categoryIndex = mockBlogCategories.findIndex(c => c.id === categoryId);
+        
+        if (categoryIndex === -1) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        
+        mockBlogCategories.splice(categoryIndex, 1);
+        return res.json({ success: true, message: 'Category deleted successfully' });
+    } catch (error) {
+        console.error('Delete category error:', error);
+        res.status(500).json({ error: 'Failed to delete category' });
+    }
+});
+
+// ============ TAGS ENDPOINTS ============
+
+const mockBlogTags = [
+    { id: 1, name: "Education", slug: "education" },
+    { id: 2, name: "Learning", slug: "learning" },
+    { id: 3, name: "Exam", slug: "exam" },
+    { id: 4, name: "Scholarship", slug: "scholarship" },
+    { id: 5, name: "Career", slug: "career" },
+    { id: 6, name: "Health", slug: "health" },
+    { id: 7, name: "Science", slug: "science" },
+    { id: 8, name: "Mathematics", slug: "mathematics" }
+];
 
 // GET /api/tags - Get all tags
-app.get('/api/tags', (req, res) => proxyToLaravel(req, res, '/tags'));
+app.get('/api/tags', (req, res) => {
+    try {
+        return res.json(mockBlogTags);
+    } catch (error) {
+        console.error('Tags error:', error);
+        res.status(500).json({ error: 'Failed to fetch tags' });
+    }
+});
+
+// GET /api/tags/:id - Get single tag
+app.get('/api/tags/:id', (req, res) => {
+    try {
+        const tag = mockBlogTags.find(t => t.id === parseInt(req.params.id));
+        if (!tag) {
+            return res.status(404).json({ error: 'Tag not found' });
+        }
+        return res.json(tag);
+    } catch (error) {
+        console.error('Tag error:', error);
+        res.status(500).json({ error: 'Failed to fetch tag' });
+    }
+});
 
 // GET /api/admin/settings - Proxy to Laravel
 app.get('/api/admin/settings', (req, res) => proxyToLaravel(req, res, '/admin/settings'));
@@ -295,6 +636,586 @@ const dbSeeder = new DatabaseSeeder();
 
 // Get seeded data
 const { paymentPlans, paymentRequests } = dbSeeder.getAllData();
+
+// ============ TOPICS API ============
+
+// ============ MOCK DATA FOR TOPICS WITH EXAMS AND QUESTIONS ============
+
+// Link exams to topics
+const mockExamTopics = [
+    { exam_id: 1, topic_id: 1 }, // Math Final Exam -> Geography
+    { exam_id: 1, topic_id: 2 }, // Math Final Exam -> Algebra
+    { exam_id: 2, topic_id: 1 }, // Physics Midterm -> Geography
+    { exam_id: 2, topic_id: 4 }, // Physics Midterm -> Physics
+    { exam_id: 2, topic_id: 5 }, // Physics Midterm -> Chemistry
+    { exam_id: 3, topic_id: 2 }, // Practice Quiz -> Algebra
+    { exam_id: 3, topic_id: 6 }, // Practice Quiz -> Geometry
+];
+
+// Mock topics with exam associations
+const mockTopics = [
+    { id: 1, topic_name: "Geography", category_id: 1, is_active: true, 
+      exam_ids: [1, 2], // Associated with Math Final Exam and Physics Midterm
+      difficulty: "medium" },
+    { id: 2, topic_name: "Algebra", category_id: 2, is_active: true, 
+      exam_ids: [1, 3], // Associated with Math Final Exam and Practice Quiz
+      difficulty: "medium" },
+    { id: 3, topic_name: "Biology", category_id: 3, is_active: true, 
+      exam_ids: [], // No exams yet
+      difficulty: "easy" },
+    { id: 4, topic_name: "Physics", category_id: 4, is_active: true, 
+      exam_ids: [2], // Associated with Physics Midterm
+      difficulty: "hard" },
+    { id: 5, topic_name: "Chemistry", category_id: 5, is_active: true, 
+      exam_ids: [2], // Associated with Physics Midterm
+      difficulty: "medium" },
+    { id: 6, topic_name: "Geometry", category_id: 2, is_active: true, 
+      exam_ids: [3], // Associated with Practice Quiz
+      difficulty: "medium" },
+    { id: 7, topic_name: "History", category_id: 1, is_active: true, 
+      exam_ids: [], // No exams yet
+      difficulty: "easy" },
+    { id: 8, topic_name: "Calculus", category_id: 2, is_active: true, 
+      exam_ids: [], // No exams yet
+      difficulty: "hard" },
+];
+
+// Calculate actual question counts per topic from mock questions
+const getTopicQuestionCounts = () => {
+    const counts = {};
+    for (const q of mockAllQuestions) {
+        const topicId = q.topic_id;
+        counts[topicId] = (counts[topicId] || 0) + 1;
+    }
+    return counts;
+};
+
+const questionCounts = getTopicQuestionCounts();
+
+// GET /api/topics - Get all topics
+app.get('/api/topics', (req, res) => {
+    try {
+        const { category_id } = req.query;
+        let topics = mockTopics.map(t => ({
+            ...t,
+            question_count: questionCounts[t.id] || 0,
+            exam_count: t.exam_ids.length
+        }));
+        
+        if (category_id) {
+            topics = topics.filter(t => t.category_id === parseInt(category_id));
+        }
+        
+        return res.json(topics);
+    } catch (error) {
+        console.error('Topics error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
+// GET /api/topics/with-questions-count - Get topics with question counts
+app.get('/api/topics/with-questions-count', (req, res) => {
+    try {
+        const { category_id } = req.query;
+        let topics = mockTopics.map(t => ({
+            ...t,
+            questions_count: questionCounts[t.id] || 0,
+            exams_count: t.exam_ids.length,
+            total_questions: questionCounts[t.id] || 0,
+            exam_details: t.exam_ids.map(eid => {
+                const exam = mockAdminExams.find(e => e.id === eid);
+                return exam ? { id: exam.id, exam_title: exam.exam_title, category_id: exam.category_id } : null;
+            }).filter(Boolean)
+        })); // Show all topics including those without questions
+        
+        if (category_id) {
+            topics = topics.filter(t => t.category_id === parseInt(category_id));
+        }
+        
+        return res.json(topics);
+    } catch (error) {
+        console.error('Topics with counts error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
+// GET /api/topics/grouped - Get topics grouped by category
+app.get('/api/topics/grouped', (req, res) => {
+    try {
+        const { category_id } = req.query;
+        let topics = mockTopics.map(t => ({
+            id: t.id,
+            topic_id: t.id,
+            topic_name: t.topic_name,
+            category_id: t.category_id,
+            category_name: mockAllCategories.find(c => c.id === t.category_id)?.name || "Unknown",
+            difficulty: t.difficulty,
+            is_active: t.is_active,
+            total_questions: questionCounts[t.id] || 0,
+            question_count: questionCounts[t.id] || 0,
+            exam_count: t.exam_ids.length,
+            exams: t.exam_ids.map(eid => {
+                const exam = mockAdminExams.find(e => e.id === eid);
+                return exam ? { id: exam.id, exam_title: exam.exam_title } : null;
+            }).filter(Boolean)
+        }));
+        
+        if (category_id) {
+            topics = topics.filter(t => t.category_id === parseInt(category_id));
+        }
+        
+        return res.json(topics);
+    } catch (error) {
+        console.error('Topics grouped error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
+// GET /api/admin/topics/:id - Get single topic with analytics
+app.get('/api/admin/topics/:id', (req, res) => {
+    try {
+        const topicId = parseInt(req.params.id);
+        const topic = mockTopics.find(t => t.id === topicId);
+        
+        if (!topic) {
+            return res.status(404).json({ error: 'Topic not found' });
+        }
+        
+        const questions = mockAllQuestions.filter(q => q.topic_id === topicId);
+        const exams = topic.exam_ids.map(eid => mockAdminExams.find(e => e.id === eid)).filter(Boolean);
+        
+        return res.json({
+            ...topic,
+            question_count: questions.length,
+            questions: questions,
+            exams: exams,
+            category: mockAllCategories.find(c => c.id === topic.category_id)
+        });
+    } catch (error) {
+        console.error('Topic error:', error);
+        res.status(500).json({ error: 'Failed to fetch topic' });
+    }
+});
+
+// GET /api/admin/topics/:id/questions - Get questions for a topic
+app.get('/api/admin/topics/:id/questions', (req, res) => {
+    try {
+        const topicId = parseInt(req.params.id);
+        const { page = 1, per_page = 15 } = req.query;
+        const pageNum = parseInt(page);
+        const perPageNum = parseInt(per_page);
+        
+        const questions = mockAllQuestions.filter(q => q.topic_id === topicId);
+        
+        const startIndex = (pageNum - 1) * perPageNum;
+        const endIndex = startIndex + perPageNum;
+        
+        const paginatedQuestions = questions.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: {
+                questions: paginatedQuestions,
+                total: questions.length,
+                current_page: pageNum,
+                per_page: perPageNum
+            }
+        });
+    } catch (error) {
+        console.error('Topic questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch topic questions' });
+    }
+});
+
+// POST /api/admin/topics - Create a new topic
+app.post('/api/admin/topics', (req, res) => {
+    try {
+        const { topic_name, name, category_id, difficulty, is_active } = req.body;
+        
+        if (!topic_name && !name) {
+            return res.status(400).json({ error: 'Topic name is required' });
+        }
+        
+        const newTopic = {
+            id: mockTopics.length + 1,
+            topic_name: topic_name || name,
+            name: topic_name || name,
+            category_id: category_id || 1,
+            difficulty: difficulty || "medium",
+            is_active: is_active !== undefined ? is_active : true,
+            exam_ids: [],
+            question_count: 0
+        };
+        
+        mockTopics.push(newTopic);
+        
+        return res.status(201).json(newTopic);
+    } catch (error) {
+        console.error('Create topic error:', error);
+        res.status(500).json({ error: 'Failed to create topic' });
+    }
+});
+
+// ============ QUESTIONS API ============
+
+// GET /api/content/questions - Get all questions (for admin dashboard)
+app.get('/api/content/questions', (req, res) => {
+    try {
+        return res.json({
+            data: mockAllQuestions,
+            total: mockAllQuestions.length,
+            current_page: 1,
+            per_page: 15,
+            last_page: 1
+        });
+    } catch (error) {
+        console.error('Questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch questions' });
+    }
+});
+
+// GET /api/questions - Get all questions
+app.get('/api/questions', (req, res) => {
+    try {
+        return res.json(mockAllQuestions);
+    } catch (error) {
+        console.error('Questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch questions' });
+    }
+});
+
+// POST /api/questions - Create a new question
+app.post('/api/questions', (req, res) => {
+    try {
+        const { 
+            question_text, 
+            instruction, 
+            question_type, 
+            exam_id, 
+            topic_id, 
+            topic_name,
+            created_by,
+            points, 
+            explanation, 
+            approved,
+            question_image,
+            options,
+            answer
+        } = req.body;
+        
+        if (!question_text) {
+            return res.status(400).json({ error: 'Question text is required' });
+        }
+        
+        const newQuestion = {
+            id: mockAllQuestions.length + 1,
+            question_text,
+            instruction: instruction || null,
+            question_type: question_type || "multiple_choice",
+            exam_id: exam_id || null,
+            topic_id: topic_id || null,
+            topic_name: topic_name || null,
+            created_by: created_by || 1,
+            points: points || 1,
+            explanation: explanation || null,
+            approved: approved !== undefined ? approved : true,
+            question_image: question_image || null,
+            answer: answer || null,
+            options: options || [],
+            status: approved ? "approved" : "pending",
+            created_at: new Date().toISOString()
+        };
+        
+        mockAllQuestions.push(newQuestion);
+        
+        // Update question count for the topic
+        if (topic_id && questionCounts[topic_id] !== undefined) {
+            questionCounts[topic_id]++;
+        }
+        
+        return res.status(201).json(newQuestion);
+    } catch (error) {
+        console.error('Create question error:', error);
+        res.status(500).json({ error: 'Failed to create question' });
+    }
+});
+
+// GET /api/questions/statistics - Get questions statistics
+app.get('/api/questions/statistics', (req, res) => {
+    try {
+        return res.json({
+            total_questions: mockAllQuestions.length,
+            approved: mockAllQuestions.length,
+            pending: 0,
+            rejected: 0
+        });
+    } catch (error) {
+        console.error('Questions statistics error:', error);
+        res.status(500).json({ error: 'Failed to fetch questions statistics' });
+    }
+});
+
+// GET /api/questions/approved - Get approved questions
+app.get('/api/questions/approved', (req, res) => {
+    try {
+        return res.json(mockAllQuestions);
+    } catch (error) {
+        console.error('Approved questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch approved questions' });
+    }
+});
+
+// GET /api/questions/pending - Get pending questions
+app.get('/api/questions/pending', (req, res) => {
+    try {
+        return res.json([]);
+    } catch (error) {
+        console.error('Pending questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch pending questions' });
+    }
+});
+
+// GET /api/questions/with-options - Get questions with options
+app.get('/api/questions/with-options', (req, res) => {
+    try {
+        const questionsWithOptions = mockAllQuestions.map(q => ({
+            ...q,
+            options: [
+                { id: q.id * 10 + 1, option_text: "Option A", is_correct: false },
+                { id: q.id * 10 + 2, option_text: "Option B", is_correct: true },
+                { id: q.id * 10 + 3, option_text: "Option C", is_correct: false },
+                { id: q.id * 10 + 4, option_text: "Option D", is_correct: false }
+            ]
+        }));
+        return res.json(questionsWithOptions);
+    } catch (error) {
+        console.error('Questions with options error:', error);
+        res.status(500).json({ error: 'Failed to fetch questions with options' });
+    }
+});
+
+// ============ STUDENT ACTIVITY LOGS API ============
+
+// Mock student activity logs
+const mockActivityLogs = [
+    { id: 1, student_id: 4, activity_type: "login", description: "Student logged in", user_name: "Student 1", created_at: "2024-05-01T10:00:00Z" },
+    { id: 2, student_id: 5, activity_type: "exam_start", description: "Started Mathematics Final Exam", user_name: "Student 2", created_at: "2024-05-01T11:00:00Z" },
+    { id: 3, student_id: 6, activity_type: "exam_complete", description: "Completed Physics Midterm", user_name: "Student 3", created_at: "2024-05-01T12:00:00Z" },
+    { id: 4, student_id: 4, activity_type: "quiz_submit", description: "Submitted daily quiz", user_name: "Student 1", created_at: "2024-05-01T13:00:00Z" },
+    { id: 5, student_id: 7, activity_type: "login", description: "Student logged in", user_name: "Student 4", created_at: "2024-05-01T14:00:00Z" },
+];
+
+// GET /api/student-activity-logs - Get all activity logs
+app.get('/api/student-activity-logs', (req, res) => {
+    try {
+        const { page = 1, limit = 15 } = req.query;
+        const pageNum = parseInt(page);
+        const limitNum = parseInt(limit);
+        
+        const startIndex = (pageNum - 1) * limitNum;
+        const endIndex = startIndex + limitNum;
+        
+        const paginatedLogs = mockActivityLogs.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedLogs,
+            current_page: pageNum,
+            total: mockActivityLogs.length,
+            per_page: limitNum,
+            last_page: Math.ceil(mockActivityLogs.length / limitNum)
+        });
+    } catch (error) {
+        console.error('Activity logs error:', error);
+        res.status(500).json({ error: 'Failed to fetch activity logs' });
+    }
+});
+
+// GET /api/student-activity-logs/recent - Get recent activity logs
+app.get('/api/student-activity-logs/recent', (req, res) => {
+    try {
+        const { limit = 10 } = req.query;
+        const limitNum = parseInt(limit);
+        
+        return res.json(mockActivityLogs.slice(0, limitNum));
+    } catch (error) {
+        console.error('Recent activity logs error:', error);
+        res.status(500).json({ error: 'Failed to fetch recent activity logs' });
+    }
+});
+
+// GET /api/student-activity-logs/dashboard - Get activity logs for dashboard
+app.get('/api/student-activity-logs/dashboard', (req, res) => {
+    try {
+        return res.json({
+            total_logs: mockActivityLogs.length,
+            recent_logs: mockActivityLogs.slice(0, 5)
+        });
+    } catch (error) {
+        console.error('Activity logs dashboard error:', error);
+        res.status(500).json({ error: 'Failed to fetch activity logs dashboard' });
+    }
+});
+
+// ============ USERS API ============
+
+// GET /api/users - Get all users
+app.get('/api/users', (req, res) => {
+    try {
+        const { page = 1, per_page = 15, role } = req.query;
+        const pageNum = parseInt(page);
+        const perPageNum = parseInt(per_page);
+        
+        let users = mockAllUsers;
+        
+        if (role && role !== 'all') {
+            users = mockAllUsers.filter(u => u.role === role);
+        }
+        
+        const startIndex = (pageNum - 1) * perPageNum;
+        const endIndex = startIndex + perPageNum;
+        
+        const paginatedUsers = users.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedUsers,
+            current_page: pageNum,
+            total: users.length,
+            per_page: perPageNum,
+            last_page: Math.ceil(users.length / perPageNum)
+        });
+    } catch (error) {
+        console.error('Users error:', error);
+        res.status(500).json({ error: 'Failed to fetch users' });
+    }
+});
+
+// ============ EXAMS API ============
+
+// GET /api/exams - Get all exams
+app.get('/api/exams', (req, res) => {
+    try {
+        const { page = 1, per_page = 15, category_id, status } = req.query;
+        const pageNum = parseInt(page);
+        const perPageNum = parseInt(per_page);
+        
+        let exams = mockAdminExams;
+        
+        if (category_id) {
+            exams = mockAdminExams.filter(e => e.category_id === parseInt(category_id));
+        }
+        
+        const startIndex = (pageNum - 1) * perPageNum;
+        const endIndex = startIndex + perPageNum;
+        
+        const paginatedExams = exams.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedExams,
+            current_page: pageNum,
+            total: exams.length,
+            per_page: perPageNum,
+            last_page: Math.ceil(exams.length / perPageNum)
+        });
+    } catch (error) {
+        console.error('Exams error:', error);
+        res.status(500).json({ error: 'Failed to fetch exams' });
+    }
+});
+
+// GET /api/exams/dashboard - Get exams dashboard data
+app.get('/api/exams/dashboard', (req, res) => {
+    try {
+        return res.json({
+            active_exams: mockAdminExams.filter(e => e.is_active).length,
+            total_exams: mockAdminExams.length,
+            total_attempts: 1250,
+            completed_attempts: 1100
+        });
+    } catch (error) {
+        console.error('Exams dashboard error:', error);
+        res.status(500).json({ error: 'Failed to fetch exams dashboard' });
+    }
+});
+
+// ============ ADMIN DASHBOARD API ENDPOINTS ============
+
+// GET /api/admin/dashboard - Get admin dashboard data
+app.get('/api/admin/dashboard', (req, res) => {
+    try {
+        const activeExams = mockAdminExams.filter(e => e.is_active).length;
+        const dashboardData = {
+            total_users: mockAllUsers.length,
+            total_questions: mockAllQuestions.length,
+            total_exams: mockAdminExams.length,
+            total_categories: mockAllCategories.length,
+            active_students: mockAllUsers.filter(u => u.role === 'student').length,
+            pending_questions: 0,
+            total_exam_attempts: 1250,
+            completed_attempts: 1100
+        };
+        return res.json(dashboardData);
+    } catch (error) {
+        console.error('Admin dashboard error:', error);
+        res.status(500).json({ error: 'Failed to fetch dashboard data' });
+    }
+});
+
+// GET /api/admin/stats - Get admin statistics with growth
+app.get('/api/admin/stats', (req, res) => {
+    try {
+        const statsData = {
+            total_users: { 
+                count: mockAllUsers.length, 
+                percentage: 100, 
+                vs_last_month: "+100%" 
+            },
+            total_questions: { 
+                count: mockAllQuestions.length, 
+                percentage: 0, 
+                vs_last_month: "+0%" 
+            },
+            active_exams: { 
+                count: mockAdminExams.filter(e => e.is_active).length, 
+                percentage: 114.29, 
+                vs_last_month: "+114.29%" 
+            },
+            scholarships: { 
+                count: 0, 
+                percentage: 0, 
+                vs_last_month: "+0%" 
+            }
+        };
+        return res.json(statsData);
+    } catch (error) {
+        console.error('Admin stats error:', error);
+        res.status(500).json({ error: 'Failed to fetch stats' });
+    }
+});
+
+// GET /api/admin/detailed-analytics - Get detailed analytics
+app.get('/api/admin/detailed-analytics', (req, res) => {
+    try {
+        const detailedData = {
+            categories: mockAllCategories.map(c => ({
+                id: c.id,
+                category_name: c.name,
+                exams_count: mockAdminExams.filter(e => e.category_id === c.id).length,
+                questions_count: 0
+            })),
+            attempts: {
+                daily: 12,
+                weekly: 84,
+                monthly: 342,
+                lifetime: 1250
+            },
+            recent_enrollments: [],
+            top_performers: []
+        };
+        return res.json(detailedData);
+    } catch (error) {
+        console.error('Admin detailed analytics error:', error);
+        res.status(500).json({ error: 'Failed to fetch detailed analytics' });
+    }
+});
 
 // GET /api/admin/payments - Get all payments with pagination
 app.get('/api/admin/payments', (req, res) => {
@@ -418,21 +1339,175 @@ app.get('/api/admin/payment-plans', (req, res) => {
 app.put('/api/admin/payment-plans/:id', (req, res) => {
     try {
         const { id } = req.params;
-        const planData = req.body;
-        const planIndex = paymentPlans.findIndex(p => p.id == id);
+        const plan = paymentPlans.find(p => p.id === parseInt(id));
         
-        if (planIndex === -1) {
+        if (!plan) {
             return res.status(404).json({ error: 'Payment plan not found' });
         }
         
-        paymentPlans[planIndex] = { ...paymentPlans[planIndex], ...planData };
-        console.log(`Payment plan ${id} updated:`, paymentPlans[planIndex]);
+        // Update fields
+        const { name, price, duration, description, features, is_active } = req.body;
+        if (name) plan.name = name;
+        if (price) plan.price = price;
+        if (duration) plan.duration = duration;
+        if (description) plan.description = description;
+        if (features) plan.features = features;
+        if (typeof is_active === 'boolean') plan.is_active = is_active;
         
-        return res.json({ 
-            success: true, 
-            message: 'Payment plan updated successfully',
-            plan: paymentPlans[planIndex]
+        plan.updated_at = new Date().toISOString();
+        
+        return res.json({ success: true, plan });
+    } catch (error) {
+        console.error('[UPDATE Payment Plan] Error:', error);
+        res.status(500).json({ error: 'Failed to update payment plan' });
+    }
+});
+
+// GET /api/admin/revenue - Get revenue statistics
+app.get('/api/admin/revenue', (req, res) => {
+    try {
+        const now = new Date();
+        const currentMonth = now.getMonth();
+        const currentYear = now.getFullYear();
+        
+        // Filter approved/completed payments
+        const completedPayments = paymentRequests.filter(p => 
+            p.status === 'approved' || p.status === 'completed' || p.status === 'active'
+        );
+        
+        // Monthly revenue (current month)
+        const monthlyRevenue = completedPayments
+            .filter((p: any) => {
+                const paymentDate = new Date(p.created_at || p.createdAt);
+                return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
+            })
+            .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+        
+        // Yearly revenue (current year)
+        const yearlyRevenue = completedPayments
+            .filter((p: any) => {
+                const paymentDate = new Date(p.created_at || p.createdAt);
+                return paymentDate.getFullYear() === currentYear;
+            })
+            .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+        
+        // All-time revenue
+        const totalRevenue = completedPayments.reduce((sum: number, p: any) => 
+            sum + (p.amount || p.price || p.total_amount || 0), 0);
+        
+        // Last 6 months revenue for chart
+        const revenueByMonth = [];
+        for (let i = 5; i >= 0; i--) {
+            const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const monthRevenue = completedPayments
+                .filter((p: any) => {
+                    const paymentDate = new Date(p.created_at || p.createdAt);
+                    return paymentDate.getMonth() === month.getMonth() && paymentDate.getFullYear() === month.getFullYear();
+                })
+                .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+            
+            revenueByMonth.push({
+                month: month.toLocaleDateString('en-US', { month: 'short' }),
+                year: month.getFullYear(),
+                revenue: monthRevenue
+            });
+        }
+        
+        return res.json({
+            monthly: monthlyRevenue,
+            yearly: yearlyRevenue,
+            total: totalRevenue,
+            currency: 'USD',
+            by_month: revenueByMonth
         });
+    } catch (error) {
+        console.error('[GET Revenue] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch revenue data' });
+    }
+});
+
+// GET /api/admin/premium-users - Get all premium/paid users
+app.get('/api/admin/premium-users', (req, res) => {
+    try {
+        const { page = 1, limit = 15, search, sort_by = 'last_payment', sort_order = 'desc' } = req.query;
+        const pageNum = parseInt(page);
+        const limitNum = parseInt(limit);
+        
+        // Get users with approved payments (premium users)
+        const premiumUsers = paymentRequests
+            .filter(p => p.status === 'approved' || p.status === 'completed' || p.status === 'active')
+            .map(p => ({
+                id: p.user?.id || p.user_id,
+                name: p.user?.name || 'Unknown User',
+                email: p.user?.email || '',
+                phone: p.user?.phone || '',
+                plan_id: p.plan_id,
+                plan_name: p.plan?.name || 'Unknown Plan',
+                amount_paid: p.amount || p.price || 0,
+                payment_status: p.status,
+                last_payment_date: p.approved_at || p.created_at,
+                created_at: p.created_at
+            }));
+        
+        // Filter by search query
+        let filteredUsers = premiumUsers;
+        if (search) {
+            const searchLower = (search as string).toLowerCase();
+            filteredUsers = premiumUsers.filter(u => 
+                u.name.toLowerCase().includes(searchLower) ||
+                u.email.toLowerCase().includes(searchLower) ||
+                u.phone.includes(search)
+            );
+        }
+        
+        // Sort users
+        filteredUsers.sort((a, b) => {
+            let aVal: any, bVal: any;
+            switch (sort_by) {
+                case 'name':
+                    aVal = a.name.toLowerCase();
+                    bVal = b.name.toLowerCase();
+                    break;
+                case 'amount':
+                    aVal = a.amount_paid;
+                    bVal = b.amount_paid;
+                    break;
+                case 'plan':
+                    aVal = a.plan_name;
+                    bVal = b.plan_name;
+                    break;
+                default: // last_payment
+                    aVal = new Date(a.last_payment_date || 0).getTime();
+                    bVal = new Date(b.last_payment_date || 0).getTime();
+            }
+            
+            if (sort_order === 'asc') {
+                return aVal > bVal ? 1 : -1;
+            }
+            return aVal < bVal ? 1 : -1;
+        });
+        
+        // Pagination
+        const startIndex = (pageNum - 1) * limitNum;
+        const endIndex = startIndex + limitNum;
+        const paginatedUsers = filteredUsers.slice(startIndex, endIndex);
+        
+        return res.json({
+            data: paginatedUsers,
+            pagination: {
+                current_page: pageNum,
+                per_page: limitNum,
+                total: filteredUsers.length,
+                total_pages: Math.ceil(filteredUsers.length / limitNum),
+                has_next: endIndex < filteredUsers.length,
+                has_prev: pageNum > 1
+            }
+        });
+    } catch (error) {
+        console.error('[GET Premium Users] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch premium users' });
+    }
+});
     } catch (error) {
         console.error('[UPDATE Payment Plan] Error:', error);
         res.status(500).json({ error: 'Failed to update payment plan' });
@@ -1060,6 +2135,50 @@ const mockTeacherExams = [
     }
 ];
 
+// Mock exam attempts data with real attempt counts per exam
+const mockExamAttempts = [
+    { exam_id: 1, exam_title: "Mathematics Final Exam", attempts: 87, completed: 72, avg_score: 76, last_attempt: "2024-04-08T10:30:00Z" },
+    { exam_id: 2, exam_title: "Physics Midterm", attempts: 54, completed: 48, avg_score: 68, last_attempt: "2024-04-07T15:45:00Z" },
+    { exam_id: 3, exam_title: "Practice Quiz", attempts: 124, completed: 98, avg_score: 82, last_attempt: "2024-04-09T09:00:00Z" },
+];
+
+// Mock score distribution for histogram
+const mockScoreDistribution = [
+    { range: "0-20", count: 5 },
+    { range: "21-40", count: 12 },
+    { range: "41-60", count: 28 },
+    { range: "61-80", count: 45 },
+    { range: "81-100", count: 22 },
+];
+
+// API endpoint to get exam attempts statistics
+app.get('/api/admin/exam-attempts', (req, res) => {
+    try {
+        const { exam_id } = req.query;
+        
+        if (exam_id) {
+            // Return data for specific exam
+            const examAttempt = mockExamAttempts.find(e => e.exam_id === parseInt(exam_id));
+            if (!examAttempt) {
+                return res.status(404).json({ error: 'Exam not found' });
+            }
+            return res.json(examAttempt);
+        }
+        
+        // Return all exam attempts
+        return res.json({
+            attempts: mockExamAttempts,
+            score_distribution: mockScoreDistribution,
+            total_attempts: mockExamAttempts.reduce((sum, e) => sum + e.attempts, 0),
+            total_completed: mockExamAttempts.reduce((sum, e) => sum + e.completed, 0),
+            overall_avg_score: Math.round(mockExamAttempts.reduce((sum, e) => sum + e.avg_score, 0) / mockExamAttempts.length)
+        });
+    } catch (error) {
+        console.error('Exam attempts error:', error);
+        res.status(500).json({ error: 'Failed to fetch exam attempts' });
+    }
+});
+
 // Mock data for admin exams
 const mockAdminExams = [
     ...mockTeacherExams,
@@ -1184,18 +2303,7 @@ app.get('/api/teacher/dashboard', (req, res) => {
 });
 
 // GET /api/teacher/categories - Get categories available for teachers
-app.get('/api/teacher/categories', (req, res) => {
-    try {
-        // Only return Real Exam category for teachers
-        const teacherCategories = mockTeacherCategories.filter(cat => 
-            cat.name.toLowerCase() === "real exam"
-        );
-        return res.json(teacherCategories);
-    } catch (error) {
-        console.error('Teacher categories error:', error);
-        res.status(500).json({ error: 'Failed to fetch categories' });
-    }
-});
+app.get('/api/teacher/categories', (req, res) => proxyToLaravel(req, res, '/categories'));
 
 // GET /api/teacher/exams - Get teacher's exams with pagination
 app.get('/api/teacher/exams', (req, res) => {

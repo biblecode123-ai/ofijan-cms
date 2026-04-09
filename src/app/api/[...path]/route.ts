@@ -11,7 +11,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
   admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics'],
-  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories'], // Full teacher access
+  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
 };
@@ -44,6 +44,15 @@ function hasPermission(userRole: string, path: string): boolean {
   const allowedPaths = ROLE_PERMISSIONS[userRole as keyof typeof ROLE_PERMISSIONS];
   if (!allowedPaths) {
     return false;
+  }
+  
+  // Special cases for teacher access to specific admin endpoints
+  if (userRole === 'teacher') {
+    if (path.startsWith('/admin/topics') || 
+        path.startsWith('/admin/exams/') ||
+        path.startsWith('/exams/topics-with-counts')) {
+      return true;
+    }
   }
   
   return allowedPaths.some(allowedPath => path.startsWith(allowedPath));

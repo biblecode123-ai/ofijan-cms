@@ -1,29 +1,30 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { encoderApi, topicApi, type Question, type Topic } from "@/lib/api";
+import { encoderApi, topicApi, examApi, type Question, type Topic } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, ArrowLeft, Settings, FileQuestion } from "lucide-react";
+import QuestionEditor from "@/components/questions/QuestionEditor";
+import { Exam } from "@/lib/api";
 
 export default function EncoderQuestionsPage() {
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [exams, setExams] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [examsLoading, setExamsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [pagination, setPagination] = useState({
@@ -35,15 +36,7 @@ export default function EncoderQuestionsPage() {
 
   // Create question dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
-  const [newQuestion, setNewQuestion] = useState({
-    question_text: "",
-    question_type: "multiple_choice" as "multiple_choice" | "essay" | "blank" | "matching",
-    topic_id: 0 as number,
-    explanation: "",
-    answer: "",
-    points: 1,
-  });
+  const [selectedExamId, setSelectedExamId] = useState<number>(0);
 
   const fetchQuestions = async (page = 1, search = "") => {
     try {
@@ -88,9 +81,22 @@ export default function EncoderQuestionsPage() {
     }
   };
 
+  const fetchExams = async () => {
+    try {
+      setExamsLoading(true);
+      const data = await examApi.getAll();
+      setExams(data || []);
+    } catch (err) {
+      console.error("Failed to fetch exams:", err);
+    } finally {
+      setExamsLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchQuestions();
     fetchTopics();
+    fetchExams();
   }, []);
 
   const handleSearch = (query: string) => {
@@ -111,40 +117,6 @@ export default function EncoderQuestionsPage() {
       fetchQuestions(pagination.page, searchQuery);
     } catch (err) {
       toast.error("Failed to delete question");
-    }
-  };
-
-  const handleCreateQuestion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    
-    if (!newQuestion.question_text) {
-      toast.error("Please enter question text");
-      return;
-    }
-    
-    if (!newQuestion.topic_id) {
-      toast.error("Please select a topic");
-      return;
-    }
-    
-    try {
-      setIsCreating(true);
-      await encoderApi.createQuestion(newQuestion);
-      toast.success("Question created successfully!");
-      setIsCreateDialogOpen(false);
-      setNewQuestion({
-        question_text: "",
-        question_type: "multiple_choice",
-        topic_id: 0,
-        explanation: "",
-        answer: "",
-        points: 1,
-      });
-      fetchQuestions(pagination.page, searchQuery);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create question");
-    } finally {
-      setIsCreating(false);
     }
   };
 
@@ -235,112 +207,71 @@ export default function EncoderQuestionsPage() {
       />
       
       {/* Create Question Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogTrigger asChild>
-          <Button className="ml-auto">
-            <Plus className="mr-2 h-4 w-4" />
-            Add Question
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-lg">
+      <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
+        setIsCreateDialogOpen(open);
+        if (!open) setSelectedExamId(0);
+      }}>
+        <DialogContent className="sm:max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create New Question</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <FileQuestion className="h-5 w-5 text-indigo-600" />
+              Standardized Question Creator
+            </DialogTitle>
             <DialogDescription>
-              Add a new question to the question bank.
+              Select an exam first, then fill in the question details.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateQuestion}>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="question_text">Question Text</Label>
-                <Textarea
-                  id="question_text"
-                  placeholder="Enter your question here"
-                  value={newQuestion.question_text}
-                  onChange={(e) => setNewQuestion({ ...newQuestion, question_text: e.target.value })}
-                  required
-                  rows={3}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="question_type">Question Type</Label>
-                  <select
-                    id="question_type"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={newQuestion.question_type}
-                    onChange={(e) => setNewQuestion({ ...newQuestion, question_type: e.target.value as any })}
+
+          <div className="space-y-6 pt-4">
+            {/* Exam Selection Step */}
+            <Card className="border shadow-none bg-slate-50/50">
+              <CardContent className="pt-6">
+                <div className="max-w-md space-y-2">
+                  <Label className="text-slate-700 font-semibold flex items-center gap-2">
+                    <Settings className="h-4 w-4" /> 1. Select Target Exam
+                  </Label>
+                  <select 
+                    className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all" 
+                    value={selectedExamId} 
+                    onChange={e => setSelectedExamId(Number(e.target.value))}
+                    disabled={examsLoading}
                   >
-                    <option value="multiple_choice">Multiple Choice</option>
-                    <option value="essay">Essay</option>
-                    <option value="blank">Fill in the Blank</option>
-                    <option value="matching">Matching</option>
+                    <option value={0}>-- Choose an exam for this question --</option>
+                    {exams.map(e => <option key={e.id} value={e.id}>{e.exam_title}</option>)}
                   </select>
+                  {examsLoading && <p className="text-xs text-slate-500 animate-pulse">Loading exams...</p>}
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="topic">Topic</Label>
-                  <select
-                    id="topic"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={newQuestion.topic_id}
-                    onChange={(e) => setNewQuestion({ ...newQuestion, topic_id: Number(e.target.value) })}
-                    required
-                  >
-                    <option value={0}>Select a topic</option>
-                    {topics.map((topic) => (
-                      <option key={topic.id} value={topic.id}>
-                        {topic.topic_name}
-                      </option>
-                    ))}
-                  </select>
+              </CardContent>
+            </Card>
+
+            {selectedExamId > 0 ? (
+              <div className="animate-in slide-in-from-bottom-2 duration-300">
+                <QuestionEditor 
+                  examId={selectedExamId}
+                  onSuccess={() => {
+                    toast.success("Question created successfully!");
+                    setIsCreateDialogOpen(false);
+                    setSelectedExamId(0);
+                    fetchQuestions(1, searchQuery);
+                  }}
+                  onCancel={() => {
+                    setIsCreateDialogOpen(false);
+                    setSelectedExamId(0);
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="py-12 text-center border-2 border-dashed rounded-2xl bg-slate-50">
+                <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto mb-3">
+                  <ArrowLeft className="h-6 w-6 text-slate-400 rotate-90" />
                 </div>
+                <h3 className="font-semibold text-slate-800">Select an exam to begin</h3>
+                <p className="text-sm text-slate-500 max-w-xs mx-auto mt-1">
+                  You must associate this question with an exam before you can define its content.
+                </p>
               </div>
-              <div className="grid gap-2">
-                <Label htmlFor="answer">Answer</Label>
-                <Input
-                  id="answer"
-                  placeholder="Correct answer"
-                  value={newQuestion.answer}
-                  onChange={(e) => setNewQuestion({ ...newQuestion, answer: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="explanation">Explanation (Optional)</Label>
-                <Textarea
-                  id="explanation"
-                  placeholder="Explain why this is the correct answer"
-                  value={newQuestion.explanation}
-                  onChange={(e) => setNewQuestion({ ...newQuestion, explanation: e.target.value })}
-                  rows={2}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="points">Points</Label>
-                <Input
-                  id="points"
-                  type="number"
-                  min={1}
-                  value={newQuestion.points}
-                  onChange={(e) => setNewQuestion({ ...newQuestion, points: Number(e.target.value) })}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Question"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
+            )}
+          </div>
         </DialogContent>
       </Dialog>
     </>

@@ -205,6 +205,65 @@ async function fetchApi<T>(
   return data;
 }
 
+/**
+ * Fetch all pages of a paginated endpoint.
+ * The backend ignores per_page param, so we must fetch each page sequentially.
+ * Returns a flat array of all items across all pages.
+ */
+async function fetchAllPages<T>(endpoint: string): Promise<T[]> {
+  // Fetch first page
+  const token = getToken();
+  const fullUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=1`;
+  
+  const headers: HeadersInit = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+
+  const firstResponse = await fetch(fullUrl, { headers, credentials: 'include' });
+  if (!firstResponse.ok) {
+    throw new Error(`Failed to fetch ${endpoint}: ${firstResponse.status}`);
+  }
+  const firstData = await firstResponse.json();
+  
+  // Check if response is paginated (has meta.last_page or current_page)
+  const isPaginated = (firstData.meta && firstData.meta.last_page) || 
+                      (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined');
+  
+  if (!isPaginated) {
+    // Not paginated - return data directly
+    if (firstData.data && Array.isArray(firstData.data)) return firstData.data;
+    if (Array.isArray(firstData)) return firstData;
+    return firstData.data || firstData;
+  }
+
+  // Paginated response - collect first page items
+  const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
+  const lastPage = firstData.meta?.last_page || firstData.last_page || 1;
+  
+  // Fetch remaining pages
+  for (let page = 2; page <= lastPage; page++) {
+    const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${page}`;
+    try {
+      const pageResponse = await fetch(pageUrl, { headers, credentials: 'include' });
+      if (pageResponse.ok) {
+        const pageData = await pageResponse.json();
+        const items = pageData.data || pageData;
+        if (Array.isArray(items)) {
+          allItems.push(...items);
+        }
+      }
+    } catch (e) {
+      console.error(`[API] Error fetching page ${page} of ${endpoint}:`, e);
+    }
+  }
+
+  console.log(`[API] fetchAllPages: ${endpoint} - fetched ${allItems.length} items across ${lastPage} pages`);
+  return allItems;
+}
+
 // ============ AUTHENTICATION ============
 
 export interface LoginCredentials {
@@ -477,6 +536,7 @@ export interface User {
 
 export const userApi = {
   getAll: () => fetchApi<User[]>("/users"),
+  getAllNoPagination: () => fetchAllPages<User>("/users"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: (data: Partial<User> & { password: string }) =>
     fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) }),
@@ -687,12 +747,13 @@ export interface TopicGroupedWithStats {
 
 export const topicApi = {
   getAll: () => fetchApi<Topic[]>("/topics"),
+  getAllNoPagination: () => fetchAllPages<Topic>("/topics"),
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
   create: (data: Partial<Topic>) =>
-    fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Topic>("/admin/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
-    fetchApi<Topic>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
+    fetchApi<Topic>(`/admin/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/admin/topics/${id}`, { method: "DELETE" }),
   getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
   getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
   getActive: () => fetchApi<Topic[]>("/topics/active"),
@@ -924,6 +985,7 @@ export interface ExamStartResponse {
 export const examApi = {
   // ============ BASIC CRUD ============
   getAll: () => fetchApi<Exam[]>("/exams"),
+  getAllNoPagination: () => fetchAllPages<Exam>("/exams"),
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
   create: (data: Partial<Exam>) =>
     fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
@@ -1017,7 +1079,7 @@ export const examApi = {
   getTopicsWithCounts: (categoryId?: number) => {
     const params = new URLSearchParams();
     if (categoryId) params.append("category_id", categoryId.toString());
-    return fetchApi<any>(`/exams/topics-with-counts?${params.toString()}`);
+    return fetchApi<any>(`/admin/exams/topics-with-counts?${params.toString()}`);
   },
   // Get questions with same topic across all exams
   getExamQuestionsByTopic: (topicId?: number, categoryId?: number) => {
@@ -1878,6 +1940,18 @@ export const adminApi = {
   getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
   approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
   rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),
+
+  // Revenue & Premium Users
+  getRevenue: () => fetchApi<any>("/admin/revenue"),
+  getPremiumUsers: (query?: { page?: number; limit?: number; search?: string; sort_by?: string; sort_order?: string }) => {
+    const params = new URLSearchParams();
+    if (query?.page) params.append('page', query.page.toString());
+    if (query?.limit) params.append('limit', query.limit.toString());
+    if (query?.search) params.append('search', query.search);
+    if (query?.sort_by) params.append('sort_by', query.sort_by);
+    if (query?.sort_order) params.append('sort_order', query.sort_order);
+    return fetchApi<any>(`/admin/premium-users${params.toString() ? '?' + params.toString() : ''}`);
+  },
 
   // Subscription Control
   makeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/make-premium`, { method: "POST" }),

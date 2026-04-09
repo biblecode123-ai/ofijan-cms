@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, type ExamCategory } from "@/lib/api";
+import { examApi, teacherApi, type ExamCategory } from "@/lib/api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,10 @@ import {
   Save, 
   Loader2, 
   Clock,
-  Settings,
+  Layout,
+  ChevronRight,
+  ShieldCheck,
+  Sparkles,
   FileText
 } from "lucide-react";
 
@@ -45,37 +48,20 @@ export default function TeacherCreateExamPage() {
 
   const fetchData = async () => {
     try {
-      console.log('[Teacher Create Exam] Fetching categories...');
-      
-      // Try to fetch categories with better error handling
       let categoriesData;
       try {
-        categoriesData = await categoryApi.getAll();
-        console.log('[Teacher Create Exam] Categories response:', categoriesData);
+        categoriesData = await teacherApi.getCategories();
       } catch (apiError: any) {
         console.error('[Teacher Create Exam] API Error:', apiError);
-        
-        // Check if it's a 500 error (backend down)
-        if (apiError.message?.includes('500') || apiError.status === 500) {
-          toast.error("Production backend server is experiencing issues. Please try again in a few minutes.");
-        } else {
-          toast.error("Cannot connect to production backend. Please check your internet connection.");
-        }
-        
-        // If API fails, try to use mock data as fallback
         const mockCategories = [
           { id: 1, name: 'Real Exam', category_name: 'Real Exam', is_active: true, created_at: new Date().toISOString() },
-          { id: 2, name: 'Practice Quiz', category_name: 'Practice Quiz', is_active: true, created_at: new Date().toISOString() },
-          { id: 3, name: 'Daily Quiz', category_name: 'Daily Quiz', is_active: true, created_at: new Date().toISOString() }
+          { id: 2, name: 'Practice Quiz', category_name: 'Practice Quiz', is_active: true, created_at: new Date().toISOString() }
         ];
-        
-        console.log('[Teacher Create Exam] Using mock categories as fallback:', mockCategories);
         setCategories(mockCategories.filter(cat => cat.name?.toLowerCase().includes('exam')));
-        toast.warning("Using offline categories. Backend may not be available.");
+        toast.warning("Backend unavailable. Using offline categories.");
         return;
       }
       
-      // Handle different response formats
       let allCategories: ExamCategory[] = [];
       if (Array.isArray(categoriesData)) {
         allCategories = categoriesData;
@@ -83,54 +69,18 @@ export default function TeacherCreateExamPage() {
         allCategories = (categoriesData as any).categories ?? (categoriesData as any).data ?? [];
       }
       
-      console.log('[Teacher Create Exam] All categories:', allCategories);
-      
-      // If no categories from API, use mock data
-      if (allCategories.length === 0) {
-        console.warn('[Teacher Create Exam] No categories from API, using mock data');
-        const mockCategories = [
-          { id: 1, name: 'Real Exam', category_name: 'Real Exam', is_active: true, created_at: new Date().toISOString() },
-          { id: 2, name: 'Practice Quiz', category_name: 'Practice Quiz', is_active: true, created_at: new Date().toISOString() }
-        ];
-        setCategories(mockCategories.filter(cat => cat.name?.toLowerCase().includes('exam')));
-        toast.warning("No categories found from backend. Using offline data.");
-        return;
-      }
-      
-      // TEACHER RESTRICTION: Only allow Real Exam category
-      // Check for multiple possible real exam category names
       const realExamCategories = allCategories.filter((cat: ExamCategory) => {
         const name = (cat.name || cat.category_name || '').toLowerCase().trim();
-        console.log(`[Teacher Create Exam] Checking category "${name}"`);
-        // Check for various real exam name variations
-        const isRealExam = name === 'real exam' || 
-                           name === 'real exams' || 
-                           name.includes('real exam') ||
-                           name === 'exam' ||
-                           name.includes('exam');
-        console.log(`[Teacher Create Exam] Category "${name}" isRealExam:`, isRealExam);
-        return isRealExam;
+        return name.includes('exam');
       });
       
-      console.log('[Teacher Create Exam] Real exam categories available:', realExamCategories);
-      
-      // If no real exam category found, show all categories as fallback
       if (realExamCategories.length === 0) {
-        console.warn('[Teacher Create Exam] No Real Exam category found, showing all categories as fallback');
         setCategories(allCategories);
-        toast.warning("No Real Exam category found. Showing all categories. Please select Real Exam if available.");
       } else {
         setCategories(realExamCategories);
       }
     } catch (err) {
       console.error("[Teacher Create Exam] Failed to fetch data:", err);
-      
-      // Final fallback - use mock data
-      const mockCategories = [
-        { id: 1, name: 'Real Exam', category_name: 'Real Exam', is_active: true, created_at: new Date().toISOString() }
-      ];
-      setCategories(mockCategories);
-      toast.error("Failed to load categories. Using offline data.");
     }
   };
 
@@ -142,12 +92,7 @@ export default function TeacherCreateExamPage() {
     const cat = categories.find((c: ExamCategory) => c.id === categoryId);
     if (!cat) return false;
     const name = (cat.name || cat.category_name || '').toLowerCase().trim();
-    // Check for various real exam name variations
-    return name === 'real exam' || 
-           name === 'real exams' || 
-           name.includes('real exam') ||
-           name === 'exam' ||
-           name.includes('exam');
+    return name.includes('exam');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -163,28 +108,18 @@ export default function TeacherCreateExamPage() {
       return;
     }
 
-    if (formData.total_time < 1) {
-      toast.error("Total time must be at least 1 minute");
-      return;
-    }
-
-    // TEACHER RESTRICTION: Verify this is a Real Exam category (already enforced by UI)
     if (!isRealExamCategory(formData.category_id)) {
       toast.error("Teachers can only create Real Exams");
       return;
     }
 
-    // Password is required for Real Exam category
     if (!formData.password?.trim()) {
-      toast.error("Password is required for Real Exam category");
+      toast.error("Password is required for Real Exam");
       return;
     }
 
     try {
       setLoading(true);
-      console.log('[Teacher Create Exam] Creating exam:', formData);
-
-      // Create the exam
       const examData = {
         exam_title: formData.exam_title,
         description: formData.description,
@@ -195,271 +130,189 @@ export default function TeacherCreateExamPage() {
       };
 
       const res = await examApi.create(examData);
-      console.log('[Teacher Create Exam] Exam created successfully:', res);
       toast.success("Exam created successfully!");
 
-      // Navigate to add questions page
       if (res?.id) {
         router.push(`/teacher/exams/${res.id}/questions`);
       } else {
         router.push("/teacher/exams");
       }
     } catch (err: any) {
-      console.error("[Teacher Create Exam] Failed to create exam:", err);
-      
-      // Check if it's a 500 error (backend down)
-      if (err.message?.includes('500') || err.status === 500) {
-        toast.error("Production backend server is experiencing issues. Please try again in a few minutes.");
-      } else if (err.message?.includes("Unauthenticated")) {
-        toast.error("You are not logged in. Please login again.");
-      } else if (err.message?.includes("Unauthorized")) {
-        toast.error("You don't have permission to create exams.");
-      } else {
-        toast.error("Failed to create exam. Please try again.");
-      }
+      toast.error(err.message || "Failed to create exam");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="space-y-6 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button 
-          variant="ghost" 
-          size="icon"
-          onClick={() => router.push("/teacher/exams")}
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div>
-          <h1 className="text-3xl font-bold text-slate-900">Create New Exam</h1>
-          <p className="text-slate-500 mt-1">Create a new Real Exam for your students</p>
+    <div className="max-w-6xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      {/* Premium Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
+        <div className="flex items-center gap-4">
+          <Button 
+            variant="ghost" 
+            size="icon"
+            onClick={() => router.push("/teacher/exams")}
+            className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
+              <Layout className="h-3 w-3" />
+              Academic Portal
+              <ChevronRight className="h-3 w-3" />
+              Exams
+            </div>
+            <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">
+              Create New Exam
+            </h1>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+            <Button
+                variant="outline"
+                onClick={() => router.push("/teacher/exams")}
+                className="rounded-2xl border-slate-200 dark:border-slate-800"
+            >
+                Cancel
+            </Button>
+            <Button 
+                onClick={handleSubmit}
+                disabled={loading}
+                className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
+            >
+                {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                Create Exam
+            </Button>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column - Exam Details */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Basic Info Card */}
-            <Card className="border-0 shadow-sm rounded-2xl">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
-                  <Settings className="h-5 w-5" />
-                  Basic Information
-                </CardTitle>
-                <CardDescription>
-                  Enter the basic details for your exam
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {/* Exam Title */}
-                <div className="grid gap-2">
-                  <Label htmlFor="exam_title">Exam Title <span className="text-red-500">*</span></Label>
-                  <Input
-                    id="exam_title"
-                    placeholder="e.g., Mathematics Final Exam"
-                    value={formData.exam_title}
-                    onChange={(e) => handleInputChange("exam_title", e.target.value)}
-                    className="rounded-xl"
-                    required
-                  />
+      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Main Details */}
+        <div className="lg:col-span-2 space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                    <FileText className="h-6 w-6" />
                 </div>
+                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Exam Structure</CardTitle>
+              </div>
+              <CardDescription className="text-slate-500 dark:text-slate-400">Configure the core identity and parameters of your assessment.</CardDescription>
+            </CardHeader>
+            <CardContent className="p-8 space-y-6">
+              <div className="grid gap-3">
+                <Label htmlFor="exam_title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Title</Label>
+                <Input
+                  id="exam_title"
+                  placeholder="e.g. Midterm Physics III"
+                  value={formData.exam_title}
+                  onChange={(e) => handleInputChange("exam_title", e.target.value)}
+                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
+                  required
+                />
+              </div>
 
-                {/* Description */}
-                <div className="grid gap-2">
-                  <Label htmlFor="description">Description (Optional)</Label>
-                  <Textarea
-                    id="description"
-                    placeholder="Enter exam description..."
-                    value={formData.description}
-                    onChange={(e) => handleInputChange("description", e.target.value)}
-                    rows={3}
-                    className="rounded-xl"
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="category">Category <span className="text-red-500">*</span></Label>
-                  <select
+              <div className="grid gap-3">
+                <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Classification</Label>
+                 <select
                     id="category"
-                    className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                     value={formData.category_id}
                     onChange={(e) => handleInputChange("category_id", Number(e.target.value))}
                     required
                   >
-                    <option value={0}>Select a category</option>
+                    <option value={0}>Select Category...</option>
                     {categories.map((cat: ExamCategory) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name || cat.category_name}
                       </option>
                     ))}
                   </select>
-                  <p className="text-xs text-slate-500">
-                    {categories.length === 0 ? "Loading categories..." : 
-                     categories.every(c => (c.name || c.category_name || '').toLowerCase().includes('exam')) 
-                     ? "Real Exam categories available" 
-                     : "Please select Real Exam category if available"}
-                  </p>
-                </div>
+              </div>
 
-                {/* Password field - Always required for teachers */}
-                <div className="grid gap-2">
-                  <Label htmlFor="password">
-                    Exam Password <span className="text-red-500">*</span>
-                  </Label>
+              <div className="grid gap-3 pt-4">
+                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Description</Label>
+                <Textarea
+                  id="description"
+                  placeholder="Context for students or internal notes..."
+                  value={formData.description}
+                  onChange={(e) => handleInputChange("description", e.target.value)}
+                  rows={4}
+                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Sidebar Settings */}
+        <div className="space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden sticky top-8">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                    <Clock className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Logistics</CardTitle>
+              </div>
+            </CardHeader>
+            <CardContent className="p-8 space-y-8">
+              <div className="grid gap-3">
+                <Label htmlFor="total_time" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Duration (Min)</Label>
+                <div className="relative">
                   <Input
-                    id="password"
-                    type="password"
-                    placeholder="Required for Real Exam category"
-                    value={formData.password}
-                    onChange={(e) => handleInputChange("password", e.target.value)}
-                    className="rounded-xl"
+                    id="total_time"
+                    type="number"
+                    min={1}
+                    value={formData.total_time}
+                    onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
+                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500 transition-all font-mono"
                     required
                   />
-                  <p className="text-xs text-slate-500">
-                    Set a password to restrict access to this exam. Required for Real Exam category.
-                  </p>
+                  <Clock className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
                 </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            {/* Exam Settings Card */}
-            <Card className="border-0 shadow-sm rounded-2xl">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-lg font-bold text-slate-900">
-                  <Clock className="h-5 w-5" />
-                  Exam Settings
-                </CardTitle>
-                <CardDescription>
-                  Configure time limits
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-1 gap-4">
-                  {/* Total Time */}
-                  <div className="grid gap-2">
-                    <Label htmlFor="total_time">Total Time (minutes) <span className="text-red-500">*</span></Label>
+              <div className="grid gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <Label htmlFor="password" title="Required for Real Exam" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center justify-between">
+                        Exam Password
+                        <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                    </Label>
                     <Input
-                      id="total_time"
-                      type="number"
-                      min={1}
-                      max={180}
-                      value={formData.total_time}
-                      onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
-                      className="rounded-xl"
-                      required
+                        id="password"
+                        type="password"
+                        placeholder="Secure password..."
+                        value={formData.password}
+                        onChange={(e) => handleInputChange("password", e.target.value)}
+                        className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
+                        required
                     />
-                    <p className="text-xs text-slate-500">Duration in minutes</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
 
-          {/* Right Column - Summary & Actions */}
-          <div className="space-y-6">
-            {/* Summary Card */}
-            <Card className="border-0 shadow-sm rounded-2xl">
-              <CardHeader>
-                <CardTitle className="text-lg font-bold text-slate-900">Exam Summary</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-600">Title</span>
-                    <span className="font-medium text-slate-900 truncate max-w-[150px]">
-                      {formData.exam_title || "Not set"}
-                    </span>
-                  </div>
+              <div className="p-6 rounded-3xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30">
+                <div className="flex items-center gap-3 mb-2">
+                    <Sparkles className="h-5 w-5 text-indigo-500" />
+                    <span className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-widest text-[10px]">Next Phase</span>
                 </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                    After creating, you will be directed to the question builder for this session.
+                </p>
+              </div>
 
-                <div className="flex justify-between items-center border-t border-slate-100 pt-3">
-                  <span className="text-slate-600">Category</span>
-                  <span className="font-medium text-slate-900 text-sm">
-                    {(() => {
-                      const cat = categories.find((c: ExamCategory) => c.id === formData.category_id);
-                      return cat ? (cat.name || cat.category_name) : "Not selected";
-                    })()}
-                  </span>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-slate-100 pt-3">
-                  <span className="text-slate-600">Duration</span>
-                  <span className="font-medium text-slate-900 text-sm">
-                    {formData.total_time} minutes
-                  </span>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-slate-100 pt-3">
-                  <span className="text-slate-600">Password</span>
-                  <span className="font-medium text-slate-900 text-sm">
-                    {formData.password ? "Set" : "Not set"}
-                  </span>
-                </div>
-
-                <div className="flex justify-between items-center border-t border-slate-100 pt-3">
-                  <span className="text-slate-600">Type</span>
-                  <span className="font-medium text-green-600 text-sm">Real Exam</span>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Actions Card */}
-            <Card className="border-0 shadow-sm rounded-2xl">
-              <CardHeader>
-                <CardTitle className="text-lg font-bold text-slate-900">Actions</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
+              <div className="pt-4">
                 <Button 
-                  type="submit"
-                  className="w-full bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
-                  disabled={loading}
+                    className="w-full h-14 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-500/25 border-none font-bold text-lg hover:scale-[1.02] transition-transform"
+                    onClick={handleSubmit}
+                    disabled={loading}
                 >
-                  {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                  Create Exam
+                    {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                    Deploy Exam
                 </Button>
-                
-                <Button 
-                  type="button"
-                  variant="outline" 
-                  className="w-full rounded-xl"
-                  onClick={() => router.push("/teacher/exams")}
-                >
-                  Cancel
-                </Button>
-              </CardContent>
-            </Card>
-
-            {/* Information Card */}
-            <Card className="border-0 shadow-sm rounded-2xl bg-blue-50">
-              <CardHeader>
-                <CardTitle className="text-lg font-bold text-blue-900">Teacher Information</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex items-start gap-3">
-                  <FileText className="h-5 w-5 text-blue-600 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-blue-900">Real Exam Only</p>
-                    <p className="text-xs text-blue-700">
-                      As a teacher, you can only create Real Exams with password protection.
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-start gap-3">
-                  <Clock className="h-5 w-5 text-blue-600 mt-0.5" />
-                  <div>
-                    <p className="text-sm font-medium text-blue-900">Next Steps</p>
-                    <p className="text-xs text-blue-700">
-                      After creating the exam, you'll be redirected to add questions.
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </form>
     </div>

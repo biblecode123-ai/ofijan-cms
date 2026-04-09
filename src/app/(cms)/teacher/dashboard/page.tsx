@@ -27,10 +27,17 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { teacherApi, categoryApi, questionApi, topicApi, examApi } from "@/lib/api";
+import QuestionEditor from "@/components/questions/QuestionEditor";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
 
 interface QuestionFormData {
     question_text: string;
-    question_type: "multiple_choice" | "essay" | "blank" | "matching";
+    question_type: "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
     exam_id: number;
     topic_id: number;
     explanation: string;
@@ -41,7 +48,7 @@ interface QuestionFormData {
 interface DashboardStats {
     total_exams: number;
     total_questions: number;
-    total_categories: number;
+    monthly_participants: number;
     active_exams: number;
     recent_exams: any[];
 }
@@ -50,19 +57,19 @@ export default function TeacherDashboard() {
     const [stats, setStats] = useState<DashboardStats>({
         total_exams: 0,
         total_questions: 0,
-        total_categories: 0,
+        monthly_participants: 0,
         active_exams: 0,
         recent_exams: []
     });
     const [loading, setLoading] = useState(true);
-    const [showQuestionForm, setShowQuestionForm] = useState(false);
     const [categories, setCategories] = useState<any[]>([]);
-    const [showQuestionOptions, setShowQuestionOptions] = useState(false);
-    const [selectedExamForQuestions, setSelectedExamForQuestions] = useState<any>(null);
     const [excelFile, setExcelFile] = useState<File | null>(null);
     const [excelUploading, setExcelUploading] = useState(false);
     const [uploadResults, setUploadResults] = useState<any>(null);
     const [uploadProgress, setUploadProgress] = useState(0);
+    const [showQuestionEditor, setShowQuestionEditor] = useState(false);
+    const [selectedExamForQuestions, setSelectedExamForQuestions] = useState<any>(null);
+    const [showQuestionOptions, setShowQuestionOptions] = useState(false); // For existing references
     const [questionForm, setQuestionForm] = useState<QuestionFormData & { topic_name?: string }>({
         question_text: "",
         question_type: "multiple_choice",
@@ -143,14 +150,14 @@ export default function TeacherDashboard() {
             // Calculate stats from real data
             const totalExams = Array.isArray(exams) ? exams.length : 0;
             const totalQuestions = dashboardData?.total_questions || 0;
-            const totalCategories = Array.isArray(categories) ? categories.length : 0;
+            const monthlyParticipants = dashboardData?.monthly_participants || dashboardData?.total_students || 0;
             const activeExams = Array.isArray(exams) ? exams.filter((e: any) => e.is_active).length : 0;
             const recentExams = Array.isArray(exams) ? exams.slice(0, 5) : [];
 
             console.log("Final Stats to Set:", {
                 total_exams: totalExams,
                 total_questions: totalQuestions,
-                total_categories: totalCategories,
+                monthly_participants: monthlyParticipants,
                 active_exams: activeExams,
                 recent_exams: recentExams
             });
@@ -158,7 +165,7 @@ export default function TeacherDashboard() {
             setStats({
                 total_exams: totalExams,
                 total_questions: totalQuestions,
-                total_categories: totalCategories,
+                monthly_participants: monthlyParticipants,
                 active_exams: activeExams,
                 recent_exams: recentExams,
             });
@@ -263,17 +270,39 @@ export default function TeacherDashboard() {
             let topicId = questionForm.topic_id;
             
             // If topic name is provided, try to create or find the topic
-            if (questionForm.topic_name && questionForm.topic_name.trim()) {
+            const trimmedTopicName = questionForm.topic_name?.trim() || "";
+            if (trimmedTopicName) {
                 try {
-                    const topicRes = await topicApi.create({ 
-                        topic_name: questionForm.topic_name.trim(),
-                        category_id: 1 // Default category, can be made configurable
-                    });
-                    topicId = topicRes.id;
-                    console.log(`[Teacher Dashboard] Created topic: ${questionForm.topic_name} with ID: ${topicId}`);
+                    // First check if topic exists
+                    const existingTopics = await topicApi.getAll();
+                    const existingTopic = existingTopics.find((t: any) => 
+                        t.name?.toLowerCase() === trimmedTopicName.toLowerCase() || 
+                        t.topic_name?.toLowerCase() === trimmedTopicName.toLowerCase()
+                    );
+                    
+                    if (existingTopic) {
+                        topicId = existingTopic.id;
+                        console.log(`[Teacher Dashboard] Found existing topic: ${trimmedTopicName} with ID: ${topicId}`);
+                    } else {
+                        const topicRes = await topicApi.create({ 
+                            name: trimmedTopicName,
+                            topic_name: trimmedTopicName,
+                            category_id: 1,
+                            difficulty: "medium",
+                            is_active: true
+                        });
+                        topicId = topicRes.id;
+                        console.log(`[Teacher Dashboard] Created topic: ${trimmedTopicName} with ID: ${topicId}`);
+                    }
                 } catch (topicError: any) {
                     console.error("[Teacher Dashboard] Topic creation failed:", topicError);
                     toast.error(`Failed to create topic: ${topicError.message || 'Unknown error'}`);
+                    return;
+                }
+                
+                // Ensure we have a valid topic_id
+                if (!topicId || topicId <= 0) {
+                    toast.error("Failed to resolve topic. Please try again.");
                     return;
                 }
             }
@@ -287,7 +316,7 @@ export default function TeacherDashboard() {
                 exam_id: Number(questionForm.exam_id),
             };
 
-            // Only include topic_id if it's a valid value (> 0)
+            // Include topic_id if it's a valid value (> 0)
             if (topicId && topicId > 0) {
                 questionData.topic_id = topicId;
             }
@@ -321,7 +350,6 @@ export default function TeacherDashboard() {
                 answer: "",
                 points: 1,
             });
-            setShowQuestionForm(false);
             
             // Refresh dashboard data
             fetchDashboardData();
@@ -566,20 +594,35 @@ export default function TeacherDashboard() {
 
                             // Handle topic
                             if (row.topic_name) {
-                                // Try to create or use existing topic
+                                // Try to find or create topic
                                 try {
-                                    const topicRes = await topicApi.create({ 
-                                        topic_name: row.topic_name,
-                                        category_id: 1 // Default category
-                                    });
-                                    questionData.topic_id = topicRes.id;
-                                    console.log(`[Excel Upload] Created topic: ${row.topic_name} with ID: ${topicRes.id}`);
+                                    const trimmedTopic = String(row.topic_name).trim();
+                                    if (trimmedTopic) {
+                                        const existingTopics = await topicApi.getAll();
+                                        const existingTopic = existingTopics.find((t: any) => 
+                                            t.name?.toLowerCase() === trimmedTopic.toLowerCase() || 
+                                            t.topic_name?.toLowerCase() === trimmedTopic.toLowerCase()
+                                        );
+                                        
+                                        if (existingTopic) {
+                                            questionData.topic_id = existingTopic.id;
+                                            console.log(`[Excel Upload] Found existing topic: ${trimmedTopic} with ID: ${existingTopic.id}`);
+                                        } else {
+                                            const topicRes = await topicApi.create({ 
+                                                name: trimmedTopic,
+                                                topic_name: trimmedTopic,
+                                                category_id: 1,
+                                                difficulty: "medium",
+                                                is_active: true
+                                            });
+                                            questionData.topic_id = topicRes.id;
+                                            console.log(`[Excel Upload] Created topic: ${trimmedTopic} with ID: ${topicRes.id}`);
+                                        }
+                                    }
                                 } catch (topicError: any) {
                                     console.error("[Excel Upload] Topic creation failed:", topicError);
-                                    // Don't set topic_id if it fails - leave it undefined
                                 }
                             }
-                            // Note: We don't set topic_id if it fails since the backend validates it
 
             // Validate required fields before creating question
             if (!examId || examId === 0) {
@@ -670,516 +713,448 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
 
     if (loading) {
         return (
-            <div className="flex h-screen items-center justify-center bg-[#F8FAFC]">
-                <div className="flex flex-col items-center gap-3">
-                    <Loader2 className="h-10 w-10 animate-spin text-[#4F46E5]" />
-                    <p className="text-sm font-medium text-slate-500">Loading dashboard...</p>
+            <div className="flex h-screen items-center justify-center" style={{ background: 'linear-gradient(135deg, #f0f4ff 0%, #faf5ff 50%, #fff1f2 100%)' }}>
+                <div className="flex flex-col items-center gap-4">
+                    <div style={{
+                        width: 56, height: 56, borderRadius: '16px',
+                        background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        boxShadow: '0 8px 32px rgba(99,102,241,0.3)',
+                        animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
+                    }}>
+                        <Loader2 className="h-7 w-7 animate-spin text-white" />
+                    </div>
+                    <div className="text-center">
+                        <p style={{ fontSize: '15px', fontWeight: 600, color: '#1e293b' }}>Loading Dashboard</p>
+                        <p style={{ fontSize: '13px', color: '#94a3b8', marginTop: 4 }}>Preparing your workspace...</p>
+                    </div>
                 </div>
             </div>
         );
     }
 
+    // Dashboard stats cards
+    const statCards = [
+        {
+            label: 'Total Exams',
+            value: stats.total_exams,
+            subtitle: 'Created exams',
+            icon: <FileText className="h-5 w-5" />,
+            gradient: 'linear-gradient(135deg, #6366F1, #818CF8)',
+            bgLight: '#EEF2FF',
+            color: '#4F46E5',
+            shadowColor: 'rgba(99,102,241,0.2)',
+        },
+        {
+            label: 'Active Exams',
+            value: stats.active_exams,
+            subtitle: 'Currently live',
+            icon: <BarChart3 className="h-5 w-5" />,
+            gradient: 'linear-gradient(135deg, #10B981, #34D399)',
+            bgLight: '#ECFDF5',
+            color: '#059669',
+            shadowColor: 'rgba(16,185,129,0.2)',
+        },
+        {
+            label: 'Total Questions',
+            value: stats.total_questions,
+            subtitle: 'Across all exams',
+            icon: <FileQuestion className="h-5 w-5" />,
+            gradient: 'linear-gradient(135deg, #F59E0B, #FBBF24)',
+            bgLight: '#FFFBEB',
+            color: '#D97706',
+            shadowColor: 'rgba(245,158,11,0.2)',
+        },
+        {
+            label: 'Participants',
+            value: stats.monthly_participants,
+            subtitle: 'This month',
+            icon: <Users className="h-5 w-5" />,
+            gradient: 'linear-gradient(135deg, #EC4899, #F472B6)',
+            bgLight: '#FDF2F8',
+            color: '#DB2777',
+            shadowColor: 'rgba(236,72,153,0.2)',
+        },
+    ];
+
     return (
-        <div className="space-y-6 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-                <div>
-                    <h1 className="text-3xl font-bold text-slate-900">Teacher Dashboard</h1>
-                    <p className="text-slate-500 mt-1">Manage your exams and questions</p>
-                </div>
-                <div className="flex gap-2">
-                    <Button
-                        onClick={() => window.location.href = "/teacher/exams/create"}
-                        className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md"
-                    >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create Exam
-                    </Button>
-                    <Button
-                        onClick={() => {
-                            if (stats.total_exams > 0) {
-                                setShowQuestionForm(true);
-                            } else {
-                                toast.error("Please create an exam first before adding questions");
-                            }
-                        }}
-                        variant="outline"
-                        className="rounded-xl"
-                        disabled={stats.total_exams === 0}
-                    >
-                        <Plus className="h-4 w-4 mr-2" />
-                        Create Question
-                        {stats.total_exams === 0 && (
-                            <span className="ml-2 text-xs text-red-500">(Create exam first)</span>
-                        )}
-                    </Button>
-                </div>
-            </div>
+        <div style={{ minHeight: '100vh', background: 'linear-gradient(135deg, #f8faff 0%, #faf8ff 50%, #fff8f9 100%)' }}>
+            <div style={{ maxWidth: 1280, margin: '0 auto', padding: '32px 24px' }}>
 
-            {/* Stats Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                <Card className="border-0 shadow-sm rounded-xl">
-                    <CardHeader className="pb-4">
-                        <CardTitle className="flex items-center gap-2">
-                            <FileText className="h-5 w-5" />
-                            Total Exams
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                        <div className="text-3xl font-bold text-slate-900">{stats.total_exams}</div>
-                        <p className="text-sm text-slate-500">Created exams</p>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm rounded-xl">
-                    <CardHeader className="pb-4">
-                        <CardTitle className="flex items-center gap-2">
-                            <BarChart3 className="h-5 w-5" />
-                            Active Exams
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                        <div className="text-3xl font-bold text-slate-900">{stats.active_exams}</div>
-                        <p className="text-sm text-slate-500">Currently active</p>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm rounded-xl">
-                    <CardHeader className="pb-4">
-                        <CardTitle className="flex items-center gap-2">
-                            <Users className="h-5 w-5" />
-                            Total Questions
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                        <div className="text-3xl font-bold text-slate-900">{stats.total_questions}</div>
-                        <p className="text-sm text-slate-500">Created questions</p>
-                    </CardContent>
-                </Card>
-
-                <Card className="border-0 shadow-sm rounded-xl">
-                    <CardHeader className="pb-4">
-                        <CardTitle className="flex items-center gap-2">
-                            <TrendingUp className="h-5 w-5" />
-                            Categories
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-6">
-                        <div className="text-3xl font-bold text-slate-900">{stats.total_categories}</div>
-                        <p className="text-sm text-slate-500">Available categories</p>
-                    </CardContent>
-                </Card>
-            </div>
-
-            {/* Recent Exams */}
-            <Card className="border-0 shadow-sm rounded-xl">
-                <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <Calendar className="h-5 w-5" />
-                        Recent Exams
-                    </CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {stats.recent_exams.length > 0 ? (
-                        <div className="space-y-3">
-                            {stats.recent_exams.map((exam: any) => (
-                                <div key={exam.id} className="flex items-center justify-between p-3 border-b border-slate-100 hover:bg-slate-50 transition-colors rounded-lg">
-                                    <div className="flex-1">
-                                        <h4 
-                                            className="font-semibold text-slate-900 cursor-pointer hover:text-blue-600 hover:underline transition-colors"
-                                            onClick={() => handleExamTitleClick(exam)}
-                                            title="Click to add questions to this exam"
-                                        >
-                                            {exam.exam_title}
-                                        </h4>
-                                        <p className="text-sm text-slate-500">
-                                            Category: {exam.category?.name || "Unknown"} | 
-                                            Duration: {exam.total_time}min | 
-                                            Status: {exam.is_active ? "Active" : "Inactive"}
-                                        </p>
-                                    </div>
-                                    <div className="flex gap-2">
-                                        <Badge className={exam.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700"}>
-                                            {exam.is_active ? "Active" : "Inactive"}
-                                        </Badge>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => window.location.href = `/teacher/exams/${exam.id}`}
-                                        >
-                                            View
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="text-center py-8 text-slate-500">
-                            <FileText className="h-12 w-12 mx-auto mb-4 opacity-20" />
-                            <p className="font-semibold">No exams created yet</p>
-                            <p className="text-sm mb-4">Create your first exam to start adding questions</p>
-                            <Button
-                                onClick={() => window.location.href = "/teacher/exams/create"}
-                                className="mt-2"
-                            >
-                                <Plus className="h-4 w-4 mr-2" />
-                                Create Your First Exam
-                            </Button>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* Create Question Modal */}
-            {showQuestionForm && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
-                        <div className="p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-xl font-bold text-slate-900">Create New Question</h2>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => setShowQuestionForm(false)}
-                                >
-                                    <AlertCircle className="h-4 w-4" />
-                                </Button>
+                {/* ---- Header ---- */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 32, flexWrap: 'wrap', gap: 16 }}>
+                    <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 4 }}>
+                            <div style={{
+                                width: 44, height: 44, borderRadius: 12,
+                                background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                boxShadow: '0 4px 16px rgba(99,102,241,0.25)'
+                            }}>
+                                <BarChart3 className="h-5 w-5 text-white" />
                             </div>
-                            <form onSubmit={handleQuestionSubmit} className="space-y-4">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <Label htmlFor="question_text">Question Text *</Label>
-                                        <Textarea
-                                            id="question_text"
-                                            value={questionForm.question_text}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, question_text: e.target.value })}
-                                            placeholder="Enter your question here..."
-                                            rows={4}
-                                            required
-                                        />
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="question_type">Question Type *</Label>
-                                        <select
-                                            id="question_type"
-                                            className="w-full p-2 border rounded-md"
-                                            value={questionForm.question_type}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, question_type: e.target.value as any })}
-                                            required
-                                        >
-                                            <option value="multiple_choice">Multiple Choice</option>
-                                            <option value="essay">Essay</option>
-                                            <option value="blank">Fill in the Blank</option>
-                                            <option value="matching">Matching</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <Label htmlFor="exam_id">Exam *</Label>
-                                        <select
-                                            id="exam_id"
-                                            className="w-full p-2 border rounded-md"
-                                            value={questionForm.exam_id}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, exam_id: parseInt(e.target.value) })}
-                                            required
-                                        >
-                                            <option value="">Select an exam</option>
-                                            {stats.recent_exams.map((exam: any) => (
-                                                <option key={exam.id} value={exam.id}>
-                                                    {exam.exam_title}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-                                    <div>
-                                        <Label htmlFor="topic_id">Topic</Label>
-                                        <Input
-                                            id="topic_id"
-                                            type="text"
-                                            placeholder="Enter topic name..."
-                                            value={questionForm.topic_name || ""}
-                                            onChange={(e) => setQuestionForm({ ...questionForm, topic_name: e.target.value })}
-                                        />
-                                        <p className="text-xs text-slate-500 mt-1">Enter topic name (will be created if doesn't exist)</p>
-                                    </div>
-                                </div>
-                                <div>
-                                    <Label htmlFor="explanation">Explanation</Label>
-                                    <Textarea
-                                        id="explanation"
-                                        value={questionForm.explanation}
-                                        onChange={(e) => setQuestionForm({ ...questionForm, explanation: e.target.value })}
-                                        placeholder="Enter explanation for the answer..."
-                                        rows={3}
-                                    />
-                                </div>
-                                <div>
-                                    <Label htmlFor="answer">Answer *</Label>
-                                    <Textarea
-                                        id="answer"
-                                        value={questionForm.answer}
-                                        onChange={(e) => setQuestionForm({ ...questionForm, answer: e.target.value })}
-                                        placeholder="Enter the correct answer..."
-                                        rows={2}
-                                        required
-                                    />
-                                </div>
-                                <div className="flex gap-2 pt-4">
-                                    <Button type="submit" disabled={loading} className="flex-1">
-                                        {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <CheckCircle className="h-4 w-4 mr-2" />}
-                                        {loading ? "Creating..." : "Create Question"}
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => setShowQuestionForm(false)}
-                                    >
-                                        Cancel
-                                    </Button>
-                                </div>
-                            </form>
+                            <div>
+                                <h1 style={{ fontSize: 28, fontWeight: 800, color: '#0f172a', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
+                                    Teacher Dashboard
+                                </h1>
+                                <p style={{ fontSize: 14, color: '#64748b', marginTop: 2 }}>Manage your exams, questions, and track performance</p>
+                            </div>
                         </div>
                     </div>
+                    <div style={{ display: 'flex', gap: 10 }}>
+                        <Button
+                            onClick={() => window.location.href = "/teacher/exams/create"}
+                            style={{
+                                background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                                border: 'none', borderRadius: 12, fontWeight: 600,
+                                boxShadow: '0 4px 16px rgba(99,102,241,0.3)',
+                                padding: '10px 20px', fontSize: 14,
+                                transition: 'all 0.2s ease',
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-1px)'; e.currentTarget.style.boxShadow = '0 6px 24px rgba(99,102,241,0.4)'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = '0 4px 16px rgba(99,102,241,0.3)'; }}
+                        >
+                            <Plus className="h-4 w-4 mr-2" />
+                            Create Exam
+                        </Button>
+                        <Button
+                            onClick={() => {
+                                if (stats.total_exams > 0) {
+                                    const defaultExam = stats.recent_exams && stats.recent_exams.length > 0 ? stats.recent_exams[0] : null;
+                                    if (defaultExam) {
+                                        setSelectedExamForQuestions(defaultExam);
+                                        setShowQuestionEditor(true);
+                                    }
+                                } else {
+                                    toast.error("Please create an exam first before adding questions");
+                                }
+                            }}
+                            disabled={stats.total_exams === 0}
+                            style={{
+                                borderRadius: 12, fontWeight: 600, padding: '10px 20px', fontSize: 14,
+                                borderColor: '#e2e8f0', background: 'white',
+                                transition: 'all 0.2s ease',
+                                opacity: stats.total_exams === 0 ? 0.5 : 1,
+                            }}
+                            onMouseEnter={(e) => { if (stats.total_exams > 0) { e.currentTarget.style.borderColor = '#6366F1'; e.currentTarget.style.color = '#6366F1'; } }}
+                            onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = 'inherit'; }}
+                        >
+                            <Plus className="h-4 w-4 mr-2" />
+                            Create Question
+                        </Button>
+                    </div>
                 </div>
-            )}
 
-            {/* Question Options Modal - Choose between single question or Excel upload */}
-            {showQuestionOptions && selectedExamForQuestions && (
-                <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden">
-                        <div className="p-6">
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-xl font-bold text-slate-900">
-                                    Add Questions to: {selectedExamForQuestions.exam_title}
-                                </h2>
+                {/* ── Stats Cards ───────────────────────────────────── */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 20, marginBottom: 32 }}>
+                    {statCards.map((card, i) => (
+                        <div
+                            key={i}
+                            style={{
+                                background: 'white',
+                                borderRadius: 16,
+                                padding: '24px',
+                                border: '1px solid rgba(0,0,0,0.04)',
+                                boxShadow: `0 1px 3px rgba(0,0,0,0.04), 0 4px 16px ${card.shadowColor}`,
+                                transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+                                cursor: 'default',
+                                position: 'relative',
+                                overflow: 'hidden',
+                            }}
+                            onMouseEnter={(e) => {
+                                e.currentTarget.style.transform = 'translateY(-4px)';
+                                e.currentTarget.style.boxShadow = `0 8px 32px ${card.shadowColor}`;
+                            }}
+                            onMouseLeave={(e) => {
+                                e.currentTarget.style.transform = 'translateY(0)';
+                                e.currentTarget.style.boxShadow = `0 1px 3px rgba(0,0,0,0.04), 0 4px 16px ${card.shadowColor}`;
+                            }}
+                        >
+                            {/* Decorative gradient strip */}
+                            <div style={{
+                                position: 'absolute', top: 0, left: 0, right: 0, height: 3,
+                                background: card.gradient, borderRadius: '16px 16px 0 0'
+                            }} />
+                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 16 }}>
+                                <div style={{
+                                    width: 44, height: 44, borderRadius: 12,
+                                    background: card.bgLight,
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    color: card.color,
+                                }}>
+                                    {card.icon}
+                                </div>
+                                <TrendingUp style={{ width: 16, height: 16, color: '#10B981', opacity: 0.6 }} />
+                            </div>
+                            <div style={{ fontSize: 32, fontWeight: 800, color: '#0f172a', lineHeight: 1, letterSpacing: '-0.02em' }}>
+                                {card.value}
+                            </div>
+                            <div style={{ fontSize: 14, fontWeight: 600, color: '#475569', marginTop: 4 }}>{card.label}</div>
+                            <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>{card.subtitle}</div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* ── Recent Exams ──────────────────────────────────── */}
+                <div style={{
+                    background: 'white', borderRadius: 16,
+                    border: '1px solid rgba(0,0,0,0.04)',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 24px rgba(0,0,0,0.03)',
+                    overflow: 'hidden', marginBottom: 24,
+                }}>
+                    {/* Header */}
+                    <div style={{
+                        padding: '20px 24px',
+                        borderBottom: '1px solid #f1f5f9',
+                        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                            <div style={{
+                                width: 36, height: 36, borderRadius: 10,
+                                background: '#EEF2FF',
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                color: '#6366F1'
+                            }}>
+                                <Calendar className="h-4 w-4" />
+                            </div>
+                            <div>
+                                <h2 style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>Recent Exams</h2>
+                                <p style={{ fontSize: 12, color: '#94a3b8' }}>{stats.recent_exams.length} exam{stats.recent_exams.length !== 1 ? 's' : ''} found</p>
+                            </div>
+                        </div>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => window.location.href = "/teacher/exams"}
+                            style={{ borderRadius: 10, fontSize: 13, fontWeight: 600, borderColor: '#e2e8f0' }}
+                        >
+                            View All
+                        </Button>
+                    </div>
+
+                    {/* Body */}
+                    <div style={{ padding: '8px 16px 16px' }}>
+                        {stats.recent_exams.length > 0 ? (
+                            <div>
+                                {stats.recent_exams.map((exam: any, idx: number) => (
+                                    <div
+                                        key={exam.id}
+                                        style={{
+                                            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                                            padding: '16px 12px',
+                                            borderRadius: 12,
+                                            transition: 'all 0.2s ease',
+                                            borderBottom: idx < stats.recent_exams.length - 1 ? '1px solid #f8fafc' : 'none',
+                                            cursor: 'pointer',
+                                        }}
+                                        onMouseEnter={(e) => { e.currentTarget.style.background = '#f8fafc'; }}
+                                        onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+                                    >
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 1 }}>
+                                            {/* Exam number badge */}
+                                            <div style={{
+                                                width: 40, height: 40, borderRadius: 10,
+                                                background: exam.is_active
+                                                    ? 'linear-gradient(135deg, #ECFDF5, #D1FAE5)'
+                                                    : 'linear-gradient(135deg, #F8FAFC, #F1F5F9)',
+                                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                                fontWeight: 700, fontSize: 14,
+                                                color: exam.is_active ? '#059669' : '#94a3b8',
+                                                flexShrink: 0,
+                                            }}>
+                                                {idx + 1}
+                                            </div>
+                                            <div style={{ minWidth: 0 }}>
+                                                <h4
+                                                    style={{
+                                                        fontSize: 14, fontWeight: 600, color: '#1e293b',
+                                                        cursor: 'pointer', transition: 'color 0.15s ease',
+                                                        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                                                    }}
+                                                    onClick={() => handleExamTitleClick(exam)}
+                                                    onMouseEnter={(e) => { e.currentTarget.style.color = '#6366F1'; }}
+                                                    onMouseLeave={(e) => { e.currentTarget.style.color = '#1e293b'; }}
+                                                    title="Click to add questions to this exam"
+                                                >
+                                                    {exam.exam_title}
+                                                </h4>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 3 }}>
+                                                    <span style={{ fontSize: 12, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                        <FileText style={{ width: 12, height: 12 }} />
+                                                        {exam.category?.name || "Unknown"}
+                                                    </span>
+                                                    <span style={{ fontSize: 12, color: '#94a3b8', display: 'flex', alignItems: 'center', gap: 4 }}>
+                                                        <Clock style={{ width: 12, height: 12 }} />
+                                                        {exam.total_time} min
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                                            <span style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                                                padding: '4px 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+                                                background: exam.is_active ? '#ECFDF5' : '#F8FAFC',
+                                                color: exam.is_active ? '#059669' : '#94a3b8',
+                                            }}>
+                                                <span style={{
+                                                    width: 6, height: 6, borderRadius: '50%',
+                                                    background: exam.is_active ? '#10B981' : '#CBD5E1',
+                                                    display: 'inline-block',
+                                                }} />
+                                                {exam.is_active ? "Active" : "Inactive"}
+                                            </span>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => window.location.href = `/teacher/exams/${exam.id}`}
+                                                style={{ borderRadius: 8, fontSize: 12, fontWeight: 600, borderColor: '#e2e8f0', padding: '4px 12px' }}
+                                            >
+                                                View
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div style={{ textAlign: 'center', padding: '48px 24px' }}>
+                                <div style={{
+                                    width: 64, height: 64, borderRadius: 16,
+                                    background: '#F8FAFC', margin: '0 auto 16px',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                }}>
+                                    <FileText style={{ width: 28, height: 28, color: '#CBD5E1' }} />
+                                </div>
+                                <p style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>No exams yet</p>
+                                <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 20 }}>Create your first exam to start building questions</p>
                                 <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => {
-                                        setShowQuestionOptions(false);
-                                        setSelectedExamForQuestions(null);
-                                        setExcelFile(null);
-                                        setUploadResults(null);
+                                    onClick={() => window.location.href = "/teacher/exams/create"}
+                                    style={{
+                                        background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                                        border: 'none', borderRadius: 12, fontWeight: 600,
+                                        boxShadow: '0 4px 16px rgba(99,102,241,0.3)',
                                     }}
                                 >
-                                    <X className="h-4 w-4" />
+                                    <Plus className="h-4 w-4 mr-2" />
+                                    Create Your First Exam
                                 </Button>
                             </div>
-
-                            {!excelFile ? (
-                                <div className="space-y-4">
-                                    {/* Option 1: Single Question */}
-                                    <div className="p-4 border-2 border-blue-100 rounded-xl hover:border-blue-300 transition-colors">
-                                        <div className="flex items-start gap-4">
-                                            <div className="w-12 h-12 bg-blue-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                                                <Plus className="h-6 w-6 text-blue-600" />
-                                            </div>
-                                            <div className="flex-1">
-                                                <h3 className="font-semibold text-slate-900 mb-1">Add Single Question</h3>
-                                                <p className="text-sm text-slate-500 mb-3">
-                                                    Create a single question manually with all details and options.
-                                                </p>
-                                                <Button 
-                                                    onClick={() => {
-                                                        setQuestionForm({ ...questionForm, exam_id: selectedExamForQuestions.id });
-                                                        setShowQuestionOptions(false);
-                                                        setShowQuestionForm(true);
-                                                    }}
-                                                    className="w-full"
-                                                >
-                                                    <Plus className="h-4 w-4 mr-2" />
-                                                    Create Single Question
-                                                </Button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Option 2: Bulk Upload via Excel */}
-                                    <div className="p-4 border-2 border-green-100 rounded-xl hover:border-green-300 transition-colors">
-                                        <div className="flex items-start gap-4">
-                                            <div className="w-12 h-12 bg-green-100 rounded-xl flex items-center justify-center flex-shrink-0">
-                                                <FileSpreadsheet className="h-6 w-6 text-green-600" />
-                                            </div>
-                                            <div className="flex-1">
-                                                <h3 className="font-semibold text-slate-900 mb-1">Bulk Upload (Excel/CSV)</h3>
-                                                <p className="text-sm text-slate-500 mb-3">
-                                                    Upload multiple questions at once using an Excel or CSV file.
-                                                </p>
-                                                
-                                                {/* Download Template Button */}
-                                                <Button 
-                                                    variant="outline"
-                                                    onClick={downloadExcelTemplate}
-                                                    className="w-full mb-3"
-                                                >
-                                                    <FileText className="h-4 w-4 mr-2" />
-                                                    Download Template
-                                                </Button>
-
-                                                {/* File Upload Area */}
-                                                <div className="relative">
-                                                    <input
-                                                        type="file"
-                                                        accept=".xlsx,.xls,.csv"
-                                                        onChange={handleExcelFileChange}
-                                                        className="hidden"
-                                                        id="excel-upload"
-                                                    />
-                                                    <label
-                                                        htmlFor="excel-upload"
-                                                        className="flex items-center justify-center w-full h-24 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer hover:border-blue-500 hover:bg-slate-50 transition-colors"
-                                                    >
-                                                        <div className="text-center">
-                                                            <Upload className="h-8 w-8 text-slate-400 mx-auto mb-2" />
-                                                            <p className="text-sm text-slate-600">Click to upload Excel/CSV file</p>
-                                                            <p className="text-xs text-slate-400">.xlsx, .xls, or .csv (max 10MB)</p>
-                                                        </div>
-                                                    </label>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Supported Question Types */}
-                                    <div className="bg-slate-50 rounded-lg p-3">
-                                        <h4 className="text-xs font-semibold text-slate-700 mb-2">Supported Question Types:</h4>
-                                        <div className="flex flex-wrap gap-2">
-                                            <Badge variant="outline" className="text-xs">Multiple Choice</Badge>
-                                            <Badge variant="outline" className="text-xs">Essay</Badge>
-                                            <Badge variant="outline" className="text-xs">True/False</Badge>
-                                            <Badge variant="outline" className="text-xs">Fill in Blank</Badge>
-                                            <Badge variant="outline" className="text-xs">Matching</Badge>
-                                        </div>
-                                    </div>
-                                </div>
-                            ) : (
-                                /* Excel File Selected - Show Upload Progress */
-                                <div className="space-y-4">
-                                    <div className="flex items-center gap-3 p-4 bg-green-50 rounded-xl">
-                                        <FileSpreadsheet className="h-8 w-8 text-green-600" />
-                                        <div className="flex-1 min-w-0">
-                                            <p className="font-medium text-slate-900 truncate">{excelFile.name}</p>
-                                            <p className="text-sm text-slate-500">{(excelFile.size / 1024).toFixed(1)} KB</p>
-                                        </div>
-                                        <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => setExcelFile(null)}
-                                            disabled={excelUploading}
-                                        >
-                                            <X className="h-4 w-4" />
-                                        </Button>
-                                    </div>
-
-                                    {/* Progress Bar */}
-                                    {excelUploading && (
-                                        <div className="space-y-2">
-                                            <div className="flex justify-between text-sm">
-                                                <span className="text-slate-600">Uploading...</span>
-                                                <span className="font-medium text-slate-900">{uploadProgress}%</span>
-                                            </div>
-                                            <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
-                                                <div 
-                                                    className="h-full bg-blue-500 transition-all duration-300"
-                                                    style={{ width: `${uploadProgress}%` }}
-                                                />
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {/* Results */}
-                                    {uploadResults && (
-                                        <div className={`p-4 rounded-xl ${uploadResults.success ? 'bg-green-50 border border-green-200' : 'bg-yellow-50 border border-yellow-200'}`}>
-                                            <h4 className="font-semibold mb-2">
-                                                {uploadResults.success ? 'Upload Complete!' : 'Upload Completed with Errors'}
-                                            </h4>
-                                            <div className="space-y-1 text-sm">
-                                                <p className="text-slate-700">
-                                                    <span className="font-medium">Total rows:</span> {uploadResults.totalRows}
-                                                </p>
-                                                <p className="text-green-700">
-                                                    <span className="font-medium">Created:</span> {uploadResults.created} questions
-                                                </p>
-                                                {uploadResults.failed > 0 && (
-                                                    <p className="text-red-700">
-                                                        <span className="font-medium">Failed:</span> {uploadResults.failed} questions
-                                                    </p>
-                                                )}
-                                            </div>
-                                            {uploadResults.errors && uploadResults.errors.length > 0 && (
-                                                <div className="mt-3">
-                                                    <p className="text-xs font-semibold text-slate-700 mb-1">Errors:</p>
-                                                    <div className="max-h-32 overflow-y-auto text-xs space-y-1">
-                                                        {uploadResults.errors.slice(0, 5).map((error: string, idx: number) => (
-                                                            <p key={idx} className="text-red-600">{error}</p>
-                                                        ))}
-                                                        {uploadResults.errors.length > 5 && (
-                                                            <p className="text-slate-500">
-                                                                ...and {uploadResults.errors.length - 5} more errors
-                                                            </p>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    <div className="flex gap-2">
-                                        <Button
-                                            onClick={handleExcelUpload}
-                                            disabled={excelUploading}
-                                            className="flex-1"
-                                        >
-                                            {excelUploading ? (
-                                                <>
-                                                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                                                    Uploading...
-                                                </>
-                                            ) : (
-                                                <>
-                                                    <Upload className="h-4 w-4 mr-2" />
-                                                    Upload Questions
-                                                </>
-                                            )}
-                                        </Button>
-                                        <Button
-                                            variant="outline"
-                                            onClick={() => setExcelFile(null)}
-                                            disabled={excelUploading}
-                                        >
-                                            Change File
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                        )}
                     </div>
                 </div>
-            )}
 
-            {/* Quick Actions */}
-            <div className="flex gap-2">
-                <Button
-                    variant="outline"
-                    onClick={() => window.location.href = "/teacher/exams"}
-                >
-                    <ArrowLeft className="h-4 w-4 mr-2" />
-                    Manage Exams
-                </Button>
-                <Button
-                    variant="outline"
-                    onClick={() => window.location.href = "/teacher/questions"}
-                    disabled={stats.total_exams === 0}
-                    className={stats.total_exams === 0 ? "opacity-50 cursor-not-allowed" : ""}
-                >
-                    <Settings className="h-4 w-4 mr-2" />
-                    Manage Questions
-                    {stats.total_exams === 0 && (
-                        <span className="ml-2 text-xs text-red-500">(Create exam first)</span>
-                    )}
-                </Button>
-            </div>
+
+                {/* Quick Actions */}
+                <div style={{
+                    display: 'flex', gap: 10, flexWrap: 'wrap',
+                }}>
+                    <Button
+                        variant="outline"
+                        onClick={() => window.location.href = "/teacher/exams"}
+                        style={{
+                            borderRadius: 12, fontWeight: 600, fontSize: 13,
+                            borderColor: '#e2e8f0', background: 'white',
+                            padding: '10px 18px',
+                            transition: 'all 0.2s ease',
+                        }}
+                        onMouseEnter={(e) => { e.currentTarget.style.borderColor = '#6366F1'; e.currentTarget.style.color = '#6366F1'; }}
+                        onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = 'inherit'; }}
+                    >
+                        <ArrowLeft className="h-4 w-4 mr-2" />
+                        Manage Exams
+                    </Button>
+                    <Button
+                        variant="outline"
+                        onClick={() => window.location.href = "/teacher/questions"}
+                        disabled={stats.total_exams === 0}
+                        style={{
+                            borderRadius: 12, fontWeight: 600, fontSize: 13,
+                            borderColor: '#e2e8f0', background: 'white',
+                            padding: '10px 18px',
+                            transition: 'all 0.2s ease',
+                            opacity: stats.total_exams === 0 ? 0.5 : 1,
+                        }}
+                        onMouseEnter={(e) => { if (stats.total_exams > 0) { e.currentTarget.style.borderColor = '#6366F1'; e.currentTarget.style.color = '#6366F1'; } }}
+                        onMouseLeave={(e) => { e.currentTarget.style.borderColor = '#e2e8f0'; e.currentTarget.style.color = 'inherit'; }}
+                    >
+                        <Settings className="h-4 w-4 mr-2" />
+                        Manage Questions
+                    </Button>
+                </div>
+
+            </div>{/* end inner container */}
+
+            {/* Question Editor Dialog */}
+            <Dialog open={showQuestionEditor} onOpenChange={setShowQuestionEditor}>
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border-0 shadow-2xl p-0">
+                    <DialogHeader className="p-6 pb-0">
+                        <DialogTitle className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+                            <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-indigo-600">
+                                <Plus className="w-5 h-5" />
+                            </div>
+                            Add Question to {selectedExamForQuestions?.exam_title}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="p-6">
+                        {selectedExamForQuestions && (
+                            <QuestionEditor 
+                                examId={selectedExamForQuestions.id} 
+                                onSuccess={() => {
+                                    setShowQuestionEditor(false);
+                                    fetchDashboardData();
+                                }}
+                                onCancel={() => setShowQuestionEditor(false)}
+                            />
+                        )}
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* Question Options Modal (Legacy reference fix) */}
+            <Dialog open={showQuestionOptions} onOpenChange={setShowQuestionOptions}>
+                <DialogContent className="max-w-md rounded-2xl border-0 shadow-2xl">
+                    <DialogHeader>
+                        <DialogTitle className="text-xl font-bold text-slate-900">
+                            Question Options for {selectedExamForQuestions?.exam_title}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="grid gap-4 py-4">
+                        <Button 
+                            className="w-full justify-start gap-3 h-14 rounded-xl text-left font-semibold border-slate-100" 
+                            variant="outline"
+                            onClick={() => {
+                                setShowQuestionOptions(false);
+                                setShowQuestionEditor(true);
+                            }}
+                        >
+                            <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                                <Plus className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <p>Add Question Manually</p>
+                                <p className="text-xs font-normal text-slate-500">Create questions one by one</p>
+                            </div>
+                        </Button>
+                        <Button 
+                            className="w-full justify-start gap-3 h-14 rounded-xl text-left font-semibold border-slate-100" 
+                            variant="outline"
+                            onClick={() => {
+                                setShowQuestionOptions(false);
+                                // Logic for bulk upload can be added here or just redirect
+                                toast.info("Bulk upload feature is available in the Full Exam View");
+                            }}
+                        >
+                            <div className="w-8 h-8 rounded-lg bg-green-50 text-green-600 flex items-center justify-center">
+                                <Upload className="w-4 h-4" />
+                            </div>
+                            <div>
+                                <p>Bulk Upload (Excel/CSV)</p>
+                                <p className="text-xs font-normal text-slate-500">Upload multiple questions at once</p>
+                            </div>
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }

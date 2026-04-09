@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardFooter, CardDescription } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -23,8 +23,13 @@ import {
   CheckCircle2, 
   Clock,
   Video,
-  Image as ImageIcon
+  Image as ImageIcon,
+  ChevronRight,
+  Sparkles,
+  Settings2,
+  Rocket
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export default function CreateAdPage() {
   const router = useRouter();
@@ -75,7 +80,6 @@ export default function CreateAdPage() {
       }));
       setPreviews(prev => [...prev, ...newPreviews]);
       
-      // Auto-enable slideshow if multiple files
       if (selectedFiles.length + files.length > 1) {
         setFormData(prev => ({ ...prev, is_slideshow: true }));
       }
@@ -87,7 +91,6 @@ export default function CreateAdPage() {
     URL.revokeObjectURL(previews[index].url);
     setPreviews(prev => prev.filter((_, i) => i !== index));
     
-    // Disable slideshow if only 1 file left
     if (selectedFiles.length - 1 <= 1) {
       setFormData(prev => ({ ...prev, is_slideshow: false }));
     }
@@ -95,94 +98,115 @@ export default function CreateAdPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
     if (!currentUserId) {
-      toast.error("User not found. Please log in again.");
+      toast.error("User not found.");
       return;
     }
-
     if (!formData.title.trim()) return toast.error("Title is required");
-    if (selectedFiles.length === 0 && formData.ad_type !== 'text') {
-      return toast.error("Please upload at least one media file for this ad type");
-    }
 
     try {
       setIsSubmitting(true);
-      
       const payload = {
         ...formData,
         created_by: currentUserId,
         media: selectedFiles,
       };
-
       await adApi.create(payload);
-      
-      toast.success("Advertisement campaign created!");
+      toast.success("Campaign launched!");
       router.push("/admin/ads");
     } catch (err: any) {
-      console.error("Ad creation error:", err);
-      toast.error(err.message || "Failed to create ad campaign");
+      toast.error(err.message || "Failed to create campaign");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="container max-w-5xl py-8 space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
-        <div>
+    <div className="max-w-6xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+      {/* Premium Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
+        <div className="flex items-center gap-4">
           <Button 
             variant="ghost" 
-            size="sm" 
-            className="mb-2 -ml-2 text-muted-foreground hover:text-primary"
+            size="icon"
             onClick={() => router.push("/admin/ads")}
+            className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
           >
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Ads
+            <ArrowLeft className="h-5 w-5" />
           </Button>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50">Create Campaign</h1>
-          <p className="text-muted-foreground">Launch a new advertisement placement across the platform.</p>
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
+              <Rocket className="h-3 w-3" />
+              Promotion Hub
+              <ChevronRight className="h-3 w-3" />
+              Ad Campaigns
+            </div>
+            <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">
+              New Campaign
+            </h1>
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+            <Button
+                variant="outline"
+                onClick={() => router.push("/admin/ads")}
+                className="rounded-2xl border-slate-200 dark:border-slate-800"
+            >
+                Cancel
+            </Button>
+            <Button 
+                onClick={handleSubmit}
+                disabled={isSubmitting}
+                className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
+            >
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Rocket className="h-4 w-4 mr-2" />}
+                Launch Campaign
+            </Button>
         </div>
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="border-none shadow-premium-sm overflow-hidden bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
-            <CardHeader className="border-b bg-slate-50/50 dark:bg-slate-800/50 py-4">
-              <div className="flex items-center gap-2 text-primary">
-                <Info className="h-5 w-5" />
-                <CardTitle className="text-lg">Campaign Content</CardTitle>
+        <div className="lg:col-span-2 space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                    <Info className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Content Design</CardTitle>
               </div>
+              <CardDescription className="text-slate-500 dark:text-slate-400">Define the visual and textual assets for your campaign.</CardDescription>
             </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              <div className="grid gap-2">
-                <Label htmlFor="title" className="text-sm font-semibold">Campaign Name</Label>
+            <CardContent className="p-8 space-y-8">
+              <div className="grid gap-3">
+                <Label htmlFor="title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Campaign Name</Label>
                 <Input
                   id="title"
-                  placeholder="e.g. Summer Scholarship 2026 Promo"
-                  className="bg-white/80 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800"
+                  placeholder="e.g. Summer Promo 2024"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
                   required
                 />
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="description" className="text-sm font-semibold">Description / Goal</Label>
+              <div className="grid gap-3">
+                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Brief Description</Label>
                 <Textarea
                   id="description"
-                  placeholder="Describe the purpose of this ad campaign..."
-                  className="min-h-[100px] bg-white/80 dark:bg-slate-950/80"
+                  placeholder="Primary objective or call to action..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  rows={3}
+                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
                   required
                 />
               </div>
 
               <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                <Label className="text-sm font-semibold block mb-4">Media Files</Label>
+                <Label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 block mb-4">Ad Assets</Label>
                 <div 
-                  className="border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center hover:bg-slate-50 dark:hover:bg-slate-900/50 transition-colors cursor-pointer"
+                  className="border-2 border-dashed border-indigo-200 dark:border-indigo-900/50 rounded-[2.5rem] p-12 text-center hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10 transition-all cursor-pointer group"
                   onClick={() => fileInputRef.current?.click()}
                 >
                   <input 
@@ -193,37 +217,37 @@ export default function CreateAdPage() {
                     accept="image/*,video/*" 
                     onChange={handleFileSelect} 
                   />
-                  <div className="bg-primary/10 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Upload className="h-6 w-6 text-primary" />
+                  <div className="bg-indigo-100 dark:bg-indigo-900/30 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform shadow-lg shadow-indigo-200/50">
+                    <Plus className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
                   </div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Upload Banner Images or Videos</h3>
-                  <p className="text-xs text-muted-foreground mt-1">High resolution PNG, JPG, or MP4 (Max 10MB)</p>
+                  <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200">Drop creative media</h3>
+                  <p className="text-sm text-slate-500 mt-2">Maximum 10MB per file. High-res images or MP4.</p>
                 </div>
 
                 {previews.length > 0 && (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mt-6">
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mt-8">
                     {previews.map((preview, index) => (
-                      <div key={index} className="relative group aspect-video rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100">
+                      <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-slate-800 shadow-xl bg-slate-100">
                         {preview.type === 'video' ? (
-                          <div className="w-full h-full flex items-center justify-center bg-slate-900">
-                            <Video className="h-8 w-8 text-white/50" />
+                          <div className="w-full h-full flex items-center justify-center bg-slate-900/90 backdrop-blur-sm">
+                            <Video className="h-8 w-8 text-indigo-400" />
                           </div>
                         ) : (
-                          <img src={preview.url} alt="Preview" className="w-full h-full object-contain" />
+                          <img src={preview.url} alt="Preview" className="w-full h-full object-cover" />
                         )}
-                        <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                           <Button 
                             type="button"
                             variant="destructive"
                             size="icon"
-                            className="h-8 w-8 rounded-full"
+                            className="h-10 w-10 rounded-2xl shadow-lg hover:scale-110 transition-transform"
                             onClick={(e) => { e.stopPropagation(); removeFile(index); }}
                           >
-                            <X className="h-4 w-4" />
+                            <X className="h-5 w-5" />
                           </Button>
                         </div>
-                        <Badge className="absolute bottom-2 left-2 bg-black/60 backdrop-blur-sm border-none text-[10px]">
-                          {preview.type === 'video' ? 'Video' : 'Image'}
+                        <Badge className="absolute bottom-3 left-3 bg-indigo-600 text-white border-none text-[10px] font-bold rounded-lg px-2 py-0.5 shadow-lg">
+                          {preview.type.toUpperCase()}
                         </Badge>
                       </div>
                     ))}
@@ -233,18 +257,20 @@ export default function CreateAdPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-premium-sm overflow-hidden bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
-            <CardHeader className="border-b bg-slate-50/50 dark:bg-slate-800/50 py-4">
-              <div className="flex items-center gap-2 text-primary">
-                <Clock className="h-5 w-5" />
-                <CardTitle className="text-lg">Slideshow Settings</CardTitle>
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                    <Sparkles className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Animation Logic</CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="pt-6 space-y-6">
-              <div className="flex items-center justify-between">
-                <div className="space-y-0.5">
-                  <Label className="text-base">Enable Slideshow</Label>
-                  <p className="text-sm text-muted-foreground">Rotate multiple media files for this ad placement.</p>
+            <CardContent className="p-8 space-y-8">
+               <div className="flex items-center justify-between p-6 rounded-3xl bg-indigo-50/30 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30 transition-all hover:border-indigo-400/50">
+                <div className="space-y-1">
+                  <Label className="text-lg font-bold text-slate-800 dark:text-slate-200">Enable Slideshow</Label>
+                  <p className="text-xs text-slate-500">Enable automatic rotation between multiple images/videos.</p>
                 </div>
                 <Switch 
                   checked={formData.is_slideshow} 
@@ -254,19 +280,24 @@ export default function CreateAdPage() {
               </div>
 
               {formData.is_slideshow && (
-                <div className="grid gap-2 animate-in slide-in-from-top-2">
-                  <Label htmlFor="timer" className="text-sm font-semibold">Transition Timer (ms)</Label>
-                  <div className="flex items-center gap-3">
-                    <Input
-                      id="timer"
-                      type="number"
-                      step={1000}
-                      min={1000}
-                      className="max-w-[150px] bg-white/80 dark:bg-slate-950/80"
-                      value={formData.slideshow_timer}
-                      onChange={(e) => setFormData({ ...formData, slideshow_timer: Number(e.target.value) })}
-                    />
-                    <span className="text-sm text-muted-foreground">Milliseconds (5000 = 5 seconds)</span>
+                <div className="grid gap-4 animate-in slide-in-from-top-4 duration-500 bg-white/40 dark:bg-slate-950/40 p-6 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-inner">
+                  <Label htmlFor="timer" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Transition Speed</Label>
+                  <div className="flex items-center gap-4">
+                    <div className="relative flex-1">
+                         <Input
+                          id="timer"
+                          type="number"
+                          step={1000}
+                          min={1000}
+                          className="h-14 rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 font-mono text-lg pl-12"
+                          value={formData.slideshow_timer}
+                          onChange={(e) => setFormData({ ...formData, slideshow_timer: Number(e.target.value) })}
+                        />
+                        <Clock className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                    </div>
+                    <span className="text-sm font-bold text-indigo-500 whitespace-nowrap bg-indigo-50 dark:bg-indigo-900/30 px-4 py-2 rounded-xl">
+                        {(formData.slideshow_timer / 1000).toFixed(1)}s Delay
+                    </span>
                   </div>
                 </div>
               )}
@@ -274,111 +305,101 @@ export default function CreateAdPage() {
           </Card>
         </div>
 
-        <div className="space-y-6">
-          <Card className="border-none shadow-premium-sm overflow-hidden bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm sticky top-8">
-            <CardHeader className="border-b bg-slate-50/50 dark:bg-slate-800/50 py-4">
-              <div className="flex items-center gap-2 text-primary">
-                <CheckCircle2 className="h-5 w-5" />
-                <CardTitle className="text-lg">Targeting</CardTitle>
+        <div className="space-y-8">
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden sticky top-8">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
+                    <Settings2 className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Logistics</CardTitle>
               </div>
             </CardHeader>
-            <CardContent className="pt-6 space-y-5">
-              <div className="grid gap-2">
-                <Label htmlFor="ad_type" className="text-sm font-semibold">Ad Type</Label>
+            <CardContent className="p-8 space-y-8">
+              <div className="grid gap-3">
+                <Label htmlFor="ad_type" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Engagement Format</Label>
                 <select
                   id="ad_type"
-                  className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm"
+                  className="flex h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                   value={formData.ad_type}
                   onChange={(e) => setFormData({ ...formData, ad_type: e.target.value })}
                 >
-                  <option value="banner">Banner</option>
-                  <option value="popup">Popup Modal</option>
-                  <option value="video">Auto-play Video</option>
-                  <option value="text">Text Link</option>
+                  <option value="banner">Static Banner</option>
+                  <option value="popup">Modal Trigger</option>
+                  <option value="video">Auto-Play Video</option>
+                  <option value="text">Direct Link</option>
                 </select>
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="placement" className="text-sm font-semibold">Desktop Placement</Label>
+              <div className="grid gap-3">
+                <Label htmlFor="placement" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Platform Position</Label>
                 <select
                   id="placement"
-                  className="flex h-10 w-full rounded-md border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 px-3 py-2 text-sm"
+                   className="flex h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                   value={formData.placement}
                   onChange={(e) => setFormData({ ...formData, placement: e.target.value })}
                 >
-                  <option value="header">Top Header</option>
-                  <option value="sidebar">Sidebar Container</option>
-                  <option value="content">Inside Content (Blog/Quiz)</option>
+                  <option value="header">Global Header</option>
+                  <option value="sidebar">Active Sidebar</option>
+                  <option value="content">Contextual (News/Blog)</option>
                   <option value="footer">Sticky Footer</option>
                 </select>
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="start_date" className="text-sm font-semibold">Start Date</Label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-3 h-4 w-4 text-muted-foreground pointer-events-none" />
-                  <Input
-                    id="start_date"
-                    type="date"
-                    className="pl-9 bg-white/80 dark:bg-slate-950/80"
-                    value={formData.start_date}
-                    onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
-                    required
-                  />
-                </div>
+              <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <div className="grid gap-3">
+                    <Label htmlFor="start_date" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest ml-1">Activation Date</Label>
+                    <div className="relative">
+                      <Input
+                        id="start_date"
+                        type="date"
+                         className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500"
+                        value={formData.start_date}
+                        onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
+                        required
+                      />
+                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3">
+                    <Label htmlFor="expiration_date" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest ml-1">Campaign End</Label>
+                    <div className="relative">
+                      <Input
+                        id="expiration_date"
+                        type="date"
+                         className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500"
+                        value={formData.expiration_date}
+                        onChange={(e) => setFormData({ ...formData, expiration_date: e.target.value })}
+                        required
+                      />
+                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                    </div>
+                  </div>
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="expiration_date" className="text-sm font-semibold">Expiration Date</Label>
-                <div className="relative">
-                  <Calendar className="absolute left-3 top-3 h-4 w-4 text-muted-foreground pointer-events-none" />
-                  <Input
-                    id="expiration_date"
-                    type="date"
-                    className="pl-9 bg-white/80 dark:bg-slate-950/80"
-                    value={formData.expiration_date}
-                    onChange={(e) => setFormData({ ...formData, expiration_date: e.target.value })}
-                    required
-                  />
+               <div className="flex items-center justify-between p-6 rounded-3xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100/50 dark:border-emerald-900/30">
+                <div className="space-y-1">
+                  <Label className="text-lg font-bold text-emerald-700 dark:text-emerald-400">Live Status</Label>
+                   <p className="text-[10px] text-emerald-600/80 font-bold uppercase tracking-wider">Deploy instantly</p>
                 </div>
-              </div>
-
-              <div className="flex items-center justify-between pt-2">
-                <Label className="text-sm font-semibold">Immediate Activate</Label>
                 <Switch 
                   checked={formData.is_active} 
                   onCheckedChange={(checked) => setFormData({ ...formData, is_active: checked })}
                 />
               </div>
+
+              <div className="pt-4">
+                <Button 
+                    className="w-full h-16 rounded-[2rem] bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-2xl shadow-indigo-500/30 border-none font-extrabold text-xl hover:scale-[1.02] transition-transform flex items-center justify-center gap-3"
+                    onClick={handleSubmit}
+                    disabled={isSubmitting}
+                >
+                    {isSubmitting ? <Loader2 className="h-6 w-6 animate-spin" /> : <Rocket className="h-6 w-6" />}
+                    Launch Campaign
+                </Button>
+              </div>
             </CardContent>
-            <CardFooter className="bg-slate-50/50 dark:bg-slate-800/20 border-t p-4 flex flex-col gap-3">
-              <Button 
-                type="submit" 
-                className="w-full shadow-lg shadow-primary/20 transition-all hover:scale-[1.02]"
-                disabled={isSubmitting || !currentUserId}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Launching Campaign...
-                  </>
-                ) : (
-                  <>
-                    <Plus className="mr-2 h-4 w-4" />
-                    Publish Campaign
-                  </>
-                )}
-              </Button>
-              <Button 
-                type="button" 
-                variant="outline" 
-                className="w-full"
-                onClick={() => router.push("/admin/ads")}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </Button>
-            </CardFooter>
           </Card>
         </div>
       </form>
