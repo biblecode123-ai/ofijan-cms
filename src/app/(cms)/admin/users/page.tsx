@@ -35,7 +35,7 @@ import {
   Legend,
 } from "recharts";
 
-type UserRole = "admin" | "encoder" | "student";
+type UserRole = "admin" | "encoder" | "teacher" | "student";
 type UserTab = UserRole | "premium";
 
 export default function AdminUsersPage() {
@@ -44,7 +44,7 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<UserTab>("student");
+  const [activeTab, setActiveTab] = useState<UserTab>("admin");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -60,7 +60,7 @@ export default function AdminUsersPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "student" as UserRole,
+    role: "encoder" as UserRole,
     must_change_password: true,
   });
 
@@ -90,7 +90,7 @@ export default function AdminUsersPage() {
       setLoading(true);
       setError(null);
       
-      const data = await userApi.getAll();
+      const data = await userApi.getAllNoPagination();
       setAllUsers(data || []);
     } catch (err: any) {
       console.error("Failed to fetch users:", err);
@@ -243,6 +243,12 @@ export default function AdminUsersPage() {
       description: "System administrators with full access",
       color: "bg-red-500",
     },
+    teacher: {
+      label: "Teachers",
+      icon: GraduationCap,
+      description: "Instructors who can manage courses and students",
+      color: "bg-purple-500",
+    },
     encoder: {
       label: "Encoders",
       icon: Edit3,
@@ -276,12 +282,13 @@ export default function AdminUsersPage() {
     const total = allUsers.length;
     const admins = allUsers.filter(u => u.role === 'admin').length;
     const encoders = allUsers.filter(u => u.role === 'encoder').length;
+    const teachers = allUsers.filter(u => u.role === 'teacher').length;
     const students = allUsers.filter(u => u.role === 'student').length;
     const premium = allUsers.filter(u => u.is_premium).length;
     const active = allUsers.filter(u => u.is_active).length;
     const inactive = total - active;
 
-    return { total, admins, encoders, students, premium, active, inactive };
+    return { total, admins, encoders, teachers, students, premium, active, inactive };
   };
 
   const userStats = getUserStats();
@@ -289,6 +296,7 @@ export default function AdminUsersPage() {
   // Chart data
   const rolePieData = [
     { name: 'Students', value: userStats.students, color: '#10B981' },
+    { name: 'Teachers', value: userStats.teachers, color: '#8B5CF6' },
     { name: 'Encoders', value: userStats.encoders, color: '#3B82F6' },
     { name: 'Admins', value: userStats.admins, color: '#EF4444' },
   ].filter(d => d.value > 0);
@@ -457,9 +465,9 @@ export default function AdminUsersPage() {
                     value={newUser.role}
                     onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
                   >
-                    <option value="student">Student</option>
                     <option value="encoder">Encoder</option>
                     <option value="admin">Admin</option>
+                    <option value="teacher">Teacher</option>
                   </select>
                 </div>
                 <div className="flex items-center space-x-2 py-2">
@@ -531,10 +539,14 @@ export default function AdminUsersPage() {
 
       {/* Role Tabs */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as UserRole)}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="admin" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
             Admins ({allUsers.filter(u => u.role === "admin").length})
+          </TabsTrigger>
+          <TabsTrigger value="teacher" className="flex items-center gap-2">
+            <GraduationCap className="h-4 w-4" />
+            Teachers ({allUsers.filter(u => u.role === "teacher").length})
           </TabsTrigger>
           <TabsTrigger value="encoder" className="flex items-center gap-2">
             <Edit3 className="h-4 w-4" />

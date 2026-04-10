@@ -31,6 +31,12 @@ import {
   CheckCircle,
   Activity,
   AlertCircle,
+  Search,
+  ChevronDown,
+  ChevronUp,
+  Shield,
+  GraduationCap,
+  Edit3,
 } from "lucide-react";
 import {
   XAxis,
@@ -49,7 +55,7 @@ import {
   Line,
   Legend,
 } from "recharts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi } from "@/lib/api";
 
 // Helper to extract array from potentially paginated API response
 const extractArray = (data: any): any[] => {
@@ -205,6 +211,11 @@ export default function AdminDashboard() {
   const [subscriptions, setSubscriptions] = useState<any[]>([]);
   const [revenueData, setRevenueData] = useState<{ monthly: number; yearly: number; total: number; by_month: any[] } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
+  const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState("");
+  const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
+  const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
+  const [userSortOrder, setUserSortOrder] = useState<"asc" | "desc">("desc");
 
   // Close sidebar on outside click (mobile)
   useEffect(() => {
@@ -265,13 +276,17 @@ export default function AdminDashboard() {
         ]);
 
         // Fetch revenue and premium users data
-        const [revenueResponse, premiumUsersResponse] = await Promise.all([
+        const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
           adminApi.getRevenue().catch((e: Error) => {
             console.error("Revenue API error:", e);
             return null;
           }),
           adminApi.getPremiumUsers({ limit: 100 }).catch((e: Error) => {
             console.error("Premium Users API error:", e);
+            return null;
+          }),
+          planApi.getAdminAll().catch((e: Error) => {
+            console.error("Plans API error:", e);
             return null;
           }),
         ]);
@@ -282,6 +297,10 @@ export default function AdminDashboard() {
 
         if (premiumUsersResponse?.data) {
           setPremiumUsers(premiumUsersResponse.data);
+        }
+
+        if (plansResponse?.plans) {
+          setSubscriptionPlans(plansResponse.plans);
         }
 
         // Fetch questions and topics separately
@@ -523,36 +542,39 @@ export default function AdminDashboard() {
     ? allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length 
     : (totalCategories || 4);
 
-  // Revenue calculations from payments API
+  // Revenue calculations from subscription plans
   const calculateRevenue = () => {
     const now = new Date();
     const currentMonth = now.getMonth();
     const currentYear = now.getFullYear();
     
-    // Filter payments by status (approved/completed)
-    const completedPayments = payments.filter((p: any) => 
-      p.status === 'approved' || p.status === 'completed' || p.status === 'active'
-    );
+    // Get premium users with their subscriptions
+    const premiumUsersList = premiumUsers.length > 0 ? premiumUsers : allUsers.filter((u: any) => u.is_premium);
     
-    // Calculate monthly revenue (current month)
-    const monthlyRev = completedPayments
-      .filter((p: any) => {
-        const paymentDate = new Date(p.created_at || p.createdAt);
-        return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
-      })
-      .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+    // Calculate monthly revenue based on subscription plans
+    // For each premium user, find their plan price and calculate monthly equivalent
+    const monthlyRev = premiumUsersList.reduce((sum: number, user: any) => {
+      // Find the user's subscription plan
+      const userPlan = subscriptionPlans.find((plan: any) => 
+        plan.id === user.subscription_plan_id || plan.id === user.plan_id
+      );
+      
+      if (userPlan) {
+        // Calculate monthly price (price / duration_days * 30)
+        const monthlyPrice = (userPlan.price / userPlan.duration_days) * 30;
+        return sum + monthlyPrice;
+      }
+      
+      // Fallback: use average price if no plan found
+      return sum + 50; // Default $50/month if no plan info
+    }, 0);
     
-    // Calculate yearly revenue (current year)
-    const yearlyRev = completedPayments
-      .filter((p: any) => {
-        const paymentDate = new Date(p.created_at || p.createdAt);
-        return paymentDate.getFullYear() === currentYear;
-      })
-      .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+    // Yearly revenue = monthly * 12
+    const yearlyRev = monthlyRev * 12;
     
     return {
-      monthly: monthlyRev > 0 ? monthlyRev : 1250, // Fallback
-      yearly: yearlyRev > 0 ? yearlyRev : 15000 // Fallback
+      monthly: monthlyRev > 0 ? Math.round(monthlyRev * 100) / 100 : 0,
+      yearly: yearlyRev > 0 ? Math.round(yearlyRev * 100) / 100 : 0
     };
   };
   
@@ -632,6 +654,63 @@ export default function AdminDashboard() {
       { name: 'Admins', value: admins, color: '#06B6D4' },
     ];
   }, [allUsers]);
+
+  // Filtered and sorted users for the table
+  const filteredUsers = useMemo(() => {
+    let result = [...allUsers];
+    
+    // Apply search filter
+    if (userSearchQuery) {
+      const query = userSearchQuery.toLowerCase();
+      result = result.filter((u: any) => 
+        u.name?.toLowerCase().includes(query) ||
+        u.email?.toLowerCase().includes(query)
+      );
+    }
+    
+    // Apply role filter
+    if (userRoleFilter !== "all") {
+      result = result.filter((u: any) => u.role === userRoleFilter);
+    }
+    
+    // Apply sorting
+    result.sort((a: any, b: any) => {
+      let aVal = a[userSortBy];
+      let bVal = b[userSortBy];
+      
+      if (userSortBy === "created_at") {
+        aVal = new Date(aVal || 0).getTime();
+        bVal = new Date(bVal || 0).getTime();
+      } else {
+        aVal = (aVal || "").toString().toLowerCase();
+        bVal = (bVal || "").toString().toLowerCase();
+      }
+      
+      if (userSortOrder === "asc") {
+        return aVal > bVal ? 1 : -1;
+      } else {
+        return aVal < bVal ? 1 : -1;
+      }
+    });
+    
+    return result;
+  }, [allUsers, userSearchQuery, userRoleFilter, userSortBy, userSortOrder]);
+
+  // User role badge helper
+  const getRoleBadge = (role: string) => {
+    const roleConfig: Record<string, { bg: string; text: string; label: string }> = {
+      admin: { bg: "bg-red-100", text: "text-red-700", label: "Admin" },
+      teacher: { bg: "bg-purple-100", text: "text-purple-700", label: "Teacher" },
+      encoder: { bg: "bg-blue-100", text: "text-blue-700", label: "Encoder" },
+      student: { bg: "bg-green-100", text: "text-green-700", label: "Student" },
+    };
+    const config = roleConfig[role] || { bg: "bg-gray-100", text: "text-gray-700", label: role };
+    return (
+      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${config.bg} ${config.text}`}>
+        {config.label}
+      </span>
+    );
+  };
 
   if (loading && !dashboardData) {
     return (
@@ -1045,6 +1124,127 @@ export default function AdminDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* All Users Table with Search */}
+      <Card className="rounded-xl border-0 shadow-sm bg-white">
+        <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <CardTitle className="text-lg font-bold text-slate-900">All Users</CardTitle>
+              <p className="text-xs text-slate-500">Complete list of all registered users</p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2">
+              {/* Search Input */}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Search by name or email..."
+                  value={userSearchQuery}
+                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  className="pl-9 w-full sm:w-64"
+                />
+              </div>
+              {/* Role Filter */}
+              <select
+                value={userRoleFilter}
+                onChange={(e) => setUserRoleFilter(e.target.value)}
+                className="h-10 px-3 rounded-md border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                <option value="all">All Roles</option>
+                <option value="admin">Admin</option>
+                <option value="teacher">Teacher</option>
+                <option value="encoder">Encoder</option>
+                <option value="student">Student</option>
+              </select>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader className="bg-slate-50">
+                <TableRow>
+                  <TableHead className="text-xs font-bold uppercase">User</TableHead>
+                  <TableHead className="text-xs font-bold uppercase">Role</TableHead>
+                  <TableHead className="text-xs font-bold uppercase">Status</TableHead>
+                  <TableHead className="text-xs font-bold uppercase">Premium</TableHead>
+                  <TableHead className="text-xs font-bold uppercase">Joined</TableHead>
+                  <TableHead className="text-xs font-bold uppercase text-right">
+                    <button 
+                      onClick={() => {
+                        setUserSortBy("name");
+                        setUserSortOrder(userSortOrder === "asc" ? "desc" : "asc");
+                      }}
+                      className="flex items-center gap-1 hover:text-primary"
+                    >
+                      Name
+                      {userSortBy === "name" && (
+                        userSortOrder === "asc" ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
+                      )}
+                    </button>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredUsers.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} className="text-center py-8 text-slate-500">
+                      {userSearchQuery || userRoleFilter !== "all" 
+                        ? "No users found matching your criteria" 
+                        : "No users found"}
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  filteredUsers.slice(0, 20).map((user: any) => (
+                    <TableRow key={user.id} className="hover:bg-slate-50">
+                      <TableCell className="font-medium text-slate-700">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-full bg-gradient-to-br from-[#594fb6] to-[#8B5CF6] flex items-center justify-center text-white text-sm font-bold">
+                            {user.name?.charAt(0).toUpperCase() || 'U'}
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium">{user.name}</p>
+                            <p className="text-xs text-slate-500">{user.email}</p>
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>{getRoleBadge(user.role)}</TableCell>
+                      <TableCell>
+                        <Badge variant={user.is_active ? "default" : "secondary"} className="text-xs">
+                          {user.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {user.is_premium ? (
+                          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200 text-xs">
+                            Premium
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-slate-400">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm text-slate-500">
+                        {user.created_at ? new Date(user.created_at).toLocaleDateString() : 'N/A'}
+                      </TableCell>
+                      <TableCell className="text-right text-sm text-slate-500">
+                        {user.email}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+          {filteredUsers.length > 20 && (
+            <div className="p-4 border-t border-slate-100 flex items-center justify-between">
+              <p className="text-sm text-slate-500">Showing 20 of {filteredUsers.length} users</p>
+              <Button variant="outline" size="sm" className="text-[#594fb6] border-[#594fb6] hover:bg-[#594fb6] hover:text-white">
+                View All {filteredUsers.length} Users
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

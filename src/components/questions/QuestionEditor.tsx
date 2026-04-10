@@ -611,8 +611,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                             name: finalTopicName,
                             topic_name: finalTopicName,
                             category_id: exam?.category_id || 1,
-                            difficulty: "medium",
-                            is_active: true
+                            difficulty: "medium"
                         });
                         resolvedTopicId = newTopic.id;
                     }
@@ -732,8 +731,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                             name: finalTopicName,
                             topic_name: finalTopicName,
                             category_id: exam?.category_id || 1,
-                            difficulty: "medium",
-                            is_active: true
+                            difficulty: "medium"
                         });
                         resolvedTopicId = newTopic.id;
                     }

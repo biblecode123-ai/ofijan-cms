@@ -525,10 +525,11 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  role: "student" | "encoder" | "admin";
+  role: "student" | "encoder" | "admin" | "teacher";
   is_active: boolean;
   is_premium: boolean;
   premium_expires_at?: string;
+  subscription_plan_id?: number;
   must_change_password: boolean;
   created_at: string;
   updated_at: string;
@@ -1079,7 +1080,7 @@ export const examApi = {
   getTopicsWithCounts: (categoryId?: number) => {
     const params = new URLSearchParams();
     if (categoryId) params.append("category_id", categoryId.toString());
-    return fetchApi<any>(`/admin/exams/topics-with-counts?${params.toString()}`);
+    return fetchApi<any>(`/exams/topics-with-counts?${params.toString()}`);
   },
   // Get questions with same topic across all exams
   getExamQuestionsByTopic: (topicId?: number, categoryId?: number) => {
