@@ -816,14 +816,28 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                 } else {
-                    if (typeof window !== 'undefined') {
+                    if (onSuccess) {
+                        onSuccess();
+                    } else if (typeof window !== 'undefined' && examId) {
                         router.push(`/teacher/exams/${examId}/questions`);
                         router.refresh();
                     }
                 }
-            } catch (err: any) {
+            }
+        } catch (err: any) {
             console.error("Failed to create exam question:", err);
-            toast.error(err.message || "Failed to create question");
+            // Sanitize error message to prevent binary/base64 data from being displayed
+            const sanitizeMessage = (msg: string): string => {
+                if (!msg) return "Failed to create question";
+                // Remove base64-like strings and binary data
+                return msg
+                    .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
+                    .replace(/[a-f0-9]{40,}/gi, '[DATA]')
+                    .replace(/0x[0-9a-f]+/gi, '[BIN]')
+                    .slice(0, 200);
+            };
+            const safeMessage = sanitizeMessage(err.message);
+            toast.error(safeMessage || "Failed to create question");
         } finally {
             setSaving(false);
         }
@@ -1543,6 +1557,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                     Preview Question
                                 </Button>
                                 <Button
+                                    type="button"
                                     className="w-full bg-green-600 hover:bg-green-700"
                                     disabled={saving}
                                     onClick={(e) => handleSubmit(e, false)}
@@ -1551,6 +1566,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                     Save & Return
                                 </Button>
                                 <Button
+                                    type="button"
                                     variant="outline"
                                     className="w-full border-green-200 text-green-700 hover:bg-green-50"
                                     disabled={saving}
@@ -1560,6 +1576,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                     Save & Add Another
                                 </Button>
                                 <Button
+                                    type="button"
                                     variant="ghost"
                                     className="w-full text-slate-500"
                                     onClick={() => {

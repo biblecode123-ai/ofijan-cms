@@ -191,15 +191,31 @@ export default function AdminLeaderboardPage() {
 
   // Stats cards — computed from actual filtered leaderboard data
   const computedAvgScore = leaderboardData.length > 0
-    ? (leaderboardData.reduce((sum, e) => sum + (e.score ?? 0), 0) / leaderboardData.length).toFixed(2)
+    ? (leaderboardData.reduce((sum, e) => sum + (Number(e.score) || 0), 0) / leaderboardData.length).toFixed(0)
     : "—";
 
   const computedAvgTimeSeconds = leaderboardData.length > 0
-    ? leaderboardData.reduce((sum, e) => sum + (e.time_taken ?? 0), 0) / leaderboardData.length
+    ? leaderboardData.reduce((sum, e) => sum + (Number(e.time_taken) || 0), 0) / leaderboardData.length
     : 0;
 
   const computedAvgTime = leaderboardData.length > 0 && computedAvgTimeSeconds > 0
     ? `${Math.round(computedAvgTimeSeconds / 60)}m`
+    : "—";
+
+  // Calculate average accuracy
+  const validAccuracyEntries = leaderboardData.filter(e => e.accuracy_rate != null || (e.correct_answers != null && e.total_questions != null));
+  const computedAvgAccuracy = validAccuracyEntries.length > 0
+    ? (validAccuracyEntries.reduce((sum, e) => {
+        const accuracy = e.accuracy_rate != null 
+          ? Number(e.accuracy_rate) 
+          : (e.total_questions! > 0 ? (e.correct_answers! / e.total_questions!) * 100 : 0);
+        return sum + (Number(accuracy) || 0);
+      }, 0) / validAccuracyEntries.length).toFixed(0)
+    : "—";
+
+  // Get top score
+  const topScore = leaderboardData.length > 0
+    ? Math.max(...leaderboardData.map(e => Number(e.score) || 0)).toLocaleString()
     : "—";
 
   const statsCards = [
@@ -210,9 +226,15 @@ export default function AdminLeaderboardPage() {
       bg: "bg-blue-50 border-blue-100",
     },
     {
-      label: "Avg Score",
-      value: computedAvgScore,
-      icon: <TrendingUp className="h-5 w-5 text-green-500" />,
+      label: "Top Score",
+      value: topScore,
+      icon: <Trophy className="h-5 w-5 text-yellow-500" />,
+      bg: "bg-yellow-50 border-yellow-100",
+    },
+    {
+      label: "Avg Accuracy",
+      value: computedAvgAccuracy !== "—" ? `${computedAvgAccuracy}%` : "—",
+      icon: <Target className="h-5 w-5 text-green-500" />,
       bg: "bg-green-50 border-green-100",
     },
     {
@@ -220,12 +242,6 @@ export default function AdminLeaderboardPage() {
       value: computedAvgTime,
       icon: <Clock className="h-5 w-5 text-orange-500" />,
       bg: "bg-orange-50 border-orange-100",
-    },
-    {
-      label: "Premium Competing",
-      value: leaderboardData.length > 0 ? leaderboardData.length : "—",
-      icon: <Star className="h-5 w-5 text-yellow-500" />,
-      bg: "bg-yellow-50 border-yellow-100",
     },
   ];
 

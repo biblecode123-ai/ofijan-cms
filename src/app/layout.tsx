@@ -106,6 +106,31 @@ export default function RootLayout({
                       window.browser = chrome;
                     }
                     
+                    // Fix for Grammarly and other extensions that use chrome.storage.sync
+                    if (!chrome.storage) {
+                      chrome.storage = {
+                        sync: {
+                          get: function(keys, callback) { if (callback) callback({}); return Promise.resolve({}); },
+                          set: function(items, callback) { if (callback) callback(); return Promise.resolve(); },
+                          remove: function(keys, callback) { if (callback) callback(); return Promise.resolve(); },
+                          clear: function(callback) { if (callback) callback(); return Promise.resolve(); }
+                        },
+                        local: {
+                          get: function(keys, callback) { if (callback) callback({}); return Promise.resolve({}); },
+                          set: function(items, callback) { if (callback) callback(); return Promise.resolve(); },
+                          remove: function(keys, callback) { if (callback) callback(); return Promise.resolve(); },
+                          clear: function(callback) { if (callback) callback(); return Promise.resolve(); }
+                        }
+                      };
+                    } else if (!chrome.storage.sync) {
+                      chrome.storage.sync = {
+                        get: function(keys, callback) { if (callback) callback({}); return Promise.resolve({}); },
+                        set: function(items, callback) { if (callback) callback(); return Promise.resolve(); },
+                        remove: function(keys, callback) { if (callback) callback(); return Promise.resolve(); },
+                        clear: function(callback) { if (callback) callback(); return Promise.resolve(); }
+                      };
+                    }
+                    
                     console.log("[Polyfill] APIs patched for browser compatibility");
                   }
                 } catch(e) { console.error("[Polyfill] patch failed", e); }

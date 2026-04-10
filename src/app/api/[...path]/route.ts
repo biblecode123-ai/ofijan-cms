@@ -6,7 +6,22 @@ const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.
   'https://ofijan.barakaagroplc.com'; // Default to production backend
 // Remove trailing /api if present to avoid double prefix
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
+
+// Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
+const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || 'http://localhost:3001';
+
 const JWT_SECRET = process.env.JWT_SECRET;
+
+// Routes that should be handled by the Node.js backend instead of Laravel
+const NODEJS_ROUTES = [
+  '/exam-questions/batch',
+  '/exam-questions/batch-remove',
+  '/exam-questions/reorder',
+  '/teacher/exams',
+  '/questions/topic',
+  '/admin/questions',
+  '/exam-categories/topics-questions'
+];
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
@@ -193,14 +208,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
   
-  // Forward to Laravel backend - endpoints are under /api
-  const url = `${LARAVEL_API_URL}/api/${pathString}`;
+  // Determine which backend to use - some routes exist only in Node.js backend
+  const shouldUseNodeJs = NODEJS_ROUTES.some(route => fullPath.startsWith(route));
+  const backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
+  
+  // Forward to appropriate backend - endpoints are under /api
+  const url = `${backendUrl}/api/${pathString}`;
   
   // SECURITY: Log only essential info (no tokens)
   if (user) {
-    console.log(`[API Proxy] ${request.method} ${url} by user ${user.id} (${userRole})`);
+    console.log(`[API Proxy] ${request.method} ${url} by user ${user.id} (${userRole})${shouldUseNodeJs ? ' [Node.js]' : ''}`);
   } else {
-    console.log(`[API Proxy] ${request.method} ${url} (Public route)`);
+    console.log(`[API Proxy] ${request.method} ${url} (Public route)${shouldUseNodeJs ? ' [Node.js]' : ''}`);
   }
   
   // Get the request body for POST/PUT/DELETE

@@ -152,6 +152,21 @@ async function fetchApi<T>(
     const error = await response.json().catch(() => ({}));
     console.error("API Error Response:", error);
 
+    // Sanitize error messages to prevent binary/base64 data from being displayed
+    const sanitizeErrorMessage = (msg: any): string => {
+      if (!msg) return '';
+      const str = typeof msg === 'object' ? JSON.stringify(msg) : String(msg);
+      // Remove base64-like strings (long alphanumeric with +/= characters)
+      return str
+        .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
+        // Remove long hex strings
+        .replace(/[a-f0-9]{40,}/gi, '[DATA]')
+        // Remove SQL binary indicators
+        .replace(/0x[0-9a-f]+/gi, '[BIN]')
+        // Limit length
+        .slice(0, 500);
+    };
+
     // Provide more detailed error message based on status code
     let errorMessage: string;
 
@@ -170,8 +185,8 @@ async function fetchApi<T>(
     } else if (response.status >= 500) {
       if (error && (error.error || error.message)) {
         const rawError = error.error || error.message;
-        const detail = typeof rawError === 'object' ? JSON.stringify(rawError) : rawError;
-        errorMessage = `Server error (${response.status}): ${detail}`;
+        const detail = sanitizeErrorMessage(rawError);
+        errorMessage = detail ? `Server error (${response.status}): ${detail}` : `Server error (${response.status}). Please try again later.`;
       } else {
         errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
       }
@@ -179,11 +194,11 @@ async function fetchApi<T>(
       if (response.status === 422 && error && error.errors) {
         // Handle Laravel validation errors specifically
         const validationMessages = Object.entries(error.errors)
-          .map(([field, messages]: [string, any]) => `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`)
+          .map(([field, messages]: [string, any]) => `${field}: ${Array.isArray(messages) ? messages.join(', ') : sanitizeErrorMessage(messages)}`)
           .join(' | ');
         errorMessage = `Validation failed: ${validationMessages}`;
       } else {
-        errorMessage = error.message || error.error || `API Error: ${response.status} ${response.statusText}`;
+        errorMessage = sanitizeErrorMessage(error.message || error.error) || `API Error: ${response.status} ${response.statusText}`;
       }
     }
 
