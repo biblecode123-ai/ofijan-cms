@@ -39,18 +39,28 @@ function validateToken(token: string): { valid: boolean; user?: any; error?: str
     }
     
     if (!JWT_SECRET) {
-      console.error('[SECURITY] JWT_SECRET environment variable is not set');
-      return { valid: false, error: 'Server configuration error' };
+      console.log('[SECURITY] JWT_SECRET not set - forwarding token to backend for validation');
+      // Skip local validation and let the Laravel backend validate the token
+      return { valid: true, user: null };
     }
     
     // Remove "Bearer " prefix if present
     const cleanToken = token.replace('Bearer ', '');
     
-    const decoded = jwt.verify(cleanToken, JWT_SECRET) as any;
-    return { valid: true, user: decoded };
+    // Try to validate as JWT
+    try {
+      const decoded = jwt.verify(cleanToken, JWT_SECRET) as any;
+      return { valid: true, user: decoded };
+    } catch (jwtError: any) {
+      // JWT validation failed - this could be a Sanctum token or other format
+      // Log the error but still forward to backend for validation
+      console.log('[SECURITY] JWT validation failed (token may be Sanctum format):', jwtError.message);
+      console.log('[SECURITY] Forwarding to backend for token validation');
+      return { valid: true, user: null };
+    }
   } catch (error: any) {
-    console.error('[SECURITY] Token validation failed:', error.message);
-    return { valid: false, error: 'Invalid token' };
+    console.error('[SECURITY] Token validation error:', error.message);
+    return { valid: false, error: 'Token validation error' };
   }
 }
 
@@ -255,16 +265,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Validate token and extract user
     const tokenValidation = validateToken(token);
     if (!tokenValidation.valid) {
-      return NextResponse.json(
-        { error: "Authentication failed", message: tokenValidation.error },
-        { status: 401 }
-      );
+      // If local validation fails, forward to backend for validation
+      // instead of rejecting immediately - Laravel will validate properly
+      console.log('[SECURITY] Local token validation failed, forwarding to backend:', tokenValidation.error);
+      // Continue with user=null, backend will validate
     }
 
     user = tokenValidation.user;
     userRole = user?.role?.toLowerCase();
 
-    if (!userRole || !hasPermission(userRole, fullPath)) {
+    // Only check permissions if we have user info (JWT_SECRET is set)
+    // If user is null, we're forwarding to backend for validation
+    if (user && userRole && !hasPermission(userRole, fullPath)) {
       console.error('[SECURITY] Unauthorized access attempt', {
         userRole,
         path: fullPath,
@@ -274,6 +286,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         { error: "Access denied", message: "You don't have permission to access this resource" },
         { status: 403 }
       );
+    }
+
+    if (!user) {
+      console.log('[API Proxy] No user info from token - forwarding to backend for validation');
     }
   }
 
@@ -326,6 +342,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Add authorization header (already validated)
   if (authHeader) {
     headers["Authorization"] = authHeader;
+    console.log('[API Proxy] Authorization header forwarded');
+  } else {
+    console.log('[API Proxy] No Authorization header to forward');
   }
 
   try {

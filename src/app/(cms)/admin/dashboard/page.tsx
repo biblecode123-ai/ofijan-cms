@@ -6,6 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { toast } from "sonner";
 import {
   Table,
   TableBody,
@@ -56,7 +58,8 @@ import {
   Line,
   Legend,
 } from "recharts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi } from "@/lib/api";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // Helper to extract array from potentially paginated API response
 const extractArray = (data: any): any[] => {
@@ -228,6 +231,19 @@ export default function AdminDashboard() {
   const [topicsPerPage, setTopicsPerPage] = useState(5);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  
+  // Exam creation from topic dialog
+  const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
+  const [selectedTopic, setSelectedTopic] = useState<any>(null);
+  const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
+  const [isCreatingExam, setIsCreatingExam] = useState(false);
+  const [newExam, setNewExam] = useState({
+    exam_title: "",
+    description: "",
+    password: "",
+    total_time: 30,
+    category_id: 0,
+  });
 
   // Filter and paginate topics
   const filteredTopics = useMemo(() => {
@@ -236,13 +252,17 @@ export default function AdminDashboard() {
     // Apply search filter
     if (topicSearchQuery) {
       filtered = filtered.filter(topic =>
-        topic.name?.toLowerCase().includes(topicSearchQuery.toLowerCase()) ||
-        topic.topic_name?.toLowerCase().includes(topicSearchQuery.toLowerCase())
+        topic.topic_name?.toLowerCase().includes(topicSearchQuery.toLowerCase()) ||
+        topic.name?.toLowerCase().includes(topicSearchQuery.toLowerCase())
       );
     }
     
     // Sort by question count (descending) to show top topics first
-    filtered = [...filtered].sort((a, b) => (b.question_count || 0) - (a.question_count || 0));
+    filtered = [...filtered].sort((a, b) => {
+      const countA = b.questions_count || b.question_count || 0;
+      const countB = a.questions_count || a.question_count || 0;
+      return countA - countB;
+    });
     
     return filtered;
   }, [topicsData, topicSearchQuery]);
@@ -292,12 +312,20 @@ export default function AdminDashboard() {
             return [];
           }),
           userApi.getAllNoPagination().catch((e: Error) => {
-            console.error("Users API error:", e);
-            return userApi.getAll().catch(() => []);
+            console.error("Users API error (getAllNoPagination):", e.message);
+            // Fallback to regular getAll
+            return userApi.getAll().catch((e2: Error) => {
+              console.error("Users API error (getAll fallback):", e2.message);
+              return { data: [], users: [] };
+            });
           }),
           examApi.getAllNoPagination().catch((e: Error) => {
-            console.error("Exams API error:", e);
-            return examApi.getAll().catch(() => []);
+            console.error("Exams API error (getAllNoPagination):", e.message);
+            // Fallback to regular getAll
+            return examApi.getAll().catch((e2: Error) => {
+              console.error("Exams API error (getAll fallback):", e2.message);
+              return { data: [], exams: [] };
+            });
           }),
           categoryApi.getAll().catch((e: Error) => {
             console.error("Categories API error:", e);
@@ -342,20 +370,44 @@ export default function AdminDashboard() {
         }
 
         // Fetch questions and topics separately
-        const [questionsData, topicsResponse, examStatistics] = await Promise.all([
-          questionApi.getAll().catch((e: Error) => {
-            console.error("Questions API error:", e);
-            return [];
-          }),
-          examApi.getTopicsWithCounts().catch((e: Error) => {
-            console.error("Topics API error:", e);
-            return null;
-          }),
-          examApi.getStatistics().catch((e: Error) => {
-            console.error("Exam statistics API error:", e);
-            return null;
-          }),
-        ]);
+        // Note: Some endpoints may not exist or return 500 - handle gracefully
+        let questionsData: any[] = [];
+        let topicsResponse: any = null;
+        let examStatistics: any = null;
+        
+        try {
+          questionsData = await questionApi.getAll();
+        } catch (e: any) {
+          console.error("Questions API error:", e.message);
+          // Fallback: use empty array if API fails
+          questionsData = [];
+        }
+        
+        try {
+          // Use the new API endpoint from documentation
+          topicsResponse = await topicApi.getWithManyQuestions(3); // min 3 questions
+          console.log("[Dashboard] Topics with many questions:", topicsResponse);
+        } catch (e: any) {
+          console.error("Topics API error (endpoint may not exist):", e.message);
+          // Fallback: try to get topics from the regular topics endpoint
+          try {
+            const fallbackTopics = await topicApi.getAll();
+            topicsResponse = Array.isArray(fallbackTopics) ? fallbackTopics.map((t: any) => ({
+              id: t.id,
+              topic_id: t.id,
+              topic_name: t.topic_name || t.name,
+              question_count: t.question_count || 0,
+              exam_count: t.exam_count || 0,
+              category_name: t.category?.category_name || 'Uncategorized'
+            })) : [];
+          } catch (fallbackError) {
+            console.error("Topics fallback also failed:", fallbackError);
+            topicsResponse = [];
+          }
+        }
+        
+        // Note: examStatistics requires an exam ID - skip for now
+        examStatistics = null;
 
         // Fetch real category distribution data from backend
         let categoryDistributionResponse;
@@ -398,10 +450,19 @@ export default function AdminDashboard() {
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
         
+        console.log("[Dashboard] Users data:", { raw: usersData, extracted: usersArr.length });
+        console.log("[Dashboard] Exams data:", { raw: examsData, extracted: examsArr.length });
+        
         setUsers(usersArr);
         setAllUsers(usersArr);
         setExams(examsArr);
         setAllExams(examsArr);
+        
+        // Warn if users or exams couldn't be loaded
+        const hasDataIssues = usersArr.length === 0 || examsArr.length === 0 || questionsArr.length === 0;
+        if (hasDataIssues && !isPoll) {
+          console.warn("[Dashboard] Some data arrays are empty - backend may be unavailable or returning errors");
+        }
         setCategories(categoriesArr);
         setAllCategories(categoriesArr);
         setAllQuestions(questionsArr);
@@ -438,6 +499,89 @@ export default function AdminDashboard() {
 
     return () => clearInterval(pollInterval);
   }, []);
+
+  // Handle creating exam from topic
+  const handleCreateExamFromTopic = async (topic: any) => {
+    try {
+      setSelectedTopic(topic);
+      setIsCreatingExam(true);
+      
+      // Fetch questions for this topic using the new API endpoint
+      const topicId = topic.id || topic.topic_id;
+      let questionsList: any[] = [];
+      
+      try {
+        // Try the new public endpoint first
+        const questionsData = await topicApi.getQuestionsPublic(topicId);
+        questionsList = questionsData?.data?.questions || questionsData?.questions || questionsData?.data || [];
+        console.log(`[Dashboard] Fetched ${questionsList.length} questions for topic ${topicId}`);
+      } catch (apiError) {
+        console.error("Failed to fetch from public endpoint, trying fallback:", apiError);
+        // Fallback to admin endpoint
+        const questions = await topicApi.getQuestions(topicId);
+        questionsList = questions?.questions || questions?.data || questions || [];
+      }
+      
+      setTopicQuestions(questionsList);
+      
+      // Pre-fill exam data
+      setNewExam({
+        exam_title: `${topic.topic_name || topic.name} Exam`,
+        description: `Exam created from topic: ${topic.topic_name || topic.name} (${questionsList.length} questions)`,
+        password: "",
+        total_time: 30,
+        category_id: topic.category?.id || topic.category_id || 0,
+      });
+      
+      setIsCreateExamDialogOpen(true);
+    } catch (err) {
+      console.error("Failed to fetch topic questions:", err);
+      toast.error("Failed to load questions for this topic");
+    } finally {
+      setIsCreatingExam(false);
+    }
+  };
+
+  // Handle exam creation submit
+  const handleCreateExamSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTopic) return;
+
+    try {
+      setIsCreatingExam(true);
+      
+      const topicId = selectedTopic.id || selectedTopic.topic_id;
+      
+      // Use the new createFromTopic API
+      const examData = {
+        topic_id: topicId,
+        exam_title: newExam.exam_title,
+        total_time: newExam.total_time,
+        description: newExam.description,
+        exam_type: "practice",
+      };
+
+      console.log("[Dashboard] Creating exam from topic:", examData);
+      const res = await examApi.createFromTopic(examData);
+      
+      const createdExam = res?.data?.exam || res?.exam || res;
+      const questionsCount = res?.data?.questions_count || topicQuestions.length;
+      
+      toast.success(`Exam "${newExam.exam_title}" created with ${questionsCount} questions from topic!`);
+      
+      setIsCreateExamDialogOpen(false);
+      
+      // Navigate to the new exam
+      if (createdExam?.id) {
+        router.push(`/admin/exams/${createdExam.id}/questions`);
+      }
+    } catch (error) {
+      console.error("Failed to create exam:", error);
+      toast.error("Failed to create exam. Please try again.");
+    } finally {
+      setIsCreatingExam(false);
+    }
+  };
 
   // Calculate user growth data for chart from real database data
   const calculateUserGrowthData = (): ChartData[] => {
@@ -764,6 +908,10 @@ export default function AdminDashboard() {
     );
   }
 
+  // Check if we have data issues to show warning
+  const hasEmptyData = allUsers.length === 0 || allExams.length === 0 || allQuestions.length === 0;
+  const hasApiErrors = error !== null;
+
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
       {/* Page Header - Clean & Simple */}
@@ -777,6 +925,21 @@ export default function AdminDashboard() {
           Last updated: {lastUpdated.toLocaleTimeString()}
         </div>
       </div>
+
+      {/* API Error Warning Banner */}
+      {(hasEmptyData || hasApiErrors) && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <h3 className="text-sm font-semibold text-amber-800">API Connection Issues</h3>
+            <p className="text-sm text-amber-700 mt-1">
+              Some dashboard data could not be loaded. The backend may be experiencing issues. 
+              Check the browser console for detailed error messages.
+            </p>
+            {error && <p className="text-xs text-amber-600 mt-2">Error: {error}</p>}
+          </div>
+        </div>
+      )}
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -980,6 +1143,75 @@ export default function AdminDashboard() {
         </Card>
       </div>
 
+      {/* Subscription Plans Overview */}
+      {subscriptionPlans.length > 0 && (
+        <Card className="rounded-xl border-0 shadow-sm bg-white">
+          <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-bold text-slate-900">Subscription Plans</CardTitle>
+                <p className="text-xs text-slate-500">Available subscription tiers and pricing</p>
+              </div>
+              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                {subscriptionPlans.length} Plans
+              </Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {subscriptionPlans.map((plan: any) => (
+                <div 
+                  key={plan.id} 
+                  className="p-4 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-md transition-all bg-white"
+                >
+                  <div className="flex items-start justify-between mb-2">
+                    <h4 className="font-bold text-slate-900">{plan.name}</h4>
+                    {plan.is_active ? (
+                      <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs">
+                        Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200 text-xs">
+                        Inactive
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-2xl font-bold text-[#594fb6] mb-1">
+                    ${plan.price}
+                    <span className="text-sm font-normal text-slate-500">/{plan.billing_cycle || 'month'}</span>
+                  </p>
+                  <p className="text-xs text-slate-500 mb-3">{plan.description || 'No description'}</p>
+                  
+                  {plan.features && Array.isArray(plan.features) && plan.features.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-slate-600">Features:</p>
+                      <ul className="text-xs text-slate-500 space-y-0.5">
+                        {plan.features.slice(0, 3).map((feature: string, i: number) => (
+                          <li key={i} className="flex items-center gap-1">
+                            <CheckCircle className="h-3 w-3 text-emerald-500" />
+                            {feature}
+                          </li>
+                        ))}
+                        {plan.features.length > 3 && (
+                          <li className="text-slate-400">+{plan.features.length - 3} more</li>
+                        )}
+                      </ul>
+                    </div>
+                  )}
+                  
+                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                    <span>Duration: {plan.duration_days || 30} days</span>
+                    <span>
+                      {premiumUsers.filter((u: any) => u.subscription_plan_id === plan.id || u.plan_id === plan.id).length} subscribers
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Topics Overview Section */}
       <Card id="topics-overview" className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
         <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
@@ -1026,22 +1258,45 @@ export default function AdminDashboard() {
                 <thead>
                   <tr className="bg-slate-50/20 text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-50">
                     <th className="py-3 px-4">Topic Name</th>
-                    <th className="py-3 px-4">Questions</th>
-                    <th className="py-3 px-4">Exams</th>
+                    <th className="py-3 px-4 text-center">Questions</th>
+                    <th className="py-3 px-4 text-center">Exams</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {paginatedTopics.length > 0 ? (
                     paginatedTopics.map((topic: any) => (
                       <tr key={topic.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-3 px-4 text-sm font-bold text-slate-700">{topic.name || topic.topic_name}</td>
-                        <td className="py-3 px-4 text-sm text-slate-600 font-medium">{topic.question_count || 0}</td>
-                        <td className="py-3 px-4 text-sm text-slate-600 font-medium">{topic.exam_count || 0}</td>
+                        <td className="py-3 px-4 text-sm font-bold text-slate-700">{topic.topic_name || topic.name}</td>
+                        <td className="py-3 px-4 text-sm text-slate-600 font-medium text-center">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            {topic.questions_count || topic.question_count || 0}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-sm text-slate-600 font-medium text-center">{topic.exam_count || 0}</td>
+                        <td className="py-3 px-4 text-right">
+                          {(topic.questions_count || topic.question_count || 0) >= 3 && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleCreateExamFromTopic(topic)}
+                              disabled={isCreatingExam}
+                              className="h-8 text-xs border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                            >
+                              {isCreatingExam && selectedTopic?.id === topic.id ? (
+                                <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                              ) : (
+                                <Plus className="h-3 w-3 mr-1" />
+                              )}
+                              Create Exam
+                            </Button>
+                          )}
+                        </td>
                       </tr>
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={3} className="py-8 text-center text-sm text-slate-500">
+                      <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
                         No topics found
                       </td>
                     </tr>
@@ -1175,11 +1430,16 @@ export default function AdminDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="text-lg font-bold text-slate-900">Premium Users</CardTitle>
-                <p className="text-xs text-slate-500">Users with active paid subscriptions</p>
+                <p className="text-xs text-slate-500">Users with active paid subscriptions and their plans</p>
               </div>
-              <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                {premiumUsers.length} Active
-              </Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                  {subscriptionPlans.length} Plans
+                </Badge>
+                <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">
+                  {premiumUsers.length} Active Users
+                </Badge>
+              </div>
             </div>
           </CardHeader>
           <CardContent className="p-0">
@@ -1188,44 +1448,69 @@ export default function AdminDashboard() {
                 <TableHeader className="bg-slate-50">
                   <TableRow>
                     <TableHead className="text-xs font-bold uppercase">User</TableHead>
-                    <TableHead className="text-xs font-bold uppercase">Plan</TableHead>
-                    <TableHead className="text-xs font-bold uppercase text-right">Amount</TableHead>
+                    <TableHead className="text-xs font-bold uppercase">Subscription Plan</TableHead>
+                    <TableHead className="text-xs font-bold uppercase text-right">Amount Paid</TableHead>
+                    <TableHead className="text-xs font-bold uppercase">Billing Cycle</TableHead>
                     <TableHead className="text-xs font-bold uppercase">Status</TableHead>
-                    <TableHead className="text-xs font-bold uppercase">Last Payment</TableHead>
+                    <TableHead className="text-xs font-bold uppercase">Expiry Date</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {premiumUsers.slice(0, 10).map((user: any) => (
-                    <TableRow key={user.id} className="hover:bg-slate-50">
-                      <TableCell className="font-medium text-slate-700">
-                        <div className="flex items-center gap-2">
-                          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#594fb6] to-[#8B5CF6] flex items-center justify-center text-white text-xs font-bold">
-                            {user.name?.charAt(0).toUpperCase() || 'U'}
+                  {premiumUsers.slice(0, 10).map((user: any) => {
+                    // Find the full plan details
+                    const planDetails = subscriptionPlans.find((p: any) => 
+                      p.id === user.subscription_plan_id || p.id === user.plan_id
+                    );
+                    
+                    return (
+                      <TableRow key={user.id} className="hover:bg-slate-50">
+                        <TableCell className="font-medium text-slate-700">
+                          <div className="flex items-center gap-2">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#594fb6] to-[#8B5CF6] flex items-center justify-center text-white text-xs font-bold">
+                              {user.name?.charAt(0).toUpperCase() || 'U'}
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium">{user.name}</p>
+                              <p className="text-xs text-slate-500">{user.email}</p>
+                            </div>
                           </div>
-                          <div>
-                            <p className="text-sm font-medium">{user.name}</p>
-                            <p className="text-xs text-slate-500">{user.email}</p>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
+                              {user.plan_name || planDetails?.name || 'Premium'}
+                            </Badge>
+                            {planDetails && (
+                              <p className="text-xs text-slate-500">
+                                ${planDetails.price}/{planDetails.billing_cycle || 'month'}
+                              </p>
+                            )}
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
-                          {user.plan_name}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-semibold text-slate-700">
-                        ${user.amount_paid?.toLocaleString() || 0}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={user.payment_status === 'active' || user.payment_status === 'approved' ? "default" : "secondary"} className="text-xs">
-                          {user.payment_status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-sm text-slate-500">
-                        {user.last_payment_date ? new Date(user.last_payment_date).toLocaleDateString() : 'N/A'}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        </TableCell>
+                        <TableCell className="text-right font-semibold text-slate-700">
+                          ${user.amount_paid?.toLocaleString() || 0}
+                        </TableCell>
+                        <TableCell className="text-sm text-slate-600">
+                          {planDetails?.billing_cycle === 'yearly' ? 'Annual' : 
+                           planDetails?.billing_cycle === 'monthly' ? 'Monthly' : 
+                           user.billing_cycle || 'Monthly'}
+                        </TableCell>
+                        <TableCell>
+                          <Badge 
+                            variant={user.payment_status === 'active' || user.payment_status === 'approved' ? "default" : "secondary"} 
+                            className="text-xs"
+                          >
+                            {user.payment_status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-sm text-slate-500">
+                          {user.subscription_expires_at || user.plan_expires_at ? 
+                            new Date(user.subscription_expires_at || user.plan_expires_at).toLocaleDateString() : 
+                            'N/A'}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
@@ -1360,6 +1645,118 @@ export default function AdminDashboard() {
           )}
         </CardContent>
       </Card>
+
+      {/* Create Exam from Topic Dialog */}
+      <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Plus className="h-5 w-5 text-indigo-500" />
+              Create Exam from Topic
+            </DialogTitle>
+            <DialogDescription>
+              Create a new exam using {topicQuestions.length} questions from &quot;{selectedTopic?.name || selectedTopic?.topic_name}&quot;.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleCreateExamSubmit}>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label htmlFor="exam_title">Exam Title</Label>
+                <Input
+                  id="exam_title"
+                  value={newExam.exam_title}
+                  onChange={(e) => setNewExam({ ...newExam, exam_title: e.target.value })}
+                  placeholder="Enter exam title..."
+                  required
+                />
+              </div>
+
+              <div className="grid gap-2">
+                <Label htmlFor="description">Description</Label>
+                <Input
+                  id="description"
+                  value={newExam.description}
+                  onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
+                  placeholder="Enter exam description..."
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="total_time">Duration (minutes)</Label>
+                  <Input
+                    id="total_time"
+                    type="number"
+                    min={1}
+                    max={300}
+                    value={newExam.total_time}
+                    onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="password">Password (optional)</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={newExam.password}
+                    onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                    placeholder="For Real Exam..."
+                  />
+                </div>
+              </div>
+
+              {topicQuestions.length > 0 && (
+                <div className="bg-slate-50 p-3 rounded-lg">
+                  <p className="text-sm text-slate-600">
+                    <span className="font-medium">{topicQuestions.length} questions</span> will be added to this exam:
+                  </p>
+                  <ul className="text-xs text-slate-500 mt-1 space-y-1 max-h-24 overflow-y-auto">
+                    {topicQuestions.slice(0, 5).map((q, i) => (
+                      <li key={q.id || i} className="truncate">
+                        {i + 1}. {q.question_text?.substring(0, 50)}...
+                      </li>
+                    ))}
+                    {topicQuestions.length > 5 && (
+                      <li className="text-slate-400">...and {topicQuestions.length - 5} more</li>
+                    )}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsCreateExamDialogOpen(false)}
+                disabled={isCreatingExam}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isCreatingExam || !newExam.exam_title.trim()}
+                className="bg-indigo-600 hover:bg-indigo-700"
+              >
+                {isCreatingExam ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    Creating...
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Create Exam
+                  </>
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

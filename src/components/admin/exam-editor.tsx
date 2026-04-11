@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, ExamCategory } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, ExamCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,8 +18,12 @@ import {
   FileText,
   ChevronRight,
   ShieldCheck,
-  Layout
+  Layout,
+  BookOpen,
+  Plus,
+  Search
 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -55,6 +59,14 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
+  
+  // Topics for creating exam from topic
+  const [topics, setTopics] = useState<any[]>([]);
+  const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
+  const [topicSearchQuery, setTopicSearchQuery] = useState("");
+  const [selectedTopic, setSelectedTopic] = useState<any>(null);
+  const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -87,6 +99,58 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     return name.toLowerCase() === 'real exam';
   };
 
+  // Fetch topics with questions for "Create from Topic" feature
+  const fetchTopics = async () => {
+    try {
+      setLoadingTopics(true);
+      const response = await topicApi.getGroupedWithStats();
+      const topicsList = Array.isArray(response) ? response : [];
+      // Filter topics with at least 3 questions
+      const eligibleTopics = topicsList.filter((t: any) => (t.total_questions || 0) >= 3);
+      setTopics(eligibleTopics);
+    } catch (err) {
+      console.error("Failed to fetch topics:", err);
+      toast.error("Failed to load topics");
+    } finally {
+      setLoadingTopics(false);
+    }
+  };
+
+  // Open topic selection dialog
+  const handleOpenTopicDialog = () => {
+    setIsTopicDialogOpen(true);
+    fetchTopics();
+  };
+
+  // Select a topic and fetch its questions
+  const handleSelectTopic = async (topic: any) => {
+    try {
+      setSelectedTopic(topic);
+      setLoading(true);
+      
+      // Fetch questions for this topic
+      const questions = await topicApi.getQuestions(topic.topic_id || topic.id);
+      const questionsList = questions?.questions || questions?.data || questions || [];
+      setTopicQuestions(questionsList);
+      
+      // Pre-fill exam data from topic
+      setFormData({
+        ...formData,
+        exam_title: `${topic.topic_name || topic.name} Exam`,
+        category_id: topic.category_id || formData.category_id,
+        description: `Exam created from topic: ${topic.topic_name || topic.name} (${questionsList.length} questions)`,
+      });
+      
+      toast.success(`Selected topic with ${questionsList.length} questions`);
+      setIsTopicDialogOpen(false);
+    } catch (err) {
+      console.error("Failed to fetch topic questions:", err);
+      toast.error("Failed to load questions for this topic");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const basePath = `/${role}`;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -109,13 +173,29 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
     try {
       setLoading(true);
+      
+      // If we have topic questions, include them in the exam creation
+      const questions = topicQuestions.length > 0 
+        ? topicQuestions.map((q: any) => ({
+            question_text: q.question_text,
+            question_type: q.question_type || 'multiple_choice',
+            points: q.points || 1,
+            explanation: q.explanation || '',
+            options: q.options?.map((opt: any) => ({
+              option_text: opt.option_text,
+              is_correct: opt.is_correct,
+            })) || [],
+          }))
+        : [];
+      
       const examData = {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: formData.category_id,
         password: formData.password || undefined,
         total_time: formData.total_time,
-        questions: [],
+        questions: questions,
+        topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
 
       let res;
@@ -124,7 +204,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         toast.success("Exam updated successfully!");
       } else {
         res = await examApi.create(examData);
-        toast.success("Exam created successfully!");
+        toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ''}`);
       }
 
       if (res?.id) {
@@ -165,6 +245,17 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           </div>
         </div>
         <div className="flex items-center gap-3">
+            {!isEditing && (
+              <Button
+                variant="outline"
+                onClick={handleOpenTopicDialog}
+                disabled={loadingTopics}
+                className="rounded-2xl border-indigo-200 dark:border-indigo-800 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30"
+              >
+                {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
+                Create from Topic
+              </Button>
+            )}
             <Button
                 variant="outline"
                 onClick={() => router.push(`${basePath}/exams`)}
@@ -194,7 +285,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 </div>
                 <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Exam Details</CardTitle>
               </div>
-              <CardDescription className="text-slate-500 dark:text-slate-400">Provide the basic identifying information for your exam.</CardDescription>
+              <CardDescription className="text-slate-500 dark:text-slate-400">
+                Provide the basic identifying information for your exam.
+                {selectedTopic && (
+                  <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                    <BookOpen className="h-3 w-3 mr-1" />
+                    {topicQuestions.length} questions from &quot;{selectedTopic.topic_name || selectedTopic.name}&quot;
+                  </span>
+                )}
+              </CardDescription>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
               {/* Exam Title */}
@@ -309,6 +408,103 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           </Card>
         </div>
       </div>
+
+      {/* Topic Selection Dialog */}
+      <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-indigo-500" />
+              Create Exam from Topic
+            </DialogTitle>
+            <DialogDescription>
+              Select a topic with questions to create an exam. The exam will be pre-filled with all questions from the selected topic.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-4">
+            {/* Search */}
+            <div className="relative">
+              <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search topics by name..."
+                value={topicSearchQuery}
+                onChange={(e) => setTopicSearchQuery(e.target.value)}
+                className="pl-10 rounded-xl"
+              />
+            </div>
+
+            {/* Topics List */}
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              {loadingTopics ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-indigo-500" />
+                  <span className="ml-2 text-slate-500">Loading topics...</span>
+                </div>
+              ) : topics.length === 0 ? (
+                <div className="text-center py-8 text-slate-500">
+                  <BookOpen className="h-12 w-12 mx-auto mb-2 text-slate-300" />
+                  <p>No topics found with enough questions.</p>
+                  <p className="text-sm text-slate-400">Topics need at least 3 questions to create an exam.</p>
+                </div>
+              ) : (
+                topics
+                  .filter((t) =>
+                    topicSearchQuery
+                      ? (t.topic_name || t.name || "")
+                          .toLowerCase()
+                          .includes(topicSearchQuery.toLowerCase())
+                      : true
+                  )
+                  .map((topic) => (
+                    <div
+                      key={topic.topic_id || topic.id}
+                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 hover:bg-indigo-50/50 dark:hover:bg-indigo-900/20 transition-all cursor-pointer"
+                      onClick={() => handleSelectTopic(topic)}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex-1">
+                          <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+                            {topic.topic_name || topic.name}
+                          </h4>
+                          <div className="flex items-center gap-3 mt-1 text-sm text-slate-500">
+                            <span className="flex items-center gap-1">
+                              <FileText className="h-3.5 w-3.5" />
+                              {topic.total_questions || 0} questions
+                            </span>
+                            {topic.category_name && (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs">
+                                {topic.category_name}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="rounded-lg border-indigo-200 text-indigo-600 hover:bg-indigo-50"
+                        >
+                          <Plus className="h-4 w-4 mr-1" />
+                          Select
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setIsTopicDialogOpen(false)}
+              className="rounded-xl"
+            >
+              Cancel
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
