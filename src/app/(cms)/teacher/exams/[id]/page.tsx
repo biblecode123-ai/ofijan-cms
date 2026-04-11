@@ -266,9 +266,11 @@ export default function TeacherExamDetailPage() {
                                     variant="outline"
                                     onClick={() => {
                                         // Copy exam link or start exam functionality
-                                        const examUrl = `${window.location.origin}/exam/${examId}`;
-                                        navigator.clipboard.writeText(examUrl);
-                                        alert("Exam link copied to clipboard!");
+                                        if (typeof window !== 'undefined') {
+                                            const examUrl = `${window.location.origin}/exam/${examId}`;
+                                            navigator.clipboard.writeText(examUrl);
+                                            alert("Exam link copied to clipboard!");
+                                        }
                                     }}
                                 >
                                     <Play className="h-4 w-4 mr-2" />

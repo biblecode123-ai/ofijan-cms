@@ -173,11 +173,8 @@ async function fetchApi<T>(
     if (response.status === 401) {
       // Unauthorized - token might be missing or invalid
       errorMessage = "Authentication required. Please log in again.";
-      // Optionally redirect to login
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-      }
+      // Don't auto-clear token here - let the calling component handle it
+      // to avoid unexpected redirects during form submissions
     } else if (response.status === 403) {
       errorMessage = "You don't have permission to access this resource.";
     } else if (response.status === 404) {

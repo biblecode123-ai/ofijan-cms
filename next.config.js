@@ -75,17 +75,8 @@ const nextConfig = {
     optimizePackageImports: ['lucide-react', 'recharts', '@radix-ui/react-*'],
   },
   
-  // Use environment-based backend rewrites (using same variables as Laravel backend)
-  async rewrites() {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || process.env.APP_URL || 'https://ofijan.barakaagroplc.com';
-    
-    return [
-      {
-        source: '/api/:path*',
-        destination: `${apiUrl}/api/:path*`,
-      },
-    ];
-  },
+  // Note: API routes are handled by App Router at src/app/api/[...path]/route.ts
+  // No rewrites needed - proxy handles forwarding to Laravel backend
   
   // Reduce bundle size by disabling certain features
   compress: true,
