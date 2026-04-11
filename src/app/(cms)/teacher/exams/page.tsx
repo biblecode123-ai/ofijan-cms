@@ -16,8 +16,9 @@ import {
     Eye,
     Users,
     FileQuestion,
+    AlertCircle,
 } from "lucide-react";
-import { teacherApi } from "@/lib/api";
+import { teacherApi, examApi } from "@/lib/api";
 
 interface Exam {
     id: number;
@@ -44,26 +45,57 @@ export default function TeacherExamsPage() {
         try {
             setLoading(true);
             console.log('[Teacher Exams] Fetching teacher exams...');
-            const res = await teacherApi.getExams(1, 50);
-            console.log('[Teacher Exams] API response:', res);
             
-            // The backend /teacher/exams endpoint should already return only this teacher's exams
-            const list = res.data ?? res.exams ?? res ?? [];
-            const teacherExams = Array.isArray(list) ? list : [];
+            let teacherExams: Exam[] = [];
+            let fetchError = null;
             
-            console.log('[Teacher Exams] Teacher exams:', teacherExams);
-            setExams(teacherExams);
-        } catch (err: any) {
-            console.error("[Teacher Exams] Failed to fetch exams:", err);
-            
-            // Handle 500 errors gracefully
-            if (err.message?.includes('500') || err.status === 500) {
-                console.warn('[Teacher Exams] Backend error, using empty array');
-                toast.error("Unable to load exams. Backend server may be experiencing issues.");
-            } else {
-                toast.error("Failed to load exams. Please try again.");
+            // Try primary endpoint: /teacher/exams
+            try {
+                const res = await teacherApi.getExams(1, 50);
+                console.log('[Teacher Exams] API response:', res);
+                
+                const list = res.data ?? res.exams ?? res ?? [];
+                teacherExams = Array.isArray(list) ? list : [];
+                console.log('[Teacher Exams] Teacher exams loaded:', teacherExams.length);
+            } catch (primaryErr: any) {
+                console.warn('[Teacher Exams] Primary endpoint failed:', primaryErr);
+                fetchError = primaryErr;
+                
+                // Fallback: Try to get all exams and filter client-side
+                try {
+                    console.log('[Teacher Exams] Trying fallback: examApi.getAll()');
+                    const allExamsRes = await examApi.getAll();
+                    const allExams = Array.isArray(allExamsRes) ? allExamsRes : 
+                                     Array.isArray(allExamsRes?.data) ? allExamsRes.data : [];
+                    
+                    // Get current user ID from localStorage
+                    const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
+                    const user = userStr ? JSON.parse(userStr) : null;
+                    const userId = user?.id;
+                    
+                    // Filter exams by creator_id
+                    teacherExams = allExams.filter((exam: any) => 
+                        exam.creator_id === userId || exam.teacher_id === userId
+                    );
+                    console.log('[Teacher Exams] Fallback loaded:', teacherExams.length);
+                } catch (fallbackErr: any) {
+                    console.error('[Teacher Exams] Fallback also failed:', fallbackErr);
+                }
             }
             
+            setExams(teacherExams);
+            
+            // Show appropriate message if we had to use fallback or if both failed
+            if (fetchError && teacherExams.length === 0) {
+                // Both primary and fallback failed
+                toast.error("Failed to load exams. Please check your connection and try again.");
+            } else if (fetchError && teacherExams.length > 0) {
+                // Used fallback successfully
+                console.log('[Teacher Exams] Used fallback endpoint successfully');
+            }
+        } catch (err: any) {
+            console.error("[Teacher Exams] Unexpected error:", err);
+            toast.error("An unexpected error occurred. Please try again.");
             setExams([]);
         } finally {
             setLoading(false);

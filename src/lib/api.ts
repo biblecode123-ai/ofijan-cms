@@ -173,11 +173,8 @@ async function fetchApi<T>(
     if (response.status === 401) {
       // Unauthorized - token might be missing or invalid
       errorMessage = "Authentication required. Please log in again.";
-      // Optionally redirect to login
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-      }
+      // Don't auto-clear token here - let the calling component handle it
+      // to avoid unexpected redirects during form submissions
     } else if (response.status === 403) {
       errorMessage = "You don't have permission to access this resource.";
     } else if (response.status === 404) {
@@ -812,6 +809,15 @@ export const topicApi = {
     if (categoryId) params.append("category_id", categoryId.toString());
     return fetchApi<TopicGroupedWithStats[]>(`/topics/popular?${params.toString()}`);
   },
+  // NEW: Get topics with many questions (from API documentation)
+  getWithManyQuestions: (minQuestions: number = 3, categoryId?: number) => {
+    const params = new URLSearchParams();
+    params.append("min_questions", minQuestions.toString());
+    if (categoryId) params.append("category_id", categoryId.toString());
+    return fetchApi<any>(`/topics/with-many-questions?${params.toString()}`);
+  },
+  // NEW: Get topic questions (public endpoint)
+  getQuestionsPublic: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
 };
 
 // ============ QUESTIONS ============
@@ -1133,6 +1139,14 @@ export const examApi = {
 
     is_active?: boolean;
   }) => fetchApi<any>("/exams/from-questions", { method: "POST", body: JSON.stringify(data) }),
+  // NEW: Create exam from topic (from API documentation)
+  createFromTopic: (data: {
+    topic_id: number;
+    exam_title: string;
+    total_time: number;
+    description?: string;
+    exam_type?: string;
+  }) => fetchApi<any>("/exams/from-topic", { method: "POST", body: JSON.stringify(data) }),
   // Batch add questions to exam
   batchAddQuestionsToExam: (examId: number, questionIds: number[]) => {
     // Call Node.js backend directly for this endpoint
