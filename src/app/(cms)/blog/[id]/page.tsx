@@ -46,6 +46,14 @@ export default function BlogPostPage() {
     const [aiQuestions, setAiQuestions] = useState<string[]>([]);
     const [isGeneratingQuestions, setIsGeneratingQuestions] = useState(false);
 
+    // Blog Interactions
+    const [isLiked, setIsLiked] = useState(false);
+    const [likesCount, setLikesCount] = useState(0);
+    const [commentsCount, setCommentsCount] = useState(0);
+    const [sharesCount, setSharesCount] = useState(0);
+    const [commentText, setCommentText] = useState("");
+    const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+
     useEffect(() => {
         async function fetchPost() {
             if (!postId) return;
@@ -54,6 +62,11 @@ export default function BlogPostPage() {
                 setLoading(true);
                 const data = await blogApi.getPostById(parseInt(postId));
                 setPost(data);
+                // Initialize interaction counts
+                setIsLiked((data as any).is_liked || false);
+                setLikesCount((data as any).likes_count || 0);
+                setCommentsCount((data as any).comments_count || 0);
+                setSharesCount((data as any).shares_count || 0);
             } catch (err: any) {
                 console.error("Failed to fetch post:", err);
                 setError(err.message || "Failed to load blog post");
@@ -64,6 +77,57 @@ export default function BlogPostPage() {
 
         fetchPost();
     }, [postId]);
+
+    const handleLike = async () => {
+        if (!post?.id) return;
+
+        try {
+            if (isLiked) {
+                await blogApi.unlikePost(post.id);
+                setIsLiked(false);
+                setLikesCount(prev => prev - 1);
+                toast.success("Post unliked");
+            } else {
+                const response = await blogApi.likePost(post.id);
+                setIsLiked(true);
+                setLikesCount(response.likes_count || likesCount + 1);
+                toast.success("Post liked!");
+            }
+        } catch (error: any) {
+            console.error("Error toggling like:", error);
+            toast.error(error.message || "Failed to update like status");
+        }
+    };
+
+    const handleAddComment = async () => {
+        if (!post?.id || !commentText.trim()) return;
+
+        try {
+            setIsSubmittingComment(true);
+            await blogApi.addComment(post.id, { content: commentText.trim() });
+            setCommentText("");
+            setCommentsCount(prev => prev + 1);
+            toast.success("Comment added successfully");
+        } catch (error: any) {
+            console.error("Error adding comment:", error);
+            toast.error(error.message || "Failed to add comment");
+        } finally {
+            setIsSubmittingComment(false);
+        }
+    };
+
+    const handleShare = async (platform: string) => {
+        if (!post?.id) return;
+
+        try {
+            const response = await blogApi.sharePost(post.id, platform);
+            setSharesCount(response.shares_count || sharesCount + 1);
+            toast.success(`Post shared to ${platform}!`);
+        } catch (error: any) {
+            console.error("Error sharing post:", error);
+            toast.error(error.message || "Failed to share post");
+        }
+    };
 
     const generateSummary = async () => {
         if (!post?.id) return;
@@ -154,10 +218,15 @@ export default function BlogPostPage() {
                         </Button>
 
                         <div className="flex items-center gap-2">
-                            <Button variant="ghost" size="icon">
-                                <Bookmark className="h-4 w-4" />
+                            <Button 
+                                variant={isLiked ? "default" : "ghost"} 
+                                size="icon" 
+                                onClick={handleLike}
+                                className={isLiked ? "text-red-500" : ""}
+                            >
+                                <Bookmark className="h-4 w-4" fill={isLiked ? "currentColor" : "none"} />
                             </Button>
-                            <Button variant="ghost" size="icon">
+                            <Button variant="ghost" size="icon" onClick={() => handleShare("facebook")}>
                                 <Share2 className="h-4 w-4" />
                             </Button>
                         </div>
@@ -229,6 +298,68 @@ export default function BlogPostPage() {
                         ) : (
                             <p className="text-muted-foreground">No content available.</p>
                         )}
+                    </div>
+
+                    {/* Interaction Bar */}
+                    <div className="flex items-center justify-between py-4 border-t border-slate-200 dark:border-slate-800 mt-8">
+                        <div className="flex items-center gap-6">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleLike}
+                                className={isLiked ? "text-red-500" : ""}
+                            >
+                                <Bookmark className={`h-4 w-4 mr-2 ${isLiked ? "fill-current" : ""}`} />
+                                {likesCount} Likes
+                            </Button>
+                            <Button variant="ghost" size="sm">
+                                <MessageSquare className="h-4 w-4 mr-2" />
+                                {commentsCount} Comments
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleShare("twitter")}>
+                                <Share2 className="h-4 w-4 mr-2" />
+                                {sharesCount} Shares
+                            </Button>
+                        </div>
+                    </div>
+
+                    {/* Comment Input Section */}
+                    <div className="mt-6">
+                        <div className="flex gap-3">
+                            <Avatar className="h-10 w-10">
+                                <AvatarFallback>
+                                    <User className="h-4 w-4" />
+                                </AvatarFallback>
+                            </Avatar>
+                            <div className="flex-1 space-y-2">
+                                <Textarea
+                                    placeholder="Add a comment..."
+                                    value={commentText}
+                                    onChange={(e) => setCommentText(e.target.value)}
+                                    rows={3}
+                                    className="resize-none"
+                                />
+                                <div className="flex justify-end">
+                                    <Button
+                                        size="sm"
+                                        onClick={handleAddComment}
+                                        disabled={!commentText.trim() || isSubmittingComment}
+                                    >
+                                        {isSubmittingComment ? (
+                                            <>
+                                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                                Posting...
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Send className="h-4 w-4 mr-2" />
+                                                Post Comment
+                                            </>
+                                        )}
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </article>
 
