@@ -258,7 +258,41 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
         );
     }
 
-    const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // Compress image before storing to reduce base64 size
+    const compressImage = (file: File, maxWidth = 800, quality = 0.7): Promise<string> => {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+                    
+                    // Calculate new dimensions
+                    if (width > maxWidth) {
+                        height = Math.round((height * maxWidth) / width);
+                        width = maxWidth;
+                    }
+                    
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx?.drawImage(img, 0, 0, width, height);
+                    
+                    // Convert to compressed base64
+                    const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
+                    resolve(compressedBase64);
+                };
+                img.onerror = reject;
+                img.src = event.target?.result as string;
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+        });
+    };
+
+    const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
             if (!file.type.startsWith("image/")) {
@@ -269,12 +303,22 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 toast.error("Image size must be less than 5MB");
                 return;
             }
-            setQuestionImage(file);
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                setImagePreview(reader.result as string);
-            };
-            reader.readAsDataURL(file);
+            
+            try {
+                // Compress image to reduce base64 size
+                const compressedImage = await compressImage(file, 800, 0.7);
+                setQuestionImage(file); // Keep original for reference
+                setImagePreview(compressedImage);
+            } catch (error) {
+                console.error("Image compression failed:", error);
+                // Fallback to original
+                setQuestionImage(file);
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setImagePreview(reader.result as string);
+                };
+                reader.readAsDataURL(file);
+            }
         }
     };
 
@@ -353,7 +397,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
     };
 
     // Image handling functions for matching questions
-    const handleMatchingImageChange = (questionId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleMatchingImageChange = async (questionId: number, e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
             if (!file.type.startsWith("image/")) {
@@ -365,17 +409,31 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 return;
             }
 
-            const reader = new FileReader();
-            reader.onloadend = () => {
+            try {
+                // Compress image to reduce base64 size
+                const compressedImage = await compressImage(file, 800, 0.7);
                 setMatchingQuestions(matchingQuestions.map(q => 
                     q.id === questionId ? { 
                         ...q, 
-                        question_image: file, 
-                        image_preview: reader.result as string 
+                        question_image: file, // Keep original for reference
+                        image_preview: compressedImage // Store compressed base64
                     } : q
                 ));
-            };
-            reader.readAsDataURL(file);
+            } catch (error) {
+                console.error("Image compression failed:", error);
+                // Fallback to original
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    setMatchingQuestions(matchingQuestions.map(q => 
+                        q.id === questionId ? { 
+                            ...q, 
+                            question_image: file, 
+                            image_preview: reader.result as string 
+                        } : q
+                    ));
+                };
+                reader.readAsDataURL(file);
+            }
         }
     };
 
@@ -580,12 +638,8 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
         try {
             setSaving(true);
 
-            // Skip initial question creation for matching questions - they are handled separately
             if (questionType === "matching") {
-                // Matching questions are handled in the block below
-                // Skip to matching question creation
-            } else {
-                // 0. Handle Topic (using text input directly)
+                // MATCHING QUESTION HANDLING - Create multiple questions from Column A items
                 const finalTopicName = topicName.trim();
                 
                 if (!finalTopicName) {
@@ -594,128 +648,8 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     return;
                 }
                 
-                // Handle topic lookup/create
+                // Handle topic lookup/create for matching questions
                 let resolvedTopicId = 0;
-                try {
-                    const existingTopics = await topicApi.getAll();
-                    const existingTopic = Array.isArray(existingTopics) 
-                        ? existingTopics.find((t: any) => 
-                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                            t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                        )
-                        : null;
-                    if (existingTopic) {
-                        resolvedTopicId = existingTopic.id;
-                    } else {
-                        const newTopic = await topicApi.create({
-                            name: finalTopicName,
-                            topic_name: finalTopicName,
-                            category_id: exam?.category_id || 1,
-                            difficulty: "medium"
-                        });
-                        resolvedTopicId = newTopic.id;
-                    }
-                } catch (topicErr) {
-                    console.error("Could not create topic:", topicErr);
-                    toast.error("Failed to create topic. Please try again.");
-                    setSaving(false);
-                    return;
-                }
-                
-                // Ensure we have a valid topic_id
-                if (!resolvedTopicId || resolvedTopicId <= 0) {
-                    toast.error("Failed to resolve topic. Please try again.");
-                    setSaving(false);
-                    return;
-                }
-
-                // 1. Create Question
-                const questionData: any = {
-                    question_text: questionText,
-                    instruction: instruction || undefined,
-                    question_type: questionType,
-                    exam_id: examId, // CRITICAL: Backend requires exam_id
-                    topic_id: resolvedTopicId,
-                    topic_name: finalTopicName, // Include topic name for backend processing
-                    created_by: user.id,
-                    points: points || 1,
-                    explanation: explanation || undefined,
-                    approved: true, // Auto-approve teacher created questions
-                };
-
-                if (questionImage) {
-                    const reader = new FileReader();
-                    const imageData = await new Promise<string>((resolve) => {
-                        reader.onload = () => resolve(reader.result as string);
-                        reader.readAsDataURL(questionImage);
-                    });
-                    questionData.question_image = imageData;
-                }
-
-                const createdQuestion = await questionApi.create(questionData);
-
-                if (!createdQuestion || !createdQuestion.id) {
-                    throw new Error("Failed to create the question record");
-                }
-
-                // 2. Create Options
-                if (questionType === "multiple_choice" || questionType === "true_false") {
-                    const optionsPayload = options
-                        .filter((o) => o.option_text && o.option_text.trim())
-                        .map((o) => ({
-                            question_id: createdQuestion.id,
-                            option_text: o.option_text,
-                            is_correct: o.is_correct
-                        }));
-
-                    if (optionsPayload.length > 0) {
-                        await questionOptionApi.bulkCreate(createdQuestion.id, optionsPayload as Partial<QuestionOption>[]);
-                    }
-                } else if (questionType === "blank") {
-                    // For blank questions, use the first option as the answer
-                    const blankOptions = options
-                        .filter((o) => o.option_text && o.option_text.trim())
-                        .map((o) => ({
-                            question_id: createdQuestion.id,
-                            option_text: o.option_text,
-                            is_correct: true // Blank questions always have the answer as correct
-                        }));
-
-                    if (blankOptions.length > 0) {
-                        await questionOptionApi.bulkCreate(createdQuestion.id, blankOptions as Partial<QuestionOption>[]);
-                    }
-                }
-
-                // 3. Link Question to Exam
-                await examQuestionApi.batchAddQuestions(examId, [createdQuestion.id]);
-
-                toast.success("Question created and linked to exam!");
-                
-                if (addAnother) {
-                    resetFormFields();
-                    if (typeof window !== 'undefined') {
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                    if (onSuccess) onSuccess();
-                } else {
-                    if (onSuccess) {
-                        onSuccess();
-                    } else if (typeof window !== 'undefined' && examId) {
-                        router.push(`/teacher/exams/${examId}/questions`);
-                        router.refresh();
-                    }
-                }
-                
-                setSaving(false);
-                return;
-            }
-            
-            // Matching question handling starts here
-            const finalTopicName = topicName.trim();
-            
-            // Handle topic lookup/create for matching questions
-            let resolvedTopicId = 0;
-            if (finalTopicName) {
                 try {
                     const existingTopics = await topicApi.getAll();
                     const existingTopic = Array.isArray(existingTopics)
@@ -728,10 +662,9 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         resolvedTopicId = existingTopic.id;
                     } else {
                         const newTopic = await topicApi.create({
-                            name: finalTopicName,
                             topic_name: finalTopicName,
-                            category_id: exam?.category_id || 1,
-                            difficulty: "medium"
+                            difficulty_level: "intermediate",
+                            is_active: true
                         });
                         resolvedTopicId = newTopic.id;
                     }
@@ -747,12 +680,11 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     setSaving(false);
                     return;
                 }
-            }
-            
-            // For matching questions, create multiple questions from Column A items
-            // Each Column A item becomes a separate question with global options
-            const createdQuestions = [];
-            const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
+                
+                // For matching questions, create multiple questions from Column A items
+                // Each Column A item becomes a separate question with global options
+                const createdQuestions = [];
+                const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
                 
                 for (const matchingQuestion of matchingQuestions) {
                     if (!matchingQuestion.question_text.trim()) continue; // Skip empty questions
@@ -764,23 +696,16 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         question_type: "multiple_choice", // Store as multiple choice for compatibility
                         exam_id: examId, // CRITICAL: Backend requires exam_id
                         topic_id: resolvedTopicId,
-                        topic_name: matchingQuestion.topic_name?.trim() || finalTopicName, // Use individual topic or fallback to global
+                        topic_name: matchingQuestion.topic_name?.trim() || finalTopicName,
                         created_by: user.id,
                         points: points || 1,
-                        explanation: matchingQuestion.explanation?.trim() || explanation || undefined, // Use individual explanation or fallback to global
+                        explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
                         approved: true,
                     };
 
-                    // Handle image upload for matching question
-                    if (matchingQuestion.question_image) {
-                        const imageData = await new Promise<string>((resolve, reject) => {
-                            const reader = new FileReader();
-                            reader.onloadend = () => resolve(reader.result as string);
-                            reader.onerror = reject;
-                            reader.readAsDataURL(matchingQuestion.question_image as File);
-                        });
-                        
-                        questionData.question_image = imageData;
+                    // Use compressed image from preview (already base64)
+                    if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
+                        questionData.question_image = matchingQuestion.image_preview;
                     }
                     
                     const createdQuestion = await questionApi.create(questionData);
@@ -815,6 +740,122 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     if (typeof window !== 'undefined') {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
+                } else {
+                    if (onSuccess) {
+                        onSuccess();
+                    } else if (typeof window !== 'undefined' && examId) {
+                        router.push(`/teacher/exams/${examId}/questions`);
+                        router.refresh();
+                    }
+                }
+                
+            } else {
+                // NON-MATCHING QUESTION HANDLING - Single question creation
+                const finalTopicName = topicName.trim();
+                
+                if (!finalTopicName) {
+                    toast.error("Please enter a topic name");
+                    setSaving(false);
+                    return;
+                }
+                
+                // Handle topic lookup/create
+                let resolvedTopicId = 0;
+                try {
+                    const existingTopics = await topicApi.getAll();
+                    const existingTopic = Array.isArray(existingTopics) 
+                        ? existingTopics.find((t: any) => 
+                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                            t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
+                        )
+                        : null;
+                    if (existingTopic) {
+                        resolvedTopicId = existingTopic.id;
+                    } else {
+                        const newTopic = await topicApi.create({
+                            topic_name: finalTopicName,
+                            difficulty_level: "intermediate",
+                            is_active: true
+                        });
+                        resolvedTopicId = newTopic.id;
+                    }
+                } catch (topicErr) {
+                    console.error("Could not create topic:", topicErr);
+                    toast.error("Failed to create topic. Please try again.");
+                    setSaving(false);
+                    return;
+                }
+                
+                // Ensure we have a valid topic_id
+                if (!resolvedTopicId || resolvedTopicId <= 0) {
+                    toast.error("Failed to resolve topic. Please try again.");
+                    setSaving(false);
+                    return;
+                }
+
+                // 1. Create Question
+                const questionData: any = {
+                    question_text: questionText,
+                    instruction: instruction || undefined,
+                    question_type: questionType,
+                    exam_id: examId,
+                    topic_id: resolvedTopicId,
+                    topic_name: finalTopicName,
+                    created_by: user.id,
+                    points: points || 1,
+                    explanation: explanation || undefined,
+                    approved: true,
+                };
+
+                // Use compressed image from preview (already base64)
+                if (imagePreview && imagePreview.startsWith('data:image')) {
+                    questionData.question_image = imagePreview;
+                }
+
+                const createdQuestion = await questionApi.create(questionData);
+
+                if (!createdQuestion || !createdQuestion.id) {
+                    throw new Error("Failed to create the question record");
+                }
+
+                // 2. Create Options
+                if (questionType === "multiple_choice" || questionType === "true_false") {
+                    const optionsPayload = options
+                        .filter((o) => o.option_text && o.option_text.trim())
+                        .map((o) => ({
+                            question_id: createdQuestion.id,
+                            option_text: o.option_text,
+                            is_correct: o.is_correct
+                        }));
+
+                    if (optionsPayload.length > 0) {
+                        await questionOptionApi.bulkCreate(createdQuestion.id, optionsPayload as Partial<QuestionOption>[]);
+                    }
+                } else if (questionType === "blank") {
+                    const blankOptions = options
+                        .filter((o) => o.option_text && o.option_text.trim())
+                        .map((o) => ({
+                            question_id: createdQuestion.id,
+                            option_text: o.option_text,
+                            is_correct: true
+                        }));
+
+                    if (blankOptions.length > 0) {
+                        await questionOptionApi.bulkCreate(createdQuestion.id, blankOptions as Partial<QuestionOption>[]);
+                    }
+                }
+
+                // 3. Link Question to Exam
+                await examQuestionApi.batchAddQuestions(examId, [createdQuestion.id]);
+
+                toast.success("Question created and linked to exam!");
+                
+                if (addAnother) {
+                    resetFormFields();
+                    if (typeof window !== 'undefined') {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                    if (onSuccess) onSuccess();
                 } else {
                     if (onSuccess) {
                         onSuccess();
@@ -1707,69 +1748,88 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         {questionType === "matching" && (
                             <div className="space-y-4">
                                 <h3 className="font-semibold text-lg">Matching Questions Preview:</h3>
-                                
+
                                         {/* Show side-by-side matching table */}
                                         {matchingStep === "answers" && completedQuestions.length > 0 ? (
                                             <div className="space-y-4">
                                                 <p className="text-sm text-slate-600 mb-3">
                                                     Match the items in Column A with the correct definition or partner in Column B:
                                                 </p>
-                                                
-                                                {/* Matching Table */}
+
+                                                {/* Matching Table - Two Column Format */}
                                                 <div className="overflow-x-auto">
                                                     <table className="w-full border-collapse text-sm">
                                                         <thead>
                                                             <tr className="bg-slate-100">
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700">Column A (Items)</th>
-                                                                <th className="border border-slate-300 px-3 py-2 text-center font-semibold text-slate-700 w-20">Answer</th>
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700">Column B (Matches)</th>
+                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column A (Premises)</th>
+                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column B (Responses)</th>
                                                             </tr>
                                                         </thead>
                                                         <tbody>
-                                                            {completedQuestions.map((question, qIndex) => {
-                                                                const correctLetter = correctAnswers.get(question.id);
-                                                                const correctOption = globalOptions.find(o => o.letter === correctLetter);
-                                                                return (
-                                                                    <tr key={question.id}>
-                                                                        <td className="border border-slate-300 px-3 py-2">
-                                                                            <div className="flex items-center gap-2">
-                                                                                <span className="font-medium">{qIndex + 1}.</span>
-                                                                                <span>{question.question_text}</span>
-                                                                            </div>
-                                                                            {question.image_preview && (
-                                                                                <img 
-                                                                                    src={question.image_preview} 
-                                                                                    alt={`Item ${qIndex + 1}`}
-                                                                                    className="mt-1 h-12 w-12 object-cover rounded border border-purple-200"
-                                                                                />
-                                                                            )}
-                                                                        </td>
-                                                                        <td className="border border-slate-300 px-3 py-2 text-center">
-                                                                            <div className="w-8 h-8 border-2 border-slate-400 rounded bg-white flex items-center justify-center font-bold text-lg">
-                                                                                {correctLetter || "?"}
-                                                                            </div>
-                                                                        </td>
-                                                                        <td className="border border-slate-300 px-3 py-2">
-                                                                            <div className="space-y-1">
-                                                                                {globalOptions.filter(o => o.option_text.trim()).map((option) => (
-                                                                                    <div 
-                                                                                        key={option.id} 
-                                                                                        className={`p-1 rounded ${
-                                                                                            correctLetter === option.letter 
-                                                                                                ? "bg-green-100 border border-green-300 font-medium text-green-800" 
-                                                                                                : "text-slate-700"
-                                                                                        }`}
-                                                                                    >
+                                                            {Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) > 0 ? (
+                                                                Array.from({ length: Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) }).map((_, index) => {
+                                                                    const question = completedQuestions[index];
+                                                                    const option = globalOptions.filter(o => o.option_text.trim())[index];
+                                                                    const correctLetter = question ? correctAnswers.get(question.id) : null;
+                                                                    const isCorrect = option && correctLetter === option.letter;
+
+                                                                    return (
+                                                                        <tr key={index}>
+                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
+                                                                                {question ? (
+                                                                                    <div className="flex items-start gap-2">
+                                                                                        <span className="font-medium">{index + 1}.</span>
+                                                                                        <div className="flex-1">
+                                                                                            <span>{question.question_text}</span>
+                                                                                            {question.image_preview && (
+                                                                                                <img
+                                                                                                    src={question.image_preview}
+                                                                                                    alt={`Item ${index + 1}`}
+                                                                                                    className="mt-1 h-12 w-12 object-cover rounded border border-purple-200"
+                                                                                                />
+                                                                                            )}
+                                                                                        </div>
+                                                                                    </div>
+                                                                                ) : (
+                                                                                    <div className="h-6"></div>
+                                                                                )}
+                                                                            </td>
+                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
+                                                                                {option ? (
+                                                                                    <div className={`p-1 rounded ${isCorrect ? "bg-green-100 border border-green-300 font-medium text-green-800" : "text-slate-700"}`}>
                                                                                         {option.letter}. {option.option_text}
                                                                                     </div>
-                                                                                ))}
-                                                                            </div>
-                                                                        </td>
-                                                                    </tr>
-                                                                );
-                                                            })}
+                                                                                ) : (
+                                                                                    <div className="h-6"></div>
+                                                                                )}
+                                                                            </td>
+                                                                        </tr>
+                                                                    );
+                                                                })
+                                                            ) : (
+                                                                <tr>
+                                                                    <td colSpan={2} className="border border-slate-300 px-3 py-4 text-center text-slate-500">
+                                                                        No questions or options added yet
+                                                                    </td>
+                                                                </tr>
+                                                            )}
                                                         </tbody>
                                                     </table>
+                                                </div>
+
+                                                {/* Answer Key */}
+                                                <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+                                                    <p className="text-sm font-semibold text-slate-700 mb-2">Answer Key:</p>
+                                                    <div className="flex flex-wrap gap-2 text-sm">
+                                                        {completedQuestions.map((question, qIndex) => {
+                                                            const correctLetter = correctAnswers.get(question.id);
+                                                            return (
+                                                                <span key={question.id} className="px-2 py-1 bg-blue-100 text-blue-800 rounded">
+                                                                    {qIndex + 1} → {correctLetter || "?"}
+                                                                </span>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 </div>
                                             </div>
                                         ) : matchingStep === "options" ? (

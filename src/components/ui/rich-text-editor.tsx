@@ -1,21 +1,26 @@
 "use client";
 
-import React, { useMemo } from "react";
+import "react-quill/dist/quill.snow.css";
+import "katex/dist/katex.min.css";
+import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
 const ReactQuill = dynamic(
   async () => {
-    // @ts-ignore – no type declarations for these CSS files
-    await import("react-quill/dist/quill.snow.css");
-    // @ts-ignore – no type declarations for these CSS files
-    await import("katex/dist/katex.min.css");
     const { default: RQ } = await import("react-quill");
     const { default: Katex } = await import("katex");
     // @ts-ignore
     window.katex = Katex;
     return RQ;
   },
-  { ssr: false, loading: () => <div className="h-[200px] w-full animate-pulse bg-slate-100 rounded-md" /> }
+  { 
+    ssr: false, 
+    loading: () => (
+      <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
+        <span className="text-slate-400">Loading editor...</span>
+      </div>
+    )
+  }
 );
 
 interface RichTextEditorProps {
@@ -31,6 +36,11 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   placeholder = "Write something amazing...",
   className = "",
 }) => {
+  const [isClient, setIsClient] = useState(false);
+
+  useEffect(() => {
+    setIsClient(true);
+  }, []);
   const modules = useMemo(() => ({
     toolbar: [
       [{ header: [1, 2, 3, false] }],

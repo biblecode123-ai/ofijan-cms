@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, type Exam, type ExamCategory } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +51,8 @@ export default function AdminExamsPage() {
     total: 0,
     totalPages: 0,
   });
+  const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
+  const [allExamsCount, setAllExamsCount] = useState<number>(0);
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -81,7 +83,8 @@ export default function AdminExamsPage() {
       } else if (categoryId) {
         data = await examApi.getByCategory(categoryId);
       } else {
-        data = await examApi.getAll();
+        // Use getAllNoPagination to fetch all exams instead of paginated data
+        data = await examApi.getAllNoPagination();
       }
       
       let filteredData = data;
@@ -100,6 +103,11 @@ export default function AdminExamsPage() {
 
       setExams(paginatedData);
       setPagination({ page, limit: pagination.limit, total, totalPages });
+      
+      // Fetch attempts for all exams
+      if (data.length > 0) {
+        fetchExamAttempts(data);
+      }
     } catch (err: any) {
       console.error("Failed to fetch exams:", err);
       setError(err?.message || "Failed to load exams. Please try again.");
@@ -118,6 +126,42 @@ export default function AdminExamsPage() {
     }
   };
 
+  const fetchAllExamsCount = async () => {
+    try {
+      const allExams = await examApi.getAllNoPagination();
+      setAllExamsCount(Array.isArray(allExams) ? allExams.length : 0);
+    } catch (err) {
+      console.error("Failed to fetch all exams count:", err);
+    }
+  };
+
+  const fetchExamAttempts = async (examList: Exam[]) => {
+    try {
+      const attemptsMap: Record<number, number> = {};
+      
+      // Fetch attempts for each exam in parallel
+      const attemptsPromises = examList.map(async (exam) => {
+        try {
+          const attempts = await examAttemptApi.getByExam(exam.id);
+          return { examId: exam.id, count: Array.isArray(attempts) ? attempts.length : 0 };
+        } catch (err) {
+          console.error(`Failed to fetch attempts for exam ${exam.id}:`, err);
+          return { examId: exam.id, count: 0 };
+        }
+      });
+
+      const results = await Promise.all(attemptsPromises);
+      
+      results.forEach(({ examId, count }) => {
+        attemptsMap[examId] = count;
+      });
+
+      setExamAttempts(attemptsMap);
+    } catch (err) {
+      console.error("Failed to fetch exam attempts:", err);
+    }
+  };
+
   const fetchCategories = async () => {
     try {
       const data = await categoryApi.getAll();
@@ -132,6 +176,7 @@ export default function AdminExamsPage() {
     fetchExams();
     fetchCategories();
     fetchExamStats();
+    fetchAllExamsCount();
   }, []);
 
   const handleSearch = (query: string) => {
@@ -332,6 +377,15 @@ export default function AdminExamsPage() {
         </Badge>
       ),
     },
+    {
+      key: "attempts",
+      header: "Students Attempted",
+      render: (e) => (
+        <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-100 font-semibold px-2 py-0.5">
+          {examAttempts[e.id] || 0}
+        </Badge>
+      ),
+    },
   ];
 
   return (
@@ -340,7 +394,7 @@ export default function AdminExamsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">{examStats?.total || exams.length || 0}</div>
+          <div className="text-2xl font-bold text-slate-900">{examStats?.total || allExamsCount || 0}</div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>

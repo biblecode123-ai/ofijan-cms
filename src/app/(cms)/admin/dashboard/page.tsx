@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -109,13 +110,17 @@ interface KPICardProps {
   change?: number;
   icon: React.ElementType;
   gradient: string;
+  onClick?: () => void;
 }
 
-function KPICard({ title, value, change, icon: Icon, gradient }: KPICardProps) {
+function KPICard({ title, value, change, icon: Icon, gradient, onClick }: KPICardProps) {
   const isPositive = change !== undefined && change > 0;
 
   return (
-    <Card className="relative overflow-hidden rounded-xl border-0 shadow-md hover:shadow-lg transition-shadow duration-300 bg-white">
+    <Card 
+      className={`relative overflow-hidden rounded-xl border-0 shadow-md hover:shadow-lg transition-all duration-300 bg-white cursor-pointer ${onClick ? 'hover:scale-[1.02]' : ''}`}
+      onClick={onClick}
+    >
       <div className={`absolute inset-0 opacity-5 ${gradient}`} />
       <CardContent className="p-6">
         <div className="flex items-start justify-between">
@@ -186,6 +191,7 @@ function formatTimeAgo(dateString: string): string {
 }
 
 export default function AdminDashboard() {
+  const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -216,6 +222,37 @@ export default function AdminDashboard() {
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
   const [userSortOrder, setUserSortOrder] = useState<"asc" | "desc">("desc");
+  const [examStats, setExamStats] = useState<any>(null);
+  const [topicSearchQuery, setTopicSearchQuery] = useState("");
+  const [topicPage, setTopicPage] = useState(1);
+  const topicsPerPage = 5;
+  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  // Filter and paginate topics
+  const filteredTopics = useMemo(() => {
+    let filtered = topicsData;
+    
+    // Apply search filter
+    if (topicSearchQuery) {
+      filtered = filtered.filter(topic =>
+        topic.name?.toLowerCase().includes(topicSearchQuery.toLowerCase()) ||
+        topic.topic_name?.toLowerCase().includes(topicSearchQuery.toLowerCase())
+      );
+    }
+    
+    // Sort by question count (descending) to show top topics first
+    filtered = [...filtered].sort((a, b) => (b.question_count || 0) - (a.question_count || 0));
+    
+    return filtered;
+  }, [topicsData, topicSearchQuery]);
+
+  const paginatedTopics = useMemo(() => {
+    const startIndex = (topicPage - 1) * topicsPerPage;
+    return filteredTopics.slice(startIndex, startIndex + topicsPerPage);
+  }, [filteredTopics, topicPage]);
+
+  const totalTopicPages = Math.ceil(filteredTopics.length / topicsPerPage);
 
   // Close sidebar on outside click (mobile)
   useEffect(() => {
@@ -230,9 +267,10 @@ export default function AdminDashboard() {
 
   // Fetch dashboard data
   useEffect(() => {
-    async function fetchDashboardData() {
+    const fetchDashboardData = async (isPoll = false) => {
       try {
-        setLoading(true);
+        if (!isPoll) setLoading(true);
+        else setIsRefreshing(true);
         setError(null);
 
         // Fetch all data in parallel
@@ -304,7 +342,7 @@ export default function AdminDashboard() {
         }
 
         // Fetch questions and topics separately
-        const [questionsData, topicsResponse] = await Promise.all([
+        const [questionsData, topicsResponse, examStatistics] = await Promise.all([
           questionApi.getAll().catch((e: Error) => {
             console.error("Questions API error:", e);
             return [];
@@ -313,61 +351,46 @@ export default function AdminDashboard() {
             console.error("Topics API error:", e);
             return null;
           }),
+          examApi.getStatistics().catch((e: Error) => {
+            console.error("Exam statistics API error:", e);
+            return null;
+          }),
         ]);
 
         // Fetch real category distribution data from backend
         let categoryDistributionResponse;
         try {
-          console.log("🔄 Fetching category distribution...");
           categoryDistributionResponse = await categoryApi.getWithTopicsQuestions();
-          console.log("✅ Category distribution response:", categoryDistributionResponse);
         } catch (categoryError: any) {
           console.error("❌ Category distribution API error:", categoryError);
-          console.log("🔄 Trying fallback to basic categories...");
-          
-          // Always fallback to basic categories - use local variables from Promise.all
           const basicCategories = Array.isArray(categoriesData) && categoriesData.length > 0 
             ? categoriesData 
             : [];
-          console.log("✅ Basic categories loaded as fallback:", basicCategories);
           
-          // Map categories and calculate exam counts from fetched data
           categoryDistributionResponse = basicCategories.map((cat: any) => ({
             id: cat.id,
             name: cat.name || cat.category_name,
             exam_count: (Array.isArray(examsData) ? examsData : []).filter((e: any) => e.category_id === cat.id).length,
             question_count: 0,
           }));
-          console.log("✅ Category distribution with calculated exam counts:", categoryDistributionResponse);
         }
         
-        // Extract data from response
         const categoryDistribution = Array.isArray(categoryDistributionResponse) 
           ? categoryDistributionResponse 
           : [];
         
-        console.log("✅ Final category distribution:", categoryDistribution);
         setCategoryDistribution(categoryDistribution);
 
-        // Handle wrapped responses properly for Laravel API format
         const getData = (response: any) => {
           if (!response) return null;
           return (response as any).success === true ? (response as any).data : response;
         };
 
         setDashboardData(getData(dashboard));
-
-        if (stats) {
-          const statsData = getData(stats);
-          setStatsData(statsData);
-        }
-
-        if (detailed) {
-          setDetailedAnalytics(getData(detailed));
-        }
-
+        if (stats) setStatsData(getData(stats));
+        if (detailed) setDetailedAnalytics(getData(detailed));
         setRecentActivity((activityData || []) as any);
-        // Extract arrays from potentially paginated responses
+        
         const usersArr = extractArray(usersData);
         const examsArr = extractArray(examsData);
         const categoriesArr = extractArray(categoriesData);
@@ -385,22 +408,35 @@ export default function AdminDashboard() {
         setPayments(paymentsArr);
         setSubscriptions(subscriptionsArr);
         
-        // Process topics data
         if (topicsResponse) {
           const topicsArr = Array.isArray(topicsResponse) ? topicsResponse : (topicsResponse as any)?.data || [];
           setAllTopics(topicsArr);
           setTopicsData(topicsArr);
         }
 
+        if (examStatistics) {
+          setExamStats(examStatistics);
+        }
+
+        setLastUpdated(new Date());
       } catch (err: any) {
         console.error("Failed to fetch dashboard data:", err);
-        setError(err.message || "Failed to load dashboard data");
+        if (!isPoll) setError(err.message || "Failed to load dashboard data");
       } finally {
         setLoading(false);
+        setIsRefreshing(false);
       }
-    }
+    };
 
+    // Initial fetch
     fetchDashboardData();
+
+    // Set up polling every 60 seconds
+    const pollInterval = setInterval(() => {
+      fetchDashboardData(true);
+    }, 60000);
+
+    return () => clearInterval(pollInterval);
   }, []);
 
   // Calculate user growth data for chart from real database data
@@ -511,13 +547,15 @@ export default function AdminDashboard() {
   const totalStudents = allUsers.length > 0
     ? allUsers.filter((u: any) => u.role === "student").length
     : (dashboardData?.active_students ?? dashboardData?.total_users ?? 0);
-  const totalExams = allExams.length > 0 ? allExams.length : (dashboardData?.total_exams ?? 0);
+  // Use examStats.total to match the exams page calculation exactly
+  const totalExams = examStats?.total || allExams.length || 0;
   // Fix: Active Exams - compute from actual exam data (is_active flag)
   // The backend /admin/stats endpoint incorrectly counts ALL exams as active
   const activeExams = allExams.length > 0
     ? allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length
     : (statsData?.active_exams?.count ?? 0);
-  const totalCategories = dashboardData?.total_categories ?? (Array.isArray(allCategories) ? allCategories.length : 0);
+  // Use allCategories.length to match the exams page calculation
+  const totalCategories = (Array.isArray(allCategories) ? allCategories.length : 0) ?? dashboardData?.total_categories ?? 0;
   
   const studentGrowth = statsData?.total_users?.percentage ?? 100; 
   const activeExamGrowth = statsData?.active_exams?.percentage ?? 114;
@@ -729,9 +767,15 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
       {/* Page Header - Clean & Simple */}
-      <div className="flex flex-col gap-1">
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Admin Overview</h1>
-        <p className="text-slate-500">Monitor real-time student performance and platform health metrics.</p>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Admin Overview</h1>
+          <p className="text-slate-500">Monitor real-time student performance and platform health metrics.</p>
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium text-slate-400 bg-slate-50 px-3 py-1.5 rounded-full border border-slate-100">
+          <div className={`h-2 w-2 rounded-full ${isRefreshing ? 'bg-blue-400 animate-pulse' : 'bg-emerald-400'}`} />
+          Last updated: {lastUpdated.toLocaleTimeString()}
+        </div>
       </div>
 
       {/* KPI Cards Grid */}
@@ -742,55 +786,56 @@ export default function AdminDashboard() {
           change={studentGrowth}
           icon={Users}
           gradient="bg-gradient-to-br from-[#4F46E5] to-[#7C3AED]"
+          onClick={() => router.push('/admin/users')}
         />
         <KPICard
           title="Total Teachers"
           value={totalTeachers.toLocaleString()}
           icon={BookOpen}
           gradient="bg-gradient-to-br from-[#8B5CF6] to-[#A855F7]"
-        />
-        <KPICard
-          title="Active Exams"
-          value={activeExams.toLocaleString()}
-          change={activeExamGrowth}
-          icon={FileText}
-          gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
-        />
-        <KPICard
-          title="Total Questions"
-          value={totalQuestions.toLocaleString()}
-          icon={CheckCircle}
-          gradient="bg-gradient-to-br from-[#EC4899] to-[#DB2777]"
+          onClick={() => router.push('/admin/users')}
         />
         <KPICard
           title="Exam Categories"
           value={totalCategories.toLocaleString()}
           icon={Activity}
           gradient="bg-gradient-to-br from-[#F59E0B] to-[#D97706]"
+          onClick={() => router.push('/admin/categories')}
         />
         <KPICard
           title="Topics"
           value={totalTopics.toLocaleString()}
           icon={Layers}
           gradient="bg-gradient-to-br from-[#06B6D4] to-[#0891B2]"
+          onClick={() => {
+            const topicsSection = document.getElementById('topics-overview');
+            if (topicsSection) {
+              topicsSection.scrollIntoView({ behavior: 'smooth' });
+            }
+          }}
         />
         <KPICard
           title="Monthly Revenue"
           value={`$${(revenueData?.monthly || monthlyRevenue).toLocaleString()}`}
           icon={TrendingUp}
           gradient="bg-gradient-to-br from-[#22C55E] to-[#16A34A]"
+          onClick={() => router.push('/admin/revenue')}
         />
         <KPICard
           title="Yearly Revenue"
           value={`$${(revenueData?.yearly || yearlyRevenue).toLocaleString()}`}
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
+          onClick={() => router.push('/admin/revenue')}
         />
       </div>
 
       {/* Second Row - Attempts and More Stats */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <Card className="rounded-xl border-0 shadow-sm bg-white p-4">
+        <Card 
+          className="rounded-xl border-0 shadow-sm bg-white p-4 cursor-pointer hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
+          onClick={() => router.push('/admin/exam-attempts')}
+        >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Exam Attempts ({attemptPeriod})</p>
@@ -801,7 +846,10 @@ export default function AdminDashboard() {
             </div>
           </div>
         </Card>
-        <Card className="rounded-xl border-0 shadow-sm bg-white p-4">
+        <Card 
+          className="rounded-xl border-0 shadow-sm bg-white p-4 cursor-pointer hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
+          onClick={() => router.push('/admin/exams')}
+        >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">All Exams</p>
@@ -812,7 +860,9 @@ export default function AdminDashboard() {
             </div>
           </div>
         </Card>
-        <Card className="rounded-xl border-0 shadow-sm bg-white p-4">
+        <Card 
+          className="rounded-xl border-0 shadow-sm bg-white p-4"
+        >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Recent Activities</p>
@@ -823,7 +873,10 @@ export default function AdminDashboard() {
             </div>
           </div>
         </Card>
-        <Card className="rounded-xl border-0 shadow-sm bg-white p-4">
+        <Card 
+          className="rounded-xl border-0 shadow-sm bg-white p-4 cursor-pointer hover:shadow-lg hover:scale-[1.02] transition-all duration-300"
+          onClick={() => router.push('/admin/users')}
+        >
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Total Users</p>
@@ -929,42 +982,91 @@ export default function AdminDashboard() {
 
       {/* Topics Overview Section */}
       {topicsData.length > 0 && (
-        <Card className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
-          <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4 flex flex-row items-center justify-between">
+        <Card id="topics-overview" className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
+          <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
             <div>
               <CardTitle className="text-base font-bold text-slate-900">Topics Overview</CardTitle>
-              <p className="text-xs text-slate-500">Question distribution across topics</p>
+              <p className="text-xs text-slate-500">Top topics with question counts</p>
             </div>
-            <Button 
-              variant="ghost" 
-              size="sm" 
-              className="text-xs font-bold text-primary"
-              onClick={() => window.location.href = '/admin/topics'}
-            >
-              View All Topics
-            </Button>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="p-4">
+            {/* Search */}
+            <div className="mb-4">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Search topics..."
+                  value={topicSearchQuery}
+                  onChange={(e) => {
+                    setTopicSearchQuery(e.target.value);
+                    setTopicPage(1);
+                  }}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+            
+            {/* Topics Table */}
             <div className="overflow-x-auto">
               <table className="w-full text-left">
                 <thead>
                   <tr className="bg-slate-50/20 text-[10px] font-bold uppercase tracking-widest text-slate-400 border-b border-slate-50">
-                    <th className="py-4 px-6">Topic Name</th>
-                    <th className="py-4 px-6">Questions</th>
-                    <th className="py-4 px-6">Exams</th>
+                    <th className="py-3 px-4">Topic Name</th>
+                    <th className="py-3 px-4">Questions</th>
+                    <th className="py-3 px-4">Exams</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {topicsData.slice(0, 8).map((topic: any) => (
-                    <tr key={topic.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-4 px-6 text-sm font-bold text-slate-700">{topic.name}</td>
-                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{topic.question_count}</td>
-                      <td className="py-4 px-6 text-sm text-slate-600 font-medium">{topic.exam_count}</td>
+                  {paginatedTopics.length > 0 ? (
+                    paginatedTopics.map((topic: any) => (
+                      <tr key={topic.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3 px-4 text-sm font-bold text-slate-700">{topic.name || topic.topic_name}</td>
+                        <td className="py-3 px-4 text-sm text-slate-600 font-medium">{topic.question_count || 0}</td>
+                        <td className="py-3 px-4 text-sm text-slate-600 font-medium">{topic.exam_count || 0}</td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={3} className="py-8 text-center text-sm text-slate-500">
+                        No topics found
+                      </td>
                     </tr>
-                  ))}
+                  )}
                 </tbody>
               </table>
             </div>
+
+            {/* Pagination */}
+            {totalTopicPages > 1 && (
+              <div className="flex items-center justify-between mt-4">
+                <div className="text-xs text-slate-500">
+                  Showing {((topicPage - 1) * topicsPerPage) + 1} to {Math.min(topicPage * topicsPerPage, filteredTopics.length)} of {filteredTopics.length} topics
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTopicPage(p => Math.max(1, p - 1))}
+                    disabled={topicPage === 1}
+                    className="h-8"
+                  >
+                    <ChevronDown className="h-4 w-4 rotate-90" />
+                  </Button>
+                  <span className="text-sm font-medium text-slate-700">
+                    {topicPage} / {totalTopicPages}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setTopicPage(p => Math.min(totalTopicPages, p + 1))}
+                    disabled={topicPage === totalTopicPages}
+                    className="h-8"
+                  >
+                    <ChevronDown className="h-4 w-4 -rotate-90" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

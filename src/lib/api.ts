@@ -551,7 +551,22 @@ export interface User {
 }
 
 export const userApi = {
-  getAll: () => fetchApi<User[]>("/users"),
+  getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.role && params.role !== "all" && params.role !== "premium") {
+      searchParams.append("role", params.role);
+    }
+    if (params?.role === "premium") {
+      searchParams.append("is_premium", "1");
+    }
+    if (params?.q) {
+      searchParams.append("q", params.q);
+    }
+    const query = searchParams.toString();
+    return fetchApi<any>(`/users${query ? `?${query}` : ""}`);
+  },
   getAllNoPagination: () => fetchAllPages<User>("/users"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: (data: Partial<User> & { password: string }) =>
@@ -729,7 +744,8 @@ export interface Topic {
   name?: string;
   topic_name?: string;
   category_id: number;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty?: "easy" | "medium" | "hard";
+  difficulty_level?: "beginner" | "intermediate" | "advanced";
   is_active: boolean;
   tags?: string[];
   created_at: string;
@@ -1118,11 +1134,25 @@ export const examApi = {
     is_active?: boolean;
   }) => fetchApi<any>("/exams/from-questions", { method: "POST", body: JSON.stringify(data) }),
   // Batch add questions to exam
-  batchAddQuestionsToExam: (examId: number, questionIds: number[]) =>
-    fetchApi<any>("/exam-questions/batch", { 
-      method: "POST", 
-      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) 
-    }),
+  batchAddQuestionsToExam: (examId: number, questionIds: number[]) => {
+    // Call Node.js backend directly for this endpoint
+    const token = getToken();
+    const NODEJS_BACKEND_URL = "http://localhost:3001";
+    return fetch(`${NODEJS_BACKEND_URL}/api/exam-questions/batch`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": token ? `Bearer ${token}` : "",
+      },
+      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }),
+    }).then((res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      }
+      return res.json();
+    });
+  },
 };
 
 // ============ EXAM QUESTIONS ============
@@ -1143,8 +1173,25 @@ export const examQuestionApi = {
   update: (id: number, data: Partial<ExamQuestion>) =>
     fetchApi<ExamQuestion>(`/exam-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exam-questions/${id}`, { method: "DELETE" }),
-  batchAddQuestions: (examId: number, questionIds: number[]) =>
-    fetchApi<any>("/exam-questions/batch", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
+  batchAddQuestions: (examId: number, questionIds: number[]) => {
+    // Call Node.js backend directly for this endpoint
+    const token = getToken();
+    const NODEJS_BACKEND_URL = "http://localhost:3001";
+    return fetch(`${NODEJS_BACKEND_URL}/api/exam-questions/batch`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Authorization": token ? `Bearer ${token}` : "",
+      },
+      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }),
+    }).then((res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      }
+      return res.json();
+    });
+  },
   batchRemoveQuestions: (examId: number, questionIds: number[]) =>
     fetchApi<any>("/exam-questions/batch-remove", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
   reorderQuestions: (examId: number, questionOrders: { question_id: number, order: number }[]) =>
@@ -1730,6 +1777,9 @@ export interface Post {
   status: "draft" | "published" | "scheduled";
   published_at?: string;
   scheduled_publish_date?: string;
+  likes_count?: number;
+  comments_count?: number;
+  shares_count?: number;
   is_scheduled?: boolean;
   is_featured?: boolean;
   seo_title?: string;
@@ -1979,6 +2029,7 @@ export const adminApi = {
   getScholarshipPreferenceStats: () => fetchApi<any>("/student-scholarship-preferences/statistics"),
   getScholarshipPreferenceOverview: () => fetchApi<any>("/student-scholarship-preferences/dashboard"),
   getScholarshipPreferences: (query?: string) => fetchApi<any>(`/student-scholarship-preferences${query ? `/search?query=${query}` : ""}`),
+  getScholarshipPreferenceTrends: (timeRange: string) => fetchApi<any>(`/student-scholarship-preferences/trends?time_range=${timeRange}`),
 } as const;
 
 // ============ ENCODER DASHBOARD ============

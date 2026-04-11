@@ -158,31 +158,100 @@ const PUBLIC_ROUTES = [
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
   const fullPath = `/${pathString}`;
-  
+
   // Check if this is a public route
-  const isPublicRoute = PUBLIC_ROUTES.some(route => 
+  const isPublicRoute = PUBLIC_ROUTES.some(route =>
     fullPath === route || fullPath.startsWith(route + '/')
   );
-  
+
   console.log(`[API Proxy] ${request.method} ${fullPath} - Public: ${isPublicRoute}`);
-  
+
+  // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - Do this first before any other logic
+  if (fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) {
+    console.log('[API Proxy] FORCE ROUTING to Node.js backend for exam-questions/batch');
+    const url = `${NODEJS_BACKEND_URL}/api/${pathString}`;
+    console.log(`[API Proxy] Full URL: ${url}`);
+
+    // Get the request body
+    let body = null;
+    if (request.method !== "GET") {
+      try {
+        const rawBody = await request.text();
+        if (rawBody) {
+          const parsedBody = JSON.parse(rawBody);
+          const sanitizedBody = sanitizeRequestData(parsedBody);
+          body = JSON.stringify(sanitizedBody);
+        }
+      } catch (e) {
+        body = await request.text();
+      }
+    }
+
+    // Create headers
+    const headers: HeadersInit = {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+    };
+
+    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
+    if (authHeader) {
+      headers["Authorization"] = authHeader;
+    }
+
+    try {
+      const response = await fetch(url, {
+        method: request.method,
+        headers,
+        body: body,
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        let errorData;
+        try {
+          errorData = await response.json();
+        } catch (e) {
+          errorData = { message: response.statusText };
+        }
+
+        const sanitizedError = {
+          error: "Backend server error",
+          message: errorData.message || "An error occurred",
+        };
+
+        console.error(`[API Proxy] Backend error: ${response.status}`, sanitizedError);
+        return NextResponse.json(sanitizedError, { status: response.status });
+      }
+
+      const data = await response.json();
+      return NextResponse.json(data, { status: response.status });
+    } catch (error) {
+      console.error(`[API Proxy] Request failed:`, error);
+      return NextResponse.json(
+        { error: "Proxy request failed", message: "Failed to reach backend" },
+        { status: 502 }
+      );
+    }
+  }
+
   // SECURITY: Validate token for non-public routes
   let user = null;
   let userRole = null;
   let authHeader = null;
-  
+
   if (!isPublicRoute) {
     authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
     const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token");
     const token = authHeader || customToken;
-    
+
     if (!token) {
       return NextResponse.json(
         { error: "Authentication required", message: "No token provided" },
         { status: 401 }
       );
     }
-    
+
     // Validate token and extract user
     const tokenValidation = validateToken(token);
     if (!tokenValidation.valid) {
@@ -191,10 +260,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         { status: 401 }
       );
     }
-    
+
     user = tokenValidation.user;
     userRole = user?.role?.toLowerCase();
-    
+
     if (!userRole || !hasPermission(userRole, fullPath)) {
       console.error('[SECURITY] Unauthorized access attempt', {
         userRole,
@@ -207,11 +276,19 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       );
     }
   }
-  
+
   // Determine which backend to use - some routes exist only in Node.js backend
-  const shouldUseNodeJs = NODEJS_ROUTES.some(route => fullPath.startsWith(route));
-  const backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
-  
+  let backendUrl = LARAVEL_API_URL;
+  const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
+  const shouldUseNodeJs = !!matchingRoute;
+
+  if (shouldUseNodeJs) {
+    backendUrl = NODEJS_BACKEND_URL;
+  }
+
+  // DEBUG: Log routing decision
+  console.log(`[API Proxy Debug] Path: ${fullPath}, Matching route: ${matchingRoute || 'none'}, Use Node.js: ${backendUrl === NODEJS_BACKEND_URL}, Backend: ${backendUrl}`);
+
   // Forward to appropriate backend - endpoints are under /api
   const url = `${backendUrl}/api/${pathString}`;
   

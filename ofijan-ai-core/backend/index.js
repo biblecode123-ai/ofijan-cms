@@ -4,8 +4,21 @@ const cors = require('cors');
 const axios = require('axios');
 
 const app = express();
-app.use(cors());
+app.use(cors({
+  origin: '*',
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+  credentials: true
+}));
 app.use(express.json());
+
+// Handle preflight requests explicitly
+app.options('*', (req, res) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  res.sendStatus(200);
+});
 
 const PORT = process.env.PORT || 3001;
 
@@ -1377,34 +1390,34 @@ app.get('/api/admin/revenue', (req, res) => {
         
         // Monthly revenue (current month)
         const monthlyRevenue = completedPayments
-            .filter((p: any) => {
+            .filter((p) => {
                 const paymentDate = new Date(p.created_at || p.createdAt);
                 return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
             })
-            .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
-        
+            .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+
         // Yearly revenue (current year)
         const yearlyRevenue = completedPayments
-            .filter((p: any) => {
+            .filter((p) => {
                 const paymentDate = new Date(p.created_at || p.createdAt);
                 return paymentDate.getFullYear() === currentYear;
             })
-            .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
-        
+            .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+
         // All-time revenue
-        const totalRevenue = completedPayments.reduce((sum: number, p: any) => 
+        const totalRevenue = completedPayments.reduce((sum, p) =>
             sum + (p.amount || p.price || p.total_amount || 0), 0);
-        
+
         // Last 6 months revenue for chart
         const revenueByMonth = [];
         for (let i = 5; i >= 0; i--) {
             const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
             const monthRevenue = completedPayments
-                .filter((p: any) => {
+                .filter((p) => {
                     const paymentDate = new Date(p.created_at || p.createdAt);
                     return paymentDate.getMonth() === month.getMonth() && paymentDate.getFullYear() === month.getFullYear();
                 })
-                .reduce((sum: number, p: any) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+                .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
             
             revenueByMonth.push({
                 month: month.toLocaleDateString('en-US', { month: 'short' }),
@@ -1452,17 +1465,17 @@ app.get('/api/admin/premium-users', (req, res) => {
         // Filter by search query
         let filteredUsers = premiumUsers;
         if (search) {
-            const searchLower = (search as string).toLowerCase();
-            filteredUsers = premiumUsers.filter(u => 
+            const searchLower = String(search).toLowerCase();
+            filteredUsers = premiumUsers.filter(u =>
                 u.name.toLowerCase().includes(searchLower) ||
                 u.email.toLowerCase().includes(searchLower) ||
                 u.phone.includes(search)
             );
         }
-        
+
         // Sort users
         filteredUsers.sort((a, b) => {
-            let aVal: any, bVal: any;
+            let aVal, bVal;
             switch (sort_by) {
                 case 'name':
                     aVal = a.name.toLowerCase();
@@ -1506,11 +1519,6 @@ app.get('/api/admin/premium-users', (req, res) => {
     } catch (error) {
         console.error('[GET Premium Users] Error:', error);
         res.status(500).json({ error: 'Failed to fetch premium users' });
-    }
-});
-    } catch (error) {
-        console.error('[UPDATE Payment Plan] Error:', error);
-        res.status(500).json({ error: 'Failed to update payment plan' });
     }
 });
 

@@ -220,24 +220,16 @@ export default function TeacherDashboard() {
             
             console.log("Parsed categories:", allCategories);
             
-            // Filter for Real Exam category only
-            const realExamCategories = allCategories.filter((c: any) => {
-                const name = c.name || c.category_name || "";
-                return name.toLowerCase() === "real exam";
-            });
-            
-            console.log("Filtered Real Exam categories:", realExamCategories);
-            setCategories(realExamCategories);
-            
-            // Set Real Exam category as default if available
-            if (realExamCategories.length > 0) {
-                console.log("Setting default Real Exam category:", realExamCategories[0]);
+            // Use all available categories instead of filtering for "Real Exam" only
+            if (allCategories.length > 0) {
+                setCategories(allCategories);
+                console.log("Setting categories from database:", allCategories);
             } else {
-                console.warn("No Real Exam category found - teacher may need to contact admin");
+                console.warn("No categories found in database - please create categories in admin panel");
+                setCategories([]);
             }
         } catch (error: any) {
             console.error("Failed to fetch categories:", error);
-            // Silently fail and set empty categories - the UI will show "Real Exam (Default)"
             setCategories([]);
         }
     };
@@ -284,10 +276,12 @@ export default function TeacherDashboard() {
                         topicId = existingTopic.id;
                         console.log(`[Teacher Dashboard] Found existing topic: ${trimmedTopicName} with ID: ${topicId}`);
                     } else {
+                        // Use the first available category from the fetched categories
+                        const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
                         const topicRes = await topicApi.create({ 
                             name: trimmedTopicName,
                             topic_name: trimmedTopicName,
-                            category_id: 1,
+                            category_id: defaultCategoryId,
                             difficulty: "medium",
                             is_active: true
                         });
@@ -608,10 +602,12 @@ export default function TeacherDashboard() {
                                             questionData.topic_id = existingTopic.id;
                                             console.log(`[Excel Upload] Found existing topic: ${trimmedTopic} with ID: ${existingTopic.id}`);
                                         } else {
+                                            // Use the first available category from the fetched categories
+                                            const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
                                             const topicRes = await topicApi.create({ 
                                                 name: trimmedTopic,
                                                 topic_name: trimmedTopic,
-                                                category_id: 1,
+                                                category_id: defaultCategoryId,
                                                 difficulty: "medium",
                                                 is_active: true
                                             });

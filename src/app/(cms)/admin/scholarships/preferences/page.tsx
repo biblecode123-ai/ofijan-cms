@@ -53,10 +53,15 @@ export default function ScholarshipPreferencesPage() {
   const [timeRange, setTimeRange] = useState('7d');
   const [selectedMetric, setSelectedMetric] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
+  const [trendData, setTrendData] = useState<any[]>([]);
 
   useEffect(() => {
     fetchDashboardData();
   }, []);
+
+  useEffect(() => {
+    fetchTrendData();
+  }, [timeRange]);
 
   const fetchDashboardData = async () => {
     try {
@@ -119,15 +124,14 @@ export default function ScholarshipPreferencesPage() {
     toast.success('Data exported successfully');
   };
 
-  const generateTrendData = () => {
-    // Mock trend data for demonstration
-    const days = timeRange === '7d' ? 7 : timeRange === '30d' ? 30 : 90;
-    return Array.from({ length: days }, (_, i) => ({
-      date: new Date(Date.now() - (days - i - 1) * 24 * 60 * 60 * 1000).toLocaleDateString(),
-      preferences: Math.floor(Math.random() * 50) + 10,
-      activeStudents: Math.floor(Math.random() * 30) + 5,
-      avgAmount: Math.floor(Math.random() * 5000) + 1000
-    }));
+  const fetchTrendData = async () => {
+    try {
+      const data = await adminApi.getScholarshipPreferenceTrends(timeRange);
+      setTrendData(data || []);
+    } catch (error) {
+      console.error("Failed to fetch trend data:", error);
+      setTrendData([]);
+    }
   };
 
   if (loading) {
@@ -385,7 +389,7 @@ class ErrorBoundary extends React.Component<
       </div>
 
       {/* Trends Analysis Section */}
-      {selectedMetric === 'trends' && generateTrendData().length > 0 && (
+      {selectedMetric === 'trends' && trendData.length > 0 && (
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
           <CardHeader className="border-b border-slate-50">
             <CardTitle className="text-lg font-bold flex items-center gap-2">
@@ -394,9 +398,9 @@ class ErrorBoundary extends React.Component<
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6">
-            <SafeChartWrapper height={400} data={generateTrendData()}>
+            <SafeChartWrapper height={400} data={trendData}>
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={generateTrendData()}>
+                <LineChart data={trendData}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
                   <XAxis dataKey="date" fontSize={11} tickLine={false} axisLine={false} />
                   <YAxis fontSize={11} tickLine={false} axisLine={false} />

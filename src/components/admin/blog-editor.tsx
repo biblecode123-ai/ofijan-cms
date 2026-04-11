@@ -226,6 +226,22 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
+    // Validation
+    if (!formData.title.trim()) {
+      toast.error("Title is required");
+      return;
+    }
+    
+    if (!formData.content.trim()) {
+      toast.error("Content is required");
+      return;
+    }
+    
+    if (formData.category_ids.length === 0) {
+      toast.error("Please select at least one category");
+      return;
+    }
+    
     try {
       setLoading(true);
       
@@ -570,6 +586,82 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                   ))}
                 </div>
               </div>
+
+              <div className="space-y-4 pt-8 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                   <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 text-indigo-500">
+                      <ImageIcon className="h-5 w-5" />
+                    </div>
+                    <Label className="text-lg font-bold text-slate-800 dark:text-slate-200">Additional Images</Label>
+                  </div>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => {
+                      const input = document.createElement('input');
+                      input.type = 'file';
+                      input.accept = 'image/*';
+                      input.onchange = async (e) => {
+                        const target = e.target as HTMLInputElement;
+                        if (target.files && target.files[0]) {
+                          try {
+                            const file = target.files[0];
+                            const response = await blogApi.uploadImage(file);
+                            if (response.url) {
+                              setFormData(prev => ({
+                                ...prev,
+                                additional_images: [...prev.additional_images, response.url]
+                              }));
+                              toast.success('Image uploaded successfully');
+                            }
+                          } catch (error) {
+                            toast.error('Failed to upload image');
+                          }
+                        }
+                      };
+                      input.click();
+                    }}
+                    className="text-indigo-600 font-bold hover:bg-indigo-50"
+                  >
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add Image
+                  </Button>
+                </div>
+                
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+                  {formData.additional_images.map((imageUrl, index) => (
+                    <div key={index} className="relative group animate-in fade-in slide-in-from-bottom-2 duration-300">
+                      <img
+                        src={imageUrl}
+                        alt={`Additional image ${index + 1}`}
+                        className="w-full h-32 object-cover rounded-xl border border-slate-200"
+                      />
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="icon"
+                        onClick={() => {
+                          setFormData(prev => ({
+                            ...prev,
+                            additional_images: prev.additional_images.filter((_, i) => i !== index)
+                          }));
+                        }}
+                        className="absolute top-2 right-2 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                  {formData.additional_images.length === 0 && (
+                    <div className="col-span-2 md:col-span-3 text-center py-8 border-2 border-dashed border-slate-200 rounded-xl">
+                      <ImageIcon className="h-8 w-8 mx-auto text-slate-300 mb-2" />
+                      <p className="text-sm text-slate-400">No additional images added</p>
+                    </div>
+                  )}
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -642,7 +734,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
 
           <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
             <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
-              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80">Category</CardTitle>
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80">
+                Category <span className="text-red-500">*</span>
+              </CardTitle>
             </CardHeader>
             <CardContent className="p-8">
               <div className="flex flex-wrap gap-2">
@@ -662,6 +756,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                   </Badge>
                 ))}
               </div>
+              {formData.category_ids.length === 0 && (
+                <p className="text-xs text-red-500 mt-2">Please select at least one category</p>
+              )}
             </CardContent>
           </Card>
         </div>

@@ -37,6 +37,9 @@ import {
   Clock,
   CheckCircle,
   Tag,
+  Heart,
+  MessageCircle,
+  Share2,
 } from "lucide-react";
 
 const STATUS_TABS = [
@@ -253,6 +256,7 @@ export default function AdminBlogPage() {
                     <TableHead className="font-semibold text-slate-700">Title</TableHead>
                     <TableHead className="font-semibold text-slate-700">Category</TableHead>
                     <TableHead className="font-semibold text-slate-700">Status</TableHead>
+                    <TableHead className="font-semibold text-slate-700 w-20">Engagement</TableHead>
                     <TableHead className="font-semibold text-slate-700">Published</TableHead>
                     <TableHead className="font-semibold text-slate-700">Created</TableHead>
                     <TableHead className="w-20">Actions</TableHead>
@@ -292,6 +296,22 @@ export default function AdminBlogPage() {
                         <Badge className={`capitalize border ${STATUS_BADGE[post.status] ?? "bg-slate-100 text-slate-700"}`}>
                           {post.status}
                         </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-3 text-xs">
+                          <div className="flex items-center gap-1 text-slate-600">
+                            <Heart className="h-3.5 w-3.5 text-red-400" />
+                            <span className="font-medium">{post.likes_count || 0}</span>
+                          </div>
+                          <div className="flex items-center gap-1 text-slate-600">
+                            <MessageCircle className="h-3.5 w-3.5 text-blue-400" />
+                            <span className="font-medium">{post.comments_count || 0}</span>
+                          </div>
+                          <div className="flex items-center gap-1 text-slate-600">
+                            <Share2 className="h-3.5 w-3.5 text-green-400" />
+                            <span className="font-medium">{post.shares_count || 0}</span>
+                          </div>
+                        </div>
                       </TableCell>
                       <TableCell className="text-slate-600 text-sm">
                         {post.published_at ? new Date(post.published_at).toLocaleDateString() : "—"}

@@ -58,16 +58,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Content Management",
-        items: [
-          { title: "Topics", href: "/admin/topics", icon: Bookmark },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Exam Management",
         items: [
           {

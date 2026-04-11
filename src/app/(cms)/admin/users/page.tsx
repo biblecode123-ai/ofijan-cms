@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { userApi, type User } from "@/lib/api";
+import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -36,15 +36,16 @@ import {
 } from "recharts";
 
 type UserRole = "admin" | "encoder" | "teacher" | "student";
-type UserTab = UserRole | "premium";
+type UserTab = UserRole | "premium" | "all";
 
 export default function AdminUsersPage() {
   const router = useRouter();
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<UserTab>("admin");
+  const [activeTab, setActiveTab] = useState<UserTab>("all");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -67,13 +68,15 @@ export default function AdminUsersPage() {
   // Filter users by role or premium status
   const getUsersByRole = (tab: UserTab) => {
     let filtered = allUsers;
-    
+
     if (tab === "premium") {
       filtered = allUsers.filter(user => user.is_premium);
+    } else if (tab === "all") {
+      filtered = allUsers; // Show all users
     } else {
       filtered = allUsers.filter(user => user.role === tab);
     }
-    
+
     if (searchQuery) {
       filtered = filtered.filter(
         (user) =>
@@ -81,17 +84,51 @@ export default function AdminUsersPage() {
           user.email.toLowerCase().includes(searchQuery.toLowerCase())
       );
     }
-    
+
     return filtered;
   };
 
-  const fetchUsers = async () => {
+  const fetchPlans = async () => {
+    try {
+      const response = await planApi.getAdminAll();
+      if (response && response.plans) {
+        setPlans(response.plans);
+      }
+    } catch (err) {
+      console.error("Failed to fetch subscription plans:", err);
+    }
+  };
+
+  const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       
-      const data = await userApi.getAllNoPagination();
-      setAllUsers(data || []);
+      const response = await userApi.getAll({
+        page: pagination.page,
+        limit: pagination.limit,
+        role: activeTab === "all" ? undefined : activeTab,
+        q: searchQuery
+      });
+      
+      if (response && response.data) {
+        // Handle Laravel paginated response
+        setAllUsers(response.data);
+        setPagination(prev => ({
+          ...prev,
+          total: response.total ?? response.data.length,
+          totalPages: response.last_page ?? 1,
+        }));
+      } else {
+        // Fallback for non-paginated response
+        const users = Array.isArray(response) ? response : (response?.data ?? []);
+        setAllUsers(users);
+        setPagination(prev => ({
+          ...prev,
+          total: users.length,
+          totalPages: Math.ceil(users.length / prev.limit) || 1,
+        }));
+      }
     } catch (err: any) {
       console.error("Failed to fetch users:", err);
       const errorMessage = err?.message || "Failed to load users. Please check your connection.";
@@ -100,14 +137,29 @@ export default function AdminUsersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination.page, pagination.limit, activeTab, searchQuery]);
 
+  // Fetch subscription plans on mount
   useEffect(() => {
-    fetchUsers();
+    fetchPlans();
   }, []);
+
+  // Debounced effect for search and tab changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchUsers();
+    }, 300); // 300ms debounce
+    return () => clearTimeout(timer);
+  }, [fetchUsers]);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
+    setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page on search
+  };
+
+  const handleViewAll = () => {
+    setPagination(prev => ({ ...prev, limit: 1000 })); // Load all users
+    fetchUsers();
   };
 
   const handleDeleteUser = async (user: User) => {
@@ -185,7 +237,7 @@ export default function AdminUsersPage() {
           {user.name}
           {user.is_premium && (
             <div className="flex items-center justify-center h-4 w-4 bg-amber-100 rounded-full" title="Premium User">
-              <Plus className="h-3 w-3 text-amber-600 rotate-45" /> 
+              <Plus className="h-3 w-3 text-amber-600 rotate-45" />
             </div>
           )}
         </div>
@@ -197,6 +249,15 @@ export default function AdminUsersPage() {
       render: (user) => <div className="text-slate-600">{user.email}</div>,
     },
     {
+      key: "role",
+      header: "Role",
+      render: (user) => (
+        <Badge variant="outline" className="capitalize">
+          {user.role}
+        </Badge>
+      ),
+    },
+    {
       key: "is_active",
       header: "Status",
       render: (user) => (
@@ -206,8 +267,21 @@ export default function AdminUsersPage() {
       ),
     },
     {
+      key: "subscription_plan",
+      header: "Premium",
+      render: (user) => {
+        if (!user.is_premium) return <div className="text-slate-400">-</div>;
+        const plan = plans.find(p => p.id === user.subscription_plan_id);
+        return (
+          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
+            {plan?.name || "Premium"}
+          </Badge>
+        );
+      },
+    },
+    {
       key: "created_at",
-      header: "Created",
+      header: "Joined",
       render: (user) => (
         <div className="text-slate-600">
           {user.created_at ? new Date(user.created_at).toLocaleDateString() : "-"}
@@ -237,6 +311,12 @@ export default function AdminUsersPage() {
   ];
 
   const roleConfig = {
+    all: {
+      label: "All Users",
+      icon: Users,
+      description: "Complete list of all registered users",
+      color: "bg-slate-500",
+    },
     admin: {
       label: "Admins",
       icon: Shield,
@@ -269,13 +349,9 @@ export default function AdminUsersPage() {
     },
   };
 
-  const currentUsers = getUsersByRole(activeTab);
-  const total = currentUsers.length;
-  const totalPages = Math.ceil(total / pagination.limit);
-  const paginatedData = currentUsers.slice(
-    (pagination.page - 1) * pagination.limit,
-    pagination.page * pagination.limit
-  );
+  const paginatedData = allUsers;
+  const total = pagination.total;
+  const totalPages = pagination.totalPages;
 
   // Calculate user statistics for charts
   const getUserStats = () => {
@@ -528,18 +604,37 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Search */}
-      <div className="mb-6">
+      <div className="mb-6 flex items-center gap-4">
         <Input
-          placeholder="Search users..."
+          placeholder="Search users by name or email..."
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
           className="max-w-md"
         />
+        {pagination.total > pagination.limit && (
+          <Button
+            variant="outline"
+            onClick={handleViewAll}
+            className="text-sm"
+          >
+            View All {pagination.total} Users
+          </Button>
+        )}
       </div>
 
       {/* Role Tabs */}
-      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as UserRole)}>
-        <TabsList className="grid w-full grid-cols-5">
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          setActiveTab(value as UserTab);
+          setPagination(prev => ({ ...prev, page: 1, limit: 10 })); // Reset to first page and 10 limit on tab change
+        }}
+      >
+        <TabsList className="grid w-full grid-cols-6">
+          <TabsTrigger value="all" className="flex items-center gap-2">
+            <Users className="h-4 w-4" />
+            All Users ({allUsers.length})
+          </TabsTrigger>
           <TabsTrigger value="admin" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
             Admins ({allUsers.filter(u => u.role === "admin").length})

@@ -41,6 +41,7 @@ const statusConfig = {
 export default function AdminMilestonesPage() {
   const [milestones, setMilestones] = useState<Milestone[]>([]);
   const [encoders, setEncoders] = useState<User[]>([]);
+  const [teachers, setTeachers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -93,6 +94,18 @@ export default function AdminMilestonesPage() {
     }
   };
 
+  const fetchTeachers = async () => {
+    try {
+      console.log("[Milestones] Fetching teachers...");
+      const response = await userApi.getAll();
+      let allUsers: User[] = Array.isArray(response) ? response : (response as any)?.data || [];
+      const teacherUsers = allUsers.filter((u) => u.role === "teacher");
+      setTeachers(teacherUsers);
+    } catch (err) {
+      console.error("[Milestones] Failed to fetch teachers:", err);
+    }
+  };
+
   const fetchMilestones = async () => {
     try {
       setLoading(true);
@@ -116,6 +129,7 @@ export default function AdminMilestonesPage() {
   useEffect(() => {
     fetchMilestones();
     fetchEncoders();
+    fetchTeachers();
   }, []);
 
   const getMilestonesByStatus = (status: MilestoneStatus | "all") => {
@@ -410,7 +424,7 @@ export default function AdminMilestonesPage() {
             <form onSubmit={handleCreateMilestone}>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="encoder">Encoder</Label>
+                  <Label htmlFor="encoder">Assign To</Label>
                   <select
                     id="encoder"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -418,12 +432,21 @@ export default function AdminMilestonesPage() {
                     onChange={(e) => setNewMilestone({ ...newMilestone, encoder_id: e.target.value })}
                     required
                   >
-                    <option value="">Select an encoder...</option>
-                    {encoders.map((encoder) => (
-                      <option key={encoder.id} value={encoder.id}>
-                        {encoder.name} ({encoder.email})
-                      </option>
-                    ))}
+                    <option value="">Select a user...</option>
+                    <optgroup label="Encoders">
+                      {encoders.map((encoder) => (
+                        <option key={encoder.id} value={encoder.id}>
+                          {encoder.name} ({encoder.email})
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Teachers">
+                      {teachers.map((teacher) => (
+                        <option key={teacher.id} value={teacher.id}>
+                          {teacher.name} ({teacher.email})
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
                 <div className="grid gap-2">
@@ -531,7 +554,7 @@ export default function AdminMilestonesPage() {
             <form onSubmit={handleUpdateMilestone}>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_encoder">Encoder</Label>
+                  <Label htmlFor="edit_encoder">Assign To</Label>
                   <select
                     id="edit_encoder"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -539,12 +562,21 @@ export default function AdminMilestonesPage() {
                     onChange={(e) => setEditForm({ ...editForm, encoder_id: e.target.value })}
                     required
                   >
-                    <option value="">Select an encoder...</option>
-                    {encoders.map((encoder) => (
-                      <option key={encoder.id} value={encoder.id}>
-                        {encoder.name} ({encoder.email})
-                      </option>
-                    ))}
+                    <option value="">Select a user...</option>
+                    <optgroup label="Encoders">
+                      {encoders.map((encoder) => (
+                        <option key={encoder.id} value={encoder.id}>
+                          {encoder.name} ({encoder.email})
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Teachers">
+                      {teachers.map((teacher) => (
+                        <option key={teacher.id} value={teacher.id}>
+                          {teacher.name} ({teacher.email})
+                        </option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
                 <div className="grid gap-2">
