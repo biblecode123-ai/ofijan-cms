@@ -225,7 +225,7 @@ export default function AdminDashboard() {
   const [examStats, setExamStats] = useState<any>(null);
   const [topicSearchQuery, setTopicSearchQuery] = useState("");
   const [topicPage, setTopicPage] = useState(1);
-  const topicsPerPage = 5;
+  const [topicsPerPage, setTopicsPerPage] = useState(5);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -981,30 +981,44 @@ export default function AdminDashboard() {
       </div>
 
       {/* Topics Overview Section */}
-      {topicsData.length > 0 && (
-        <Card id="topics-overview" className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
-          <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
+      <Card id="topics-overview" className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
+        <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4">
+          <div className="flex items-center justify-between">
             <div>
               <CardTitle className="text-base font-bold text-slate-900">Topics Overview</CardTitle>
               <p className="text-xs text-slate-500">Top topics with question counts</p>
             </div>
-          </CardHeader>
-          <CardContent className="p-4">
-            {/* Search */}
-            <div className="mb-4">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  placeholder="Search topics..."
-                  value={topicSearchQuery}
-                  onChange={(e) => {
-                    setTopicSearchQuery(e.target.value);
-                    setTopicPage(1);
-                  }}
-                  className="pl-10"
-                />
-              </div>
+            {filteredTopics.length > topicsPerPage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setTopicPage(1);
+                  setTopicsPerPage(1000);
+                }}
+                className="text-xs"
+              >
+                View All {filteredTopics.length} Topics
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="p-4">
+          {/* Search */}
+          <div className="mb-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search topics by name..."
+                value={topicSearchQuery}
+                onChange={(e) => {
+                  setTopicSearchQuery(e.target.value);
+                  setTopicPage(1);
+                }}
+                className="pl-10"
+              />
             </div>
+          </div>
             
             {/* Topics Table */}
             <div className="overflow-x-auto">
@@ -1069,7 +1083,6 @@ export default function AdminDashboard() {
             )}
           </CardContent>
         </Card>
-      )}
 
       {/* Visualizations Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
