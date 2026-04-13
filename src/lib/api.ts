@@ -173,8 +173,15 @@ async function fetchApi<T>(
     if (response.status === 401) {
       // Unauthorized - token might be missing or invalid
       errorMessage = "Authentication required. Please log in again.";
-      // Don't auto-clear token here - let the calling component handle it
-      // to avoid unexpected redirects during form submissions
+      // Clear invalid token and redirect to login
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        // Only redirect if not already on login page to avoid infinite loops
+        if (!window.location.pathname.includes("/login")) {
+          window.location.href = "/login";
+        }
+      }
     } else if (response.status === 403) {
       errorMessage = "You don't have permission to access this resource.";
     } else if (response.status === 404) {
@@ -1167,6 +1174,58 @@ export const examApi = {
       return res.json();
     });
   },
+
+  // ============ EXAM SHUFFLE SYSTEM ============
+  // Shuffle Settings
+  getShuffleSettings: (examId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/shuffle-settings`),
+  saveShuffleSettings: (examId: number, data: {
+    shuffle_questions?: boolean;
+    shuffle_options?: boolean;
+    shuffle_type?: 'all' | 'specific' | 'none';
+    shuffle_specific_questions?: number[];
+    enabled?: boolean;
+  }) => fetchApi<any>(`/admin/exams/${examId}/shuffle-settings`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
+  deleteShuffleSettings: (examId: number) =>
+    fetchApi<void>(`/admin/exams/${examId}/shuffle-settings`, { method: "DELETE" }),
+
+  // Question Shuffle Rules
+  getQuestionShuffleRules: (examId: number) =>
+    fetchApi<any[]>(`/admin/exams/${examId}/shuffle-question-rules`),
+  saveQuestionShuffleRule: (examId: number, questionId: number, data: any) =>
+    fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-rule`, {
+      method: "POST",
+      body: JSON.stringify(data)
+    }),
+  deleteQuestionShuffleRule: (examId: number, questionId: number) =>
+    fetchApi<void>(`/admin/exams/${examId}/questions/${questionId}/shuffle-rule`, { method: "DELETE" }),
+  bulkUpdateQuestionShuffleRules: (examId: number, rules: any[]) =>
+    fetchApi<any>(`/admin/exams/${examId}/shuffle-question-rules/bulk`, {
+      method: "POST",
+      body: JSON.stringify({ rules })
+    }),
+
+  // Shuffle Preview & Statistics
+  previewShuffledExam: (examId: number, studentId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/shuffle-preview?student_id=${studentId}`),
+  getShuffleStatistics: (examId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/shuffle-statistics`),
+
+  // Advanced MCQ Shuffle Features
+  getShuffleStrategies: () =>
+    fetchApi<any>("/admin/shuffle/strategies"),
+  getSuggestedShuffleStrategy: (examId: number, questionId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-suggested-strategy`),
+  generateAdvancedShufflePreview: (examId: number, questionId: number, studentId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-advanced-preview`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId })
+    }),
+  validateAdvancedShuffleConfig: (examId: number, questionId: number) =>
+    fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-validate`),
 };
 
 // ============ EXAM QUESTIONS ============
@@ -1931,12 +1990,49 @@ export const blogApi = {
   // Job Analytics
   getJobAnalytics: () => fetchApi<any>("/admin/jobs/analytics"),
 
-  // Media
+  // Media (Multiple Images Support)
   addMedia: (postId: number, data: any) =>
     fetchApi<any>(`/posts/${postId}/media`, { method: "POST", body: JSON.stringify(data) }),
   updateMedia: (id: number, data: any) =>
     fetchApi<any>(`/post-media/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteMedia: (id: number) => fetchApi<void>(`/post-media/${id}`, { method: "DELETE" }),
+
+  // Admin Post Media Endpoints (for multiple images)
+  addPostImages: (postId: number, images: any[]) =>
+    fetchApi<any>(`/admin/posts/${postId}/images`, {
+      method: "POST",
+      body: JSON.stringify({ images })
+    }),
+  updatePostImage: (postId: number, imageId: number, data: any) =>
+    fetchApi<any>(`/admin/posts/${postId}/images/${imageId}`, {
+      method: "PUT",
+      body: JSON.stringify(data)
+    }),
+  deletePostImage: (postId: number, imageId: number) =>
+    fetchApi<void>(`/admin/posts/${postId}/images/${imageId}`, { method: "DELETE" }),
+  getPostImages: (postId: number) =>
+    fetchApi<any[]>(`/admin/posts/${postId}/images`),
+  reorderPostImages: (postId: number, imageOrders: any[]) =>
+    fetchApi<any>(`/admin/posts/${postId}/images/reorder`, {
+      method: "POST",
+      body: JSON.stringify({ image_orders: imageOrders })
+    }),
+
+  // Blog Interactions
+  likePost: (postId: number) =>
+    fetchApi<any>(`/posts/${postId}/like`, { method: "POST" }),
+  unlikePost: (postId: number) =>
+    fetchApi<any>(`/posts/${postId}/like`, { method: "DELETE" }),
+  addComment: (postId: number, data: { content: string; parent_id?: number }) =>
+    fetchApi<any>(`/posts/${postId}/comments`, {
+      method: "POST",
+      body: JSON.stringify(data)
+    }),
+  sharePost: (postId: number, platform: string) =>
+    fetchApi<any>(`/posts/${postId}/share`, {
+      method: "POST",
+      body: JSON.stringify({ platform })
+    }),
 
   // AI Features
   generateSummary: (postId: number) =>

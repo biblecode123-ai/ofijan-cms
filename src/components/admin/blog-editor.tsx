@@ -78,7 +78,12 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     scheduled_publish_date: string;
     is_scheduled: boolean;
     metadata: any;
-    additional_images: string[];
+    additional_images: Array<{
+      url: string;
+      caption: string;
+      type: "image" | "video" | "document";
+      order: number;
+    }>;
   }>({
     title: post?.title || "",
     slug: post?.slug || "",
@@ -96,9 +101,26 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     scheduled_publish_date: post?.scheduled_publish_date || "",
     is_scheduled: post?.is_scheduled || false,
     metadata: post?.metadata || {},
-    additional_images: Array.isArray(post?.additional_images) 
-      ? post.additional_images 
-      : (typeof post?.additional_images === 'string' ? JSON.parse(post.additional_images) : []),
+    additional_images: Array.isArray(post?.media) 
+      ? post.media.map((m: any) => ({
+          url: m.media_url,
+          caption: m.caption || "",
+          type: m.media_type || "image",
+          order: m.order || 0,
+        }))
+      : Array.isArray(post?.additional_images)
+      ? post.additional_images.map((img: string | any, i: number) => ({
+          url: typeof img === "string" ? img : img.url,
+          caption: typeof img === "string" ? "" : (img.caption || ""),
+          type: typeof img === "string" ? "image" : (img.type || "image"),
+          order: typeof img === "string" ? i : (img.order || i),
+        }))
+      : (typeof post?.additional_images === 'string' ? JSON.parse(post.additional_images).map((img: string | any, i: number) => ({
+          url: typeof img === "string" ? img : img.url,
+          caption: typeof img === "string" ? "" : (img.caption || ""),
+          type: typeof img === "string" ? "image" : (img.type || "image"),
+          order: typeof img === "string" ? i : (img.order || i),
+        })) : []),
   });
 
   // References list for dynamic UI
@@ -247,7 +269,20 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       
       // Clean and join references
       const finalReferences = referencesList.filter(ref => ref.trim() !== "").join("\n");
-      const submitData = { ...formData, references: finalReferences };
+      
+      // Format images array for API
+      const images = formData.additional_images.map((img, index) => ({
+        url: img.url,
+        caption: img.caption,
+        type: img.type,
+        order: index,
+      }));
+      
+      const submitData = { 
+        ...formData, 
+        references: finalReferences,
+        images: images,
+      };
 
       if (isEditing && post) {
         await blogApi.updatePost(post.id, submitData as any);
@@ -612,7 +647,12 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                             if (response.url) {
                               setFormData(prev => ({
                                 ...prev,
-                                additional_images: [...prev.additional_images, response.url]
+                                additional_images: [...prev.additional_images, {
+                                  url: response.url,
+                                  caption: "",
+                                  type: file.type.startsWith('video') ? "video" : "image",
+                                  order: prev.additional_images.length,
+                                }]
                               }));
                               toast.success('Image uploaded successfully');
                             }
@@ -630,32 +670,110 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                   </Button>
                 </div>
                 
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {formData.additional_images.map((imageUrl, index) => (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {formData.additional_images.map((img, index) => (
                     <div key={index} className="relative group animate-in fade-in slide-in-from-bottom-2 duration-300">
-                      <img
-                        src={imageUrl}
-                        alt={`Additional image ${index + 1}`}
-                        className="w-full h-32 object-cover rounded-xl border border-slate-200"
-                      />
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="icon"
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            additional_images: prev.additional_images.filter((_, i) => i !== index)
-                          }));
-                        }}
-                        className="absolute top-2 right-2 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <X className="h-4 w-4" />
-                      </Button>
+                      <div className="bg-slate-50 rounded-xl p-4 space-y-3">
+                        <div className="relative">
+                          <img
+                            src={img.url}
+                            alt={`Additional image ${index + 1}`}
+                            className="w-full h-32 object-cover rounded-lg border border-slate-200"
+                          />
+                          <div className="absolute top-2 right-2 flex gap-1">
+                            <Button
+                              type="button"
+                              variant="destructive"
+                              size="icon"
+                              onClick={() => {
+                                setFormData(prev => ({
+                                  ...prev,
+                                  additional_images: prev.additional_images.filter((_, i) => i !== index)
+                                }));
+                              }}
+                              className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+                          <div className="absolute top-2 left-2 flex gap-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              onClick={() => {
+                                if (index > 0) {
+                                  setFormData(prev => {
+                                    const newImages = [...prev.additional_images];
+                                    [newImages[index - 1], newImages[index]] = [newImages[index], newImages[index - 1]];
+                                    return { ...prev, additional_images: newImages };
+                                  });
+                                }
+                              }}
+                              disabled={index === 0}
+                              className="h-8 w-8 bg-white/90 opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <ChevronRight className="h-4 w-4 rotate-180" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              onClick={() => {
+                                if (index < formData.additional_images.length - 1) {
+                                  setFormData(prev => {
+                                    const newImages = [...prev.additional_images];
+                                    [newImages[index], newImages[index + 1]] = [newImages[index + 1], newImages[index]];
+                                    return { ...prev, additional_images: newImages };
+                                  });
+                                }
+                              }}
+                              disabled={index === formData.additional_images.length - 1}
+                              className="h-8 w-8 bg-white/90 opacity-0 group-hover:opacity-100 transition-opacity"
+                            >
+                              <ChevronRight className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                        <div className="space-y-2">
+                          <Input
+                            type="text"
+                            placeholder="Image caption..."
+                            value={img.caption}
+                            onChange={(e) => {
+                              setFormData(prev => {
+                                const newImages = [...prev.additional_images];
+                                newImages[index] = { ...newImages[index], caption: e.target.value };
+                                return { ...prev, additional_images: newImages };
+                              });
+                            }}
+                            className="text-sm"
+                          />
+                          <Select
+                            value={img.type}
+                            onValueChange={(value: "image" | "video" | "document") => {
+                              setFormData(prev => {
+                                const newImages = [...prev.additional_images];
+                                newImages[index] = { ...newImages[index], type: value };
+                                return { ...prev, additional_images: newImages };
+                              });
+                            }}
+                          >
+                            <SelectTrigger className="text-sm">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="image">Image</SelectItem>
+                              <SelectItem value="video">Video</SelectItem>
+                              <SelectItem value="document">Document</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
                     </div>
                   ))}
                   {formData.additional_images.length === 0 && (
-                    <div className="col-span-2 md:col-span-3 text-center py-8 border-2 border-dashed border-slate-200 rounded-xl">
+                    <div className="col-span-1 md:col-span-2 text-center py-8 border-2 border-dashed border-slate-200 rounded-xl">
                       <ImageIcon className="h-8 w-8 mx-auto text-slate-300 mb-2" />
                       <p className="text-sm text-slate-400">No additional images added</p>
                     </div>

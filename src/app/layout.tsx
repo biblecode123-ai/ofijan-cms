@@ -93,12 +93,37 @@ export default function RootLayout({
                       chrome.runtime = {
                         onMessage: { addListener: function() {}, removeListener: function() {} },
                         onConnect: { addListener: function() {}, removeListener: function() {} },
-                        sendMessage: function() {},
+                        sendMessage: function(extensionId, message, options, callback) {
+                          // Silently handle sendMessage calls without Extension ID
+                          // This prevents runtime errors when extensions try to communicate
+                          if (typeof callback === 'function') {
+                            // Call callback with error to indicate no extension available
+                            setTimeout(() => callback({ error: 'Extension not available' }), 0);
+                          }
+                          return undefined;
+                        },
                         connect: function() { return { disconnect: function() {}, onMessage: { addListener: function() {} } }; }
                       };
                     } else {
                       if (!chrome.runtime.onMessage) chrome.runtime.onMessage = { addListener: function() {}, removeListener: function() {} };
                       if (!chrome.runtime.onConnect) chrome.runtime.onConnect = { addListener: function() {}, removeListener: function() {} };
+                      // Override existing sendMessage to handle missing Extension ID
+                      const originalSendMessage = chrome.runtime.sendMessage;
+                      chrome.runtime.sendMessage = function(extensionId, message, options, callback) {
+                        // If called without Extension ID (typical for webpages), handle gracefully
+                        if (arguments.length === 1 || (arguments.length === 2 && typeof message === 'function')) {
+                          // Re-map arguments: extensionId is actually message, message is actually options
+                          const actualMessage = extensionId;
+                          const actualOptions = message;
+                          const actualCallback = options;
+                          if (typeof actualCallback === 'function') {
+                            setTimeout(() => actualCallback({ error: 'Extension not available' }), 0);
+                          }
+                          return undefined;
+                        }
+                        // Call original function if Extension ID is provided
+                        return originalSendMessage.apply(this, arguments);
+                      };
                     }
                     
                     // Patch browser API for Firefox extensions

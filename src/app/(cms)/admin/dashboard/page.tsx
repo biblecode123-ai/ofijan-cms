@@ -294,52 +294,29 @@ export default function AdminDashboard() {
         setError(null);
 
         // Fetch all data in parallel
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = await Promise.all([
-          adminApi.getDashboard().catch((e: Error) => {
-            console.error("Dashboard API error:", e);
-            return null;
-          }),
-          adminApi.getStats().catch((e: Error) => {
-            console.error("Stats API error:", e);
-            return null;
-          }),
-          adminApi.getDetailedAnalytics().catch((e: Error) => {
-            console.error("Detailed Analytics API error:", e);
-            return null;
-          }),
-          studentActivityLogApi.getRecent(10).catch((e: Error) => {
-            console.error("Activity API error:", e);
-            return [];
-          }),
-          userApi.getAllNoPagination().catch((e: Error) => {
-            console.error("Users API error (getAllNoPagination):", e.message);
-            // Fallback to regular getAll
-            return userApi.getAll().catch((e2: Error) => {
-              console.error("Users API error (getAll fallback):", e2.message);
-              return { data: [], users: [] };
-            });
-          }),
-          examApi.getAllNoPagination().catch((e: Error) => {
-            console.error("Exams API error (getAllNoPagination):", e.message);
-            // Fallback to regular getAll
-            return examApi.getAll().catch((e2: Error) => {
-              console.error("Exams API error (getAll fallback):", e2.message);
-              return { data: [], exams: [] };
-            });
-          }),
-          categoryApi.getAll().catch((e: Error) => {
-            console.error("Categories API error:", e);
-            return [];
-          }),
-          adminApi.getAllPayments().catch((e: Error) => {
-            console.error("Payments API error:", e);
-            return null;
-          }),
-          adminApi.getAllSubscriptions().catch((e: Error) => {
-            console.error("Subscriptions API error:", e);
-            return null;
-          }),
-        ]);
+        // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = await Promise.allSettled([
+          adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })),
+          adminApi.getStats().then((data) => ({ data, source: 'stats' })),
+          adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
+          studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
+          userApi.getAllNoPagination().then((data) => ({ data, source: 'users' })).catch(() => userApi.getAll().catch(() => ({ data: [], users: [] }))),
+          examApi.getAllNoPagination().then((data) => ({ data, source: 'exams' })).catch(() => examApi.getAll().catch(() => ({ data: [], exams: [] }))),
+          categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
+          adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
+          adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
+        ]).then(results => {
+          // Filter out rejected promises and extract data
+          return results.map((result, index) => {
+            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions'];
+            if (result.status === 'fulfilled') {
+              return result.value.data;
+            } else {
+              console.warn(`[Dashboard] ${sources[index]} API unavailable, using empty data`);
+              return index === 3 ? [] : null; // activity returns [], others return null
+            }
+          });
+        });
 
         // Fetch revenue and premium users data
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([

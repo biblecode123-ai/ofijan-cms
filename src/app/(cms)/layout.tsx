@@ -11,6 +11,7 @@ import { AIProvider } from "@/providers/ai-provider";
 import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
 import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
 import { ReactQueryProvider } from "@/lib/react-query-provider";
+import { isAuthPage, shouldRedirectToLogin, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 
 export default function CMSLayout({
   children,
@@ -45,64 +46,33 @@ export default function CMSLayout({
   useEffect(() => {
     if (!initialized || isLoading) return;
 
-    // If not authenticated, redirect to login
-    if (!isAuthenticated) {
+    // If not authenticated, redirect to login (only if not already on auth page)
+    if (!isAuthenticated && !isAuthPage(pathname)) {
+      console.log(`[Auth] Redirecting to login from ${pathname}`);
       router.push("/login");
       return;
     }
 
-    // Check if user must change password - redirect to change password page
+    // If authenticated and on auth page, redirect to appropriate dashboard
+    if (isAuthenticated && isAuthPage(pathname)) {
+      const redirectPath = getRedirectPath(user?.role);
+      console.log(`[Auth] Redirecting authenticated user from ${pathname} to ${redirectPath}`);
+      router.push(redirectPath);
+      return;
+    }
+
+    // Check if user must change password
     if (user?.must_change_password && pathname !== "/change-password") {
       router.push("/change-password");
       return;
     }
 
-    // Redirect based on role when accessing root
-    if (pathname === "/") {
-      if (user?.role === "admin") {
-        router.push("/admin/dashboard");
-      } else if (user?.role === "encoder") {
-        router.push("/encoder/dashboard");
-      } else if (user?.role === "teacher") {
-        router.push("/teacher/dashboard");
-      }
-    }
-
-    // Role-based route protection
-    // Admins can access both admin and encoder routes
-    // Encoders can only access encoder routes
-    // Teachers can only access teacher routes
-    // Students should not access CMS routes
-    if (pathname.startsWith("/admin") && user?.role !== "admin") {
-      // Encoders, teachers, and students can't access admin routes
-      if (user?.role === "encoder") {
-        router.push("/encoder/dashboard");
-      } else if (user?.role === "teacher") {
-        router.push("/teacher/dashboard");
-      } else {
-        // Unknown role - redirect to login
-        router.push("/login");
-      }
-    }
-
-    if (pathname.startsWith("/encoder") && (user?.role === "student" || user?.role === "teacher")) {
-      // Students and teachers shouldn't access encoder routes
-      if (user?.role === "teacher") {
-        router.push("/teacher/dashboard");
-      } else {
-        router.push("/login");
-      }
-    }
-
-    if (pathname.startsWith("/teacher") && user?.role !== "teacher") {
-      // Only teachers can access teacher routes
-      if (user?.role === "admin") {
-        router.push("/admin/dashboard");
-      } else if (user?.role === "encoder") {
-        router.push("/encoder/dashboard");
-      } else {
-        router.push("/login");
-      }
+    // Check route access permissions
+    if (isAuthenticated && user?.role && !hasAccessToRoute(user.role, pathname)) {
+      const redirectPath = getRedirectPath(user.role);
+      console.log(`[Auth] User ${user.role} denied access to ${pathname}, redirecting to ${redirectPath}`);
+      router.push(redirectPath);
+      return;
     }
   }, [initialized, isLoading, isAuthenticated, user, pathname, router]);
 
