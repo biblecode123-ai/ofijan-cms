@@ -162,7 +162,12 @@ const PUBLIC_ROUTES = [
   '/login',
   '/register',
   '/auth/google',
-  '/auth/google/callback'
+  '/auth/google/callback',
+  '/auth/login',
+  '/auth/logout',
+  '/auth/register',
+  '/user',  // For getting current user after login
+  '/logout'  // For logging out
 ];
 
 async function proxyRequest(request: NextRequest, path: string[]) {
@@ -203,6 +208,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       "Accept": "application/json",
       "X-Requested-With": "XMLHttpRequest",
     };
+
+    // Extract XSRF token from cookies for Laravel Sanctum
+    const cookies = request.headers.get("cookie") || "";
+    const xsrfTokenMatch = cookies.match(/XSRF-TOKEN=([^;]+)/);
+    if (xsrfTokenMatch && xsrfTokenMatch[1]) {
+      try {
+        headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrfTokenMatch[1]);
+      } catch (e) {
+        headers["X-XSRF-TOKEN"] = xsrfTokenMatch[1];
+      }
+    }
 
     const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
     if (authHeader) {
@@ -255,24 +271,31 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token");
     const token = authHeader || customToken;
 
-    if (!token) {
+    // Check if request has session cookies (Laravel Sanctum uses laravel_session cookie)
+    const cookies = request.headers.get("cookie") || "";
+    const hasSessionCookie = cookies.includes("laravel_session") || cookies.includes("XSRF-TOKEN");
+
+    // Allow request through if:
+    // 1. Has Bearer token, OR
+    // 2. Has session cookies (Laravel will validate via session)
+    if (!token && !hasSessionCookie) {
       return NextResponse.json(
-        { error: "Authentication required", message: "No token provided" },
+        { error: "Authentication required", message: "No token or session provided" },
         { status: 401 }
       );
     }
 
-    // Validate token and extract user
-    const tokenValidation = validateToken(token);
-    if (!tokenValidation.valid) {
-      // If local validation fails, forward to backend for validation
-      // instead of rejecting immediately - Laravel will validate properly
-      console.log('[SECURITY] Local token validation failed, forwarding to backend:', tokenValidation.error);
-      // Continue with user=null, backend will validate
+    // Validate token and extract user (only if token exists)
+    if (token) {
+      const tokenValidation = validateToken(token);
+      if (!tokenValidation.valid) {
+        console.log('[SECURITY] Local token validation failed, forwarding to backend:', tokenValidation.error);
+      }
+      user = tokenValidation.user;
+      userRole = user?.role?.toLowerCase();
+    } else {
+      console.log('[API Proxy] No Bearer token but has session cookie - forwarding to Laravel for validation');
     }
-
-    user = tokenValidation.user;
-    userRole = user?.role?.toLowerCase();
 
     // Only check permissions if we have user info (JWT_SECRET is set)
     // If user is null, we're forwarding to backend for validation
@@ -338,6 +361,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
+
+  // Extract XSRF token from cookies for Laravel Sanctum
+  const cookies = request.headers.get("cookie") || "";
+  const xsrfTokenMatch = cookies.match(/XSRF-TOKEN=([^;]+)/);
+  if (xsrfTokenMatch && xsrfTokenMatch[1]) {
+    try {
+      headers["X-XSRF-TOKEN"] = decodeURIComponent(xsrfTokenMatch[1]);
+    } catch (e) {
+      // Use raw value if decode fails
+      headers["X-XSRF-TOKEN"] = xsrfTokenMatch[1];
+    }
+  }
   
   // Add authorization header (already validated)
   if (authHeader) {
@@ -347,6 +382,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     console.log('[API Proxy] No Authorization header to forward');
   }
 
+  // Forward all cookies to Laravel backend for session auth
+  if (cookies) {
+    headers["Cookie"] = cookies;
+    console.log('[API Proxy] Forwarding cookies:', cookies.substring(0, 100));
+  }
+
   try {
     const response = await fetch(url, {
       method: request.method,
@@ -354,6 +395,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       body: body,
       credentials: "include",
     });
+
+    console.log(`[API Proxy] Response from ${url}:`, response.status, response.statusText);
 
     // Handle non-success responses
     if (!response.ok) {
@@ -389,6 +432,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       responseHeaders.set("X-Content-Type-Options", "nosniff");
       responseHeaders.set("X-Frame-Options", "DENY");
       responseHeaders.set("X-XSS-Protection", "1; mode=block");
+
+      // Forward Set-Cookie headers from Laravel backend for session persistence
+      const setCookieHeader = response.headers.get("set-cookie");
+      if (setCookieHeader) {
+        responseHeaders.set("Set-Cookie", setCookieHeader);
+      }
 
       return NextResponse.json(sanitizedData, {
         status: response.status,
