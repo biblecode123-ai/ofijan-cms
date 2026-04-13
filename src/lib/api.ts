@@ -283,6 +283,9 @@ async function fetchAllPages<T>(endpoint: string): Promise<T[]> {
   return allItems;
 }
 
+// Export fetchApi for use in other modules
+export { fetchApi };
+
 // ============ AUTHENTICATION ============
 
 export interface LoginCredentials {
@@ -340,14 +343,38 @@ export const authApi = {
 
   logout: async () => {
     try {
-      await fetch(`${API_URL}/logout`, {
+      const token = getToken();
+      if (!token) {
+        // No token to logout with, just clean up locally
+        removeToken();
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/logout`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${getToken()}`,
+          Authorization: `Bearer ${token}`,
         },
       });
+
+      // Handle 401 gracefully - token is already invalid/expired
+      if (response.status === 401) {
+        console.log("[Logout] Token already invalid, proceeding with local cleanup");
+        removeToken();
+        return;
+      }
+
+      // Handle other errors gracefully but still clean up locally
+      if (!response.ok) {
+        console.warn(`[Logout] Server responded with ${response.status}, proceeding with local cleanup`);
+      } else {
+        console.log("[Logout] Successfully logged out from server");
+      }
+    } catch (error) {
+      console.warn("[Logout] Network error during logout, proceeding with local cleanup:", error);
     } finally {
+      // Always clean up local storage regardless of server response
       removeToken();
     }
   },

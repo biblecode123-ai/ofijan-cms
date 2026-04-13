@@ -20,7 +20,13 @@ const NODEJS_ROUTES = [
   '/teacher/exams',
   '/questions/topic',
   '/admin/questions',
-  '/exam-categories/topics-questions'
+  '/exam-categories/topics-questions',
+  '/content/questions',
+  '/student-activity-logs',
+  '/admin/premium-users',
+  '/exams/category',
+  '/questions/statistics',
+  '/questions/with-options'
 ];
 
 // Role-based access control mapping
@@ -181,6 +187,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   console.log(`[API Proxy] ${request.method} ${fullPath} - Public: ${isPublicRoute}`);
 
+  // Determine which backend to use - some routes exist only in Node.js backend
+  // BEFORE auth check so we can skip auth for Node.js-only routes
+  let backendUrl = LARAVEL_API_URL;
+  const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
+  const shouldUseNodeJs = !!matchingRoute;
+
+  console.log(`[API Proxy] Route matching: ${matchingRoute || 'none'}, Node.js: ${shouldUseNodeJs}, Backend URL: ${shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL}`);
+
+  // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
+  const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories');
+
   // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - Do this first before any other logic
   if (fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) {
     console.log('[API Proxy] FORCE ROUTING to Node.js backend for exam-questions/batch');
@@ -264,12 +281,13 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // SECURITY: Validate token for non-public routes
   let user = null;
   let userRole = null;
-  let authHeader = null;
+  
+  // Extract auth header first (needed for both Laravel and Node.js backends)
+  let authHeader = request.headers.get("authorization") || request.headers.get("Authorization") || null;
+  const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token") || null;
+  const token = authHeader || customToken;
 
-  if (!isPublicRoute) {
-    authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    const customToken = request.headers.get("x-auth-token") || request.headers.get("X-Auth-Token");
-    const token = authHeader || customToken;
+  if (!isPublicRoute && !isNodeJsOnlyRoute) {
 
     // Check if request has session cookies (Laravel Sanctum uses laravel_session cookie)
     const cookies = request.headers.get("cookie") || "";
@@ -324,9 +342,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   if (shouldUseNodeJs) {
     backendUrl = NODEJS_BACKEND_URL;
   }
-
-  // DEBUG: Log routing decision
-  console.log(`[API Proxy Debug] Path: ${fullPath}, Matching route: ${matchingRoute || 'none'}, Use Node.js: ${backendUrl === NODEJS_BACKEND_URL}, Backend: ${backendUrl}`);
 
   // Forward to appropriate backend - endpoints are under /api
   const url = `${backendUrl}/api/${pathString}`;
@@ -400,9 +415,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
     // Handle non-success responses
     if (!response.ok) {
+      const responseText = await response.text().catch(() => "Unable to read response");
+      console.log(`[API Proxy] Error response:`, responseText);
       let errorData;
       try {
-        errorData = await response.json();
+        // Try to parse the text as JSON (we need to reuse the text since body can only be read once)
+        errorData = JSON.parse(responseText);
       } catch (e) {
         errorData = { message: response.statusText };
       }
