@@ -25,7 +25,11 @@ const NODEJS_ROUTES = [
   '/admin/premium-users',
   '/exams/category',
   '/questions/statistics',
-  '/questions/with-options'
+  '/questions/with-options',
+  '/notifications',
+  '/notifications/unread-count',
+  '/notifications/mark-as-read',
+  '/notifications/mark-all-as-read'
 ];
 
 // Role-based access control mapping
