@@ -682,8 +682,8 @@ function AdminDashboard() {
   const totalStudents = allUsers?.length > 0
     ? allUsers.filter((u: any) => u.role === "student").length
     : (dashboardData?.active_students ?? dashboardData?.total_users ?? 0);
-  // Use examStats.total to match the exams page calculation exactly
-  const totalExams = examStats?.total || allExams?.length || 0;
+  // Use allExams.length to match the exams page calculation exactly (consistent data source)
+  const totalExams = allExams?.length || examStats?.total || 0;
   // Fix: Active Exams - compute from actual exam data (is_active flag)
   // The backend /admin/stats endpoint incorrectly counts ALL exams as active
   const activeExams = allExams?.length > 0
