@@ -64,9 +64,9 @@ export default function TeacherExamsPage() {
                 // Fallback: Try to get all exams and filter client-side
                 try {
                     console.log('[Teacher Exams] Trying fallback: examApi.getAll()');
-                    const allExamsRes = await examApi.getAll();
+                    const allExamsRes: any = await examApi.getAll();
                     const allExams = Array.isArray(allExamsRes) ? allExamsRes : 
-                                     Array.isArray(allExamsRes?.data) ? allExamsRes.data : [];
+                                 Array.isArray(allExamsRes?.data) ? allExamsRes.data : [];
                     
                     // Get current user ID from localStorage
                     const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
