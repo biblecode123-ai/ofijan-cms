@@ -67,26 +67,9 @@ export default function AdminUsersPage() {
   });
 
   // Filter users by role or premium status
+  // Return already filtered/paginated users from fetchUsers
   const getUsersByRole = (tab: UserTab) => {
-    let filtered = allUsers;
-
-    if (tab === "premium") {
-      filtered = allUsers.filter(user => user.is_premium);
-    } else if (tab === "all") {
-      filtered = allUsers; // Show all users
-    } else {
-      filtered = allUsers.filter(user => user.role === tab);
-    }
-
-    if (searchQuery) {
-      filtered = filtered.filter(
-        (user) =>
-          user.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          user.email.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    return filtered;
+    return allUsers;
   };
 
   const fetchPlans = async () => {
@@ -100,36 +83,51 @@ export default function AdminUsersPage() {
     }
   };
 
+  // Fetch all users (no pagination) to match dashboard KPI consistency
   const fetchUsers = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       
-      const response = await userApi.getAll({
-        page: pagination.page,
-        limit: pagination.limit,
-        role: activeTab === "all" ? undefined : activeTab,
-        q: searchQuery
-      });
+      // Use getAllNoPagination for consistent data with dashboard
+      const allUsersData = await userApi.getAllNoPagination();
       
-      if (response && response.data) {
-        // Handle Laravel paginated response
-        setAllUsers(response.data);
-        setPagination(prev => ({
-          ...prev,
-          total: response.total ?? response.data.length,
-          totalPages: response.last_page ?? 1,
-        }));
-      } else {
-        // Fallback for non-paginated response
-        const users = Array.isArray(response) ? response : (response?.data ?? []);
-        setAllUsers(users);
-        setPagination(prev => ({
-          ...prev,
-          total: users.length,
-          totalPages: Math.ceil(users.length / prev.limit) || 1,
-        }));
+      // Store all users for client-side filtering
+      const users = Array.isArray(allUsersData) ? allUsersData : [];
+      
+      // Apply role filter
+      let filteredUsers = users;
+      if (activeTab !== "all") {
+        if (activeTab === "premium") {
+          filteredUsers = users.filter(user => user.is_premium);
+        } else {
+          filteredUsers = users.filter(user => user.role === activeTab);
+        }
       }
+      
+      // Apply search filter
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase();
+        filteredUsers = filteredUsers.filter(
+          (user) =>
+            user.name.toLowerCase().includes(query) ||
+            user.email.toLowerCase().includes(query)
+        );
+      }
+      
+      // Calculate pagination
+      const total = filteredUsers.length;
+      const totalPages = Math.ceil(total / pagination.limit) || 1;
+      const start = (pagination.page - 1) * pagination.limit;
+      const end = start + pagination.limit;
+      const paginatedUsers = filteredUsers.slice(start, end);
+      
+      setAllUsers(paginatedUsers);
+      setPagination(prev => ({
+        ...prev,
+        total,
+        totalPages,
+      }));
     } catch (err: any) {
       console.error("Failed to fetch users:", err);
       const errorMessage = err?.message || "Failed to load users. Please check your connection.";

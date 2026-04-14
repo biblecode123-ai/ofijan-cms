@@ -25,10 +25,10 @@ export default function AdminTelegramPage() {
       
       const data = await telegramCampaignApi.getAll();
       
-      let filteredData = data;
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       if (search) {
-        filteredData = data.filter(
-          (c) =>
+        filteredData = filteredData.filter(
+          (c: any) =>
             c.title.toLowerCase().includes(search.toLowerCase()) ||
             c.id.toString().includes(search)
         );

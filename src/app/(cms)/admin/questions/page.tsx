@@ -140,10 +140,10 @@ export default function AdminQuestionsPage() {
       
       const data = await questionApi.getAll();
       
-      let filteredData = data;
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       if (search) {
-        filteredData = data.filter(
-          (q) =>
+        filteredData = filteredData.filter(
+          (q: any) =>
             q.question_text.toLowerCase().includes(search.toLowerCase()) ||
             q.id.toString().includes(search)
         );
