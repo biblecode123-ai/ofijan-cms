@@ -2674,6 +2674,46 @@ app.delete('/api/questions/:questionId', (req, res) => {
     }
 });
 
+// GET /api/notifications/unread-count - Get unread notification count
+app.get('/api/notifications/unread-count', (req, res) => {
+    try {
+        return res.json({ unread_count: 0 });
+    } catch (error) {
+        console.error('Unread count error:', error);
+        res.status(500).json({ error: 'Failed to fetch unread count' });
+    }
+});
+
+// PUT /api/notifications/:id/mark-as-read - Mark single notification as read
+app.put('/api/notifications/:id/mark-as-read', (req, res) => {
+    try {
+        return res.json({ success: true, message: 'Notification marked as read' });
+    } catch (error) {
+        console.error('Mark as read error:', error);
+        res.status(500).json({ error: 'Failed to mark notification as read' });
+    }
+});
+
+// PUT /api/notifications/mark-all-as-read - Mark all notifications as read
+app.put('/api/notifications/mark-all-as-read', (req, res) => {
+    try {
+        return res.json({ success: true, message: 'All notifications marked as read' });
+    } catch (error) {
+        console.error('Mark all as read error:', error);
+        res.status(500).json({ error: 'Failed to mark all notifications as read' });
+    }
+});
+
+// DELETE /api/notifications/:id - Delete a notification
+app.delete('/api/notifications/:id', (req, res) => {
+    try {
+        return res.json({ success: true, message: 'Notification deleted' });
+    } catch (error) {
+        console.error('Delete notification error:', error);
+        res.status(500).json({ error: 'Failed to delete notification' });
+    }
+});
+
 // GET /api/notifications - Get notifications (mock endpoint)
 app.get('/api/notifications', (req, res) => {
     try {

@@ -69,20 +69,26 @@ export function Header({ className }: HeaderProps) {
   const [unreadCount, setUnreadCount] = useState(0);
 
   const fetchNotifications = useCallback(async () => {
+    if (!user?.id) return;
     try {
       const response = await notificationApi.getAll();
-      if (response && response.data) {
+      if (response && Array.isArray(response)) {
+        setNotifications(response);
+      } else if (response && response.data) {
         setNotifications(response.data);
-      }
-
-      const countRes = await notificationApi.getUnreadCount();
-      if (countRes) {
-        setUnreadCount(countRes.unread_count);
       }
     } catch (error) {
       console.error("Failed to fetch notifications:", error);
     }
-  }, []);
+    try {
+      const countRes = await notificationApi.getUnreadCount();
+      if (countRes && typeof countRes.unread_count === 'number') {
+        setUnreadCount(countRes.unread_count);
+      }
+    } catch (error) {
+      console.error("Failed to fetch unread count:", error);
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     if (user) {
