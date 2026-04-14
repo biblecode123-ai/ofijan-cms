@@ -1,21 +1,9 @@
 // API Service for Ofijan CMS Backend
-// Supports both proxy (for SSR/SEO) and direct API calls (for client-side)
+// All requests go through Next.js API proxy to avoid CORS issues
 
-// Determine if we're running on the server or client
-const isServer = typeof window === 'undefined';
-
-// API URL Configuration
-// For client-side: Use direct API calls to avoid proxy issues
-// For server-side: Can use proxy or direct
-const DIRECT_API_URL = process.env.NEXT_PUBLIC_API_URL || 
-                       process.env.API_URL || 
-                       'https://ofijan.barakaagroplc.com/api';
-
-// Proxy URL (only used for specific server-side scenarios)
-const PROXY_API_URL = '/api';
-
-// Use direct API URL for client-side to avoid 502 proxy errors
-const API_URL = isServer ? (process.env.API_URL || DIRECT_API_URL) : DIRECT_API_URL;
+// Proxy URL - always use this to avoid CORS with production backend
+// The proxy handles authentication and forwards to the correct backend
+const API_URL = '/api';
 
 // Maximum retry attempts for failed requests
 const MAX_RETRIES = 2;
@@ -150,13 +138,13 @@ async function fetchApi<T>(
       ...options,
       headers,
       credentials: 'include',
-      mode: 'cors',
+      // mode: 'same-origin' - removed CORS mode since we're using the proxy
       next: cacheMode ? {
         revalidate: cacheOptions.revalidate,
       } : undefined,
     });
   } catch (networkError: any) {
-    // Network error - could be CORS, no connection, or server down
+    // Network error - could be no connection, or server down
     console.error(`[API] Network error for ${endpoint}:`, networkError);
 
     // Retry on network errors (up to MAX_RETRIES)
@@ -169,7 +157,7 @@ async function fetchApi<T>(
     // Final failure - provide helpful error message
     throw new Error(
       `Network error: Unable to connect to API server. ` +
-      `Please check your internet connection and verify the server is accessible at ${DIRECT_API_URL}.`
+      `Please check your internet connection and verify the server is accessible.`
     );
   }
 
