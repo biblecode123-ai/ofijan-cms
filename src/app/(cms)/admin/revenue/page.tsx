@@ -15,21 +15,22 @@ import {
   BarChart3,
   PieChart
 } from "lucide-react";
-import { 
-  LineChart, 
-  Line, 
-  BarChart, 
-  Bar, 
+import {
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
   PieChart as RechartsPieChart,
   Pie,
   Cell,
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  Legend, 
-  ResponsiveContainer 
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer
 } from "recharts";
+import { adminApi, planApi } from "@/lib/api";
 
 export default function RevenuePage() {
   const router = useRouter();
@@ -47,47 +48,31 @@ export default function RevenuePage() {
   const fetchRevenueData = async () => {
     try {
       setLoading(true);
-      
-      // In a real implementation, this would fetch from the API
-      // For now, we'll use the same calculation logic as the dashboard
-      const mockSubscriptionPlans = [
-        { id: 1, name: "Monthly Plan", price: 29.99, duration_days: 30 },
-        { id: 2, name: "Quarterly Plan", price: 79.99, duration_days: 90 },
-        { id: 3, name: "Yearly Plan", price: 299.99, duration_days: 365 },
-      ];
 
-      const mockPremiumUsers = [
-        { id: 1, name: "User 1", subscription_plan_id: 1, is_premium: true },
-        { id: 2, name: "User 2", subscription_plan_id: 2, is_premium: true },
-        { id: 3, name: "User 3", subscription_plan_id: 3, is_premium: true },
-        { id: 4, name: "User 4", subscription_plan_id: 1, is_premium: true },
-        { id: 5, name: "User 5", subscription_plan_id: 2, is_premium: true },
-      ];
+      // Fetch real data from API
+      const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
+        adminApi.getRevenue().catch(() => null),
+        adminApi.getPremiumUsers({ limit: 1000 }).catch(() => null),
+        planApi.getAdminAll().catch(() => null),
+      ]);
 
-      setSubscriptionPlans(mockSubscriptionPlans);
-      setPremiumUsers(mockPremiumUsers);
+      // Set revenue data from API
+      if (revenueResponse) {
+        setRevenueData(revenueResponse);
+        setMonthlyRevenue(revenueResponse.monthly || 0);
+        setYearlyRevenue(revenueResponse.yearly || 0);
+      }
 
-      // Calculate monthly revenue
-      const monthlyRev = mockPremiumUsers.reduce((sum: number, user: any) => {
-        const userPlan = mockSubscriptionPlans.find((plan: any) => 
-          plan.id === user.subscription_plan_id || plan.id === user.plan_id
-        );
-        if (userPlan) {
-          const monthlyPrice = (userPlan.price / userPlan.duration_days) * 30;
-          return sum + monthlyPrice;
-        }
-        return sum + 50; // Default fallback
-      }, 0);
+      // Set subscription plans from API
+      if (plansResponse?.plans) {
+        setSubscriptionPlans(plansResponse.plans);
+      }
 
-      const yearlyRev = monthlyRev * 12;
+      // Set premium users from API
+      if (premiumUsersResponse?.data) {
+        setPremiumUsers(premiumUsersResponse.data);
+      }
 
-      setMonthlyRevenue(monthlyRev);
-      setYearlyRevenue(yearlyRev);
-      
-      setRevenueData({
-        monthly: monthlyRev,
-        yearly: yearlyRev
-      });
     } catch (err) {
       console.error("Failed to fetch revenue data:", err);
     } finally {
@@ -95,22 +80,17 @@ export default function RevenuePage() {
     }
   };
 
-  // Mock data for revenue trend chart
-  const revenueTrendData = [
-    { month: "Jan", monthly: 950, yearly: 11400 },
-    { month: "Feb", monthly: 1020, yearly: 12240 },
-    { month: "Mar", monthly: 980, yearly: 11760 },
-    { month: "Apr", monthly: 1150, yearly: 13800 },
-    { month: "May", monthly: 1080, yearly: 12960 },
-    { month: "Jun", monthly: 1129, yearly: 13548 },
+  // Dynamic revenue trend chart data from API
+  const revenueTrendData = revenueData?.by_month || [
+    { month: "Current", monthly: revenueData?.monthly || 0, yearly: revenueData?.yearly || 0 },
   ];
 
-  // Mock data for revenue by plan
-  const revenueByPlanData = [
-    { name: "Monthly", value: 60, color: "#22C55E" },
-    { name: "Quarterly", value: 25, color: "#10B981" },
-    { name: "Yearly", value: 15, color: "#059669" },
-  ];
+  // Dynamic revenue by plan data based on real subscription data
+  const revenueByPlanData = revenueByPlan.map((plan: any, index: number) => ({
+    name: plan.name,
+    value: plan.users,
+    color: ["#22C55E", "#10B981", "#059669", "#047857"][index % 4] || "#22C55E"
+  }));
 
   // Calculate revenue by plan
   const calculateRevenueByPlan = () => {

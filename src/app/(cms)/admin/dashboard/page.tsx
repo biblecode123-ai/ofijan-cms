@@ -229,6 +229,7 @@ function AdminDashboard() {
   const [revenueData, setRevenueData] = useState<{ monthly: number; yearly: number; total: number; by_month: any[] } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
+  const [quizStats, setQuizStats] = useState<any>(null);
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
@@ -308,7 +309,7 @@ function AdminDashboard() {
 
         // Fetch all data in parallel
         // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = await Promise.allSettled([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData, quizStatsDataResponse] = await Promise.allSettled([
           adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })),
           adminApi.getStats().then((data) => ({ data, source: 'stats' })),
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
@@ -322,10 +323,11 @@ function AdminDashboard() {
           categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
           adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
           adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
+          adminApi.getQuizStats().then((data) => ({ data, source: 'quiz_stats' })),
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
-            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions'];
+            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions', 'quiz_stats'];
             if (result.status === 'fulfilled') {
               return result.value.data;
             } else {
@@ -427,6 +429,7 @@ function AdminDashboard() {
         const questionsArr = extractArray(questionsData);
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
+        const quizStatsData = quizStatsDataResponse;
         
         setUsers(usersArr);
         setAllUsers(usersArr);
@@ -447,8 +450,8 @@ function AdminDashboard() {
           setTopicsData(topicsArr);
         }
 
-        if (examStatistics) {
-          setExamStats(examStatistics);
+        if (quizStatsData) {
+          setQuizStats(quizStatsData);
         }
 
         setLastUpdated(new Date());
@@ -666,20 +669,20 @@ function AdminDashboard() {
     return result;
   };
 
-  // Get stats values from API data only - no dummy fallbacks
-  const totalStudents = allUsers.filter((u: any) => u.role === "student").length;
-  const totalExams = allExams.length;
+  // Get stats values from API data only - prioritizing dashboardData totals
+  const totalStudents = dashboardData?.active_students ?? allUsers.filter((u: any) => u.role === "student").length;
+  const totalExams = dashboardData?.total_exams ?? allExams.length;
   const activeExams = allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length;
-  const totalCategories = allCategories.length;
+  const totalCategories = dashboardData?.total_categories ?? allCategories.length;
   
   const studentGrowth = statsData?.total_users?.percentage ?? 0; 
   const activeExamGrowth = statsData?.active_exams?.percentage ?? 0;
   
-  const totalTeachers = allUsers.filter((u: any) => u.role === "teacher").length;
-  const totalQuestions = allQuestions.length;
+  const totalTeachers = allUsers.filter((u: any) => u.role === "teacher").length; // Not in dashboardData, keep calc
+  const totalQuestions = dashboardData?.total_questions ?? allQuestions.length;
   const totalTopics = allTopics.length;
   const activeQuestions = allQuestions.filter((q: any) => q.status === "approved" || q.approved === true).length;
-  const pendingQuestions = allQuestions.filter((q: any) => q.status === "pending").length;
+  const pendingQuestions = dashboardData?.pending_questions ?? allQuestions.filter((q: any) => q.status === "pending").length;
   const activeCategories = allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length;
 
   // Revenue calculations from subscription plans
@@ -978,6 +981,21 @@ function AdminDashboard() {
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
           onClick={() => router.push('/admin/revenue')}
+        />
+        <KPICard
+          title="Daily Quizzes"
+          value={Number(quizStats?.total_quizzes || 0).toLocaleString()}
+          change={quizStats?.completion_rate ? Math.round(quizStats.completion_rate) : undefined}
+          icon={Target}
+          gradient="bg-gradient-to-br from-[#F43F5E] to-[#E11D48]"
+          onClick={() => router.push('/admin/exams')}
+        />
+        <KPICard
+          title="Quiz Attempts"
+          value={Number(quizStats?.total_attempts || 0).toLocaleString()}
+          icon={CheckCircle}
+          gradient="bg-gradient-to-br from-[#14B8A6] to-[#0D9488]"
+          onClick={() => router.push('/admin/exams')}
         />
       </div>
 

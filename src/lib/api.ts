@@ -2245,6 +2245,7 @@ export const adminApi = {
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
+  getSubscriptionPlans: () => fetchApi<any>("/admin/subscription-plans"),
   
   // Scholarship Preferences
   getScholarshipPreferenceStats: () => fetchApi<any>("/student-scholarship-preferences/statistics"),
