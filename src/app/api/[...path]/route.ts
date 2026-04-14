@@ -199,13 +199,13 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Determine which backend to use - some routes exist only in Node.js backend
   let backendUrl = LARAVEL_API_URL;
   const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
-  const shouldUseNodeJs = !!matchingRoute;
+  const shouldUseNodeJs = !!matchingRoute && NODEJS_BACKEND_URL && process.env.USE_NODEJS_BACKEND === 'true';
 
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
   const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories');
 
-  // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - Do this first before any other logic
-  if (fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) {
+  // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - only if Node.js backend is enabled
+  if ((fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) && shouldUseNodeJs) {
     const url = `${NODEJS_BACKEND_URL}/api/${pathString}`;
 
     // Get the request body
