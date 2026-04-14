@@ -168,7 +168,7 @@ export function VirtualizedTable<T extends { id: string | number }>({
         )}
       </div>
       <div style={{ height, overflow: "auto" }}>
-        <List
+        <FixedSizeList
           height={height}
           width={totalWidth + (renderActions ? 100 : 0)}
           itemCount={items.length}
@@ -176,7 +176,7 @@ export function VirtualizedTable<T extends { id: string | number }>({
           overscanCount={5}
         >
           {Row}
-        </List>
+        </FixedSizeList>
       </div>
     </div>
   );
