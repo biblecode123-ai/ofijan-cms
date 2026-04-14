@@ -60,7 +60,7 @@ import {
   Line,
   Legend,
 } from "recharts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi, User, Exam } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // CRITICAL FIX: Error handling components
@@ -306,35 +306,33 @@ function AdminDashboard() {
       else setIsRefreshing(true);
       setError(null);
 
-      const results = await Promise.allSettled([
-        adminApi.getDashboard(),
-        adminApi.getStats(),
-        adminApi.getDetailedAnalytics(),
-        studentActivityLogApi.getRecent(10).catch(() => []),
-        userApi.getAllNoPagination().catch(() => []),
-        examApi.getAllNoPagination().catch(() => []),
-        categoryApi.getAll().catch(() => []),
-        adminApi.getAllPayments().catch(() => []),
-        adminApi.getAllSubscriptions().catch(() => []),
-      ]);
-
-      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = results.map((result, index) => {
-        if (result.status === 'fulfilled') {
-          return result.value;
-        }
-        console.error(`[Dashboard] API ${index} failed:`, result.reason);
-        return index === 3 ? [] : null;
-      });
-
-      console.log('[Dashboard] Raw API responses:', {
-        dashboard: !!dashboard,
-        stats: !!stats,
-        detailed: !!detailed,
-        activityData: activityData?.length,
-        usersData: usersData?.length || usersData?.data?.length,
-        examsData: examsData?.length || examsData?.data?.length,
-        categoriesData: categoriesData?.length || categoriesData?.data?.length,
-      });
+        // Fetch all data in parallel
+        // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = await Promise.allSettled([
+          adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })),
+          adminApi.getStats().then((data) => ({ data, source: 'stats' })),
+          adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
+          studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
+          userApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users' }})
+            .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
+          examApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams' }})
+            .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
+          categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
+          adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
+          adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
+        ]).then(results => {
+          // Filter out rejected promises and extract data
+          return results.map((result, index) => {
+            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions'];
+            if (result.status === 'fulfilled') {
+              return result.value.data;
+            } else {
+              return index === 3 ? [] : null; // activity returns [], others return null
+            }
+          });
+        });
 
       // Fetch revenue and premium users data
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
@@ -421,7 +419,7 @@ function AdminDashboard() {
         setDashboardData(getData(dashboard));
         if (stats) setStatsData(getData(stats));
         if (detailed) setDetailedAnalytics(getData(detailed));
-        setRecentActivity(activityData);
+        setRecentActivity((activityData || []) as any);
         
         const usersArr = extractArray(usersData);
         const examsArr = extractArray(examsData);
@@ -962,7 +960,7 @@ function AdminDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <KPICard
           title="Total Students"
-          value={totalStudents.toLocaleString()}
+          value={Number(totalStudents || 0).toLocaleString()}
           change={studentGrowth}
           icon={Users}
           gradient="bg-gradient-to-br from-[#4F46E5] to-[#7C3AED]"
@@ -970,21 +968,21 @@ function AdminDashboard() {
         />
         <KPICard
           title="Total Teachers"
-          value={totalTeachers.toLocaleString()}
+          value={Number(totalTeachers || 0).toLocaleString()}
           icon={BookOpen}
           gradient="bg-gradient-to-br from-[#8B5CF6] to-[#A855F7]"
           onClick={() => router.push('/admin/users')}
         />
         <KPICard
           title="Exam Categories"
-          value={totalCategories.toLocaleString()}
+          value={Number(totalCategories || 0).toLocaleString()}
           icon={Activity}
           gradient="bg-gradient-to-br from-[#F59E0B] to-[#D97706]"
           onClick={() => router.push('/admin/categories')}
         />
         <KPICard
           title="Topics"
-          value={totalTopics.toLocaleString()}
+          value={Number(totalTopics || 0).toLocaleString()}
           icon={Layers}
           gradient="bg-gradient-to-br from-[#06B6D4] to-[#0891B2]"
           onClick={() => {
@@ -996,14 +994,14 @@ function AdminDashboard() {
         />
         <KPICard
           title="Monthly Revenue"
-          value={`$${(revenueData?.monthly || monthlyRevenue).toLocaleString()}`}
+          value={`$${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()}`}
           icon={TrendingUp}
           gradient="bg-gradient-to-br from-[#22C55E] to-[#16A34A]"
           onClick={() => router.push('/admin/revenue')}
         />
         <KPICard
           title="Yearly Revenue"
-          value={`$${(revenueData?.yearly || yearlyRevenue).toLocaleString()}`}
+          value={`$${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()}`}
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
           onClick={() => router.push('/admin/revenue')}
@@ -1019,7 +1017,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Exam Attempts ({attemptPeriod})</p>
-              <p className="text-2xl font-bold text-slate-900">{currentAttempts.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{Number(currentAttempts || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
               <Target className="h-5 w-5 text-blue-600" />
@@ -1033,7 +1031,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">All Exams</p>
-              <p className="text-2xl font-bold text-slate-900">{totalExams.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{Number(totalExams || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-pink-100 flex items-center justify-center">
               <FileText className="h-5 w-5 text-pink-600" />
