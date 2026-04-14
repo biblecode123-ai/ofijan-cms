@@ -11,6 +11,7 @@ import { AIProvider } from "@/providers/ai-provider";
 import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
 import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
 import { ReactQueryProvider } from "@/lib/react-query-provider";
+import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, shouldRedirectToLogin, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 
 export default function CMSLayout({
@@ -96,30 +97,17 @@ export default function CMSLayout({
   return (
     <ReactQueryProvider>
       <AIProvider defaultRole={user?.role as "admin" | "encoder" | "teacher" | "student"}>
-        <div className="min-h-screen bg-slate-50 flex">
-          <Sidebar />
-          <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
-            <Header />
-            <main className="flex-1 p-6">{children}</main>
-            <Footer />
-          </div>
+        <AdminDataProvider>
+          <div className="min-h-screen bg-slate-50 flex">
+            <Sidebar />
+            <div className="flex-1 pl-60 transition-all duration-300 flex flex-col min-h-screen">
+              <Header />
+              <main className="flex-1 p-6">{children}</main>
+              <Footer />
+            </div>
 
-          {/* AI Components */}
-          <AIFloatingWidget
-            context={{
-              type: pathname.includes('/admin/exams') ? 'exam' :
-                pathname.includes('/admin/questions') ? 'question' :
-                  pathname.includes('/admin/blog') ? 'blog' :
-                    pathname.includes('/admin') ? 'admin' : 'general',
-              userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
-            }}
-          />
-
-          {showToolbar && textSelection && (
-            <AITextToolbar
-              selectedText={textSelection.text}
-              position={textSelection.position}
-              onClose={() => setShowToolbar(false)}
+            {/* AI Components */}
+            <AIFloatingWidget
               context={{
                 type: pathname.includes('/admin/exams') ? 'exam' :
                   pathname.includes('/admin/questions') ? 'question' :
@@ -128,8 +116,23 @@ export default function CMSLayout({
                 userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
               }}
             />
-          )}
-        </div>
+
+            {showToolbar && textSelection && (
+              <AITextToolbar
+                selectedText={textSelection.text}
+                position={textSelection.position}
+                onClose={() => setShowToolbar(false)}
+                context={{
+                  type: pathname.includes('/admin/exams') ? 'exam' :
+                    pathname.includes('/admin/questions') ? 'question' :
+                      pathname.includes('/admin/blog') ? 'blog' :
+                        pathname.includes('/admin') ? 'admin' : 'general',
+                  userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
+                }}
+              />
+            )}
+          </div>
+        </AdminDataProvider>
       </AIProvider>
     </ReactQueryProvider>
   );

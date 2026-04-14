@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { examApi, categoryApi, examAttemptApi, type Exam, type ExamCategory } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
+import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,13 +38,10 @@ export interface ExamWithStats extends Exam {
 export default function AdminExamsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  const [exams, setExams] = useState<Exam[]>([]);
-  const [categories, setCategories] = useState<ExamCategory[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // Use centralized admin data context for consistent data
+  const { exams, categories, stats, loading, error, refetch } = useAdminExamsPage();
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
-  const [examStats, setExamStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [pagination, setPagination] = useState({
     page: 1,
@@ -52,7 +50,8 @@ export default function AdminExamsPage() {
     totalPages: 0,
   });
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
-  const [allExamsCount, setAllExamsCount] = useState<number>(0);
+  const [examStats, setExamStats] = useState({ total: 0, active: 0 });
+  const [allExamsCount, setAllExamsCount] = useState(0);
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -70,54 +69,45 @@ export default function AdminExamsPage() {
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  const fetchExams = async (page = 1, search = "", categoryId?: number) => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      let data: Exam[];
-      
-      // Use search API if search query exists
-      if (search) {
-        data = await examApi.search(search);
-      } else if (categoryId) {
-        data = await examApi.getByCategory(categoryId);
-      } else {
-        // Use getAllNoPagination to fetch all exams instead of paginated data
-        data = await examApi.getAllNoPagination();
-      }
-      
-      let filteredData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
-      if (!Array.isArray(filteredData)) filteredData = [];
-      
-      // Apply additional client-side filters
-      if (categoryId && search) {
-        filteredData = filteredData.filter((e: any) => e.category_id === categoryId);
-      }
-
-      const total = filteredData.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = filteredData.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
-      );
-
-      setExams(paginatedData);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
-      
-      // Fetch attempts for all exams
-      if (data.length > 0) {
-        fetchExamAttempts(data);
-      }
-    } catch (err: any) {
-      console.error("Failed to fetch exams:", err);
-      setError(err?.message || "Failed to load exams. Please try again.");
-      setExams([]);
-    } finally {
-      setLoading(false);
+  // Sync context data with local state - apply filters from context
+  const filteredExams = useMemo(() => {
+    let result = [...exams];
+    
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter((e) => e.exam_title.toLowerCase().includes(query));
     }
-  };
+    
+    if (categoryFilter) {
+      result = result.filter((e) => e.category_id === categoryFilter);
+    }
+    
+    return result;
+  }, [exams, searchQuery, categoryFilter]);
 
+  // Update pagination when filtered results change
+  useEffect(() => {
+    const total = filteredExams.length;
+    const totalPages = Math.ceil(total / pagination.limit) || 1;
+    // Reset to page 1 if current page exceeds total pages
+    const newPage = pagination.page > totalPages && totalPages > 0 ? 1 : pagination.page;
+    setPagination(prev => ({ ...prev, total, totalPages, page: newPage }));
+  }, [filteredExams.length, pagination.limit]);
+
+  // Get paginated exams for display
+  const paginatedExams = useMemo(() => {
+    const start = (pagination.page - 1) * pagination.limit;
+    return filteredExams.slice(start, start + pagination.limit);
+  }, [filteredExams, pagination.page, pagination.limit]);
+
+  // Fetch exam attempts for displayed exams
+  useEffect(() => {
+    if (paginatedExams.length > 0) {
+      fetchExamAttempts(paginatedExams);
+    }
+  }, [paginatedExams]);
+
+  // Keep the fetchExamAttempts function but use it with context data
   const fetchExamStats = async () => {
     try {
       // Try the stats endpoint first
@@ -139,7 +129,7 @@ export default function AdminExamsPage() {
   const fetchAllExamsCount = async () => {
     try {
       const allExams = await examApi.getAllNoPagination();
-      const count = Array.isArray(allExams) ? allExams.length : (allExams?.data?.length || 0);
+      const count = Array.isArray(allExams) ? allExams.length : ((allExams as any)?.data?.length || 0);
       setAllExamsCount(count);
     } catch (err) {
       console.error("Failed to fetch all exams count:", err);
@@ -181,32 +171,18 @@ export default function AdminExamsPage() {
     }
   };
 
-  const fetchCategories = async () => {
-    try {
-      const data = await categoryApi.getAll();
-      console.log("[AdminExams] Fetched categories:", data);
-      // Handle both direct array and paginated responses
-      const cats = Array.isArray(data) ? data : Array.isArray((data as any)?.data) ? (data as any).data : [];
-      setCategories(cats);
-    } catch (err) {
-      console.error("[AdminExams] Failed to fetch categories:", err);
-      setCategories([]);
-    }
-  };
-
   useEffect(() => {
     // First fetch count, then stats (since stats depends on count)
     fetchAllExamsCount().then(() => {
       fetchExamStats();
     });
-    fetchExams();
-    fetchCategories();
+    // Data comes from context via useAdminExamsPage()
+    refetch();
   }, []);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
     setCategoryFilter("");
-    fetchExams(1, query);
   };
 
   const handleCategoryChange = (tabValue: string) => {
@@ -214,22 +190,15 @@ export default function AdminExamsPage() {
     const categoryId = tabValue === "all" ? "" : Number(tabValue);
     setCategoryFilter(categoryId);
     setSearchQuery("");
-    if (categoryId) {
-      fetchExams(1, "", categoryId);
-    } else {
-      fetchExams(1);
-    }
   };
-
 
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("");
-    fetchExams(1);
   };
 
   const handlePageChange = (page: number) => {
-    fetchExams(page, searchQuery, categoryFilter || undefined);
+    setPagination(prev => ({ ...prev, page }));
   };
 
   const handleEdit = (exam: Exam) => {
@@ -270,7 +239,7 @@ export default function AdminExamsPage() {
       toast.success("Exam updated successfully!");
       setIsEditDialogOpen(false);
       setEditingExam(null);
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
+      refetch(); // Refresh context data after update
     } catch (err: any) {
       toast.error(err.message || "Failed to update exam");
     } finally {
@@ -284,9 +253,8 @@ export default function AdminExamsPage() {
     try {
       await examApi.delete(exam.id);
       toast.success("Exam deleted successfully");
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
-      // Refresh stats after deletion
-      fetchExamStats();
+      refetch(); // Refresh context data after deletion
+      fetchExamStats(); // Refresh local stats
     } catch (err) {
       toast.error("Failed to delete exam");
     }
@@ -343,8 +311,8 @@ export default function AdminExamsPage() {
         password: "",
         total_time: 60,
       });
-      fetchExams(pagination.page, searchQuery, categoryFilter || undefined);
-      fetchExamStats(); // Refresh stats after creation
+      refetch(); // Refresh context data after creation
+      fetchExamStats(); // Refresh local stats
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
     } finally {
@@ -406,7 +374,7 @@ export default function AdminExamsPage() {
       header: "Students Attempted",
       render: (e) => (
         <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-100 font-semibold px-2 py-0.5">
-          {examAttempts[e.id] || 0}
+          -
         </Badge>
       ),
     },
@@ -414,15 +382,15 @@ export default function AdminExamsPage() {
 
   return (
     <>
-      {/* Stats Cards */}
+      {/* Stats Cards - use centralized context data */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">{examStats?.total || allExamsCount || 0}</div>
+          <div className="text-2xl font-bold text-slate-900">{stats.total}</div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>
-          <div className="text-2xl font-bold text-blue-600">{categories.length}</div>
+          <div className="text-2xl font-bold text-blue-600">{stats.categories}</div>
         </div>
       </div>
 
@@ -457,9 +425,9 @@ export default function AdminExamsPage() {
         title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
         description="Manage your exams and their questions"
         columns={columns}
-        data={exams}
-        loading={loading}
-        error={error}
+        data={paginatedExams}
+        loading={loading.isLoading}
+        error={error.hasError ? error.message : null}
         pagination={pagination}
         onPageChange={handlePageChange}
         onSearch={handleSearch}

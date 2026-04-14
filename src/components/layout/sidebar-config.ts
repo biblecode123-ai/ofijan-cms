@@ -47,7 +47,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Users", href: "/admin/users", icon: List },
               { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-              { title: "Student Activity", href: "/admin/activities", icon: Zap },
+              { title: "Users Activity", href: "/admin/activities", icon: Zap },
               { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
@@ -128,7 +128,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Analytics",
         items: [
           { title: "Analytics", href: "/admin/analytics", icon: BarChart },
-          { title: "User Feedback", href: "/admin/feedback", icon: MessageSquare },
+          { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
         ],
       },
     ],
