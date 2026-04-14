@@ -17,7 +17,6 @@ const NODEJS_ROUTES = [
   '/exam-questions/batch',
   '/exam-questions/batch-remove',
   '/exam-questions/reorder',
-  '/teacher/exams',
   '/questions/topic',
   '/admin/questions',
   '/exam-categories/topics-questions',

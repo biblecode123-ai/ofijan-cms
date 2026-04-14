@@ -325,7 +325,6 @@ function AdminDashboard() {
             if (result.status === 'fulfilled') {
               return result.value.data;
             } else {
-              console.warn(`[Dashboard] ${sources[index]} API unavailable, using empty data`);
               return index === 3 ? [] : null; // activity returns [], others return null
             }
           });
@@ -333,18 +332,9 @@ function AdminDashboard() {
 
         // Fetch revenue and premium users data
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
-          adminApi.getRevenue().catch((e: Error) => {
-            console.error("Revenue API error:", e);
-            return null;
-          }),
-          adminApi.getPremiumUsers({ limit: 100 }).catch((e: Error) => {
-            console.error("Premium Users API error:", e);
-            return null;
-          }),
-          planApi.getAdminAll().catch((e: Error) => {
-            console.error("Plans API error:", e);
-            return null;
-          }),
+          adminApi.getRevenue().catch(() => null),
+          adminApi.getPremiumUsers({ limit: 100 }).catch(() => null),
+          planApi.getAdminAll().catch(() => null),
         ]);
 
         if (revenueResponse) {
@@ -367,18 +357,14 @@ function AdminDashboard() {
         
         try {
           questionsData = await questionApi.getAll();
-        } catch (e: any) {
-          console.error("Questions API error:", e.message);
-          // Fallback: use empty array if API fails
+        } catch {
           questionsData = [];
         }
         
         try {
           // Use the new API endpoint from documentation
           topicsResponse = await topicApi.getWithManyQuestions(3); // min 3 questions
-          console.log("[Dashboard] Topics with many questions:", topicsResponse);
-        } catch (e: any) {
-          console.error("Topics API error (endpoint may not exist):", e.message);
+        } catch {
           // Fallback: try to get topics from the regular topics endpoint
           try {
             const fallbackTopics = await topicApi.getAll();
@@ -390,8 +376,7 @@ function AdminDashboard() {
               exam_count: t.exam_count || 0,
               category_name: t.category?.category_name || 'Uncategorized'
             })) : [];
-          } catch (fallbackError) {
-            console.error("Topics fallback also failed:", fallbackError);
+          } catch {
             topicsResponse = [];
           }
         }
@@ -404,7 +389,6 @@ function AdminDashboard() {
         try {
           categoryDistributionResponse = await categoryApi.getWithTopicsQuestions();
         } catch (categoryError: any) {
-          console.error("❌ Category distribution API error:", categoryError);
           const basicCategories = Array.isArray(categoriesData) && categoriesData.length > 0 
             ? categoriesData 
             : [];
@@ -440,8 +424,6 @@ function AdminDashboard() {
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
         
-        console.log("[Dashboard] Users data:", { raw: usersData, extracted: usersArr.length });
-        console.log("[Dashboard] Exams data:", { raw: examsData, extracted: examsArr.length });
         
         setUsers(usersArr);
         setAllUsers(usersArr);
@@ -450,9 +432,6 @@ function AdminDashboard() {
         
         // Warn if users or exams couldn't be loaded
         const hasDataIssues = usersArr.length === 0 || examsArr.length === 0 || questionsArr.length === 0;
-        if (hasDataIssues && !isPoll) {
-          console.warn("[Dashboard] Some data arrays are empty - backend may be unavailable or returning errors");
-        }
         setCategories(categoriesArr);
         setAllCategories(categoriesArr);
         setAllQuestions(questionsArr);
@@ -471,7 +450,6 @@ function AdminDashboard() {
 
         setLastUpdated(new Date());
       } catch (err: any) {
-        console.error("Failed to fetch dashboard data:", err);
         if (!isPoll) setError(err.message || "Failed to load dashboard data");
       } finally {
         setLoading(false);
@@ -489,22 +467,9 @@ function AdminDashboard() {
       const isHealthy = health.healthy || health.status === 401 || health.status === 403;
       
       if (!isHealthy) {
-        console.error("[Dashboard] Backend health check failed:", health.error);
         setApiStatus('unhealthy');
         setShowBackendError(true);
         setLoading(false);
-        
-        // Run diagnostics to provide more info
-        setIsDiagnosing(true);
-        try {
-          const { diagnoseAPIIssues } = await import("@/lib/api-health");
-          const diag = await diagnoseAPIIssues();
-          setDiagnostics(diag);
-        } catch (e) {
-          console.error("[Dashboard] Diagnostics failed:", e);
-        } finally {
-          setIsDiagnosing(false);
-        }
         return;
       }
       
@@ -542,9 +507,7 @@ function AdminDashboard() {
         // Try the new public endpoint first
         const questionsData = await topicApi.getQuestionsPublic(topicId);
         questionsList = questionsData?.data?.questions || questionsData?.questions || questionsData?.data || [];
-        console.log(`[Dashboard] Fetched ${questionsList.length} questions for topic ${topicId}`);
-      } catch (apiError) {
-        console.error("Failed to fetch from public endpoint, trying fallback:", apiError);
+      } catch {
         // Fallback to admin endpoint
         const questions = await topicApi.getQuestions(topicId);
         questionsList = questions?.questions || questions?.data || questions || [];
@@ -562,8 +525,7 @@ function AdminDashboard() {
       });
       
       setIsCreateExamDialogOpen(true);
-    } catch (err) {
-      console.error("Failed to fetch topic questions:", err);
+    } catch {
       toast.error("Failed to load questions for this topic");
     } finally {
       setIsCreatingExam(false);
@@ -589,7 +551,6 @@ function AdminDashboard() {
         exam_type: "practice",
       };
 
-      console.log("[Dashboard] Creating exam from topic:", examData);
       const res = await examApi.createFromTopic(examData);
       
       const createdExam = res?.data?.exam || res?.exam || res;
@@ -603,8 +564,7 @@ function AdminDashboard() {
       if (createdExam?.id) {
         router.push(`/admin/exams/${createdExam.id}/questions`);
       }
-    } catch (error) {
-      console.error("Failed to create exam:", error);
+    } catch {
       toast.error("Failed to create exam. Please try again.");
     } finally {
       setIsCreatingExam(false);
@@ -794,21 +754,16 @@ function AdminDashboard() {
 
   // Use real category distribution from backend endpoint; show error if API fails
   const getCategoryStats = () => {
-    // If we have real distribution data from API, use it
     if (categoryDistribution && categoryDistribution.length > 0) {
-      console.log("Using real API data for category stats:", categoryDistribution);
       return categoryDistribution.map((cat: any) => ({
         id: cat.id,
         name: cat.category_name || cat.name,
         exam_count: cat.exam_count || cat.exams_count || 0,
         question_count: cat.question_count || 0,
         topic_count: cat.topic_count || 0,
-        exams: cat.exams || [], // Include exams from distribution
+        exams: cat.exams || [],
       }));
     }
-    
-    // If API failed, return empty to trigger error state
-    console.log("❌ No category distribution data available - API failed");
     return [];
   };
 
