@@ -201,7 +201,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data.map((item, index) => (
+                  {Array.isArray(data) && data.map((item, index) => (
                     <TableRow
                       key={item.id}
                       className="hover:bg-slate-50/50 transition-colors"

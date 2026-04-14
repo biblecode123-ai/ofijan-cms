@@ -272,9 +272,8 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
 
     try {
       const response = await fetch(pageUrl, { 
-        headers, 
-        credentials: 'include',
-        mode: 'cors'
+        headers,
+        // Using proxy - no need for CORS or credentials
       });
 
       if (!response.ok) {

@@ -313,8 +313,12 @@ function AdminDashboard() {
           adminApi.getStats().then((data) => ({ data, source: 'stats' })),
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
-          userApi.getAllNoPagination().then((data) => ({ data, source: 'users' })).catch(() => userApi.getAll().catch(() => ({ data: [], users: [] }))),
-          examApi.getAllNoPagination().then((data) => ({ data, source: 'exams' })).catch(() => examApi.getAll().catch(() => ({ data: [], exams: [] }))),
+          userApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users'; }})
+            .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
+          examApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams'; }})
+            .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
           categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
           adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
           adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
@@ -898,6 +902,9 @@ function AdminDashboard() {
   // Check if we have data issues to show warning
   const hasEmptyData = allUsers?.length === 0 || allExams?.length === 0 || allQuestions?.length === 0;
   const hasApiErrors = error !== null;
+  
+  // Check if this is likely an authentication issue (all data empty but no explicit error)
+  const isAuthIssue = !error && !loading && allUsers?.length === 0 && allExams?.length === 0 && allCategories?.length === 0;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -912,6 +919,28 @@ function AdminDashboard() {
           Last updated: {lastUpdated.toLocaleTimeString()}
         </div>
       </div>
+
+      {/* Authentication Warning Banner */}
+      {isAuthIssue && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-center gap-3">
+          <div className="h-10 w-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+            <span className="text-amber-600 text-lg">🔒</span>
+          </div>
+          <div className="flex-1">
+            <h3 className="font-semibold text-amber-900">Authentication Required</h3>
+            <p className="text-sm text-amber-700">
+              Please log in to view dashboard data. The API requires a valid authentication token.
+            </p>
+          </div>
+          <Button 
+            variant="outline" 
+            className="border-amber-300 text-amber-700 hover:bg-amber-100"
+            onClick={() => router.push('/login')}
+          >
+            Log In
+          </Button>
+        </div>
+      )}
 
       {/* API Error Warning Banner - Hidden */}
       {/* {(hasEmptyData || hasApiErrors) && (
