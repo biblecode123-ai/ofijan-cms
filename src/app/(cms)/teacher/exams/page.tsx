@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ interface Exam {
 }
 
 export default function TeacherExamsPage() {
+    const router = useRouter();
     const [exams, setExams] = useState<Exam[]>([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
@@ -162,7 +164,7 @@ export default function TeacherExamsPage() {
                 </div>
                 <Button
                     className="bg-[#4F46E5] hover:bg-[#4F46E5]/90 rounded-xl font-semibold shadow-md gap-2"
-                    onClick={() => (window.location.href = "/teacher/exams/create")}
+                    onClick={() => router.push("/teacher/exams/create")}
                 >
                     <Plus className="h-4 w-4" />
                     New Exam
@@ -256,7 +258,7 @@ export default function TeacherExamsPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}`)}
+                                                        onClick={() => router.push(`/teacher/exams/${exam.id}`)}
                                                     >
                                                         <Eye className="h-4 w-4" />
                                                     </Button>
@@ -264,7 +266,7 @@ export default function TeacherExamsPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}/questions`)}
+                                                        onClick={() => router.push(`/teacher/exams/${exam.id}/questions`)}
                                                     >
                                                         <FileQuestion className="h-4 w-4" />
                                                     </Button>
@@ -272,7 +274,7 @@ export default function TeacherExamsPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                        onClick={() => (window.location.href = `/teacher/exams/${exam.id}/assign`)}
+                                                        onClick={() => router.push(`/teacher/exams/${exam.id}/assign`)}
                                                     >
                                                         <Users className="h-4 w-4" />
                                                     </Button>

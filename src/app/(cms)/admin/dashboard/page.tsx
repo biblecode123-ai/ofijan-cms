@@ -860,7 +860,7 @@ function AdminDashboard() {
   if (showBackendError) {
     return (
       <BackendDownError 
-        onRetry={() => window.location.reload()}
+        onRetry={() => router.refresh()}
         onGoHome={() => router.push("/")}
         error={error || undefined}
         isDiagnosing={isDiagnosing}
