@@ -22,14 +22,13 @@ export default function AdminTelegramPage() {
     try {
       setLoading(true);
       setError(null);
-      
+
       const data = await telegramCampaignApi.getAll();
-      
-      let filteredData = Array.isArray(data) ? data : (data as any)?.data || [];
-      if (!Array.isArray(filteredData)) filteredData = [];
+
+      let filteredData = data;
       if (search) {
         filteredData = filteredData.filter(
-          (c) =>
+          (c: any) =>
             c.title.toLowerCase().includes(search.toLowerCase()) ||
             c.id.toString().includes(search)
         );
@@ -100,7 +99,7 @@ export default function AdminTelegramPage() {
 
   const handleDelete = async (campaign: TelegramCampaign) => {
     if (!confirm(`Are you sure you want to delete "${campaign.title}"?`)) return;
-    
+
     try {
       await telegramCampaignApi.delete(campaign.id);
       toast.success("Campaign deleted successfully");
@@ -177,7 +176,7 @@ export default function AdminTelegramPage() {
       onPageChange={handlePageChange}
       onSearch={handleSearch}
       searchPlaceholder="Search campaigns..."
-      onAdd={() => {}}
+      onAdd={() => { }}
       addLabel="Create Campaign"
       onDelete={handleDelete}
       actions={[

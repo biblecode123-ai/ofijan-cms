@@ -313,11 +313,11 @@ function AdminDashboard() {
           adminApi.getStats().then((data) => ({ data, source: 'stats' })),
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
-           userApi.getAllNoPagination()
-             .then((data) => { console.log('[Dashboard] Users API success:', data?.length || 0, 'users'); return { data, source: 'users' }})
+          userApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || 0, 'users'); return { data, source: 'users' }})
             .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
-           examApi.getAllNoPagination()
-             .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || 0, 'exams'); return { data, source: 'exams' }})
+          examApi.getAllNoPagination()
+            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || 0, 'exams'); return { data, source: 'exams' }})
             .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
           categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
           adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
@@ -682,8 +682,8 @@ function AdminDashboard() {
   const totalStudents = allUsers?.length > 0
     ? allUsers.filter((u: any) => u.role === "student").length
     : (dashboardData?.active_students ?? dashboardData?.total_users ?? 0);
-  // Use examStats.total to match the exams page calculation exactly
-  const totalExams = examStats?.total || allExams?.length || 0;
+  // Use allExams.length to match the exams page calculation exactly (consistent data source)
+  const totalExams = allExams?.length || examStats?.total || 0;
   // Fix: Active Exams - compute from actual exam data (is_active flag)
   // The backend /admin/stats endpoint incorrectly counts ALL exams as active
   const activeExams = allExams?.length > 0

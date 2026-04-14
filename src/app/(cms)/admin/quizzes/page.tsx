@@ -65,7 +65,7 @@ export default function AdminQuizzesPage() {
       
       // Fetch specifically all exams marked as daily_quizzes
       const data = await examApi.getDailyQuizzes();
-      let allQuizzes = Array.isArray(data) ? data : (data as any)?.data || [];
+      let allQuizzes = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
       if (!Array.isArray(allQuizzes)) allQuizzes = [];
       
       // Apply search filter
