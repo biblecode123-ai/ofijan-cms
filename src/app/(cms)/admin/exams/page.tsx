@@ -424,7 +424,7 @@ export default function AdminExamsPage() {
 
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
-          {activeTab === "all" ? "All Exams" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
+          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.name || "Exams" : "Exams"}
         </h2>
         {(searchQuery || categoryFilter) && (
           <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
@@ -434,7 +434,7 @@ export default function AdminExamsPage() {
       </div>
 
       <AdminDataTable
-        title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams"}
+        title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
         description="Manage your exams and their questions"
         columns={columns}
         data={exams}
@@ -618,11 +618,11 @@ export default function AdminExamsPage() {
                   required
                 >
                   <option value={0}>Select a category</option>
-                  {categories.map((cat) => (
+                  {Array.isArray(categories) ? categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name || cat.category_name}
                     </option>
-                  ))}
+                  )) : null}
                 </select>
               </div>
               {(() => {
