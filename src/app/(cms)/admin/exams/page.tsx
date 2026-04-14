@@ -92,7 +92,7 @@ export default function AdminExamsPage() {
       
       // Apply additional client-side filters
       if (categoryId && search) {
-        filteredData = data.filter((e) => e.category_id === categoryId);
+        filteredData = filteredData.filter((e) => e.category_id === categoryId);
       }
 
       const total = filteredData.length;
