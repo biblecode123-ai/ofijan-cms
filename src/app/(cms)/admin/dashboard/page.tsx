@@ -314,18 +314,10 @@ function AdminDashboard() {
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
           userApi.getAllNoPagination()
-            .then((data: User[] | { data: User[] }) => { 
-              const users = Array.isArray(data) ? data : data.data;
-              console.log('[Dashboard] Users API success:', users?.length || 0, 'users'); 
-              return { data: users, source: 'users' };
-            })
+            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users' }})
             .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
           examApi.getAllNoPagination()
-            .then((data: Exam[] | { data: Exam[] }) => { 
-              const exams = Array.isArray(data) ? data : data.data;
-              console.log('[Dashboard] Exams API success:', exams?.length || 0, 'exams'); 
-              return { data: exams, source: 'exams' };
-            })
+            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams' }})
             .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
           categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
           adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
@@ -342,7 +334,7 @@ function AdminDashboard() {
           });
         });
 
-        // Fetch revenue and premium users data
+      // Fetch revenue and premium users data
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
           adminApi.getRevenue().catch(() => null),
           adminApi.getPremiumUsers({ limit: 100 }).catch(() => null),
@@ -427,7 +419,7 @@ function AdminDashboard() {
         setDashboardData(getData(dashboard));
         if (stats) setStatsData(getData(stats));
         if (detailed) setDetailedAnalytics(getData(detailed));
-        setRecentActivity(extractArray(activityData) as any);
+        setRecentActivity((activityData || []) as any);
         
         const usersArr = extractArray(usersData);
         const examsArr = extractArray(examsData);
@@ -435,7 +427,6 @@ function AdminDashboard() {
         const questionsArr = extractArray(questionsData);
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
-        
         
         setUsers(usersArr);
         setAllUsers(usersArr);
