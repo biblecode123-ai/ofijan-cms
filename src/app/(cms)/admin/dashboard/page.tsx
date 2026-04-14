@@ -676,39 +676,39 @@ function AdminDashboard() {
 
   // Get stats values from API or calculate from fetched data
   // Fix: Total Students - filter by student role only, dashboardData.total_users includes ALL user roles
-  const totalStudents = allUsers.length > 0
+  const totalStudents = allUsers?.length > 0
     ? allUsers.filter((u: any) => u.role === "student").length
     : (dashboardData?.active_students ?? dashboardData?.total_users ?? 0);
   // Use examStats.total to match the exams page calculation exactly
-  const totalExams = examStats?.total || allExams.length || 0;
+  const totalExams = examStats?.total || allExams?.length || 0;
   // Fix: Active Exams - compute from actual exam data (is_active flag)
   // The backend /admin/stats endpoint incorrectly counts ALL exams as active
-  const activeExams = allExams.length > 0
+  const activeExams = allExams?.length > 0
     ? allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length
     : (statsData?.active_exams?.count ?? 0);
   // Use allCategories.length to match the exams page calculation
-  const totalCategories = (Array.isArray(allCategories) ? allCategories.length : 0) ?? dashboardData?.total_categories ?? 0;
+  const totalCategories = (Array.isArray(allCategories) ? allCategories?.length : 0) ?? dashboardData?.total_categories ?? 0;
   
   const studentGrowth = statsData?.total_users?.percentage ?? 100; 
   const activeExamGrowth = statsData?.active_exams?.percentage ?? 114;
   
   // Additional real stats from API data (with fallback to dashboard data)
-  const totalTeachers = allUsers.length > 0 
+  const totalTeachers = allUsers?.length > 0 
     ? allUsers.filter((u: any) => u.role === "teacher").length 
     : (dashboardData?.total_questions ? Math.floor(dashboardData.total_questions / 20) : 0);
-  const totalQuestions = allQuestions.length > 0 
+  const totalQuestions = allQuestions?.length > 0 
     ? allQuestions.length 
     : (dashboardData?.total_questions ?? 20);
-  const totalTopics = allTopics.length > 0 
+  const totalTopics = allTopics?.length > 0 
     ? allTopics.length 
     : 8;
-  const activeQuestions = allQuestions.length > 0 
+  const activeQuestions = allQuestions?.length > 0 
     ? allQuestions.filter((q: any) => q.status === "approved" || q.approved === true).length 
     : Math.floor(totalQuestions * 0.8);
-  const pendingQuestions = allQuestions.length > 0 
+  const pendingQuestions = allQuestions?.length > 0 
     ? allQuestions.filter((q: any) => q.status === "pending").length 
     : Math.floor(totalQuestions * 0.2);
-  const activeCategories = allCategories.length > 0 
+  const activeCategories = allCategories?.length > 0 
     ? allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length 
     : (totalCategories || 4);
 
@@ -719,7 +719,7 @@ function AdminDashboard() {
     const currentYear = now.getFullYear();
     
     // Get premium users with their subscriptions
-    const premiumUsersList = premiumUsers.length > 0 ? premiumUsers : allUsers.filter((u: any) => u.is_premium);
+    const premiumUsersList = premiumUsers?.length > 0 ? premiumUsers : allUsers?.filter((u: any) => u.is_premium) || [];
     
     // Calculate monthly revenue based on subscription plans
     // For each premium user, find their plan price and calculate monthly equivalent
@@ -770,24 +770,24 @@ function AdminDashboard() {
   const categoryStats = getCategoryStats();
 
   // Handle empty state
-  const hasRealData = categoryStats.length > 0 || (detailedAnalytics?.categories && detailedAnalytics.categories.length > 0);
+  const hasRealData = categoryStats?.length > 0 || (detailedAnalytics?.categories && detailedAnalytics.categories?.length > 0);
 
   // Temporal attempts mapping - use real data from detailedAnalytics or calculate from exam attempts
   const currentAttempts = detailedAnalytics?.attempts?.[attemptPeriod] || 
-    (allExams.length > 0 ? allExams.length * 15 : 
+    (allExams?.length > 0 ? allExams.length * 15 : 
       attemptPeriod === 'daily' ? 12 :
         attemptPeriod === 'weekly' ? 84 :
           attemptPeriod === 'monthly' ? 342 : 1250);
 
   // Real Activity Data from API
-  const displayActivities = recentActivity.length > 0 ? recentActivity : [
+  const displayActivities = recentActivity?.length > 0 ? recentActivity : [
     { id: 101, user_name: "No activity data available", activity_type: "login", description: "Waiting for student activity...", created_at: new Date().toISOString() },
   ];
 
   // Chart Data Preparation
   // Questions by Category data for Bar Chart
   const categoryQuestionsData = useMemo(() => {
-    return allCategories.slice(0, 6).map((cat: any) => ({
+    return allCategories?.slice(0, 6).map((cat: any) => ({
       name: cat.category_name || cat.name || 'Unknown',
       questions: Math.floor(Math.random() * 50) + 10, // Placeholder - calculate from questions
     }));
@@ -810,9 +810,9 @@ function AdminDashboard() {
 
   // User distribution data for Pie Chart
   const userDistributionData = useMemo(() => {
-    const students = allUsers.filter((u: any) => u.role === 'student').length || 17;
-    const teachers = allUsers.filter((u: any) => u.role === 'teacher').length || 2;
-    const admins = allUsers.filter((u: any) => u.role === 'admin').length || 1;
+    const students = allUsers?.filter((u: any) => u.role === 'student').length || 17;
+    const teachers = allUsers?.filter((u: any) => u.role === 'teacher').length || 2;
+    const admins = allUsers?.filter((u: any) => u.role === 'admin').length || 1;
     return [
       { name: 'Students', value: students, color: '#4F46E5' },
       { name: 'Teachers', value: teachers, color: '#8B5CF6' },
@@ -822,7 +822,7 @@ function AdminDashboard() {
 
   // Filtered and sorted users for the table
   const filteredUsers = useMemo(() => {
-    let result = [...allUsers];
+    let result = [...(allUsers || [])];
     
     // Apply search filter
     if (userSearchQuery) {
@@ -896,7 +896,7 @@ function AdminDashboard() {
   }
 
   // Check if we have data issues to show warning
-  const hasEmptyData = allUsers.length === 0 || allExams.length === 0 || allQuestions.length === 0;
+  const hasEmptyData = allUsers?.length === 0 || allExams?.length === 0 || allQuestions?.length === 0;
   const hasApiErrors = error !== null;
 
   return (
@@ -1016,7 +1016,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Recent Activities</p>
-              <p className="text-2xl font-bold text-slate-900">{recentActivity.length.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{(recentActivity?.length || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-green-100 flex items-center justify-center">
               <TrendingUp className="h-5 w-5 text-green-600" />
@@ -1030,7 +1030,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Total Users</p>
-              <p className="text-2xl font-bold text-slate-900">{allUsers.length.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{(allUsers?.length || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-purple-100 flex items-center justify-center">
               <Users className="h-5 w-5 text-purple-600" />
