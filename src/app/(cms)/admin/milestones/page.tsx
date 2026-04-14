@@ -115,7 +115,9 @@ export default function AdminMilestonesPage() {
       const periodStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
       const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split("T")[0];
       const data = await milestoneApi.getAll(periodStart, periodEnd);
-      setMilestones(data || []);
+      let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
+      if (!Array.isArray(safeData)) safeData = [];
+      setMilestones(safeData);
     } catch (err: any) {
       console.error("Failed to fetch milestones:", err);
       const errorMessage = err?.message || "Failed to load milestones. Please check your connection.";

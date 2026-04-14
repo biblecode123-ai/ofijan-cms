@@ -213,7 +213,7 @@ export default function StudentActivitiesPage() {
       render: (item: StudentActivityLog) => (
         <div className="flex items-center gap-1.5 text-slate-500 text-sm">
           <Clock className="h-3.5 w-3.5" />
-          {new Date(item.created_at).toLocaleString()}
+          {item.created_at ? new Date(item.created_at).toLocaleString() : 'N/A'}
         </div>
       ),
     },

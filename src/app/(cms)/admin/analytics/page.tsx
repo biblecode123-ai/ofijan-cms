@@ -403,11 +403,11 @@ export default function AnalyticsPage() {
   const statsCards = useMemo(() => {
     if (!data) return [];
     return [
-      { title: "Total Users", value: data.stats.totalUsers.toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
-      { title: "Paid Users", value: data.stats.paidUsers.toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
-      { title: "Total Questions", value: data.stats.totalQuestions.toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-violet-500" },
-      { title: "Active Exams", value: data.stats.activeExams.toString(), change: data.stats.examGrowth, icon: FileText, iconColor: "bg-amber-500" },
-      { title: "Scholarships", value: data.stats.totalScholarships.toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap, iconColor: "bg-emerald-500" },
+      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
+      { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
+      { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-violet-500" },
+      { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText, iconColor: "bg-amber-500" },
+      { title: "Scholarships", value: (data.stats.totalScholarships || 0).toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap, iconColor: "bg-emerald-500" },
       ...(data.stats.totalQuizzes > 0
         ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen, iconColor: "bg-cyan-500" }]
         : []),

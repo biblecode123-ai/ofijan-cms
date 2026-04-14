@@ -87,11 +87,12 @@ export default function AdminExamsPage() {
         data = await examApi.getAllNoPagination();
       }
       
-      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
+      let filteredData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
+      if (!Array.isArray(filteredData)) filteredData = [];
       
       // Apply additional client-side filters
       if (categoryId && search) {
-        filteredData = data.filter((e: any) => e.category_id === categoryId);
+        filteredData = filteredData.filter((e: any) => e.category_id === categoryId);
       }
 
       const total = filteredData.length;
@@ -184,9 +185,12 @@ export default function AdminExamsPage() {
     try {
       const data = await categoryApi.getAll();
       console.log("[AdminExams] Fetched categories:", data);
-      setCategories(data);
+      // Handle both direct array and paginated responses
+      const cats = Array.isArray(data) ? data : Array.isArray((data as any)?.data) ? (data as any).data : [];
+      setCategories(cats);
     } catch (err) {
       console.error("[AdminExams] Failed to fetch categories:", err);
+      setCategories([]);
     }
   };
 
@@ -429,18 +433,18 @@ export default function AdminExamsPage() {
             <TabsTrigger value="all" className="px-4 py-2">
               All Categories
             </TabsTrigger>
-            {categories.map((cat) => (
+            {Array.isArray(categories) ? categories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
                 {cat.name || cat.category_name}
               </TabsTrigger>
-            ))}
+            )) : null}
           </TabsList>
         </div>
       </Tabs>
 
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
-          {activeTab === "all" ? "All Exams" : categories.find(c => c.id.toString() === activeTab)?.name || "Exams"}
+          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.name || "Exams" : "Exams"}
         </h2>
         {(searchQuery || categoryFilter) && (
           <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
@@ -450,7 +454,7 @@ export default function AdminExamsPage() {
       </div>
 
       <AdminDataTable
-        title={activeTab === "all" ? "Exams Management" : categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams"}
+        title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
         description="Manage your exams and their questions"
         columns={columns}
         data={exams}
@@ -509,11 +513,11 @@ export default function AdminExamsPage() {
                     required
                   >
                     <option value={0}>Select a category</option>
-                    {categories.map((cat) => (
+                    {Array.isArray(categories) ? categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name || cat.category_name}
                       </option>
-                    ))}
+                    )) : null}
                   </select>
                 </div>
                 {(() => {
@@ -634,11 +638,11 @@ export default function AdminExamsPage() {
                   required
                 >
                   <option value={0}>Select a category</option>
-                  {categories.map((cat) => (
+                  {Array.isArray(categories) ? categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name || cat.category_name}
                     </option>
-                  ))}
+                  )) : null}
                 </select>
               </div>
               {(() => {

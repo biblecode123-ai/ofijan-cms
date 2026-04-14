@@ -333,7 +333,7 @@ export default function PaymentsPage() {
       header: "Amount",
       render: (item) => (
         <span className="font-bold text-slate-900">
-          ETB {item.amount.toLocaleString()}
+          ETB {(item.amount || 0).toLocaleString()}
         </span>
       ),
     },
@@ -482,11 +482,11 @@ export default function PaymentsPage() {
                     </div>
                     <div>
                       <p className="text-slate-500 text-[10px] uppercase font-bold">Amount Paid</p>
-                      <p className="font-bold">ETB {selectedPayment.amount.toLocaleString()}</p>
+                      <p className="font-bold">ETB {(selectedPayment.amount || 0).toLocaleString()}</p>
                     </div>
                     <div>
                       <p className="text-slate-500 text-[10px] uppercase font-bold">Date</p>
-                      <p className="font-semibold">{new Date(selectedPayment.created_at).toLocaleString()}</p>
+                      <p className="font-semibold">{selectedPayment.created_at ? new Date(selectedPayment.created_at).toLocaleString() : 'N/A'}</p>
                     </div>
                   </div>
 

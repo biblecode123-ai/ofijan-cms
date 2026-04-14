@@ -153,10 +153,12 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           blogApi.getTags()
         ]);
 
-        // Handle paginated responses from Laravel
-        const cats = Array.isArray(catsResult) ? catsResult : (catsResult as any)?.data || [];
-        const tgs = Array.isArray(tgsResult) ? tgsResult : (tgsResult as any)?.data || [];
-
+        // Handle paginated responses from Laravel - ensure arrays
+        const cats = Array.isArray(catsResult) ? catsResult : Array.isArray((catsResult as any)?.data) ? (catsResult as any).data : [];
+        const tgs = Array.isArray(tgsResult) ? tgsResult : Array.isArray((tgsResult as any)?.data) ? (tgsResult as any).data : [];
+        
+        console.log('[BlogEditor] Categories result:', catsResult, 'Tags result:', tgsResult);
+        
         setCategories(cats);
         setTags(tgs);
       } catch (error) {
@@ -858,7 +860,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             </CardHeader>
             <CardContent className="p-8">
               <div className="flex flex-wrap gap-2">
-                {categories.map((cat) => (
+                {Array.isArray(categories) ? categories.map((cat) => (
                   <Badge
                     key={cat.id}
                     variant={formData.category_ids.includes(cat.id) ? "secondary" : "outline"}
@@ -872,7 +874,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                   >
                     {cat.name}
                   </Badge>
-                ))}
+                )) : null}
               </div>
               {formData.category_ids.length === 0 && (
                 <p className="text-xs text-red-500 mt-2">Please select at least one category</p>

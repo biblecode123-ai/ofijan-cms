@@ -174,7 +174,7 @@ export default function RevenuePage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-4xl font-bold">${(revenueData?.monthly || monthlyRevenue).toLocaleString()}</div>
+                <div className="text-4xl font-bold">${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()}</div>
                 <p className="text-sm opacity-90 mt-2">
                   Recurring monthly income from all active subscriptions
                 </p>
@@ -189,7 +189,7 @@ export default function RevenuePage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-4xl font-bold">${(revenueData?.yearly || yearlyRevenue).toLocaleString()}</div>
+                <div className="text-4xl font-bold">${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()}</div>
                 <p className="text-sm opacity-90 mt-2">
                   Projected annual revenue based on current monthly income
                 </p>
