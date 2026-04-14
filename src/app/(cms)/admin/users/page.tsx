@@ -57,6 +57,57 @@ export default function AdminUsersPage() {
     staleTime: 10 * 60 * 1000, // 10 minutes
   });
 
+  // Mutation for creating users with optimistic updates
+  const createUserMutation = useMutation({
+    mutationFn: (userData: typeof newUser) => userApi.create(userData),
+    onMutate: async (newUserData) => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["admin", "users"] });
+
+      // Snapshot the previous value
+      const previousUsers = queryClient.getQueryData(["admin", "users"]);
+
+      // Optimistically update to the new value
+      const optimisticUser = {
+        ...newUserData,
+        id: Date.now(), // Temporary ID
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        is_active: true,
+        email_verified_at: null,
+      };
+
+      queryClient.setQueryData(["admin", "users"], (old: any) => {
+        if (Array.isArray(old)) {
+          return [...old, optimisticUser];
+        }
+        return [optimisticUser];
+      });
+
+      // Return a context object with the snapshotted value
+      return { previousUsers };
+    },
+    onError: (err, newUserData, context) => {
+      // If the mutation fails, use the context returned from onMutate to roll back
+      if (context?.previousUsers) {
+        queryClient.setQueryData(["admin", "users"], context.previousUsers);
+      }
+      toast.error(err instanceof Error ? err.message : "Failed to create user");
+    },
+    onSuccess: () => {
+      toast.success("User created successfully!");
+      setIsCreateDialogOpen(false);
+      setNewUser({
+        name: "",
+        email: "",
+        password: "",
+        password_confirmation: "",
+        role: "student",
+        must_change_password: true,
+      });
+    },
+  });
+
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [rawAllUsers, setRawAllUsers] = useState<User[]>([]); // Store ALL users for stats
   const [plans, setPlans] = useState<Plan[]>([]);
@@ -210,41 +261,23 @@ export default function AdminUsersPage() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!newUser.name || !newUser.email || !newUser.password) {
       toast.error("Please fill in all required fields");
       return;
     }
-    
+
     if (newUser.password !== newUser.password_confirmation) {
       toast.error("Passwords do not match");
       return;
     }
-    
+
     if (newUser.password.length < 8) {
       toast.error("Password must be at least 8 characters");
       return;
     }
-    
-    try {
-      setIsCreating(true);
-      await userApi.create(newUser);
-      toast.success("User created successfully!");
-      setIsCreateDialogOpen(false);
-      setNewUser({
-        name: "",
-        email: "",
-        password: "",
-        password_confirmation: "",
-        role: "student",
-        must_change_password: true,
-      });
-      fetchUsers();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create user");
-    } finally {
-      setIsCreating(false);
-    }
+
+    createUserMutation.mutate(newUser);
   };
 
   const columns: Column<User>[] = [
