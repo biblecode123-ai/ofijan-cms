@@ -8,7 +8,8 @@ const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 
 // Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
-const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || 'http://localhost:3001';
+// If empty or not set, all routes will go to Laravel
+const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || '';
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
