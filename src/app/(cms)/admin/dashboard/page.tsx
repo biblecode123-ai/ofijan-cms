@@ -661,59 +661,26 @@ function AdminDashboard() {
       });
     }
 
-    // If no real engagement data, estimate based on total users
-    if (result.every(m => m.engagement === 0)) {
-      const totalUsers = users.length || dashboardData?.total_users || 1000;
-      result.forEach((monthData, index) => {
-        // Estimate engagement as percentage of total users (realistic pattern)
-        const engagementPercentage = 0.3 + (index * 0.05); // Increasing engagement over time
-        result[index] = {
-          ...result[index],
-          engagement: Math.floor(totalUsers * engagementPercentage)
-        };
-      });
-    }
+    // No estimation - engagement stays 0 if no real activity data
 
     return result;
   };
 
-  // Get stats values from API or calculate from fetched data
-  // Fix: Total Students - filter by student role only, dashboardData.total_users includes ALL user roles
-  const totalStudents = allUsers?.length > 0
-    ? allUsers.filter((u: any) => u.role === "student").length
-    : (dashboardData?.active_students ?? dashboardData?.total_users ?? 0);
-  // Use allExams.length to match the exams page calculation exactly (consistent data source)
-  const totalExams = allExams?.length || examStats?.total || 0;
-  // Fix: Active Exams - compute from actual exam data (is_active flag)
-  // The backend /admin/stats endpoint incorrectly counts ALL exams as active
-  const activeExams = allExams?.length > 0
-    ? allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length
-    : (statsData?.active_exams?.count ?? 0);
-  // Use allCategories.length to match the exams page calculation
-  const totalCategories = (Array.isArray(allCategories) ? allCategories?.length : 0) ?? dashboardData?.total_categories ?? 0;
+  // Get stats values from API data only - no dummy fallbacks
+  const totalStudents = allUsers.filter((u: any) => u.role === "student").length;
+  const totalExams = allExams.length;
+  const activeExams = allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length;
+  const totalCategories = allCategories.length;
   
-  const studentGrowth = statsData?.total_users?.percentage ?? 100; 
-  const activeExamGrowth = statsData?.active_exams?.percentage ?? 114;
+  const studentGrowth = statsData?.total_users?.percentage ?? 0; 
+  const activeExamGrowth = statsData?.active_exams?.percentage ?? 0;
   
-  // Additional real stats from API data (with fallback to dashboard data)
-  const totalTeachers = allUsers?.length > 0 
-    ? allUsers.filter((u: any) => u.role === "teacher").length 
-    : (dashboardData?.total_questions ? Math.floor(dashboardData.total_questions / 20) : 0);
-  const totalQuestions = allQuestions?.length > 0 
-    ? allQuestions.length 
-    : (dashboardData?.total_questions ?? 20);
-  const totalTopics = allTopics?.length > 0 
-    ? allTopics.length 
-    : 8;
-  const activeQuestions = allQuestions?.length > 0 
-    ? allQuestions.filter((q: any) => q.status === "approved" || q.approved === true).length 
-    : Math.floor(totalQuestions * 0.8);
-  const pendingQuestions = allQuestions?.length > 0 
-    ? allQuestions.filter((q: any) => q.status === "pending").length 
-    : Math.floor(totalQuestions * 0.2);
-  const activeCategories = allCategories?.length > 0 
-    ? allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length 
-    : (totalCategories || 4);
+  const totalTeachers = allUsers.filter((u: any) => u.role === "teacher").length;
+  const totalQuestions = allQuestions.length;
+  const totalTopics = allTopics.length;
+  const activeQuestions = allQuestions.filter((q: any) => q.status === "approved" || q.approved === true).length;
+  const pendingQuestions = allQuestions.filter((q: any) => q.status === "pending").length;
+  const activeCategories = allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length;
 
   // Revenue calculations from subscription plans
   const calculateRevenue = () => {
@@ -738,16 +705,15 @@ function AdminDashboard() {
         return sum + monthlyPrice;
       }
       
-      // Fallback: use average price if no plan found
-      return sum + 50; // Default $50/month if no plan info
+      return sum;
     }, 0);
     
     // Yearly revenue = monthly * 12
     const yearlyRev = monthlyRev * 12;
     
     return {
-      monthly: monthlyRev > 0 ? Math.round(monthlyRev * 100) / 100 : 0,
-      yearly: yearlyRev > 0 ? Math.round(yearlyRev * 100) / 100 : 0
+      monthly: Math.round(monthlyRev * 100) / 100,
+      yearly: Math.round(yearlyRev * 100) / 100
     };
   };
   
@@ -775,28 +741,30 @@ function AdminDashboard() {
   // Handle empty state
   const hasRealData = categoryStats?.length > 0 || (detailedAnalytics?.categories && detailedAnalytics.categories?.length > 0);
 
-  // Temporal attempts mapping - use real data from detailedAnalytics or calculate from exam attempts
-  const currentAttempts = detailedAnalytics?.attempts?.[attemptPeriod] || 
-    (allExams?.length > 0 ? allExams.length * 15 : 
-      attemptPeriod === 'daily' ? 12 :
-        attemptPeriod === 'weekly' ? 84 :
-          attemptPeriod === 'monthly' ? 342 : 1250);
+  // Get attempts from API data only
+  const currentAttempts = detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
 
-  // Real Activity Data from API
-  const displayActivities = recentActivity?.length > 0 ? recentActivity : [
-    { id: 101, user_name: "No activity data available", activity_type: "login", description: "Waiting for student activity...", created_at: new Date().toISOString() },
-  ];
+  // Activity Data from API only
+  const displayActivities = recentActivity;
 
-  // Chart Data Preparation
+  // Chart Data from API only
   // Questions by Category data for Bar Chart
   const categoryQuestionsData = useMemo(() => {
-    return allCategories?.slice(0, 6).map((cat: any) => ({
-      name: cat.category_name || cat.name || 'Unknown',
-      questions: Math.floor(Math.random() * 50) + 10, // Placeholder - calculate from questions
-    }));
-  }, [allCategories]);
+    return allCategories.slice(0, 6).map((cat: any) => {
+      // Calculate actual question count for this category
+      const questionCount = allQuestions.filter((q: any) => {
+        const questionTopic = allTopics.find((t: any) => t.id === q.topic_id || t.topic_id === q.topic_id);
+        return questionTopic && (questionTopic.category_id === cat.id || questionTopic.category?.id === cat.id);
+      }).length;
+      
+      return {
+        name: cat.category_name || cat.name || 'Unknown',
+        questions: questionCount,
+      };
+    });
+  }, [allCategories, allQuestions, allTopics]);
 
-  // Revenue data for Line Chart (last 6 months)
+  // Revenue data for Line Chart - from API only
   const revenueChartData = useMemo(() => {
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
     const currentMonth = new Date().getMonth();
@@ -805,22 +773,27 @@ function AdminDashboard() {
       const monthIndex = (currentMonth - i + 12) % 12;
       last6Months.push(months[monthIndex]);
     }
+    // Show 0 for past months when no historical data available
     return last6Months.map((month, index) => ({
       month,
-      revenue: index === currentMonth ? (revenueData?.monthly || monthlyRevenue) : Math.floor((revenueData?.monthly || monthlyRevenue) * (0.7 + Math.random() * 0.5)),
+      revenue: index === currentMonth ? (revenueData?.monthly ?? monthlyRevenue) : 0,
     }));
   }, [revenueData, monthlyRevenue]);
 
-  // User distribution data for Pie Chart
+  // User distribution data for Pie Chart - from API only
   const userDistributionData = useMemo(() => {
-    const students = allUsers?.filter((u: any) => u.role === 'student').length || 17;
-    const teachers = allUsers?.filter((u: any) => u.role === 'teacher').length || 2;
-    const admins = allUsers?.filter((u: any) => u.role === 'admin').length || 1;
-    return [
-      { name: 'Students', value: students, color: '#4F46E5' },
-      { name: 'Teachers', value: teachers, color: '#8B5CF6' },
-      { name: 'Admins', value: admins, color: '#06B6D4' },
-    ];
+    const students = allUsers.filter((u: any) => u.role === 'student').length;
+    const teachers = allUsers.filter((u: any) => u.role === 'teacher').length;
+    const admins = allUsers.filter((u: any) => u.role === 'admin').length;
+    const encoders = allUsers.filter((u: any) => u.role === 'encoder').length;
+    
+    const data = [];
+    if (students > 0) data.push({ name: 'Students', value: students, color: '#4F46E5' });
+    if (teachers > 0) data.push({ name: 'Teachers', value: teachers, color: '#8B5CF6' });
+    if (admins > 0) data.push({ name: 'Admins', value: admins, color: '#06B6D4' });
+    if (encoders > 0) data.push({ name: 'Encoders', value: encoders, color: '#10B981' });
+    
+    return data.length > 0 ? data : [{ name: 'No Data', value: 0, color: '#9CA3AF' }];
   }, [allUsers]);
 
   // Filtered and sorted users for the table
