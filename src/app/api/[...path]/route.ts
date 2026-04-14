@@ -12,8 +12,9 @@ const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || 'http://localhost:3
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
-// Routes that should be handled by the Node.js backend instead of Laravel
-const NODEJS_ROUTES = [
+// Routes that were previously handled by Node.js backend - now routed to Laravel
+// Set USE_NODEJS_BACKEND=true env var to enable Node.js backend routing
+const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/exam-questions/batch',
   '/exam-questions/batch-remove',
   '/exam-questions/reorder',
@@ -30,7 +31,7 @@ const NODEJS_ROUTES = [
   '/notifications/unread-count',
   '/notifications/mark-as-read',
   '/notifications/mark-all-as-read'
-];
+] : []; // Empty array = all routes go to Laravel
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
@@ -447,11 +448,20 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   } catch (error: any) {
     console.error("[API Proxy] Error:", error.message);
     
-    // SECURITY: Don't expose internal error details
+    // Check if it's a connection error
+    const isConnectionError = error.code === 'ECONNREFUSED' || 
+                               error.message?.includes('fetch failed') ||
+                               error.message?.includes('connect');
+    
+    // SECURITY: Don't expose internal error details but provide helpful info
     const sanitizedError = {
-      error: "Failed to connect to backend server",
-      message: "An error occurred while processing your request",
-      timestamp: new Date().toISOString()
+      error: isConnectionError ? "Backend server is not running" : "Failed to connect to backend server",
+      message: isConnectionError 
+        ? `Cannot connect to backend at ${backendUrl}. Please ensure the Laravel backend is running.`
+        : "An error occurred while processing your request",
+      timestamp: new Date().toISOString(),
+      backend: backendUrl,
+      path: fullPath
     };
     
     return NextResponse.json(sanitizedError, { status: 502 });
