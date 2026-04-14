@@ -330,21 +330,21 @@ export default function AdminTopicsPage() {
         total: topicsData.length,
         totalPages: Math.ceil(topicsData.length / prev.limit),
       }));
-    } catch (err: any) {
-      console.error("[Topics] Error details:", err);
+} catch (err: any) {
+      console.error('[Topics] Error details:', err);
       
       if (err.status === 401) {
-        setError("Authentication required. Please log in again.");
+        setError('Authentication required. Please log in again.');
       } else if (err.status === 403) {
-        setError("Access denied. You don't have permission to view topics.");
+        setError('Access denied. You don t have permission to view topics.');
       } else if (err.status === 404) {
-        setError("Topics service not found. Please check if the backend is running.");
+        setError('Topics service not found. Please check if the backend is running.');
       } else if (err.status >= 500) {
-        setError("Server error. Please try again later.");
+        setError('Server error. Please try again later.');
       } else if (err.name === 'TypeError' && err.message.includes('fetch')) {
-        setError("Network error. Please check your connection and try again.");
+        setError('Network error. Please check your connection and try again.');
       } else {
-        setError("Failed to load topics. Please try again.");
+        setError('Failed to load topics. Please try again.');
       }
       
       setTopics([]);
@@ -352,7 +352,7 @@ export default function AdminTopicsPage() {
     } finally {
       setLoading(false);
     }
-  }, [pagination.limit]);
+  }, []);
 
   const fetchCategories = useCallback(async () => {
     try {
@@ -484,13 +484,14 @@ export default function AdminTopicsPage() {
     };
   }, [isAuthenticated, fetchExamAttempts]);
 
+  // Fetch data once on mount when authenticated
   useEffect(() => {
     if (isAuthenticated === true) {
       fetchTopics();
       fetchCategories();
       fetchExamAttempts();
     }
-  }, [isAuthenticated, pagination.limit]);
+  }, [isAuthenticated]);
 
   const handleCategoryFilter = (categoryId: number | null) => {
     setSelectedCategory(categoryId);

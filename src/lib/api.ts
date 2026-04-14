@@ -4,8 +4,8 @@
 // Falls back to direct URL if proxy fails
 
 const PROXY_API_URL = "/api";
-const DIRECT_API_URL = "http://localhost:8000";
-// ALWAYS use proxy to avoid CORS issues and ensure consistency
+const BACKEND_API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "http://127.0.0.1:8000/api";
+const FALLBACK_DIRECT_URL = "http://127.0.0.1:8000/api";
 const API_URL = PROXY_API_URL;
 
 // Auth token storage - with better error handling for SSR
@@ -229,8 +229,7 @@ async function fetchApi<T>(
  * The backend ignores per_page param, so we must fetch each page sequentially.
  * Returns a flat array of all items across all pages.
  */
-async function fetchAllPages<T>(endpoint: string): Promise<T[]> {
-  // Fetch first page
+async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
   const token = getToken();
   const fullUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=1`;
   
@@ -241,46 +240,55 @@ async function fetchAllPages<T>(endpoint: string): Promise<T[]> {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 
-  const firstResponse = await fetch(fullUrl, { headers, credentials: 'include' });
-  if (!firstResponse.ok) {
-    throw new Error(`Failed to fetch ${endpoint}: ${firstResponse.status}`);
-  }
-  const firstData = await firstResponse.json();
-  
-  // Check if response is paginated (has meta.last_page or current_page)
-  const isPaginated = (firstData.meta && firstData.meta.last_page) || 
-                      (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined');
-  
-  if (!isPaginated) {
-    // Not paginated - return data directly
-    if (firstData.data && Array.isArray(firstData.data)) return firstData.data;
-    if (Array.isArray(firstData)) return firstData;
-    return firstData.data || firstData;
-  }
+  try {
+    const firstResponse = await fetch(fullUrl, { headers, credentials: 'include' });
+    if (!firstResponse.ok) {
+      const errorMsg = `Failed to fetch ${endpoint}: ${firstResponse.status} ${firstResponse.statusText}`;
+      console.error(`[API] ${errorMsg}`);
+      throw new Error(errorMsg);
+    }
+    const firstData = await firstResponse.json();
+    
+    // Check if response is paginated (has meta.last_page or current_page)
+    const isPaginated = (firstData.meta && firstData.meta.last_page) || 
+                        (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined');
+    
+    if (!isPaginated) {
+      // Not paginated - return data directly
+      if (firstData.data && Array.isArray(firstData.data)) return firstData.data;
+      if (Array.isArray(firstData)) return firstData;
+      return firstData.data || firstData;
+    }
 
-  // Paginated response - collect first page items
-  const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
-  const lastPage = firstData.meta?.last_page || firstData.last_page || 1;
-  
-  // Fetch remaining pages
-  for (let page = 2; page <= lastPage; page++) {
-    const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${page}`;
-    try {
-      const pageResponse = await fetch(pageUrl, { headers, credentials: 'include' });
-      if (pageResponse.ok) {
+    // Paginated response - collect first page items
+    const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
+    const lastPage = Math.min(firstData.meta?.last_page || firstData.last_page || 1, maxPages);
+    
+    // Fetch remaining pages with error handling
+    for (let page = 2; page <= lastPage; page++) {
+      const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${page}`;
+      try {
+        const pageResponse = await fetch(pageUrl, { headers, credentials: 'include' });
+        if (!pageResponse.ok) {
+          console.error(`[API] Error fetching page ${page}: ${pageResponse.status}`);
+          continue; // Skip failed pages instead of stopping
+        }
         const pageData = await pageResponse.json();
         const items = pageData.data || pageData;
         if (Array.isArray(items)) {
           allItems.push(...items);
         }
+      } catch (e) {
+        console.error(`[API] Error fetching page ${page} of ${endpoint}:`, e);
       }
-    } catch (e) {
-      console.error(`[API] Error fetching page ${page} of ${endpoint}:`, e);
     }
-  }
 
-  console.log(`[API] fetchAllPages: ${endpoint} - fetched ${allItems.length} items across ${lastPage} pages`);
-  return allItems;
+    console.log(`[API] fetchAllPages: ${endpoint} - fetched ${allItems.length} items across ${lastPage} pages`);
+    return allItems;
+  } catch (error) {
+    console.error(`[API] fetchAllPages failed for ${endpoint}:`, error);
+    throw error;
+  }
 }
 
 // ============ AUTHENTICATION ============
