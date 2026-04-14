@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { contentApi, categoryApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -161,28 +162,28 @@ export default function EncoderLibraryPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <Button variant="outline" className="w-full justify-start" asChild>
-              <a href="/encoder/questions">
+              <Link href="/encoder/questions">
                 <FileQuestion className="mr-2 h-4 w-4" />
                 View All Questions
-              </a>
+              </Link>
             </Button>
             <Button variant="outline" className="w-full justify-start" asChild>
-              <a href="/encoder/exams">
+              <Link href="/encoder/exams">
                 <FileText className="mr-2 h-4 w-4" />
                 View All Exams
-              </a>
+              </Link>
             </Button>
             <Button variant="outline" className="w-full justify-start" asChild>
-              <a href="/encoder/quizzes">
+              <Link href="/encoder/quizzes">
                 <ClipboardCheck className="mr-2 h-4 w-4" />
                 View All Quizzes
-              </a>
+              </Link>
             </Button>
             <Button variant="outline" className="w-full justify-start" asChild>
-              <a href="/encoder/blog">
+              <Link href="/encoder/blog">
                 <BookOpen className="mr-2 h-4 w-4" />
                 View Blog Posts
-              </a>
+              </Link>
             </Button>
           </CardContent>
         </Card>

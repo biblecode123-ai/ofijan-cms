@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,7 @@ interface MyContent {
 }
 
 export default function EncoderDashboard() {
+  const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [content, setContent] = useState<MyContent>({
     questions: [],
@@ -216,7 +218,7 @@ export default function EncoderDashboard() {
             key={index} 
             variant="outline" 
             className={`h-24 flex flex-col items-center justify-center gap-2 rounded-2xl border-0 shadow-sm hover:shadow-md transition-all duration-300 ${action.bgColor} border border-transparent hover:border-slate-200`}
-            onClick={() => window.location.href = action.href}
+            onClick={() => router.push(action.href)}
           >
             <div className={`p-2 rounded-xl bg-white shadow-sm ${action.iconColor}`}>
               <action.icon className="h-6 w-6" />

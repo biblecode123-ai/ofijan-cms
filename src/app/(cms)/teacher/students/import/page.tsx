@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +9,7 @@ import { Loader2, Upload, ArrowLeft, CheckCircle, XCircle } from "lucide-react";
 import { teacherApi } from "@/lib/api";
 
 export default function TeacherImportStudentsPage() {
+    const router = useRouter();
     const [importing, setImporting] = useState(false);
     const [file, setFile] = useState<File | null>(null);
     const [jsonData, setJsonData] = useState("");
@@ -46,7 +48,7 @@ export default function TeacherImportStudentsPage() {
     return (
         <div className="space-y-6 p-4 md:p-6 lg:p-8 animate-in fade-in duration-500">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="icon" onClick={() => (window.location.href = "/teacher/students")}>
+                <Button variant="ghost" size="icon" onClick={() => router.push("/teacher/students")}>
                     <ArrowLeft className="h-5 w-5" />
                 </Button>
                 <div>
@@ -182,7 +184,7 @@ export default function TeacherImportStudentsPage() {
                         <Button
                             variant="outline"
                             className="rounded-xl"
-                            onClick={() => (window.location.href = "/teacher/students")}
+                            onClick={() => router.push("/teacher/students")}
                         >
                             Back to Students
                         </Button>

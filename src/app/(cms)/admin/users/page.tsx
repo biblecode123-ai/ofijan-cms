@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +42,21 @@ type UserTab = UserRole | "premium" | "all";
 
 export default function AdminUsersPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+
+  // React Query hooks for data fetching
+  const { data: usersData, isLoading: usersLoading, error: usersError, refetch: refetchUsers } = useQuery({
+    queryKey: ["admin", "users"],
+    queryFn: () => userApi.getAll(),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
+
+  const { data: plansData, isLoading: plansLoading } = useQuery({
+    queryKey: ["admin", "plans"],
+    queryFn: () => planApi.getAdminAll(),
+    staleTime: 10 * 60 * 1000, // 10 minutes
+  });
+
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [rawAllUsers, setRawAllUsers] = useState<User[]>([]); // Store ALL users for stats
   const [plans, setPlans] = useState<Plan[]>([]);
