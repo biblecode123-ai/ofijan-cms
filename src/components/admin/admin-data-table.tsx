@@ -177,7 +177,7 @@ export function AdminDataTable<T extends { id: string | number }>({
               )}
             </div>
           </CardContent>
-        ) : data.length === 0 ? (
+        ) : !Array.isArray(data) || data.length === 0 ? (
           <CardContent className="flex h-64 items-center justify-center">
             <p className="text-slate-500">{emptyMessage}</p>
           </CardContent>

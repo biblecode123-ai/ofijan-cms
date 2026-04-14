@@ -314,10 +314,10 @@ function AdminDashboard() {
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
           userApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users'; }})
+            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users' }})
             .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
           examApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams'; }})
+            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams' }})
             .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
           categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
           adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
