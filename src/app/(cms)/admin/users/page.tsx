@@ -42,6 +42,7 @@ type UserTab = UserRole | "premium" | "all";
 export default function AdminUsersPage() {
   const router = useRouter();
   const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [rawAllUsers, setRawAllUsers] = useState<User[]>([]); // Store ALL users for stats
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +95,9 @@ export default function AdminUsersPage() {
       
       // Store all users for client-side filtering
       const users = Array.isArray(allUsersData) ? allUsersData : [];
+      
+      // Store raw all users for KPI stats (without any filtering)
+      setRawAllUsers(users);
       
       // Apply role filter
       let filteredUsers = users;
@@ -352,15 +356,17 @@ export default function AdminUsersPage() {
   const total = pagination.total;
   const totalPages = pagination.totalPages;
 
-  // Calculate user statistics for charts
+  // Calculate user statistics for charts - use rawAllUsers for accurate KPI counts
   const getUserStats = () => {
-    const total = allUsers.length;
-    const admins = allUsers.filter(u => u.role === 'admin').length;
-    const encoders = allUsers.filter(u => u.role === 'encoder').length;
-    const teachers = allUsers.filter(u => u.role === 'teacher').length;
-    const students = allUsers.filter(u => u.role === 'student').length;
-    const premium = allUsers.filter(u => u.is_premium).length;
-    const active = allUsers.filter(u => u.is_active).length;
+    // Use rawAllUsers for stats to match dashboard, fallback to allUsers for initial load
+    const usersForStats = rawAllUsers.length > 0 ? rawAllUsers : allUsers;
+    const total = usersForStats.length;
+    const admins = usersForStats.filter(u => u.role === 'admin').length;
+    const encoders = usersForStats.filter(u => u.role === 'encoder').length;
+    const teachers = usersForStats.filter(u => u.role === 'teacher').length;
+    const students = usersForStats.filter(u => u.role === 'student').length;
+    const premium = usersForStats.filter(u => u.is_premium).length;
+    const active = usersForStats.filter(u => u.is_active).length;
     const inactive = total - active;
 
     return { total, admins, encoders, teachers, students, premium, active, inactive };

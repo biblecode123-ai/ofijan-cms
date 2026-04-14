@@ -120,19 +120,37 @@ export default function AdminExamsPage() {
 
   const fetchExamStats = async () => {
     try {
-      const stats = await examApi.getStatistics();
+      // Try the stats endpoint first
+      let stats = await examApi.getStatistics();
+      
+      // If stats endpoint returns empty or wrong structure, calculate from all exams
+      if (!stats || (stats.total === undefined && allExamsCount > 0)) {
+        stats = { total: allExamsCount, active: 0 };
+      }
+      
       setExamStats(stats);
     } catch (err) {
       console.error("Failed to fetch exam stats:", err);
+      // Fallback: use the count from getAllNoPagination
+      setExamStats({ total: allExamsCount, active: 0 });
     }
   };
 
   const fetchAllExamsCount = async () => {
     try {
       const allExams = await examApi.getAllNoPagination();
-      setAllExamsCount(Array.isArray(allExams) ? allExams.length : 0);
+      const count = Array.isArray(allExams) ? allExams.length : (allExams?.data?.length || 0);
+      setAllExamsCount(count);
     } catch (err) {
       console.error("Failed to fetch all exams count:", err);
+      // Try fetchApi directly as fallback
+      try {
+        const { fetchApi } = await import("@/lib/api");
+        const directData = await fetchApi<any[]>("/exams");
+        setAllExamsCount(Array.isArray(directData) ? directData.length : 0);
+      } catch (fallbackErr) {
+        setAllExamsCount(0);
+      }
     }
   };
 
@@ -177,10 +195,12 @@ export default function AdminExamsPage() {
   };
 
   useEffect(() => {
+    // First fetch count, then stats (since stats depends on count)
+    fetchAllExamsCount().then(() => {
+      fetchExamStats();
+    });
     fetchExams();
     fetchCategories();
-    fetchExamStats();
-    fetchAllExamsCount();
   }, []);
 
   const handleSearch = (query: string) => {
