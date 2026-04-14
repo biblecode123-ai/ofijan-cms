@@ -44,9 +44,9 @@ export default function TeacherQuestionsPage() {
       
       const data = await questionApi.getAll();
       
-      let filteredData = data as Question[];
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       if (search) {
-        filteredData = (data as Question[]).filter(
+        filteredData = filteredData.filter(
           (q: Question) =>
             q.question_text.toLowerCase().includes(search.toLowerCase()) ||
             q.id.toString().includes(search)

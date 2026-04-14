@@ -50,9 +50,9 @@ export default function EncoderExamsPage() {
       
       const data = await encoderApi.getMyExams();
       
-      let filteredData = data as Exam[];
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       if (search) {
-        filteredData = (data as Exam[]).filter(
+        filteredData = filteredData.filter(
           (e: Exam) =>
             e.exam_title.toLowerCase().includes(search.toLowerCase()) ||
             e.id.toString().includes(search)
