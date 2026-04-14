@@ -419,7 +419,7 @@ function AdminDashboard() {
         setDashboardData(getData(dashboard));
         if (stats) setStatsData(getData(stats));
         if (detailed) setDetailedAnalytics(getData(detailed));
-        setRecentActivity((activityData || []) as any);
+        setRecentActivity(extractArray(activityData) as any);
         
         const usersArr = extractArray(usersData);
         const examsArr = extractArray(examsData);
@@ -961,7 +961,7 @@ function AdminDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <KPICard
           title="Total Students"
-          value={totalStudents.toLocaleString()}
+          value={Number(totalStudents || 0).toLocaleString()}
           change={studentGrowth}
           icon={Users}
           gradient="bg-gradient-to-br from-[#4F46E5] to-[#7C3AED]"
@@ -969,21 +969,21 @@ function AdminDashboard() {
         />
         <KPICard
           title="Total Teachers"
-          value={totalTeachers.toLocaleString()}
+          value={Number(totalTeachers || 0).toLocaleString()}
           icon={BookOpen}
           gradient="bg-gradient-to-br from-[#8B5CF6] to-[#A855F7]"
           onClick={() => router.push('/admin/users')}
         />
         <KPICard
           title="Exam Categories"
-          value={totalCategories.toLocaleString()}
+          value={Number(totalCategories || 0).toLocaleString()}
           icon={Activity}
           gradient="bg-gradient-to-br from-[#F59E0B] to-[#D97706]"
           onClick={() => router.push('/admin/categories')}
         />
         <KPICard
           title="Topics"
-          value={totalTopics.toLocaleString()}
+          value={Number(totalTopics || 0).toLocaleString()}
           icon={Layers}
           gradient="bg-gradient-to-br from-[#06B6D4] to-[#0891B2]"
           onClick={() => {
@@ -995,14 +995,14 @@ function AdminDashboard() {
         />
         <KPICard
           title="Monthly Revenue"
-          value={`$${(revenueData?.monthly || monthlyRevenue).toLocaleString()}`}
+          value={`$${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()}`}
           icon={TrendingUp}
           gradient="bg-gradient-to-br from-[#22C55E] to-[#16A34A]"
           onClick={() => router.push('/admin/revenue')}
         />
         <KPICard
           title="Yearly Revenue"
-          value={`$${(revenueData?.yearly || yearlyRevenue).toLocaleString()}`}
+          value={`$${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()}`}
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
           onClick={() => router.push('/admin/revenue')}
@@ -1018,7 +1018,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">Exam Attempts ({attemptPeriod})</p>
-              <p className="text-2xl font-bold text-slate-900">{currentAttempts.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{Number(currentAttempts || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-blue-100 flex items-center justify-center">
               <Target className="h-5 w-5 text-blue-600" />
@@ -1032,7 +1032,7 @@ function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-medium text-slate-500">All Exams</p>
-              <p className="text-2xl font-bold text-slate-900">{totalExams.toLocaleString()}</p>
+              <p className="text-2xl font-bold text-slate-900">{Number(totalExams || 0).toLocaleString()}</p>
             </div>
             <div className="h-10 w-10 rounded-full bg-pink-100 flex items-center justify-center">
               <FileText className="h-5 w-5 text-pink-600" />
