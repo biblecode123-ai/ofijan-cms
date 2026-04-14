@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useMemo } from "react";
-import { FixedSizeList as List, VariableSizeList as VList, ListChildComponentProps } from "react-window";
+import { FixedSizeList, VariableSizeList, ListChildComponentProps } from "react-window";
 import { cn } from "@/lib/utils";
 
 interface VirtualizedListProps<T> {
@@ -50,7 +50,7 @@ export function VirtualizedList<T>({
 
   if (useVariableHeight && getItemSize) {
     return (
-      <VList
+      <VariableSizeList
         height={height}
         width={width}
         itemCount={items.length}
@@ -59,12 +59,12 @@ export function VirtualizedList<T>({
         className={className}
       >
         {Row}
-      </VList>
+      </VariableSizeList>
     );
   }
 
   return (
-    <List
+    <FixedSizeList
       height={height}
       width={width}
       itemCount={items.length}
@@ -73,7 +73,7 @@ export function VirtualizedList<T>({
       className={className}
     >
       {Row}
-    </List>
+    </FixedSizeList>
   );
 }
 
