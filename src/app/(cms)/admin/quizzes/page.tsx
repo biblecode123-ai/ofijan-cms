@@ -149,7 +149,7 @@ export default function AdminQuizzesPage() {
       );
       
       setAllUsers(filtered);
-      setSelectedUserIds(filtered.map(u => u.id));
+      setSelectedUserIds(filtered.map((u: { id: number }) => u.id));
     } catch (err) {
       console.error("Failed to fetch users:", err);
       toast.error("Failed to load recipient list");

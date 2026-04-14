@@ -334,14 +334,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
-  // Determine which backend to use - some routes exist only in Node.js backend
-  let backendUrl = LARAVEL_API_URL;
-  const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
-  const shouldUseNodeJs = !!matchingRoute;
-
-  if (shouldUseNodeJs) {
-    backendUrl = NODEJS_BACKEND_URL;
-  }
+  // Determine backend URL (shouldUseNodeJs already determined at top)
+  backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
 
   // Forward to appropriate backend - endpoints are under /api
   const url = `${backendUrl}/api/${pathString}`;

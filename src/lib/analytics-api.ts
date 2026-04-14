@@ -1,5 +1,5 @@
 // Enhanced API service for analytics endpoints with better error handling
-import fetchApi from './api';
+import api from './api';
 
 export interface AnalyticsData {
   attempts: {
@@ -37,7 +37,7 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
     try {
       console.log(`[Analytics] Fetching detailed analytics (attempt ${attempt + 1}/${retryCount + 1})`);
       
-      const response = await fetchApi('/admin/detailed-analytics', {
+      const response = await api.fetchApi('/admin/detailed-analytics', {
         method: 'GET',
         cacheMode: 'no-store', // Always get fresh analytics data
       });
