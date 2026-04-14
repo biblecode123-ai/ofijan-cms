@@ -87,7 +87,8 @@ export default function AdminExamsPage() {
         data = await examApi.getAllNoPagination();
       }
       
-      let filteredData = data;
+      let filteredData = Array.isArray(data) ? data : (data as any)?.data || [];
+      if (!Array.isArray(filteredData)) filteredData = [];
       
       // Apply additional client-side filters
       if (categoryId && search) {
@@ -166,9 +167,12 @@ export default function AdminExamsPage() {
     try {
       const data = await categoryApi.getAll();
       console.log("[AdminExams] Fetched categories:", data);
-      setCategories(data);
+      // Handle both direct array and paginated responses
+      const cats = Array.isArray(data) ? data : Array.isArray((data as any)?.data) ? (data as any).data : [];
+      setCategories(cats);
     } catch (err) {
       console.error("[AdminExams] Failed to fetch categories:", err);
+      setCategories([]);
     }
   };
 
@@ -409,11 +413,11 @@ export default function AdminExamsPage() {
             <TabsTrigger value="all" className="px-4 py-2">
               All Categories
             </TabsTrigger>
-            {categories.map((cat) => (
+            {Array.isArray(categories) ? categories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
                 {cat.name || cat.category_name}
               </TabsTrigger>
-            ))}
+            )) : null}
           </TabsList>
         </div>
       </Tabs>
@@ -489,11 +493,11 @@ export default function AdminExamsPage() {
                     required
                   >
                     <option value={0}>Select a category</option>
-                    {categories.map((cat) => (
+                    {Array.isArray(categories) ? categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
                         {cat.name || cat.category_name}
                       </option>
-                    ))}
+                    )) : null}
                   </select>
                 </div>
                 {(() => {

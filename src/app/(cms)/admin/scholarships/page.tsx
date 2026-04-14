@@ -76,7 +76,8 @@ export default function AdminScholarshipsPage() {
 
       const data = await scholarshipApi.getAll();
 
-      let filtered = data || [];
+      let filtered = Array.isArray(data) ? data : (data as any)?.data || [];
+      if (!Array.isArray(filtered)) filtered = [];
       if (search) {
         const q = search.toLowerCase();
         filtered = filtered.filter(

@@ -74,13 +74,16 @@ export default function AdminLeaderboardPage() {
           data = await leaderboardApi.getLifetime();
       }
 
+      let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
+      if (!Array.isArray(safeData)) safeData = [];
+
       // Filter to only include premium users
       const filteredData = premiumUserIds.size > 0
-        ? (data || []).filter((entry) => {
+        ? safeData.filter((entry) => {
             const studentId = entry.student_id ?? entry.user_id;
             return studentId != null && premiumUserIds.has(Number(studentId));
           })
-        : (data || []);
+        : safeData;
 
       // Normalize: ensure rank is present
       const sorted = filteredData

@@ -217,7 +217,8 @@ export default function AdminTopicsPage() {
     const filtered = filteredTopics;
     const total = filtered.length;
     const totalPages = Math.ceil(total / pagination.limit);
-    const paginatedData = filtered.slice(
+    const targetArray = Array.isArray(filtered) ? filtered : [];
+    const paginatedData = targetArray.slice(
       (pagination.page - 1) * pagination.limit,
       pagination.page * pagination.limit
     );
