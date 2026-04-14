@@ -51,9 +51,9 @@ export default function EncoderQuizzesPage() {
       
       const data = await encoderApi.getMyQuizzes();
       
-      let filteredData = data as DailyQuiz[];
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       if (search) {
-        filteredData = (data as DailyQuiz[]).filter(
+        filteredData = filteredData.filter(
           (q: DailyQuiz) =>
             q.title.toLowerCase().includes(search.toLowerCase()) ||
             q.id.toString().includes(search)

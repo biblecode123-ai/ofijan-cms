@@ -87,11 +87,11 @@ export default function AdminExamsPage() {
         data = await examApi.getAllNoPagination();
       }
       
-      let filteredData = data;
+      let filteredData = Array.isArray(data) ? data : (Array.isArray(data?.data) ? data.data : []);
       
       // Apply additional client-side filters
       if (categoryId && search) {
-        filteredData = data.filter((e) => e.category_id === categoryId);
+        filteredData = data.filter((e: any) => e.category_id === categoryId);
       }
 
       const total = filteredData.length;
