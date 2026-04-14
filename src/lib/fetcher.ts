@@ -1,5 +1,14 @@
 // Reusable fetcher function for React Query
-// Uses the existing API structure from api.ts
+// Uses the same API configuration as api.ts
+
+// Determine if we're running on the server or client
+const isServer = typeof window === 'undefined';
+
+// Use same API URL logic as api.ts
+const DIRECT_API_URL = process.env.NEXT_PUBLIC_API_URL || 
+                       process.env.API_URL || 
+                       'https://ofijan.barakaagroplc.com/api';
+const API_URL = isServer ? (process.env.API_URL || DIRECT_API_URL) : DIRECT_API_URL;
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {
@@ -18,8 +27,6 @@ const getToken = () => {
   }
 };
 
-const PROXY_API_URL = "/api";
-
 /**
  * Generic fetcher function for React Query
  * @param key - Array of strings representing the query key
@@ -27,7 +34,7 @@ const PROXY_API_URL = "/api";
  */
 export async function fetcher<T>(key: string[]): Promise<T> {
   const endpoint = key.join("/");
-  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
   const headers: HeadersInit = {
@@ -40,6 +47,7 @@ export async function fetcher<T>(key: string[]): Promise<T> {
   const response = await fetch(fullUrl, {
     headers,
     credentials: "include",
+    mode: "cors",
   });
 
   if (!response.ok) {
@@ -67,7 +75,7 @@ export async function fetcher<T>(key: string[]): Promise<T> {
  */
 export async function postFetcher<T>(key: string[], data: any): Promise<T> {
   const endpoint = key.join("/");
-  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
   const headers: HeadersInit = {
@@ -81,6 +89,7 @@ export async function postFetcher<T>(key: string[], data: any): Promise<T> {
     method: "POST",
     headers,
     credentials: "include",
+    mode: "cors",
     body: JSON.stringify(data),
   });
 
@@ -105,7 +114,7 @@ export async function postFetcher<T>(key: string[], data: any): Promise<T> {
  */
 export async function putFetcher<T>(key: string[], data: any): Promise<T> {
   const endpoint = key.join("/");
-  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
   const headers: HeadersInit = {
@@ -119,6 +128,7 @@ export async function putFetcher<T>(key: string[], data: any): Promise<T> {
     method: "PUT",
     headers,
     credentials: "include",
+    mode: "cors",
     body: JSON.stringify(data),
   });
 
@@ -142,7 +152,7 @@ export async function putFetcher<T>(key: string[], data: any): Promise<T> {
  */
 export async function deleteFetcher<T>(key: string[]): Promise<T> {
   const endpoint = key.join("/");
-  const fullUrl = `${PROXY_API_URL}${endpoint}`;
+  const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
   const headers: HeadersInit = {
@@ -156,6 +166,7 @@ export async function deleteFetcher<T>(key: string[]): Promise<T> {
     method: "DELETE",
     headers,
     credentials: "include",
+    mode: "cors",
   });
 
   if (!response.ok) {
