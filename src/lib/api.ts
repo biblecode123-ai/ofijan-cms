@@ -11,17 +11,10 @@ const API_URL = PROXY_API_URL;
 // Auth token storage - with better error handling for SSR
 const getToken = () => {
   if (typeof window === "undefined") {
-    // Server-side - no token available
-    console.log("[API] Running on server, no token available");
     return null;
   }
   try {
-    const token = localStorage.getItem("token");
-    if (!token) {
-      console.log("[API] No token found in localStorage");
-      return null;
-    }
-    return token;
+    return localStorage.getItem("token");
   } catch (error) {
     console.error("[API] Error accessing localStorage:", error);
     return null;
@@ -93,13 +86,6 @@ async function fetchApi<T>(
   // Use proxy URL - it will forward to Laravel backend
   const fullUrl = `${API_URL}${endpoint}`;
 
-  // Debug: Log token presence
-  if (token) {
-    console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: present`);
-  } else {
-    console.log(`API Request: ${options.method || 'GET'} ${fullUrl}, Token: MISSING`);
-  }
-
   // Helper to extract cookie value
   let xsrfToken = null;
   if (typeof document !== 'undefined') {
@@ -120,15 +106,8 @@ async function fetchApi<T>(
     ...options.headers,
   };
 
-  // Debug: Log what headers are being sent
-  console.log(`[API] Token extracted: ${token ? 'YES' : 'NO'}`);
-
   // Get cache options based on mode
   const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
-
-  console.log(`[API] Requesting: ${options.method || 'GET'} ${fullUrl}`);
-  console.log(`[API] Headers:`, headers);
-  console.log(`[API] Body:`, options.body ? JSON.stringify(options.body) : 'none');
 
   let response;
   try {
@@ -141,17 +120,13 @@ async function fetchApi<T>(
         revalidate: cacheOptions.revalidate,
       },
     });
-    console.log(`[API] Response: ${response.status} ${response.statusText}`);
   } catch (networkError: any) {
     // Network error (no connection, CORS, etc.)
-    console.error("Network error details:", networkError);
     throw new Error(`Unable to connect to API server. Please verify the server is running and accessible.`);
   }
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    console.error("API Error Response:", error);
-
     // Sanitize error messages to prevent binary/base64 data from being displayed
     const sanitizeErrorMessage = (msg: any): string => {
       if (!msg) return '';
@@ -244,7 +219,6 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     const firstResponse = await fetch(fullUrl, { headers, credentials: 'include' });
     if (!firstResponse.ok) {
       const errorMsg = `Failed to fetch ${endpoint}: ${firstResponse.status} ${firstResponse.statusText}`;
-      console.error(`[API] ${errorMsg}`);
       throw new Error(errorMsg);
     }
     const firstData = await firstResponse.json();
@@ -270,8 +244,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
       try {
         const pageResponse = await fetch(pageUrl, { headers, credentials: 'include' });
         if (!pageResponse.ok) {
-          console.error(`[API] Error fetching page ${page}: ${pageResponse.status}`);
-          continue; // Skip failed pages instead of stopping
+            continue; // Skip failed pages instead of stopping
         }
         const pageData = await pageResponse.json();
         const items = pageData.data || pageData;
@@ -279,14 +252,12 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
           allItems.push(...items);
         }
       } catch (e) {
-        console.error(`[API] Error fetching page ${page} of ${endpoint}:`, e);
+        // Silently skip failed pages
       }
     }
 
-    console.log(`[API] fetchAllPages: ${endpoint} - fetched ${allItems.length} items across ${lastPage} pages`);
     return allItems;
   } catch (error) {
-    console.error(`[API] fetchAllPages failed for ${endpoint}:`, error);
     throw error;
   }
 }
@@ -315,7 +286,6 @@ export interface AuthResponse {
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    console.log(`[Login] Attempting login to: ${API_URL}/login`);
     const response = await fetch(`${API_URL}/login`, {
       method: "POST",
       headers: {
@@ -327,25 +297,16 @@ export const authApi = {
       body: JSON.stringify(credentials),
     });
 
-    console.log(`[Login] Response status: ${response.status}`);
-
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      console.log(`[Login] Error response:`, error);
       throw new Error(error.message || "Login failed");
     }
 
     const data = await response.json();
-    console.log(`[Login] Success response:`, JSON.stringify(data).substring(0, 200));
     // API returns { success, message, data: { user, token } }
     const token = data.data?.token || data.token;
     const userData = data.data?.user || data.user;
-    console.log(`[Login] Token received: ${token ? 'YES' : 'NO'}`);
-    if (token) {
-      console.log(`[Login] Token value: ${token.substring(0, 20)}...`);
-    }
     setToken(token);
-    console.log(`[Login] Token saved to localStorage: ${token ? 'YES' : 'NO'}`);
     return { user: userData, token };
   },
 
@@ -353,7 +314,6 @@ export const authApi = {
     try {
       const token = getToken();
       if (!token) {
-        // No token to logout with, just clean up locally
         removeToken();
         return;
       }
@@ -368,21 +328,12 @@ export const authApi = {
 
       // Handle 401 gracefully - token is already invalid/expired
       if (response.status === 401) {
-        console.log("[Logout] Token already invalid, proceeding with local cleanup");
         removeToken();
         return;
       }
-
-      // Handle other errors gracefully but still clean up locally
-      if (!response.ok) {
-        console.warn(`[Logout] Server responded with ${response.status}, proceeding with local cleanup`);
-      } else {
-        console.log("[Logout] Successfully logged out from server");
-      }
-    } catch (error) {
-      console.warn("[Logout] Network error during logout, proceeding with local cleanup:", error);
+    } catch {
+      // Network error - just clean up locally
     } finally {
-      // Always clean up local storage regardless of server response
       removeToken();
     }
   },
@@ -721,21 +672,7 @@ export const categoryApi = {
   getStatistics: () => fetchApi<any>("/exam-categories/statistics"),
   search: (query: string) => fetchApi<ExamCategory[]>(`/exam-categories/search?q=${query}`),
   getByName: (name: string) => fetchApi<ExamCategory[]>(`/exam-categories/name/${name}`),
-  getWithTopicsQuestions: () => {
-    console.log(`[Category API] Calling /exam-categories/distribution endpoint`);
-    return fetchApi<any>("/exam-categories/distribution").then(response => {
-      console.log(`[Category API] Raw response:`, response);
-      return response;
-    }).catch(error => {
-      console.error(`[Category API] Failed to fetch distribution:`, error);
-      console.error(`[Category API] Error details:`, {
-        status: error.status,
-        message: error.message,
-        stack: error.stack
-      });
-      throw error;
-    });
-  },
+  getWithTopicsQuestions: () => fetchApi<any>("/exam-categories/distribution"),
   getDashboard: () => fetchApi<any>("/exam-categories/dashboard"),
   test: () => fetchApi<any>("/exam-categories/test"),
 };
@@ -760,9 +697,7 @@ export const examTypeApi = {
     try {
       const data = await fetchApi<ExamType[]>("/exam-types");
       return data || DEFAULT_EXAM_TYPES;
-    } catch (error) {
-      // If API doesn't exist, return default types
-      console.log("Using default exam types (API not available)");
+    } catch {
       return DEFAULT_EXAM_TYPES;
     }
   },

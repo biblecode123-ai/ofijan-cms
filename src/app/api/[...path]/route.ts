@@ -44,24 +44,30 @@ function validateToken(token: string): { valid: boolean; user?: any; error?: str
       return { valid: false, error: 'No token provided' };
     }
     
-    if (!JWT_SECRET) {
-      console.log('[SECURITY] JWT_SECRET not set - forwarding token to backend for validation');
-      // Skip local validation and let the Laravel backend validate the token
+    // Remove "Bearer " prefix if present
+    const cleanToken = token.replace('Bearer ', '');
+    
+    // Detect Sanctum tokens: they're random strings without JWT structure (no dots)
+    // JWT tokens have 3 parts separated by dots: header.payload.signature
+    const isSanctumToken = !cleanToken.includes('.') || cleanToken.length < 40;
+    
+    if (isSanctumToken) {
+      // Sanctum tokens - always forward to backend, no local validation needed
       return { valid: true, user: null };
     }
     
-    // Remove "Bearer " prefix if present
-    const cleanToken = token.replace('Bearer ', '');
+    if (!JWT_SECRET) {
+      // JWT format detected but no secret configured - forward to backend
+      return { valid: true, user: null };
+    }
     
     // Try to validate as JWT
     try {
       const decoded = jwt.verify(cleanToken, JWT_SECRET) as any;
       return { valid: true, user: decoded };
     } catch (jwtError: any) {
-      // JWT validation failed - this could be a Sanctum token or other format
-      // Log the error but still forward to backend for validation
-      console.log('[SECURITY] JWT validation failed (token may be Sanctum format):', jwtError.message);
-      console.log('[SECURITY] Forwarding to backend for token validation');
+      // JWT validation failed - forward to backend for validation
+      // Don't log here to avoid noise; backend will handle validation
       return { valid: true, user: null };
     }
   } catch (error: any) {
@@ -185,24 +191,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     fullPath === route || fullPath.startsWith(route + '/')
   );
 
-  console.log(`[API Proxy] ${request.method} ${fullPath} - Public: ${isPublicRoute}`);
-
   // Determine which backend to use - some routes exist only in Node.js backend
-  // BEFORE auth check so we can skip auth for Node.js-only routes
   let backendUrl = LARAVEL_API_URL;
   const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
   const shouldUseNodeJs = !!matchingRoute;
-
-  console.log(`[API Proxy] Route matching: ${matchingRoute || 'none'}, Node.js: ${shouldUseNodeJs}, Backend URL: ${shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL}`);
 
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
   const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories');
 
   // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - Do this first before any other logic
   if (fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) {
-    console.log('[API Proxy] FORCE ROUTING to Node.js backend for exam-questions/batch');
     const url = `${NODEJS_BACKEND_URL}/api/${pathString}`;
-    console.log(`[API Proxy] Full URL: ${url}`);
 
     // Get the request body
     let body = null;
@@ -306,17 +305,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Validate token and extract user (only if token exists)
     if (token) {
       const tokenValidation = validateToken(token);
-      if (!tokenValidation.valid) {
-        console.log('[SECURITY] Local token validation failed, forwarding to backend:', tokenValidation.error);
-      }
       user = tokenValidation.user;
       userRole = user?.role?.toLowerCase();
-    } else {
-      console.log('[API Proxy] No Bearer token but has session cookie - forwarding to Laravel for validation');
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
-    // If user is null, we're forwarding to backend for validation
     if (user && userRole && !hasPermission(userRole, fullPath)) {
       console.error('[SECURITY] Unauthorized access attempt', {
         userRole,
@@ -329,9 +322,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       );
     }
 
-    if (!user) {
-      console.log('[API Proxy] No user info from token - forwarding to backend for validation');
-    }
   }
 
   // Determine backend URL (shouldUseNodeJs already determined at top)
@@ -339,13 +329,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   // Forward to appropriate backend - endpoints are under /api
   const url = `${backendUrl}/api/${pathString}`;
-  
-  // SECURITY: Log only essential info (no tokens)
-  if (user) {
-    console.log(`[API Proxy] ${request.method} ${url} by user ${user.id} (${userRole})${shouldUseNodeJs ? ' [Node.js]' : ''}`);
-  } else {
-    console.log(`[API Proxy] ${request.method} ${url} (Public route)${shouldUseNodeJs ? ' [Node.js]' : ''}`);
-  }
   
   // Get the request body for POST/PUT/DELETE
   let body = null;
@@ -386,15 +369,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Add authorization header (already validated)
   if (authHeader) {
     headers["Authorization"] = authHeader;
-    console.log('[API Proxy] Authorization header forwarded');
-  } else {
-    console.log('[API Proxy] No Authorization header to forward');
   }
 
   // Forward all cookies to Laravel backend for session auth
   if (cookies) {
     headers["Cookie"] = cookies;
-    console.log('[API Proxy] Forwarding cookies:', cookies.substring(0, 100));
   }
 
   try {
@@ -405,12 +384,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       credentials: "include",
     });
 
-    console.log(`[API Proxy] Response from ${url}:`, response.status, response.statusText);
-
     // Handle non-success responses
     if (!response.ok) {
       const responseText = await response.text().catch(() => "Unable to read response");
-      console.log(`[API Proxy] Error response:`, responseText);
       let errorData;
       try {
         // Try to parse the text as JSON (we need to reuse the text since body can only be read once)

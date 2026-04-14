@@ -40,6 +40,8 @@ import {
   Shield,
   GraduationCap,
   Edit3,
+  WifiOff,
+  RefreshCw,
 } from "lucide-react";
 import {
   XAxis,
@@ -60,6 +62,12 @@ import {
 } from "recharts";
 import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+// CRITICAL FIX: Error handling components
+import { DashboardErrorBoundary } from "@/components/error-boundary";
+import { DashboardSkeleton } from "@/components/dashboard-skeleton";
+import { BackendDownError, InlineBackendError } from "@/components/backend-down-error";
+import { checkAPIHealth, waitForAPI, fetchWithRetry } from "@/lib/api-health";
 
 // Helper to extract array from potentially paginated API response
 const extractArray = (data: any): any[] => {
@@ -193,7 +201,7 @@ function formatTimeAgo(dateString: string): string {
   return date.toLocaleDateString();
 }
 
-export default function AdminDashboard() {
+function AdminDashboard() {
   const router = useRouter();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -231,6 +239,12 @@ export default function AdminDashboard() {
   const [topicsPerPage, setTopicsPerPage] = useState(5);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  
+  // CRITICAL FIX: API Health check state
+  const [apiStatus, setApiStatus] = useState<'checking' | 'healthy' | 'unhealthy'>('checking');
+  const [showBackendError, setShowBackendError] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<{canConnect: boolean; corsEnabled: boolean; authWorking: boolean; issues: string[]} | null>(null);
+  const [isDiagnosing, setIsDiagnosing] = useState(false);
   
   // Exam creation from topic dialog
   const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
@@ -285,13 +299,12 @@ export default function AdminDashboard() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Fetch dashboard data
-  useEffect(() => {
-    const fetchDashboardData = async (isPoll = false) => {
-      try {
-        if (!isPoll) setLoading(true);
-        else setIsRefreshing(true);
-        setError(null);
+  // Fetch dashboard data function (defined before useEffect that uses it)
+  const fetchDashboardData = async (isPoll = false) => {
+    try {
+      if (!isPoll) setLoading(true);
+      else setIsRefreshing(true);
+      setError(null);
 
         // Fetch all data in parallel
         // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
@@ -466,16 +479,54 @@ export default function AdminDashboard() {
       }
     };
 
-    // Initial fetch
-    fetchDashboardData();
+  // CRITICAL FIX: Check API health before fetching data
+  useEffect(() => {
+    const initDashboard = async () => {
+      // First check API health
+      const health = await checkAPIHealth("/api/health", 5000);
+      
+      // Treat 401/403 as healthy (server is up, just needs auth)
+      const isHealthy = health.healthy || health.status === 401 || health.status === 403;
+      
+      if (!isHealthy) {
+        console.error("[Dashboard] Backend health check failed:", health.error);
+        setApiStatus('unhealthy');
+        setShowBackendError(true);
+        setLoading(false);
+        
+        // Run diagnostics to provide more info
+        setIsDiagnosing(true);
+        try {
+          const { diagnoseAPIIssues } = await import("@/lib/api-health");
+          const diag = await diagnoseAPIIssues();
+          setDiagnostics(diag);
+        } catch (e) {
+          console.error("[Dashboard] Diagnostics failed:", e);
+        } finally {
+          setIsDiagnosing(false);
+        }
+        return;
+      }
+      
+      setApiStatus('healthy');
+      setShowBackendError(false);
+      await fetchDashboardData();
+    };
+    
+    initDashboard();
+  }, []);
 
+  // Polling effect for data refresh
+  useEffect(() => {
+    if (apiStatus !== 'healthy') return;
+    
     // Set up polling every 60 seconds
     const pollInterval = setInterval(() => {
       fetchDashboardData(true);
     }, 60000);
 
     return () => clearInterval(pollInterval);
-  }, []);
+  }, [apiStatus]);
 
   // Handle creating exam from topic
   const handleCreateExamFromTopic = async (topic: any) => {
@@ -871,18 +922,22 @@ export default function AdminDashboard() {
     );
   };
 
-  if (loading && !dashboardData) {
+  // CRITICAL FIX: Show backend down error if API is unavailable
+  if (showBackendError) {
     return (
-      <div className="flex h-[60vh] items-center justify-center p-8">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <Loader2 className="h-10 w-10 animate-spin text-primary" />
-          <div className="space-y-1">
-            <h3 className="text-lg font-semibold">Synchronizing Dashboard</h3>
-            <p className="text-sm text-slate-500">Fetching latest metrics and student activity...</p>
-          </div>
-        </div>
-      </div>
+      <BackendDownError 
+        onRetry={() => window.location.reload()}
+        onGoHome={() => router.push("/")}
+        error={error || undefined}
+        isDiagnosing={isDiagnosing}
+        diagnostics={diagnostics || undefined}
+      />
     );
+  }
+
+  // CRITICAL FIX: Show skeleton loader while checking API health or loading data
+  if (apiStatus === 'checking' || (loading && !dashboardData)) {
+    return <DashboardSkeleton />;
   }
 
   // Check if we have data issues to show warning
@@ -1735,5 +1790,14 @@ export default function AdminDashboard() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// CRITICAL FIX: Wrap dashboard with ErrorBoundary to prevent complete UI crash
+export default function AdminDashboardWithErrorBoundary() {
+  return (
+    <DashboardErrorBoundary>
+      <AdminDashboard />
+    </DashboardErrorBoundary>
   );
 }

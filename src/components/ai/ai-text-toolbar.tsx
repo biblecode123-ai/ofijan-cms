@@ -96,6 +96,7 @@ export function AITextToolbar({
 
   // Adjust position if toolbar goes off-screen
   const adjustedPosition = React.useMemo(() => {
+    if (typeof window === 'undefined') return position;
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     const toolbarWidth = 280; // Approximate width
