@@ -1,12 +1,25 @@
 // API Service for Ofijan CMS Backend
-// Using Next.js proxy to avoid CORS issues
-// All API calls go through /api/ which is rewritten to the backend
-// Falls back to direct URL if proxy fails
+// Supports both proxy (for SSR/SEO) and direct API calls (for client-side)
 
-const PROXY_API_URL = "/api";
-const BACKEND_API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "http://127.0.0.1:8000/api";
-const FALLBACK_DIRECT_URL = "http://127.0.0.1:8000/api";
-const API_URL = PROXY_API_URL;
+// Determine if we're running on the server or client
+const isServer = typeof window === 'undefined';
+
+// API URL Configuration
+// For client-side: Use direct API calls to avoid proxy issues
+// For server-side: Can use proxy or direct
+const DIRECT_API_URL = process.env.NEXT_PUBLIC_API_URL || 
+                       process.env.API_URL || 
+                       'https://ofijan.barakaagroplc.com/api';
+
+// Proxy URL (only used for specific server-side scenarios)
+const PROXY_API_URL = '/api';
+
+// Use direct API URL for client-side to avoid 502 proxy errors
+const API_URL = isServer ? (process.env.API_URL || DIRECT_API_URL) : DIRECT_API_URL;
+
+// Maximum retry attempts for failed requests
+const MAX_RETRIES = 2;
+const RETRY_DELAY = 1000; // ms
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {
@@ -72,158 +85,240 @@ const CACHE_PRESETS = {
 };
 
 /**
- * Helper function for making cached API requests
- * @param endpoint - API endpoint
- * @param options - Request options
- * @param cacheMode - Cache preset to use ('static', 'semiStatic', 'dynamic', 'userSpecific')
+ * Sanitize error messages to prevent binary/base64 data from being displayed
+ */
+const sanitizeErrorMessage = (msg: any): string => {
+  if (!msg) return '';
+  const str = typeof msg === 'object' ? JSON.stringify(msg) : String(msg);
+  return str
+    .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
+    .replace(/[a-f0-9]{40,}/gi, '[DATA]')
+    .replace(/0x[0-9a-f]+/gi, '[BIN]')
+    .slice(0, 500);
+};
+
+/**
+ * Handle authentication errors (401) - clear token and redirect
+ */
+const handleAuthError = () => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    if (!window.location.pathname.includes("/login")) {
+      window.location.href = "/login?redirect=" + encodeURIComponent(window.location.pathname);
+    }
+  }
+};
+
+/**
+ * Delay function for retries
+ */
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Production-ready API fetch function with retry logic and comprehensive error handling
+ * @param endpoint - API endpoint (e.g., /users, /admin/dashboard)
+ * @param options - Fetch options
+ * @param cacheMode - Cache preset for Next.js
+ * @param retryCount - Current retry attempt (internal use)
  */
 async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
-  cacheMode?: keyof typeof CACHE_PRESETS
+  cacheMode?: keyof typeof CACHE_PRESETS,
+  retryCount: number = 0
 ): Promise<T> {
   const token = getToken();
-  // Use proxy URL - it will forward to Laravel backend
   const fullUrl = `${API_URL}${endpoint}`;
 
-  // Helper to extract cookie value
-  let xsrfToken = null;
-  if (typeof document !== 'undefined') {
-    const value = `; ${document.cookie}`;
-    const parts = value.split(`; XSRF-TOKEN=`);
-    if (parts.length === 2) {
-      const token = parts.pop()?.split(';').shift();
-      if (token) xsrfToken = decodeURIComponent(token);
-    }
-  }
-
+  // Build headers
   const headers: HeadersInit = {
     "Content-Type": "application/json",
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
-    ...(xsrfToken ? { "X-XSRF-TOKEN": xsrfToken } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
-  // Get cache options based on mode
+  // Get cache options
   const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
 
-  let response;
+  let response: Response;
+
   try {
     response = await fetch(fullUrl, {
       ...options,
       headers,
       credentials: 'include',
-      // Add Next.js-specific caching options
-      next: {
+      mode: 'cors',
+      next: cacheMode ? {
         revalidate: cacheOptions.revalidate,
-      },
+      } : undefined,
     });
   } catch (networkError: any) {
-    // Network error (no connection, CORS, etc.)
-    throw new Error(`Unable to connect to API server. Please verify the server is running and accessible.`);
+    // Network error - could be CORS, no connection, or server down
+    console.error(`[API] Network error for ${endpoint}:`, networkError);
+
+    // Retry on network errors (up to MAX_RETRIES)
+    if (retryCount < MAX_RETRIES) {
+      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+      await delay(RETRY_DELAY * (retryCount + 1));
+      return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+    }
+
+    // Final failure - provide helpful error message
+    throw new Error(
+      `Network error: Unable to connect to API server. ` +
+      `Please check your internet connection and verify the server is accessible at ${DIRECT_API_URL}.`
+    );
   }
 
+  // Handle HTTP errors
   if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    // Sanitize error messages to prevent binary/base64 data from being displayed
-    const sanitizeErrorMessage = (msg: any): string => {
-      if (!msg) return '';
-      const str = typeof msg === 'object' ? JSON.stringify(msg) : String(msg);
-      // Remove base64-like strings (long alphanumeric with +/= characters)
-      return str
-        .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
-        // Remove long hex strings
-        .replace(/[a-f0-9]{40,}/gi, '[DATA]')
-        // Remove SQL binary indicators
-        .replace(/0x[0-9a-f]+/gi, '[BIN]')
-        // Limit length
-        .slice(0, 500);
-    };
+    // Parse error response
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch (e) {
+      // If JSON parsing fails, use status text
+      errorData = { message: response.statusText };
+    }
 
-    // Provide more detailed error message based on status code
-    let errorMessage: string;
+    // Handle specific status codes
+    switch (response.status) {
+      case 401:
+        handleAuthError();
+        throw new Error(errorData.message || "Authentication required. Please log in again.");
 
-    if (response.status === 401) {
-      // Unauthorized - token might be missing or invalid
-      errorMessage = "Authentication required. Please log in again.";
-      // Clear invalid token and redirect to login
-      if (typeof window !== "undefined") {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        // Only redirect if not already on login page to avoid infinite loops
-        if (!window.location.pathname.includes("/login")) {
-          window.location.href = "/login";
+      case 403:
+        throw new Error(errorData.message || "You don't have permission to access this resource.");
+
+      case 404:
+        throw new Error(errorData.message || `Resource not found: ${endpoint}`);
+
+      case 422:
+        // Validation errors
+        if (errorData.errors) {
+          const validationMessages = Object.entries(errorData.errors)
+            .map(([field, messages]: [string, any]) => 
+              `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
+            )
+            .join(' | ');
+          throw new Error(`Validation failed: ${validationMessages}`);
         }
-      }
-    } else if (response.status === 403) {
-      errorMessage = "You don't have permission to access this resource.";
-    } else if (response.status === 404) {
-      errorMessage = "Resource not found. Please check if the API endpoint exists.";
-    } else if (response.status >= 500) {
-      if (error && (error.error || error.message)) {
-        const rawError = error.error || error.message;
-        const detail = sanitizeErrorMessage(rawError);
-        errorMessage = detail ? `Server error (${response.status}): ${detail}` : `Server error (${response.status}). Please try again later.`;
-      } else {
-        errorMessage = `Server error (${response.status}): ${response.statusText}. The API server is experiencing issues.`;
-      }
-    } else {
-      if (response.status === 422 && error && error.errors) {
-        // Handle Laravel validation errors specifically
-        const validationMessages = Object.entries(error.errors)
-          .map(([field, messages]: [string, any]) => `${field}: ${Array.isArray(messages) ? messages.join(', ') : sanitizeErrorMessage(messages)}`)
-          .join(' | ');
-        errorMessage = `Validation failed: ${validationMessages}`;
-      } else {
-        errorMessage = sanitizeErrorMessage(error.message || error.error) || `API Error: ${response.status} ${response.statusText}`;
-      }
-    }
+        throw new Error(errorData.message || "Validation failed");
 
-    throw new Error(errorMessage);
+      case 502:
+      case 503:
+      case 504:
+        // Gateway errors - retry
+        if (retryCount < MAX_RETRIES) {
+          console.log(`[API] Gateway error ${response.status}, retrying ${endpoint}...`);
+          await delay(RETRY_DELAY * (retryCount + 1));
+          return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+        }
+        throw new Error(
+          `Server error (${response.status}): The API server is temporarily unavailable. Please try again later.`
+        );
+
+      default:
+        // 500+ errors and others
+        if (response.status >= 500) {
+          const detail = sanitizeErrorMessage(errorData.error || errorData.message);
+          throw new Error(
+            detail 
+              ? `Server error (${response.status}): ${detail}` 
+              : `Server error (${response.status}). Please try again later.`
+          );
+        }
+        
+        // Client errors (400-499) excluding those handled above
+        throw new Error(
+          sanitizeErrorMessage(errorData.message || errorData.error) || 
+          `Request failed (${response.status}): ${response.statusText}`
+        );
+    }
   }
 
-  const data = await response.json();
-  
-  // Handle API responses that wrap data in a 'data' property
-  // Laravel APIs typically wrap collections in { data: [...] }
-  // Special handling for pagination: if it has current_page and data is an array, it's a paginator
-  // We want to return the whole paginator object so we don't lose the metadata
-  if (data && data.data) {
+  // Parse successful response
+  let data: any;
+  try {
+    data = await response.json();
+  } catch (e) {
+    // If JSON parsing fails, return empty object
+    console.warn(`[API] Non-JSON response from ${endpoint}`);
+    return {} as T;
+  }
+
+  // Handle Laravel API response format
+  // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
+  if (data && data.data !== undefined) {
+    // If it's a paginated response (has current_page), return the full object
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
-      return data;
+      return data as T;
     }
-    return data.data;
+    // Otherwise return just the data property
+    return data.data as T;
   }
-  return data;
+
+  return data as T;
 }
 
 /**
- * Fetch all pages of a paginated endpoint.
+ * Fetch all pages of a paginated endpoint with retry logic.
  * The backend ignores per_page param, so we must fetch each page sequentially.
  * Returns a flat array of all items across all pages.
  */
 async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
   const token = getToken();
-  const fullUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=1`;
   
-  const headers: HeadersInit = {
-    "Content-Type": "application/json",
-    "Accept": "application/json",
-    "X-Requested-With": "XMLHttpRequest",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  const fetchPage = async (pageNum: number, retryCount: number = 0): Promise<any> => {
+    const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${pageNum}`;
+    
+    const headers: HeadersInit = {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Requested-With": "XMLHttpRequest",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    try {
+      const response = await fetch(pageUrl, { 
+        headers, 
+        credentials: 'include',
+        mode: 'cors'
+      });
+
+      if (!response.ok) {
+        // Handle 502/503/504 with retry
+        if ([502, 503, 504].includes(response.status) && retryCount < MAX_RETRIES) {
+          await delay(RETRY_DELAY * (retryCount + 1));
+          return fetchPage(pageNum, retryCount + 1);
+        }
+        
+        // For 401, handle auth error
+        if (response.status === 401) {
+          handleAuthError();
+        }
+        
+        throw new Error(`Failed to fetch page ${pageNum}: ${response.status}`);
+      }
+
+      return await response.json();
+    } catch (error: any) {
+      // Retry on network errors
+      if (retryCount < MAX_RETRIES) {
+        await delay(RETRY_DELAY * (retryCount + 1));
+        return fetchPage(pageNum, retryCount + 1);
+      }
+      throw error;
+    }
   };
 
   try {
-    const firstResponse = await fetch(fullUrl, { headers, credentials: 'include' });
-    if (!firstResponse.ok) {
-      const errorMsg = `Failed to fetch ${endpoint}: ${firstResponse.status} ${firstResponse.statusText}`;
-      throw new Error(errorMsg);
-    }
-    const firstData = await firstResponse.json();
+    const firstData = await fetchPage(1);
     
-    // Check if response is paginated (has meta.last_page or current_page)
+    // Check if response is paginated
     const isPaginated = (firstData.meta && firstData.meta.last_page) || 
                         (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined');
     
@@ -240,24 +335,21 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     
     // Fetch remaining pages with error handling
     for (let page = 2; page <= lastPage; page++) {
-      const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${page}`;
       try {
-        const pageResponse = await fetch(pageUrl, { headers, credentials: 'include' });
-        if (!pageResponse.ok) {
-            continue; // Skip failed pages instead of stopping
-        }
-        const pageData = await pageResponse.json();
+        const pageData = await fetchPage(page);
         const items = pageData.data || pageData;
         if (Array.isArray(items)) {
           allItems.push(...items);
         }
       } catch (e) {
-        // Silently skip failed pages
+        console.warn(`[API] Failed to fetch page ${page}, continuing...`);
+        // Continue with other pages instead of failing entirely
       }
     }
 
     return allItems;
   } catch (error) {
+    console.error(`[API] Failed to fetch all pages for ${endpoint}:`, error);
     throw error;
   }
 }
@@ -286,28 +378,60 @@ export interface AuthResponse {
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    const response = await fetch(`${API_URL}/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "X-Requested-With": "XMLHttpRequest"
-      },
-      credentials: 'include',
-      body: JSON.stringify(credentials),
-    });
+    try {
+      const response = await fetch(`${API_URL}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        credentials: 'include',
+        mode: 'cors',
+        body: JSON.stringify(credentials),
+      });
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Login failed");
+      if (!response.ok) {
+        let errorData: any = {};
+        try {
+          errorData = await response.json();
+        } catch (e) {
+          errorData = { message: response.statusText };
+        }
+
+        // Handle specific error codes
+        if (response.status === 401) {
+          throw new Error(errorData.message || "Invalid email or password");
+        }
+        if (response.status === 422 && errorData.errors) {
+          const validationErrors = Object.values(errorData.errors).flat().join(', ');
+          throw new Error(`Validation error: ${validationErrors}`);
+        }
+        if (response.status >= 500) {
+          throw new Error("Server error. Please try again later.");
+        }
+        
+        throw new Error(errorData.message || "Login failed");
+      }
+
+      const data = await response.json();
+      // API returns { success, message, data: { user, token } }
+      const token = data.data?.token || data.token;
+      const userData = data.data?.user || data.user;
+      
+      if (!token) {
+        throw new Error("No token received from server");
+      }
+      
+      setToken(token);
+      return { user: userData, token };
+    } catch (error: any) {
+      // Re-throw network errors with helpful message
+      if (error.message?.includes('fetch') || error.message?.includes('network')) {
+        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
+      }
+      throw error;
     }
-
-    const data = await response.json();
-    // API returns { success, message, data: { user, token } }
-    const token = data.data?.token || data.token;
-    const userData = data.data?.user || data.user;
-    setToken(token);
-    return { user: userData, token };
   },
 
   logout: async () => {
@@ -324,6 +448,8 @@ export const authApi = {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
+        credentials: 'include',
+        mode: 'cors',
       });
 
       // Handle 401 gracefully - token is already invalid/expired
@@ -331,8 +457,9 @@ export const authApi = {
         removeToken();
         return;
       }
-    } catch {
+    } catch (error) {
       // Network error - just clean up locally
+      console.warn('[Auth] Logout request failed, cleaning up locally');
     } finally {
       removeToken();
     }
@@ -343,23 +470,50 @@ export const authApi = {
   },
 
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
-    const response = await fetch(`${API_URL}/register`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
+    try {
+      const response = await fetch(`${API_URL}/register`, {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+        },
+        credentials: 'include',
+        mode: 'cors',
+        body: JSON.stringify(data),
+      });
 
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Registration failed");
+      if (!response.ok) {
+        let errorData: any = {};
+        try {
+          errorData = await response.json();
+        } catch (e) {
+          errorData = { message: response.statusText };
+        }
+
+        if (response.status === 422 && errorData.errors) {
+          const validationErrors = Object.values(errorData.errors).flat().join(', ');
+          throw new Error(`Validation error: ${validationErrors}`);
+        }
+        
+        throw new Error(errorData.message || "Registration failed");
+      }
+
+      const result = await response.json();
+      // API returns { success, message, data: { user, token } }
+      const token = result.data?.token || result.token;
+      const userData = result.data?.user || result.user;
+      
+      if (token) {
+        setToken(token);
+      }
+      
+      return { user: userData, token };
+    } catch (error: any) {
+      if (error.message?.includes('fetch') || error.message?.includes('network')) {
+        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
+      }
+      throw error;
     }
-
-    const result = await response.json();
-    // API returns { success, message, data: { user, token } }
-    const token = result.data?.token || result.token;
-    const userData = result.data?.user || result.user;
-    setToken(token);
-    return { user: userData, token };
   },
 
   verifyEmail: async (token: string) => {
