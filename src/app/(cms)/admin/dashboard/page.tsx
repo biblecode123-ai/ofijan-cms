@@ -306,35 +306,37 @@ function AdminDashboard() {
       else setIsRefreshing(true);
       setError(null);
 
-        // Fetch all data in parallel
-        // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = await Promise.allSettled([
-          adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })),
-          adminApi.getStats().then((data) => ({ data, source: 'stats' })),
-          adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
-          studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
-          userApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || data?.data?.length || 0, 'users'); return { data, source: 'users' }})
-            .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
-          examApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || data?.data?.length || 0, 'exams'); return { data, source: 'exams' }})
-            .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
-          categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
-          adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
-          adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
-        ]).then(results => {
-          // Filter out rejected promises and extract data
-          return results.map((result, index) => {
-            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions'];
-            if (result.status === 'fulfilled') {
-              return result.value.data;
-            } else {
-              return index === 3 ? [] : null; // activity returns [], others return null
-            }
-          });
-        });
+      const results = await Promise.allSettled([
+        adminApi.getDashboard(),
+        adminApi.getStats(),
+        adminApi.getDetailedAnalytics(),
+        studentActivityLogApi.getRecent(10).catch(() => []),
+        userApi.getAllNoPagination().catch(() => []),
+        examApi.getAllNoPagination().catch(() => []),
+        categoryApi.getAll().catch(() => []),
+        adminApi.getAllPayments().catch(() => []),
+        adminApi.getAllSubscriptions().catch(() => []),
+      ]);
 
-        // Fetch revenue and premium users data
+      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData] = results.map((result, index) => {
+        if (result.status === 'fulfilled') {
+          return result.value;
+        }
+        console.error(`[Dashboard] API ${index} failed:`, result.reason);
+        return index === 3 ? [] : null;
+      });
+
+      console.log('[Dashboard] Raw API responses:', {
+        dashboard: !!dashboard,
+        stats: !!stats,
+        detailed: !!detailed,
+        activityData: activityData?.length,
+        usersData: usersData?.length || usersData?.data?.length,
+        examsData: examsData?.length || examsData?.data?.length,
+        categoriesData: categoriesData?.length || categoriesData?.data?.length,
+      });
+
+      // Fetch revenue and premium users data
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
           adminApi.getRevenue().catch(() => null),
           adminApi.getPremiumUsers({ limit: 100 }).catch(() => null),
@@ -419,7 +421,7 @@ function AdminDashboard() {
         setDashboardData(getData(dashboard));
         if (stats) setStatsData(getData(stats));
         if (detailed) setDetailedAnalytics(getData(detailed));
-        setRecentActivity((activityData || []) as any);
+        setRecentActivity(activityData);
         
         const usersArr = extractArray(usersData);
         const examsArr = extractArray(examsData);
@@ -427,7 +429,6 @@ function AdminDashboard() {
         const questionsArr = extractArray(questionsData);
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
-        
         
         setUsers(usersArr);
         setAllUsers(usersArr);

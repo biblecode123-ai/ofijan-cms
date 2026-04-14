@@ -195,7 +195,7 @@ export default function AdminTopicsPage() {
   const [refreshInterval, setRefreshInterval] = useState<NodeJS.Timeout | null>(null);
 
   const filteredTopics = useMemo(() => {
-    let result = allTopics;
+    let result = Array.isArray(allTopics) ? allTopics : [];
     if (selectedCategory !== null) {
       result = result.filter(t => t.category_id === selectedCategory);
     }
