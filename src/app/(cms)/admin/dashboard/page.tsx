@@ -335,15 +335,15 @@ function AdminDashboard() {
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
-            if (result.status === 'fulfilled') {
+            if (result.status === 'fulfilled' && result.value) {
               // For subscriptions, extract the actual data from the wrapper
               if (index === 8) { // subscriptions index
-                const wrapper = result.value.data;
+                const wrapper = result.value?.data;
                 if (wrapper && wrapper.data) return wrapper.data;
                 if (wrapper && Array.isArray(wrapper)) return wrapper;
                 return wrapper || [];
               }
-              return result.value.data;
+              return result.value?.data ?? null;
             } else {
               return index === 3 ? [] : null; // activity returns [], others return null
             }
