@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
 import { templateApi, type Template } from "@/lib/api";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -28,20 +31,24 @@ import {
 } from "recharts";
 
 export default function TemplateStatsPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadTemplates();
-  }, []);
+    if (isAuthenticated) {
+      loadTemplates();
+    }
+  }, [isAuthenticated]);
 
   const loadTemplates = async () => {
     try {
       setLoading(true);
       const data = await templateApi.getAll();
       setTemplates(data);
-    } catch (error) {
-      console.error("Failed to load templates");
+    } catch (error: any) {
+      console.error("[Stats] Error loading templates:", error);
     } finally {
       setLoading(false);
     }
@@ -78,10 +85,36 @@ export default function TemplateStatsPage() {
     { name: "Free", value: stats.free, color: "#10b981" },
   ], [stats]);
 
+  // Auth loading
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Checking authentication...</span>
+      </div>
+    );
+  }
+
+  // Not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96">
+        <div className="p-4 bg-amber-100 rounded-full mb-4">
+          <BarChart3 className="h-8 w-8 text-amber-600" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Authentication Required</h2>
+        <p className="text-slate-500 mt-2 mb-4">Please log in to view analytics.</p>
+        <Button onClick={() => router.push("/login")}>Go to Login</Button>
+      </div>
+    );
+  }
+
+  // Loading
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Loading stats...</span>
       </div>
     );
   }

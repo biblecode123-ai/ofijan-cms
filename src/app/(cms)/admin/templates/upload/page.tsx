@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
 import { templateApi, templateCategoryApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import {
 
 export default function UploadTemplatePage() {
   const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   
@@ -36,10 +38,12 @@ export default function UploadTemplatePage() {
   const [previewImages, setPreviewImages] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
 
-  // Load categories on mount
-  React.useEffect(() => {
-    loadCategories();
-  }, []);
+  // Load categories on mount (only if authenticated)
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadCategories();
+    }
+  }, [isAuthenticated]);
 
   const loadCategories = async () => {
     try {
@@ -156,6 +160,30 @@ export default function UploadTemplatePage() {
       setIsLoading(false);
     }
   };
+
+  // Auth loading
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Checking authentication...</span>
+      </div>
+    );
+  }
+
+  // Not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96">
+        <div className="p-4 bg-amber-100 rounded-full mb-4">
+          <FileText className="h-8 w-8 text-amber-600" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Authentication Required</h2>
+        <p className="text-slate-500 mt-2 mb-4">Please log in to upload templates.</p>
+        <Button onClick={() => router.push("/login")}>Go to Login</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

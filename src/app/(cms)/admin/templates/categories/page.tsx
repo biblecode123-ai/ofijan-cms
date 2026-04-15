@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
 import { templateCategoryApi, type TemplateCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +28,8 @@ import { toast } from "sonner";
 import { Plus, Edit2, Trash2, Loader2, Folder, Search } from "lucide-react";
 
 export default function TemplateCategoriesPage() {
+  const router = useRouter();
+  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [categories, setCategories] = useState<TemplateCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,15 +49,18 @@ export default function TemplateCategoriesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    loadCategories();
-  }, []);
+    if (isAuthenticated) {
+      loadCategories();
+    }
+  }, [isAuthenticated]);
 
   const loadCategories = async () => {
     try {
       setLoading(true);
       const data = await templateCategoryApi.getAll();
       setCategories(data);
-    } catch (error) {
+    } catch (error: any) {
+      console.error("[Categories] Error:", error);
       toast.error("Failed to load categories");
     } finally {
       setLoading(false);
@@ -136,10 +143,36 @@ export default function TemplateCategoriesPage() {
     setIsDeleteDialogOpen(true);
   };
 
+  // Auth loading
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Checking authentication...</span>
+      </div>
+    );
+  }
+
+  // Not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96">
+        <div className="p-4 bg-amber-100 rounded-full mb-4">
+          <Folder className="h-8 w-8 text-amber-600" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Authentication Required</h2>
+        <p className="text-slate-500 mt-2 mb-4">Please log in to manage categories.</p>
+        <Button onClick={() => router.push("/login")}>Go to Login</Button>
+      </div>
+    );
+  }
+
+  // Loading
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Loading categories...</span>
       </div>
     );
   }

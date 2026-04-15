@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/auth-store";
 import { templateApi, templateCategoryApi, type Template, type TemplateCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -53,9 +54,11 @@ import {
 
 export default function TemplatesManagementPage() {
   const router = useRouter();
+  const { user, isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [templates, setTemplates] = useState<Template[]>([]);
   const [categories, setCategories] = useState<TemplateCategory[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "all">("all");
   const [typeFilter, setTypeFilter] = useState<"all" | "premium" | "free">("all");
@@ -76,20 +79,28 @@ export default function TemplatesManagementPage() {
 
   // Fetch data
   useEffect(() => {
-    fetchData();
-  }, []);
+    if (isAuthenticated) {
+      fetchData();
+    }
+  }, [isAuthenticated]);
 
   const fetchData = async () => {
     try {
       setLoading(true);
+      setError(null);
       const [templatesData, categoriesData] = await Promise.all([
         templateApi.getAll(),
         templateCategoryApi.getAll(),
       ]);
       setTemplates(templatesData);
       setCategories(categoriesData);
-    } catch (error) {
-      toast.error("Failed to load templates");
+    } catch (error: any) {
+      console.error("[Templates] Error loading data:", error);
+      if (error.message?.includes("Authentication")) {
+        setError("Authentication required. Please log in.");
+      } else {
+        setError("Failed to load templates. Please try again.");
+      }
     } finally {
       setLoading(false);
     }
@@ -166,10 +177,55 @@ export default function TemplatesManagementPage() {
     };
   }, [templates]);
 
+  // Auth loading state
+  if (authLoading) {
+    return (
+      <div className="flex items-center justify-center h-96">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Checking authentication...</span>
+      </div>
+    );
+  }
+
+  // Not authenticated
+  if (!isAuthenticated) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96">
+        <div className="p-4 bg-amber-100 rounded-full mb-4">
+          <Crown className="h-8 w-8 text-amber-600" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Authentication Required</h2>
+        <p className="text-slate-500 mt-2 mb-4">Please log in to view and manage templates.</p>
+        <Button onClick={() => router.push("/login")}>Go to Login</Button>
+      </div>
+    );
+  }
+
+  // Loading data
   if (loading) {
     return (
       <div className="flex items-center justify-center h-96">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        <span className="ml-2 text-slate-500">Loading templates...</span>
+      </div>
+    );
+  }
+
+  // Error state
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center h-96">
+        <div className="p-4 bg-red-100 rounded-full mb-4">
+          <Trash2 className="h-8 w-8 text-red-600" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Error</h2>
+        <p className="text-slate-500 mt-2 mb-4">{error}</p>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => router.push("/admin/dashboard")}>
+            Go to Dashboard
+          </Button>
+          <Button onClick={fetchData}>Retry</Button>
+        </div>
       </div>
     );
   }
