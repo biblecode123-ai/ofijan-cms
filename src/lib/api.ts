@@ -698,7 +698,18 @@ export const userApi = {
     const query = searchParams.toString();
     return fetchApi<any>(`/users${query ? `?${query}` : ""}`);
   },
-  getAllNoPagination: () => fetchAllPages<User>("/users"),
+  getAllNoPagination: async (): Promise<User[]> => {
+    try {
+      const response = await fetchApi<any>("/users?per_page=500");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] getAllNoPagination error:", error);
+      return [];
+    }
+  },
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: (data: Partial<User> & { password: string }) =>
     fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) }),
@@ -894,7 +905,18 @@ export interface TopicGroupedWithStats {
 
 export const topicApi = {
   getAll: () => fetchApi<Topic[]>("/topics"),
-  getAllNoPagination: () => fetchAllPages<Topic>("/topics"),
+  getAllNoPagination: async (): Promise<Topic[]> => {
+    try {
+      const response = await fetchApi<any>("/topics?per_page=500");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] getAllNoPagination error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
   create: (data: Partial<Topic>) =>
     fetchApi<Topic>("/admin/topics", { method: "POST", body: JSON.stringify(data) }),
@@ -1141,7 +1163,18 @@ export interface ExamStartResponse {
 export const examApi = {
   // ============ BASIC CRUD ============
   getAll: () => fetchApi<Exam[]>("/exams"),
-  getAllNoPagination: () => fetchAllPages<Exam>("/exams"),
+  getAllNoPagination: async (): Promise<Exam[]> => {
+    try {
+      const response = await fetchApi<any>("/exams?per_page=500");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] getAllNoPagination error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
   create: (data: Partial<Exam>) =>
     fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),

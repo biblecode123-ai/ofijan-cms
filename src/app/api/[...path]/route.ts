@@ -106,6 +106,11 @@ function sanitizeRequestData(data: any): any {
     return data;
   }
   
+  // CRITICAL: Preserve arrays — Object.entries converts arrays to plain objects
+  if (Array.isArray(data)) {
+    return data.map(item => sanitizeRequestData(item));
+  }
+  
   const sanitized: any = {};
   for (const [key, value] of Object.entries(data)) {
     if (typeof value === 'string') {
@@ -329,7 +334,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
 
   // Forward to appropriate backend - endpoints are under /api
-  const url = `${backendUrl}/api/${pathString}`;
+  // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
+  const queryString = request.nextUrl.search; // includes '?' prefix
+  const url = `${backendUrl}/api/${pathString}${queryString}`;
   
   // Get the request body for POST/PUT/DELETE
   let body = null;
