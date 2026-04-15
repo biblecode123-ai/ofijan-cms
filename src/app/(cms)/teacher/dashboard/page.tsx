@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,6 +55,7 @@ interface DashboardStats {
 }
 
 export default function TeacherDashboard() {
+    const router = useRouter();
     const [stats, setStats] = useState<DashboardStats>({
         total_exams: 0,
         total_questions: 0,
@@ -799,7 +801,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                     </div>
                     <div style={{ display: 'flex', gap: 10 }}>
                         <Button
-                            onClick={() => window.location.href = "/teacher/exams/create"}
+                            onClick={() => router.push("/teacher/exams/create")}
                             style={{
                                 background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
                                 border: 'none', borderRadius: 12, fontWeight: 600,
@@ -921,7 +923,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => window.location.href = "/teacher/exams"}
+                            onClick={() => router.push("/teacher/exams")}
                             style={{ borderRadius: 10, fontSize: 13, fontWeight: 600, borderColor: '#e2e8f0' }}
                         >
                             View All
@@ -1003,7 +1005,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                onClick={() => window.location.href = `/teacher/exams/${exam.id}`}
+                                                onClick={() => router.push(`/teacher/exams/${exam.id}`)}
                                                 style={{ borderRadius: 8, fontSize: 12, fontWeight: 600, borderColor: '#e2e8f0', padding: '4px 12px' }}
                                             >
                                                 View
@@ -1024,7 +1026,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                                 <p style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>No exams yet</p>
                                 <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 20 }}>Create your first exam to start building questions</p>
                                 <Button
-                                    onClick={() => window.location.href = "/teacher/exams/create"}
+                                    onClick={() => router.push("/teacher/exams/create")}
                                     style={{
                                         background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
                                         border: 'none', borderRadius: 12, fontWeight: 600,
@@ -1046,7 +1048,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                 }}>
                     <Button
                         variant="outline"
-                        onClick={() => window.location.href = "/teacher/exams"}
+                        onClick={() => router.push("/teacher/exams")}
                         style={{
                             borderRadius: 12, fontWeight: 600, fontSize: 13,
                             borderColor: '#e2e8f0', background: 'white',
@@ -1061,7 +1063,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                     </Button>
                     <Button
                         variant="outline"
-                        onClick={() => window.location.href = "/teacher/questions"}
+                        onClick={() => router.push("/teacher/questions")}
                         disabled={stats.total_exams === 0}
                         style={{
                             borderRadius: 12, fontWeight: 600, fontSize: 13,

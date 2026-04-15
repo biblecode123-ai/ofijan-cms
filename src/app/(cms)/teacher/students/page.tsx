@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +31,7 @@ interface Student {
 }
 
 export default function TeacherStudentsPage() {
+    const router = useRouter();
     const [loading, setLoading] = useState(true);
     const [students, setStudents] = useState<Student[]>([]);
     const [searchQuery, setSearchQuery] = useState("");
@@ -284,7 +286,7 @@ export default function TeacherStudentsPage() {
                                                         variant="ghost"
                                                         size="icon"
                                                         className="h-8 w-8 text-slate-400 hover:text-[#4F46E5]"
-                                                        onClick={() => (window.location.href = `/teacher/students/${student.id}`)}
+                                                        onClick={() => router.push(`/teacher/students/${student.id}`)}
                                                     >
                                                         <BarChart className="h-4 w-4" />
                                                     </Button>

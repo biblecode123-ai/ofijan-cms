@@ -860,7 +860,19 @@ function AdminDashboard() {
   if (showBackendError) {
     return (
       <BackendDownError 
-        onRetry={() => window.location.reload()}
+        onRetry={async () => {
+          setShowBackendError(false);
+          setApiStatus('checking');
+          const health = await checkAPIHealth("/api/health", 5000);
+          const isHealthy = health.healthy || health.status === 401 || health.status === 403;
+          if (!isHealthy) {
+            setApiStatus('unhealthy');
+            setShowBackendError(true);
+          } else {
+            setApiStatus('healthy');
+            await fetchDashboardData();
+          }
+        }}
         onGoHome={() => router.push("/")}
         error={error || undefined}
         isDiagnosing={isDiagnosing}

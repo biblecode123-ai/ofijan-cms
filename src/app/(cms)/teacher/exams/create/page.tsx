@@ -303,8 +303,8 @@ export default function TeacherCreateExamPage() {
 
               <div className="pt-4">
                 <Button 
+                    type="submit"
                     className="w-full h-14 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xl shadow-indigo-500/25 border-none font-bold text-lg hover:scale-[1.02] transition-transform"
-                    onClick={handleSubmit}
                     disabled={loading}
                 >
                     {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
