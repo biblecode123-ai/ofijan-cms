@@ -1585,10 +1585,13 @@ function AdminDashboard() {
                 </TableHeader>
                 <TableBody>
                   {premiumUsers.slice(0, 10).map((user: any) => {
-                    // Find the full plan details
-                    const planDetails = subscriptionPlans.find((p: any) => 
-                      p.id === user.subscription_plan_id || p.id === user.plan_id
-                    );
+                    // Backend returns nested subscription object
+                    const subscription = user.subscription || {};
+                    const planName = subscription.plan_name || 'Premium';
+                    const amountPaid = subscription.amount_paid || '0.00';
+                    const billingCycle = subscription.billing_cycle || 'Monthly';
+                    const status = subscription.status || 'active';
+                    const expiryDate = subscription.expiry_date;
                     
                     return (
                       <TableRow key={user.id} className="hover:bg-slate-50">
@@ -1606,35 +1609,31 @@ function AdminDashboard() {
                         <TableCell>
                           <div className="space-y-1">
                             <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
-                              {user.plan_name || planDetails?.name || 'Premium'}
+                              {planName}
                             </Badge>
-                            {planDetails && (
-                              <p className="text-xs text-slate-500">
-                                ${planDetails.price}/{planDetails.billing_cycle || 'month'}
-                              </p>
-                            )}
+                            <p className="text-xs text-slate-500">
+                              ${amountPaid}/{billingCycle.toLowerCase()}
+                            </p>
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-semibold text-slate-700">
-                          ${user.amount_paid?.toLocaleString() || 0}
+                          ${parseFloat(amountPaid).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
                         </TableCell>
                         <TableCell className="text-sm text-slate-600">
-                          {planDetails?.billing_cycle === 'yearly' ? 'Annual' : 
-                           planDetails?.billing_cycle === 'monthly' ? 'Monthly' : 
-                           user.billing_cycle || 'Monthly'}
+                          {billingCycle === 'Yearly' || billingCycle === 'yearly' ? 'Annual' : 
+                           billingCycle === 'Monthly' || billingCycle === 'monthly' ? 'Monthly' : 
+                           billingCycle}
                         </TableCell>
                         <TableCell>
                           <Badge 
-                            variant={user.payment_status === 'active' || user.payment_status === 'approved' ? "default" : "secondary"} 
-                            className="text-xs"
+                            variant={status === 'active' || status === 'completed' ? "default" : "secondary"} 
+                            className="text-xs capitalize"
                           >
-                            {user.payment_status}
+                            {status}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-sm text-slate-500">
-                          {user.subscription_expires_at || user.plan_expires_at ? 
-                            new Date(user.subscription_expires_at || user.plan_expires_at).toLocaleDateString() : 
-                            'N/A'}
+                          {expiryDate ? new Date(expiryDate).toLocaleDateString() : 'N/A'}
                         </TableCell>
                       </TableRow>
                     );
