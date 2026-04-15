@@ -444,29 +444,100 @@ function AdminDashboard() {
         let examStatistics: any = null;
         
         try {
-          questionsData = await questionApi.getAll();
-        } catch {
+          const questionsResponse: any = await questionApi.getAll();
+          // Handle both direct array and wrapped response
+          questionsData = Array.isArray(questionsResponse) ? questionsResponse :
+                          (questionsResponse?.data || questionsResponse?.questions || []);
+          console.log('[Dashboard] Questions loaded:', questionsData.length);
+          // Debug: show first few questions
+          if (questionsData.length > 0) {
+            console.log('[Dashboard] Sample question:', {
+              id: questionsData[0]?.id,
+              topic_id: questionsData[0]?.topic_id,
+              question_text: questionsData[0]?.question_text?.substring(0, 50)
+            });
+          }
+        } catch (err) {
+          console.error('[Dashboard] Failed to load questions:', err);
           questionsData = [];
         }
         
         try {
           // Use the new API endpoint from documentation
-          topicsResponse = await topicApi.getWithManyQuestions(3); // min 3 questions
+          const rawTopicsResponse = await topicApi.getWithManyQuestions(3); // min 3 questions
+          // Handle both direct array and wrapped response
+          topicsResponse = Array.isArray(rawTopicsResponse) ? rawTopicsResponse :
+                          rawTopicsResponse?.data || rawTopicsResponse?.topics || [];
+          console.log('[Dashboard] Topics loaded:', topicsResponse.length);
         } catch {
           // Fallback: try to get topics from the regular topics endpoint
           try {
             const fallbackTopics = await topicApi.getAll();
-            topicsResponse = Array.isArray(fallbackTopics) ? fallbackTopics.map((t: any) => ({
+            // Handle both direct array and wrapped response
+            const topicsArray = Array.isArray(fallbackTopics) ? fallbackTopics : 
+                               fallbackTopics?.data || fallbackTopics?.topics || [];
+            topicsResponse = topicsArray.map((t: any) => ({
               id: t.id,
               topic_id: t.id,
               topic_name: t.topic_name || t.name,
-              question_count: t.question_count || 0,
-              exam_count: t.exam_count || 0,
+              question_count: t.question_count || t.questions_count || t.total_questions || 0,
+              exam_count: t.exam_count || t.exams_count || t.total_exams || 0,
               category_name: t.category?.category_name || 'Uncategorized'
-            })) : [];
+            }));
           } catch {
             topicsResponse = [];
           }
+        }
+        
+        // CRITICAL FIX: Calculate question counts from questions data
+        // The API might not return counts, so we calculate them manually
+        console.log('[Dashboard] Raw topics:', topicsResponse?.length || 0, 'Raw questions:', questionsData?.length || 0);
+        
+        // Extract exams array from the response wrapper (use already extracted exams array if available)
+        const availableExams = extractArray(examsData) || (examsData?.exams || []);
+        
+        if (Array.isArray(topicsResponse) && topicsResponse.length > 0) {
+          topicsResponse = topicsResponse.map((topic: any) => {
+            const topicId = topic.id || topic.topic_id;
+            
+            let questionCount = 0;
+            
+            // If we have questions data, calculate count
+            if (Array.isArray(questionsData) && questionsData.length > 0) {
+              questionCount = questionsData.filter((q: any) => {
+                const qTopicId = q.topic_id || q.topic?.id;
+                return qTopicId === topicId;
+              }).length;
+            }
+            
+            // If still 0, try to use the API-provided count
+            if (questionCount === 0) {
+              questionCount = topic.questions_count || topic.question_count || topic.total_questions || 0;
+            }
+            
+            // Count exams for this topic
+            let examCount = topic.exam_count || topic.exams_count || topic.total_exams || 0;
+            if (examCount === 0 && availableExams.length > 0) {
+              examCount = availableExams.filter((e: any) => e.topic_id === topicId).length;
+            }
+            
+            console.log(`[Dashboard] Topic "${topic.topic_name || topic.name}" (ID: ${topicId}): ${questionCount} questions, ${examCount} exams`);
+            
+            return {
+              ...topic,
+              questions_count: questionCount,
+              question_count: questionCount,
+              total_questions: questionCount,
+              exam_count: examCount,
+              total_exams: examCount,
+            };
+          });
+          
+          console.log('[Dashboard] Final topic counts:', topicsResponse.map((t: any) => ({
+            name: t.topic_name || t.name,
+            questions: t.questions_count,
+            exams: t.exam_count
+          })));
         }
         
         // Note: examStatistics requires an exam ID - skip for now
