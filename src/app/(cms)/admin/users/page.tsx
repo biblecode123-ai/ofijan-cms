@@ -3,6 +3,7 @@
 
 import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { useAdminUsersPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
@@ -175,41 +176,23 @@ export default function AdminUsersPage() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!newUser.name || !newUser.email || !newUser.password) {
       toast.error("Please fill in all required fields");
       return;
     }
-    
+
     if (newUser.password !== newUser.password_confirmation) {
       toast.error("Passwords do not match");
       return;
     }
-    
+
     if (newUser.password.length < 8) {
       toast.error("Password must be at least 8 characters");
       return;
     }
-    
-    try {
-      setIsCreating(true);
-      await userApi.create(newUser);
-      toast.success("User created successfully!");
-      setIsCreateDialogOpen(false);
-      setNewUser({
-        name: "",
-        email: "",
-        password: "",
-        password_confirmation: "",
-        role: "student",
-        must_change_password: true,
-      });
-      fetchUsers();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create user");
-    } finally {
-      setIsCreating(false);
-    }
+
+    createUserMutation.mutate(newUser);
   };
 
   const columns: Column<User>[] = [
