@@ -2626,32 +2626,104 @@ export const templateCategoryApi = {
 };
 
 export const templateApi = {
-  getAll: () => fetchApi<Template[]>("/templates"),
-  getById: (id: number) => fetchApi<Template>(`/templates/${id}`),
-  getByCategory: (categoryId: number) =>
-    fetchApi<{ category: TemplateCategory; templates: Template[] }>(`/templates/category/${categoryId}`),
-  create: (data: FormData) =>
-    fetchApi<Template>("/templates", {
+  getAll: async () => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: Template[] }>("/templates");
+      return response?.data || [];
+    } catch (error) {
+      console.error("[TemplateAPI] Failed to fetch templates:", error);
+      return [];
+    }
+  },
+  getById: async (id: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: Template }>(`/templates/${id}`);
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch template ${id}:`, error);
+      return undefined;
+    }
+  },
+  getByCategory: async (categoryId: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: { category: TemplateCategory; templates: Template[] } }>(`/templates/category/${categoryId}`);
+      return response?.data?.templates || [];
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch templates by category ${categoryId}:`, error);
+      return [];
+    }
+  },
+  create: async (data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/templates`, {
       method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: data,
-      headers: {}, // Let browser set multipart/form-data
-    }),
-  update: (id: number, data: FormData) =>
-    fetchApi<Template>(`/templates/${id}?_method=PUT`, {
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create template");
+    }
+    
+    const result = await response.json();
+    return result?.data;
+  },
+  update: async (id: number, data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/templates/${id}?_method=PUT`, {
       method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: data,
-      headers: {},
-    }),
-  delete: (id: number) => fetchApi<void>(`/templates/${id}`, { method: "DELETE" }),
-  requestDownload: (id: number) =>
-    fetchApi<{ template_id: number; title: string; file_url: string }>(`/templates/${id}/download`, {
-      method: "POST",
-    }),
-  downloadFile: (id: number) =>
-    fetch(`/api/templates/${id}/download-file`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
-    }),
-  getUserDownloads: () => fetchApi<TemplateDownload[]>("/my-template-downloads"),
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to update template");
+    }
+    
+    const result = await response.json();
+    return result?.data;
+  },
+  delete: async (id: number) => {
+    await fetchApi<void>(`/templates/${id}`, { method: "DELETE" });
+  },
+  requestDownload: async (id: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: { template_id: number; title: string; file_url: string } }>(`/templates/${id}/download`, {
+        method: "POST",
+      });
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to request download ${id}:`, error);
+      throw error;
+    }
+  },
+  downloadFile: async (id: number) => {
+    const token = getToken();
+    const response = await fetch(`/api/templates/${id}/download-file`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    
+    if (!response.ok) {
+      throw new Error("Failed to download file");
+    }
+    
+    return response.blob();
+  },
+  getUserDownloads: async () => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: TemplateDownload[] }>("/my-template-downloads");
+      return response?.data || [];
+    } catch (error) {
+      console.error("[TemplateAPI] Failed to fetch user downloads:", error);
+      return [];
+    }
+  },
 };
 
 // Export default
