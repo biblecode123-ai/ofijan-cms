@@ -315,22 +315,24 @@ function AdminDashboard() {
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
           userApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || 0, 'users'); return { data, source: 'users' }})
-            .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
+            .catch((err) => { return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
           examApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || 0, 'exams'); return { data, source: 'exams' }})
-            .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
-          categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
-          adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
-          adminApi.getAllSubscriptions()
-            .then((data) => { console.log('[Dashboard] Subscriptions API success:', JSON.stringify(data)?.substring(0, 200)); return { data, source: 'subscriptions' }})
-            .catch((err) => { console.error('[Dashboard] Subscriptions API failed:', err.message); return { data: null, source: 'subscriptions' }; }),
-          adminApi.getQuizStats().then((data) => ({ data, source: 'quiz_stats' })),
+            .catch((err) => { return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
+          categoryApi.getAll(),
+          adminApi.getAllPayments(),
+          adminApi.getAllSubscriptions(),
+          adminApi.getQuizStats(),
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
-            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions', 'quiz_stats'];
             if (result.status === 'fulfilled') {
+              // For subscriptions, extract the actual data from the wrapper
+              if (index === 8) { // subscriptions index
+                const wrapper = result.value.data;
+                if (wrapper && wrapper.data) return wrapper.data;
+                if (wrapper && Array.isArray(wrapper)) return wrapper;
+                return wrapper || [];
+              }
               return result.value.data;
             } else {
               return index === 3 ? [] : null; // activity returns [], others return null
@@ -341,12 +343,7 @@ function AdminDashboard() {
       // Fetch revenue and premium users data (reusing subscriptions from Promise.allSettled)
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
           adminApi.getRevenue().catch(() => null),
-          adminApi.getPremiumUsers({ limit: 500 })
-            .then((data) => { 
-              console.log("[Dashboard] Premium users API response:", data ? JSON.stringify(data)?.substring(0, 300) : 'null'); 
-              return data; 
-            })
-            .catch((err) => { console.error("[Dashboard] Premium users API failed:", err.message); return null; }),
+          adminApi.getPremiumUsers({ limit: 500 }).catch(() => null),
           planApi.getAdminAll().catch(() => null),
         ]);
 
@@ -356,7 +353,6 @@ function AdminDashboard() {
 
         // Handle premium users - may be in data or directly in response
         if (premiumUsersResponse) {
-          console.log("[Dashboard] Premium users response type:", typeof premiumUsersResponse, Array.isArray(premiumUsersResponse));
           if (Array.isArray(premiumUsersResponse)) {
             setPremiumUsers(premiumUsersResponse);
           } else if (premiumUsersResponse.data && Array.isArray(premiumUsersResponse.data)) {
@@ -365,17 +361,14 @@ function AdminDashboard() {
             setPremiumUsers(premiumUsersResponse.users);
           }
         } else {
-          console.log("[Dashboard] No premium users response - falling back to filtering all users");
           // Fallback: filter premium users from all users
           const allPremUsers = allUsers?.filter((u: any) => u.is_premium) || [];
           setPremiumUsers(allPremUsers);
-          console.log("[Dashboard] Found", allPremUsers.length, "premium users from all users");
         }
 
         if (plansResponse?.plans) {
           setSubscriptionPlans(plansResponse.plans);
         } else if (plansResponse) {
-          console.log("[Dashboard] Plans response raw:", JSON.stringify(plansResponse).substring(0, 500));
           if (Array.isArray(plansResponse)) {
             setSubscriptionPlans(plansResponse);
           } else if (plansResponse.data && Array.isArray(plansResponse.data)) {
@@ -1223,10 +1216,10 @@ function AdminDashboard() {
                 <tbody className="divide-y divide-slate-100">
                   {subscriptionPlans.map((plan: any) => {
                     const planId = String(plan.id);
-                    const subs = subscriptions?.filter((s: any) => 
-                      String(s.plan_id) === planId || 
-                      String(s.subscription_plan_id) === planId
-                    ).length || 0;
+                    const subs = subscriptions?.filter((s: any) => {
+                      const subPlanId = String(s.plan_id || s.plan?.id || '');
+                      return subPlanId === planId;
+                    }).length || 0;
                     const premUsers = premiumUsers?.filter((u: any) => 
                       String(u.subscription_plan_id) === planId || 
                       String(u.plan_id) === planId

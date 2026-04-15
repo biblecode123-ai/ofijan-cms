@@ -19,6 +19,8 @@ import {
   Target,
   Sparkles,
   MessageSquare,
+  Presentation,
+  FileDown,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -136,6 +138,26 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Template Management",
+        items: [
+          {
+            title: "PPT Templates",
+            href: "/admin/templates",
+            icon: Presentation,
+            children: [
+              { title: "Browse Templates", href: "/admin/templates", icon: List },
+              { title: "Upload Template", href: "/admin/templates/upload", icon: PlusCircle },
+              { title: "Categories", href: "/admin/templates/categories", icon: List },
+              { title: "Download Stats", href: "/admin/templates/stats", icon: BarChart },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Settings",
         items: [
           { title: "System Settings", href: "/admin/settings", icon: Settings },
@@ -206,6 +228,25 @@ export const encoderSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Posts", href: "/encoder/blog", icon: List },
               { title: "Create Post", href: "/encoder/blog/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Template Management",
+        items: [
+          {
+            title: "PPT Templates",
+            href: "/encoder/templates",
+            icon: Presentation,
+            children: [
+              { title: "Browse Templates", href: "/encoder/templates", icon: List },
+              { title: "Upload Template", href: "/encoder/templates/upload", icon: PlusCircle },
+              { title: "Categories", href: "/encoder/templates/categories", icon: List },
             ],
           },
         ],
