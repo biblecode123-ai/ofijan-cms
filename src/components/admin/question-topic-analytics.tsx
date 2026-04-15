@@ -129,7 +129,9 @@ export default function QuestionTopicAnalytics() {
     try {
       setLoading(true);
       const data = await questionApi.getQuestionsByTopicAnalytics(limit, includeInactive);
-      setAnalytics(data.data || data);
+      // Filter out topics with 0 questions - a topic should not exist without questions
+      const topicsWithQuestions = (data.data || data).filter((topic: TopicAnalytics) => topic.question_count > 0);
+      setAnalytics(topicsWithQuestions);
     } catch (err) {
       setError("Failed to fetch topic analytics");
       console.error(err);
