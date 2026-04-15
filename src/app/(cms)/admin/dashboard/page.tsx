@@ -513,11 +513,22 @@ function AdminDashboard() {
           const topicsArr = Array.isArray(topicsResponse) ? topicsResponse : (topicsResponse as any)?.data || [];
           setAllTopics(topicsArr);
           setTopicsData(topicsArr);
+          console.log('[Dashboard] Topics loaded:', topicsArr.length);
         }
 
         if (quizStatsData) {
           setQuizStats(quizStatsData);
         }
+
+        // Debug logging for data loading
+        console.log('[Dashboard] Data loaded:', {
+          users: usersArr.length,
+          exams: examsArr.length,
+          categories: categoriesArr.length,
+          questions: questionsArr.length,
+          premiumUsers: premiumUsers.length,
+          hasRevenue: !!revenueResponse
+        });
 
         setLastUpdated(new Date());
       } catch (err: any) {
