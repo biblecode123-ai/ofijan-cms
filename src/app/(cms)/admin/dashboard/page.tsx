@@ -483,9 +483,12 @@ function AdminDashboard() {
         if (detailed) setDetailedAnalytics(getData(detailed));
         setRecentActivity((activityData || []) as any);
         
-        const usersArr = extractArray(usersData);
-        const examsArr = extractArray(examsData);
-        const categoriesArr = extractArray(categoriesData);
+        // Extract arrays with better fallbacks
+        const usersArr = extractArray(usersData) || 
+                        (usersData?.data ? extractArray(usersData.data) : []) ||
+                        (usersData?.users || []);
+        const examsArr = extractArray(examsData) || (examsData?.exams || []);
+        const categoriesArr = extractArray(categoriesData) || (categoriesData?.categories || []);
         const questionsArr = extractArray(questionsData);
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
@@ -1393,17 +1396,33 @@ function AdminDashboard() {
                 </thead>
                 <tbody className="divide-y divide-slate-50">
                   {paginatedTopics.length > 0 ? (
-                    paginatedTopics.map((topic: any) => (
-                      <tr key={topic.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-3 px-4 text-sm font-bold text-slate-700">{topic.topic_name || topic.name}</td>
+                    paginatedTopics.map((topic: any) => {
+                      // Try multiple field names for question count
+                      const questionCount = topic.questions_count || 
+                                           topic.question_count || 
+                                           topic.questions?.length || 
+                                           topic.question?.length || 
+                                           topic.total_questions || 
+                                           0;
+                      
+                      // Try multiple field names for exam count
+                      const examCount = topic.exam_count || 
+                                       topic.exams_count || 
+                                       topic.exams?.length || 
+                                       topic.total_exams || 
+                                       0;
+                      
+                      return (
+                      <tr key={topic.id || topic.topic_id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3 px-4 text-sm font-bold text-slate-700">{topic.topic_name || topic.name || 'Unnamed Topic'}</td>
                         <td className="py-3 px-4 text-sm text-slate-600 font-medium text-center">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                            {topic.questions_count || topic.question_count || 0}
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${questionCount > 0 ? 'bg-blue-100 text-blue-800' : 'bg-slate-100 text-slate-600'}`}>
+                            {questionCount}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-sm text-slate-600 font-medium text-center">{topic.exam_count || 0}</td>
+                        <td className="py-3 px-4 text-sm text-slate-600 font-medium text-center">{examCount}</td>
                         <td className="py-3 px-4 text-right">
-                          {(topic.questions_count || topic.question_count || 0) >= 3 && (
+                          {questionCount >= 3 && (
                             <Button
                               size="sm"
                               variant="outline"
@@ -1421,7 +1440,8 @@ function AdminDashboard() {
                           )}
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   ) : (
                     <tr>
                       <td colSpan={4} className="py-8 text-center text-sm text-slate-500">
