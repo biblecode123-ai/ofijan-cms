@@ -19,6 +19,8 @@ import {
   Target,
   Sparkles,
   MessageSquare,
+  Presentation,
+  FileDown,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -47,7 +49,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Users", href: "/admin/users", icon: List },
               { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-              { title: "Student Activity", href: "/admin/activities", icon: Zap },
+              { title: "Users Activity", href: "/admin/activities", icon: Zap },
               { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
@@ -128,7 +130,27 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Analytics",
         items: [
           { title: "Analytics", href: "/admin/analytics", icon: BarChart },
-          { title: "User Feedback", href: "/admin/feedback", icon: MessageSquare },
+          { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Template Management",
+        items: [
+          {
+            title: "PPT Templates",
+            href: "/admin/templates",
+            icon: Presentation,
+            children: [
+              { title: "Browse Templates", href: "/admin/templates", icon: List },
+              { title: "Upload Template", href: "/admin/templates/upload", icon: PlusCircle },
+              { title: "Categories", href: "/admin/templates/categories", icon: List },
+              { title: "Download Stats", href: "/admin/templates/stats", icon: BarChart },
+            ],
+          },
         ],
       },
     ],
@@ -206,6 +228,25 @@ export const encoderSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Posts", href: "/encoder/blog", icon: List },
               { title: "Create Post", href: "/encoder/blog/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Template Management",
+        items: [
+          {
+            title: "PPT Templates",
+            href: "/encoder/templates",
+            icon: Presentation,
+            children: [
+              { title: "Browse Templates", href: "/encoder/templates", icon: List },
+              { title: "Upload Template", href: "/encoder/templates/upload", icon: PlusCircle },
+              { title: "Categories", href: "/encoder/templates/categories", icon: List },
             ],
           },
         ],

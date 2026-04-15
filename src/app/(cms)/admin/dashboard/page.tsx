@@ -315,20 +315,24 @@ function AdminDashboard() {
           adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
           userApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Users API success:', data?.length || 0, 'users'); return { data, source: 'users' }})
-            .catch((err) => { console.error('[Dashboard] Users API failed:', err.message); return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
+            .catch((err) => { return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
           examApi.getAllNoPagination()
-            .then((data) => { console.log('[Dashboard] Exams API success:', data?.length || 0, 'exams'); return { data, source: 'exams' }})
-            .catch((err) => { console.error('[Dashboard] Exams API failed:', err.message); return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
-          categoryApi.getAll().then((data) => ({ data, source: 'categories' })),
-          adminApi.getAllPayments().then((data) => ({ data, source: 'payments' })),
-          adminApi.getAllSubscriptions().then((data) => ({ data, source: 'subscriptions' })),
-          adminApi.getQuizStats().then((data) => ({ data, source: 'quiz_stats' })),
+            .catch((err) => { return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
+          categoryApi.getAll(),
+          adminApi.getAllPayments(),
+          adminApi.getAllSubscriptions(),
+          adminApi.getQuizStats(),
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
-            const sources = ['dashboard', 'stats', 'detailed', 'activity', 'users', 'exams', 'categories', 'payments', 'subscriptions', 'quiz_stats'];
             if (result.status === 'fulfilled') {
+              // For subscriptions, extract the actual data from the wrapper
+              if (index === 8) { // subscriptions index
+                const wrapper = result.value.data;
+                if (wrapper && wrapper.data) return wrapper.data;
+                if (wrapper && Array.isArray(wrapper)) return wrapper;
+                return wrapper || [];
+              }
               return result.value.data;
             } else {
               return index === 3 ? [] : null; // activity returns [], others return null
@@ -336,10 +340,10 @@ function AdminDashboard() {
           });
         });
 
-      // Fetch revenue and premium users data
+      // Fetch revenue and premium users data (reusing subscriptions from Promise.allSettled)
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
           adminApi.getRevenue().catch(() => null),
-          adminApi.getPremiumUsers({ limit: 100 }).catch(() => null),
+          adminApi.getPremiumUsers({ limit: 500 }).catch(() => null),
           planApi.getAdminAll().catch(() => null),
         ]);
 
@@ -347,12 +351,33 @@ function AdminDashboard() {
           setRevenueData(revenueResponse);
         }
 
-        if (premiumUsersResponse?.data) {
-          setPremiumUsers(premiumUsersResponse.data);
+        // Handle premium users - may be in data or directly in response
+        if (premiumUsersResponse) {
+          if (Array.isArray(premiumUsersResponse)) {
+            setPremiumUsers(premiumUsersResponse);
+          } else if (premiumUsersResponse.data && Array.isArray(premiumUsersResponse.data)) {
+            setPremiumUsers(premiumUsersResponse.data);
+          } else if (premiumUsersResponse.users && Array.isArray(premiumUsersResponse.users)) {
+            setPremiumUsers(premiumUsersResponse.users);
+          }
+        } else {
+          // Fallback: filter premium users from all users
+          const allPremUsers = allUsers?.filter((u: any) => u.is_premium) || [];
+          setPremiumUsers(allPremUsers);
         }
 
         if (plansResponse?.plans) {
           setSubscriptionPlans(plansResponse.plans);
+        } else if (plansResponse) {
+          if (Array.isArray(plansResponse)) {
+            setSubscriptionPlans(plansResponse);
+          } else if (plansResponse.data && Array.isArray(plansResponse.data)) {
+            setSubscriptionPlans(plansResponse.data);
+          } else if (plansResponse.data && plansResponse.data.plans) {
+            setSubscriptionPlans(plansResponse.data.plans);
+          }
+        } else {
+          console.warn("[Dashboard] No plans response received");
         }
 
         // Fetch questions and topics separately
@@ -860,7 +885,19 @@ function AdminDashboard() {
   if (showBackendError) {
     return (
       <BackendDownError 
-        onRetry={() => router.refresh()}
+        onRetry={async () => {
+          setShowBackendError(false);
+          setApiStatus('checking');
+          const health = await checkAPIHealth("/api/health", 5000);
+          const isHealthy = health.healthy || health.status === 401 || health.status === 403;
+          if (!isHealthy) {
+            setApiStatus('unhealthy');
+            setShowBackendError(true);
+          } else {
+            setApiStatus('healthy');
+            await fetchDashboardData();
+          }
+        }}
         onGoHome={() => router.push("/")}
         error={error || undefined}
         isDiagnosing={isDiagnosing}
@@ -1163,56 +1200,86 @@ function AdminDashboard() {
               </Badge>
             </div>
           </CardHeader>
-          <CardContent className="p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {subscriptionPlans.map((plan: any) => (
-                <div 
-                  key={plan.id} 
-                  className="p-4 rounded-xl border border-slate-200 hover:border-blue-300 hover:shadow-md transition-all bg-white"
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <h4 className="font-bold text-slate-900">{plan.name}</h4>
-                    {plan.is_active ? (
-                      <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs">
-                        Active
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200 text-xs">
-                        Inactive
-                      </Badge>
-                    )}
-                  </div>
-                  <p className="text-2xl font-bold text-[#594fb6] mb-1">
-                    ${plan.price}
-                    <span className="text-sm font-normal text-slate-500">/{plan.billing_cycle || 'month'}</span>
-                  </p>
-                  <p className="text-xs text-slate-500 mb-3">{plan.description || 'No description'}</p>
-                  
-                  {plan.features && Array.isArray(plan.features) && plan.features.length > 0 && (
-                    <div className="space-y-1">
-                      <p className="text-xs font-semibold text-slate-600">Features:</p>
-                      <ul className="text-xs text-slate-500 space-y-0.5">
-                        {plan.features.slice(0, 3).map((feature: string, i: number) => (
-                          <li key={i} className="flex items-center gap-1">
-                            <CheckCircle className="h-3 w-3 text-emerald-500" />
-                            {feature}
-                          </li>
-                        ))}
-                        {plan.features.length > 3 && (
-                          <li className="text-slate-400">+{plan.features.length - 3} more</li>
-                        )}
-                      </ul>
-                    </div>
-                  )}
-                  
-                  <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span>Duration: {plan.duration_days || 30} days</span>
-                    <span>
-                      {premiumUsers.filter((u: any) => u.subscription_plan_id === plan.id || u.plan_id === plan.id).length} subscribers
-                    </span>
-                  </div>
-                </div>
-              ))}
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Plan Name</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Status</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Price</th>
+                    <th className="text-right px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Duration</th>
+                    <th className="text-center px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Subscribers</th>
+                    <th className="text-left px-4 py-3 text-xs font-semibold text-slate-600 uppercase tracking-wider">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {subscriptionPlans.map((plan: any) => {
+                    const planId = String(plan.id);
+                    const subs = subscriptions?.filter((s: any) => {
+                      const subPlanId = String(s.plan_id || s.plan?.id || '');
+                      return subPlanId === planId;
+                    }).length || 0;
+                    const premUsers = premiumUsers?.filter((u: any) => 
+                      String(u.subscription_plan_id) === planId || 
+                      String(u.plan_id) === planId
+                    ).length || 0;
+                    const totalSubs = subs + premUsers;
+                    const monthlyRevenue = (plan.price / (plan.duration_days || 30)) * 30;
+                    const estimatedMonthly = totalSubs * monthlyRevenue;
+                    
+                    return (
+                      <tr key={plan.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="px-4 py-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-slate-900">{plan.name}</span>
+                            {plan.features && Array.isArray(plan.features) && plan.features.length > 0 && (
+                              <Badge variant="outline" className="text-xs bg-slate-100 text-slate-600">
+                                {plan.features.length} features
+                              </Badge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          {plan.is_active ? (
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs">
+                              Active
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="bg-slate-100 text-slate-600 border-slate-200 text-xs">
+                              Inactive
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-4 py-4 text-right">
+                          <span className="text-lg font-bold text-[#594fb6]">${Number(plan.price).toFixed(2)}</span>
+                          <span className="text-xs text-slate-500">/{plan.billing_cycle || 'month'}</span>
+                        </td>
+                        <td className="px-4 py-4 text-right text-sm text-slate-600">
+                          {plan.duration_days || 30} days
+                        </td>
+                        <td className="px-4 py-4 text-center">
+                          <div className="flex flex-col items-center">
+                            <span className={`text-lg font-bold ${totalSubs > 0 ? 'text-primary' : 'text-slate-400'}`}>
+                              {totalSubs}
+                            </span>
+                            {totalSubs > 0 && (
+                              <span className="text-xs text-emerald-600">
+                                ${estimatedMonthly.toFixed(2)}/mo
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4">
+                          <p className="text-xs text-slate-500 max-w-xs truncate">
+                            {plan.description || 'No description'}
+                          </p>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </CardContent>
         </Card>

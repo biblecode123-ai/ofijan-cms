@@ -1,10 +1,11 @@
 
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
+import { useAdminUsersPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -42,77 +43,10 @@ type UserTab = UserRole | "premium" | "all";
 
 export default function AdminUsersPage() {
   const router = useRouter();
-  const queryClient = useQueryClient();
-
-  // React Query hooks for data fetching
-  const { data: usersData, isLoading: usersLoading, error: usersError, refetch: refetchUsers } = useQuery({
-    queryKey: ["admin", "users"],
-    queryFn: () => userApi.getAll(),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-
-  const { data: plansData, isLoading: plansLoading } = useQuery({
-    queryKey: ["admin", "plans"],
-    queryFn: () => planApi.getAdminAll(),
-    staleTime: 10 * 60 * 1000, // 10 minutes
-  });
-
-  // Mutation for creating users with optimistic updates
-  const createUserMutation = useMutation({
-    mutationFn: (userData: typeof newUser) => userApi.create(userData),
-    onMutate: async (newUserData) => {
-      // Cancel any outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ["admin", "users"] });
-
-      // Snapshot the previous value
-      const previousUsers = queryClient.getQueryData(["admin", "users"]);
-
-      // Optimistically update to the new value
-      const optimisticUser = {
-        ...newUserData,
-        id: Date.now(), // Temporary ID
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        is_active: true,
-        email_verified_at: null,
-      };
-
-      queryClient.setQueryData(["admin", "users"], (old: any) => {
-        if (Array.isArray(old)) {
-          return [...old, optimisticUser];
-        }
-        return [optimisticUser];
-      });
-
-      // Return a context object with the snapshotted value
-      return { previousUsers };
-    },
-    onError: (err, newUserData, context) => {
-      // If the mutation fails, use the context returned from onMutate to roll back
-      if (context?.previousUsers) {
-        queryClient.setQueryData(["admin", "users"], context.previousUsers);
-      }
-      toast.error(err instanceof Error ? err.message : "Failed to create user");
-    },
-    onSuccess: () => {
-      toast.success("User created successfully!");
-      setIsCreateDialogOpen(false);
-      setNewUser({
-        name: "",
-        email: "",
-        password: "",
-        password_confirmation: "",
-        role: "student",
-        must_change_password: true,
-      });
-    },
-  });
-
+  // Use centralized admin data context for consistent data
+  const { users, stats, byRole, loading, error, refetch, categories } = useAdminUsersPage();
   const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [rawAllUsers, setRawAllUsers] = useState<User[]>([]); // Store ALL users for stats
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<UserTab>("all");
   const [pagination, setPagination] = useState({
@@ -151,76 +85,57 @@ export default function AdminUsersPage() {
     }
   };
 
-  // Fetch all users (no pagination) to match dashboard KPI consistency
-  const fetchUsers = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      // Use getAllNoPagination for consistent data with dashboard
-      const allUsersData = await userApi.getAllNoPagination();
-      
-      // Store all users for client-side filtering
-      const users = Array.isArray(allUsersData) ? allUsersData : [];
-      
-      // Store raw all users for KPI stats (without any filtering)
-      setRawAllUsers(users);
-      
-      // Apply role filter
-      let filteredUsers = users;
-      if (activeTab !== "all") {
-        if (activeTab === "premium") {
-          filteredUsers = users.filter(user => user.is_premium);
-        } else {
-          filteredUsers = users.filter(user => user.role === activeTab);
-        }
-      }
-      
-      // Apply search filter
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        filteredUsers = filteredUsers.filter(
-          (user) =>
-            user.name.toLowerCase().includes(query) ||
-            user.email.toLowerCase().includes(query)
-        );
-      }
-      
-      // Calculate pagination
-      const total = filteredUsers.length;
-      const totalPages = Math.ceil(total / pagination.limit) || 1;
-      const start = (pagination.page - 1) * pagination.limit;
-      const end = start + pagination.limit;
-      const paginatedUsers = filteredUsers.slice(start, end);
-      
-      setAllUsers(paginatedUsers);
-      setPagination(prev => ({
-        ...prev,
-        total,
-        totalPages,
-      }));
-    } catch (err: any) {
-      console.error("Failed to fetch users:", err);
-      const errorMessage = err?.message || "Failed to load users. Please check your connection.";
-      setError(errorMessage);
-      setAllUsers([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [pagination.page, pagination.limit, activeTab, searchQuery]);
-
-  // Fetch subscription plans on mount
+  // Fetch subscription plans
   useEffect(() => {
+    async function fetchPlans() {
+      try {
+        const response = await planApi.getAdminAll();
+        if (response && response.plans) {
+          setPlans(response.plans);
+        }
+      } catch (err) {
+        console.error("Failed to fetch subscription plans:", err);
+      }
+    }
     fetchPlans();
   }, []);
 
-  // Debounced effect for search and tab changes
+  // Sync context users with local state for pagination
   useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchUsers();
-    }, 300); // 300ms debounce
-    return () => clearTimeout(timer);
-  }, [fetchUsers]);
+    // Apply role and search filters to the centralized data
+    let filteredUsers = [...users];
+    
+    if (activeTab !== "all") {
+      if (activeTab === "premium") {
+        filteredUsers = filteredUsers.filter(user => user.is_premium);
+      } else {
+        filteredUsers = filteredUsers.filter(user => user.role === activeTab);
+      }
+    }
+    
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      filteredUsers = filteredUsers.filter(
+        (user) =>
+          user.name.toLowerCase().includes(query) ||
+          user.email.toLowerCase().includes(query)
+      );
+    }
+    
+    // Calculate pagination
+    const total = filteredUsers.length;
+    const totalPages = Math.ceil(total / pagination.limit) || 1;
+    const start = (pagination.page - 1) * pagination.limit;
+    const end = start + pagination.limit;
+    const paginatedUsers = filteredUsers.slice(start, end);
+    
+    setAllUsers(paginatedUsers);
+    setPagination(prev => ({
+      ...prev,
+      total,
+      totalPages,
+    }));
+  }, [users, activeTab, searchQuery, pagination.page, pagination.limit]);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -405,36 +320,48 @@ export default function AdminUsersPage() {
   const total = pagination.total;
   const totalPages = pagination.totalPages;
 
-  // Calculate user statistics for charts - use rawAllUsers for accurate KPI counts
-  const getUserStats = () => {
-    // Use rawAllUsers for stats to match dashboard, fallback to allUsers for initial load
-    const usersForStats = rawAllUsers.length > 0 ? rawAllUsers : allUsers;
-    const total = usersForStats.length;
-    const admins = usersForStats.filter(u => u.role === 'admin').length;
-    const encoders = usersForStats.filter(u => u.role === 'encoder').length;
-    const teachers = usersForStats.filter(u => u.role === 'teacher').length;
-    const students = usersForStats.filter(u => u.role === 'student').length;
-    const premium = usersForStats.filter(u => u.is_premium).length;
-    const active = usersForStats.filter(u => u.is_active).length;
-    const inactive = total - active;
+  // Use centralized stats from context for accurate KPI counts (consistent with dashboard)
+  const userStats = stats;
 
-    return { total, admins, encoders, teachers, students, premium, active, inactive };
-  };
-
-  const userStats = getUserStats();
-
-  // Chart data
+  // Chart data - use byRole from context
   const rolePieData = [
-    { name: 'Students', value: userStats.students, color: '#10B981' },
-    { name: 'Teachers', value: userStats.teachers, color: '#8B5CF6' },
-    { name: 'Encoders', value: userStats.encoders, color: '#3B82F6' },
-    { name: 'Admins', value: userStats.admins, color: '#EF4444' },
+    { name: 'Students', value: byRole.student, color: '#10B981' },
+    { name: 'Teachers', value: byRole.teacher, color: '#8B5CF6' },
+    { name: 'Encoders', value: byRole.encoder, color: '#3B82F6' },
+    { name: 'Admins', value: byRole.admin, color: '#EF4444' },
   ].filter(d => d.value > 0);
 
   const statusBarData = [
-    { name: 'Active', value: userStats.active, fill: '#10B981' },
-    { name: 'Inactive', value: userStats.inactive, fill: '#94A3B8' },
+    { name: 'Active', value: stats.active, fill: '#10B981' },
+    { name: 'Inactive', value: stats.inactive, fill: '#94A3B8' },
   ];
+
+  // Show loading state
+  if (loading.isLoading && users.length === 0) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-slate-500">Loading users...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error state
+  if (error.hasError && users.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
+        <div className="text-center">
+          <p className="text-red-500 mb-2">{error.message || "Failed to load users"}</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <Loader2 className="h-4 w-4 mr-2" />
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>

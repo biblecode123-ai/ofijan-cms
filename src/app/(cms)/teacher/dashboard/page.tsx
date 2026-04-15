@@ -801,7 +801,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                     </div>
                     <div style={{ display: 'flex', gap: 10 }}>
                         <Button
-                                    onClick={() => router.push("/teacher/exams/create")}
+                            onClick={() => router.push("/teacher/exams/create")}
                             style={{
                                 background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
                                 border: 'none', borderRadius: 12, fontWeight: 600,
@@ -1026,7 +1026,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                                 <p style={{ fontSize: 16, fontWeight: 700, color: '#1e293b', marginBottom: 4 }}>No exams yet</p>
                                 <p style={{ fontSize: 13, color: '#94a3b8', marginBottom: 20 }}>Create your first exam to start building questions</p>
                                 <Button
-                            onClick={() => router.push("/teacher/exams/create")}
+                                    onClick={() => router.push("/teacher/exams/create")}
                                     style={{
                                         background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
                                         border: 'none', borderRadius: 12, fontWeight: 600,
