@@ -10,7 +10,7 @@ const MAX_RETRIES = 2;
 const RETRY_DELAY = 1000; // ms
 
 // Auth token storage - with better error handling for SSR
-const getToken = () => {
+export const getToken = () => {
   if (typeof window === "undefined") {
     return null;
   }
