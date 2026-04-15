@@ -42,6 +42,9 @@ import {
   Edit3,
   WifiOff,
   RefreshCw,
+  Presentation,
+  Crown,
+  Download,
 } from "lucide-react";
 import {
   XAxis,
@@ -60,7 +63,7 @@ import {
   Line,
   Legend,
 } from "recharts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi, User, Exam } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 // CRITICAL FIX: Error handling components
@@ -230,6 +233,7 @@ function AdminDashboard() {
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
   const [quizStats, setQuizStats] = useState<any>(null);
+  const [templates, setTemplates] = useState<Template[]>([]);
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
@@ -310,7 +314,7 @@ function AdminDashboard() {
 
         // Fetch all data in parallel
         // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
-        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData, quizStatsDataResponse] = await Promise.allSettled([
+        const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData, quizStatsDataResponse, templatesData] = await Promise.allSettled([
           adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })).catch((err) => { 
             if (err?.status === 401 || err?.status === 403) throw err;
             return { data: null, source: 'dashboard' };
@@ -332,6 +336,7 @@ function AdminDashboard() {
           adminApi.getAllPayments().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
           adminApi.getAllSubscriptions().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
           adminApi.getQuizStats().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return null; }),
+          templateApi.getAll().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
@@ -483,8 +488,10 @@ function AdminDashboard() {
         const paymentsArr = extractArray(paymentsData);
         const subscriptionsArr = extractArray(subscriptionsData);
         const quizStatsData = quizStatsDataResponse;
+        const templatesArr = extractArray(templatesData);
         
         setUsers(usersArr);
+        setTemplates(templatesArr);
         setAllUsers(usersArr);
         setExams(examsArr);
         setAllExams(examsArr);
