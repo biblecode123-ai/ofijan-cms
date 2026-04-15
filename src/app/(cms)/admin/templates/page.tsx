@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { templateApi, templateCategoryApi, type Template, type TemplateCategory } from "@/lib/api/templates";
+import { templateApi, templateCategoryApi, type Template, type TemplateCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
