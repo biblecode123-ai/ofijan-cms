@@ -240,6 +240,7 @@ function AdminDashboard() {
   const [topicsPerPage, setTopicsPerPage] = useState(5);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [authError, setAuthError] = useState<{status: number; message: string} | null>(null);
   
   // CRITICAL FIX: API Health check state
   const [apiStatus, setApiStatus] = useState<'checking' | 'healthy' | 'unhealthy'>('checking');
@@ -310,18 +311,27 @@ function AdminDashboard() {
         // Fetch all data in parallel
         // Note: Some endpoints may return 500 due to database schema issues - handle gracefully
         const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, paymentsData, subscriptionsData, quizStatsDataResponse] = await Promise.allSettled([
-          adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })),
-          adminApi.getStats().then((data) => ({ data, source: 'stats' })),
-          adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })),
-          studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })),
+          adminApi.getDashboard().then((data) => ({ data, source: 'dashboard' })).catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) throw err;
+            return { data: null, source: 'dashboard' };
+          }),
+          adminApi.getStats().then((data) => ({ data, source: 'stats' })).catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) throw err;
+            return { data: null, source: 'stats' };
+          }),
+          adminApi.getDetailedAnalytics().then((data) => ({ data, source: 'detailed' })).catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) throw err;
+            return { data: null, source: 'detailed' };
+          }),
+          studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })).catch(() => ({ data: [], source: 'activity' })),
           userApi.getAllNoPagination()
-            .catch((err) => { return userApi.getAll().catch(() => ({ data: [], users: [] })); }),
+            .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], users: [] }; }),
           examApi.getAllNoPagination()
-            .catch((err) => { return examApi.getAll().catch(() => ({ data: [], exams: [] })); }),
-          categoryApi.getAll(),
-          adminApi.getAllPayments(),
-          adminApi.getAllSubscriptions(),
-          adminApi.getQuizStats(),
+            .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], exams: [] }; }),
+          categoryApi.getAll().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
+          adminApi.getAllPayments().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
+          adminApi.getAllSubscriptions().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
+          adminApi.getQuizStats().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return null; }),
         ]).then(results => {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
@@ -342,9 +352,27 @@ function AdminDashboard() {
 
       // Fetch revenue and premium users data (reusing subscriptions from Promise.allSettled)
         const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
-          adminApi.getRevenue().catch(() => null),
-          adminApi.getPremiumUsers({ limit: 500 }).catch(() => null),
-          planApi.getAdminAll().catch(() => null),
+          adminApi.getRevenue().catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) {
+              setAuthError({ status: err.status, message: err.message || 'Unauthorized' });
+              return null;
+            }
+            return null; 
+          }),
+          adminApi.getPremiumUsers({ limit: 500 }).catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) {
+              setAuthError({ status: err.status, message: err.message || 'Unauthorized' });
+              return null;
+            }
+            return null; 
+          }),
+          planApi.getAdminAll().catch((err) => { 
+            if (err?.status === 401 || err?.status === 403) {
+              setAuthError({ status: err.status, message: err.message || 'Unauthorized' });
+              return null;
+            }
+            return null; 
+          }),
         ]);
 
         if (revenueResponse) {
@@ -915,8 +943,8 @@ function AdminDashboard() {
   const hasEmptyData = allUsers?.length === 0 || allExams?.length === 0 || allQuestions?.length === 0;
   const hasApiErrors = error !== null;
   
-  // Check if this is likely an authentication issue (all data empty but no explicit error)
-  const isAuthIssue = !error && !loading && allUsers?.length === 0 && allExams?.length === 0 && allCategories?.length === 0;
+  // Check if this is likely an authentication issue (auth error detected or all data empty but no explicit error)
+  const isAuthIssue = authError !== null || (!error && !loading && allUsers?.length === 0 && allExams?.length === 0 && allCategories?.length === 0);
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -941,7 +969,9 @@ function AdminDashboard() {
           <div className="flex-1">
             <h3 className="font-semibold text-amber-900">Authentication Required</h3>
             <p className="text-sm text-amber-700">
-              Please log in to view dashboard data. The API requires a valid authentication token.
+              {authError 
+                ? `Server returned ${authError.status}. Please log in to access the dashboard.`
+                : "Please log in to view dashboard data. The API requires a valid authentication token."}
             </p>
           </div>
           <Button 
