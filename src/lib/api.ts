@@ -2588,16 +2588,41 @@ export interface TemplateDownload {
 }
 
 export const templateCategoryApi = {
-  getAll: () => fetchApi<TemplateCategory[]>("/template-categories"),
-  getById: (id: number) => fetchApi<TemplateCategory>(`/template-categories/${id}`),
-  create: (data: { name: string; description?: string }) =>
-    fetchApi<TemplateCategory>("/template-categories", {
+  getAll: async () => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: TemplateCategory[] }>("/template-categories");
+      return response?.data || [];
+    } catch (error) {
+      console.error("[TemplateAPI] Failed to fetch categories:", error);
+      return [];
+    }
+  },
+  getById: async (id: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: TemplateCategory }>(`/template-categories/${id}`);
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch category ${id}:`, error);
+      return undefined;
+    }
+  },
+  create: async (data: { name: string; description?: string }) => {
+    const response = await fetchApi<{ success: boolean; data: TemplateCategory }>("/template-categories", {
       method: "POST",
       body: JSON.stringify({ ...data, slug: data.name.toLowerCase().replace(/\s+/g, "-") }),
-    }),
-  update: (id: number, data: { name?: string; description?: string }) =>
-    fetchApi<TemplateCategory>(`/template-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/template-categories/${id}`, { method: "DELETE" }),
+    });
+    return response?.data;
+  },
+  update: async (id: number, data: { name?: string; description?: string }) => {
+    const response = await fetchApi<{ success: boolean; data: TemplateCategory }>(`/template-categories/${id}`, { 
+      method: "PUT", 
+      body: JSON.stringify(data) 
+    });
+    return response?.data;
+  },
+  delete: async (id: number) => {
+    await fetchApi<void>(`/template-categories/${id}`, { method: "DELETE" });
+  },
 };
 
 export const templateApi = {
