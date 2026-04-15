@@ -399,15 +399,17 @@ function AdminDashboard() {
           setPremiumUsers(allPremUsers);
         }
 
-        if (plansResponse?.plans) {
-          setSubscriptionPlans(plansResponse.plans);
-        } else if (plansResponse) {
-          if (Array.isArray(plansResponse)) {
-            setSubscriptionPlans(plansResponse);
-          } else if (plansResponse.data && Array.isArray(plansResponse.data)) {
-            setSubscriptionPlans(plansResponse.data);
-          } else if (plansResponse.data && plansResponse.data.plans) {
-            setSubscriptionPlans(plansResponse.data.plans);
+        // Handle plans response with proper type checking
+        const plansRes = plansResponse as any;
+        if (plansRes?.plans && Array.isArray(plansRes.plans)) {
+          setSubscriptionPlans(plansRes.plans);
+        } else if (plansRes) {
+          if (Array.isArray(plansRes)) {
+            setSubscriptionPlans(plansRes);
+          } else if (plansRes.data && Array.isArray(plansRes.data)) {
+            setSubscriptionPlans(plansRes.data);
+          } else if (plansRes.data && plansRes.data.plans && Array.isArray(plansRes.data.plans)) {
+            setSubscriptionPlans(plansRes.data.plans);
           }
         } else {
           console.warn("[Dashboard] No plans response received");
@@ -530,9 +532,11 @@ function AdminDashboard() {
       const health = await checkAPIHealth("/api/health", 5000);
       
       // Treat 401/403 as healthy (server is up, just needs auth)
-      const isHealthy = health.healthy || health.status === 401 || health.status === 403;
+      // Also try to load data even if health check returns 500 (some endpoints may still work)
+      const isHealthy = health.healthy || health.status === 401 || health.status === 403 || health.status === 500;
       
-      if (!isHealthy) {
+      if (!isHealthy && !health.status) {
+        // Only show backend error if we can't connect at all (no status)
         setApiStatus('unhealthy');
         setShowBackendError(true);
         setLoading(false);
@@ -924,12 +928,15 @@ function AdminDashboard() {
           setShowBackendError(false);
           setApiStatus('checking');
           const health = await checkAPIHealth("/api/health", 5000);
-          const isHealthy = health.healthy || health.status === 401 || health.status === 403;
-          if (!isHealthy) {
+          // Treat 401/403/500 as healthy - server is up but may have issues
+          const isHealthy = health.healthy || health.status === 401 || health.status === 403 || health.status === 500;
+          if (!isHealthy && !health.status) {
+            // Only show error if no response at all
             setApiStatus('unhealthy');
             setShowBackendError(true);
           } else {
             setApiStatus('healthy');
+            setShowBackendError(false);
             await fetchDashboardData();
           }
         }}
@@ -950,8 +957,11 @@ function AdminDashboard() {
   const hasEmptyData = allUsers?.length === 0 || allExams?.length === 0 || allQuestions?.length === 0;
   const hasApiErrors = error !== null;
   
-  // Check if this is likely an authentication issue (auth error detected or all data empty but no explicit error)
-  const isAuthIssue = authError !== null || (!error && !loading && allUsers?.length === 0 && allExams?.length === 0 && allCategories?.length === 0);
+  // Check if this is an authentication issue - ONLY when 401/403 was received
+  // Don't show auth warning for 500 server errors or empty data
+  const errorMsg = typeof error === 'string' ? error : '';
+  const isAuthIssue = authError !== null || 
+    errorMsg.includes('401') || errorMsg.includes('403');
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 pb-12">
@@ -991,20 +1001,28 @@ function AdminDashboard() {
         </div>
       )}
 
-      {/* API Error Warning Banner - Hidden */}
-      {/* {(hasEmptyData || hasApiErrors) && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 flex items-start gap-3">
-          <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
+      {/* Server Error Warning Banner - Show for 500 errors */}
+      {(hasApiErrors && !isAuthIssue) && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4 flex items-start gap-3">
+          <AlertCircle className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" />
           <div className="flex-1">
-            <h3 className="text-sm font-semibold text-amber-800">API Connection Issues</h3>
-            <p className="text-sm text-amber-700 mt-1">
-              Some dashboard data could not be loaded. The backend may be experiencing issues. 
-              Check the browser console for detailed error messages.
+            <h3 className="text-sm font-semibold text-red-800">Backend Server Error</h3>
+            <p className="text-sm text-red-700 mt-1">
+              The backend server is experiencing issues (database error). 
+              Some dashboard data may not load correctly.
             </p>
-            {error && <p className="text-xs text-amber-600 mt-2">Error: {error}</p>}
           </div>
+          <Button 
+            variant="outline" 
+            size="sm"
+            className="border-red-300 text-red-700 hover:bg-red-100"
+            onClick={() => window.location.reload()}
+          >
+            <RefreshCw className="h-4 w-4 mr-1" />
+            Retry
+          </Button>
         </div>
-      )} */}
+      )}
 
       {/* KPI Cards Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

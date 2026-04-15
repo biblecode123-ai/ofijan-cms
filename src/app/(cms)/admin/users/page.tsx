@@ -76,9 +76,11 @@ export default function AdminUsersPage() {
 
   const fetchPlans = async () => {
     try {
-      const response = await planApi.getAdminAll();
-      if (response && response.plans) {
+      const response = await planApi.getAdminAll() as any;
+      if (response && response.plans && Array.isArray(response.plans)) {
         setPlans(response.plans);
+      } else if (Array.isArray(response)) {
+        setPlans(response);
       }
     } catch (err) {
       console.error("Failed to fetch subscription plans:", err);
@@ -87,17 +89,19 @@ export default function AdminUsersPage() {
 
   // Fetch subscription plans
   useEffect(() => {
-    async function fetchPlans() {
+    async function loadPlans() {
       try {
-        const response = await planApi.getAdminAll();
-        if (response && response.plans) {
+        const response = await planApi.getAdminAll() as any;
+        if (response && response.plans && Array.isArray(response.plans)) {
           setPlans(response.plans);
+        } else if (Array.isArray(response)) {
+          setPlans(response);
         }
       } catch (err) {
         console.error("Failed to fetch subscription plans:", err);
       }
     }
-    fetchPlans();
+    loadPlans();
   }, []);
 
   // Sync context users with local state for pagination
@@ -144,7 +148,7 @@ export default function AdminUsersPage() {
 
   const handleViewAll = () => {
     setPagination(prev => ({ ...prev, limit: 1000 })); // Load all users
-    fetchUsers();
+    refetch();
   };
 
   const handleDeleteUser = async (user: User) => {
@@ -153,7 +157,7 @@ export default function AdminUsersPage() {
     try {
       await userApi.delete(user.id);
       toast.success("User deleted successfully");
-      fetchUsers();
+      refetch();
     } catch (err) {
       toast.error("Failed to delete user");
     }
@@ -168,7 +172,7 @@ export default function AdminUsersPage() {
         await userApi.activate(user.id);
         toast.success("User activated successfully");
       }
-      fetchUsers();
+      refetch();
     } catch (err) {
       toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
     }
@@ -192,7 +196,25 @@ export default function AdminUsersPage() {
       return;
     }
 
-    createUserMutation.mutate(newUser);
+    try {
+      setIsCreating(true);
+      await userApi.create(newUser);
+      toast.success("User created successfully");
+      setIsCreateDialogOpen(false);
+      setNewUser({
+        name: "",
+        email: "",
+        password: "",
+        password_confirmation: "",
+        role: "encoder",
+        must_change_password: true,
+      });
+      refetch();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create user");
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   const columns: Column<User>[] = [
@@ -336,8 +358,8 @@ export default function AdminUsersPage() {
     { name: 'Inactive', value: stats.inactive, fill: '#94A3B8' },
   ];
 
-  // Show loading state
-  if (loading.isLoading && users.length === 0) {
+  // Show loading state - check loading.isLoading first
+  if (loading.isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="flex flex-col items-center gap-3">
@@ -349,7 +371,7 @@ export default function AdminUsersPage() {
   }
 
   // Show error state
-  if (error.hasError && users.length === 0) {
+  if (error.hasError) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <div className="text-center">
@@ -383,7 +405,7 @@ export default function AdminUsersPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-blue-100 text-xs font-medium">Students</p>
-                <p className="text-2xl font-bold">{userStats.students}</p>
+                <p className="text-2xl font-bold">{byRole.student}</p>
               </div>
               <GraduationCap className="h-8 w-8 text-blue-200" />
             </div>
@@ -645,8 +667,8 @@ export default function AdminUsersPage() {
               description={roleConfig[tab].description}
               columns={columns}
               data={tab === activeTab ? paginatedData : []}
-              loading={loading}
-              error={error}
+              loading={loading.isLoading}
+              error={error.hasError ? error.message : undefined}
               pagination={{
                 ...pagination,
                 total,
