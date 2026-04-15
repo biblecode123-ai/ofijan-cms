@@ -184,6 +184,13 @@ async function fetchApi<T>(
       case 404:
         throw new Error(errorData.message || `Resource not found: ${endpoint}`);
 
+      case 405:
+        // Method Not Allowed - backend doesn't support this HTTP method
+        throw new Error(
+          errorData.message || 
+          `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`
+        );
+
       case 422:
         // Validation errors
         if (errorData.errors) {
