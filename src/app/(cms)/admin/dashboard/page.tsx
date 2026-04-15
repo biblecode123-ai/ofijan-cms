@@ -122,12 +122,13 @@ interface KPICardProps {
   title: string;
   value: string | number;
   change?: number;
+  subtitle?: string;
   icon: React.ElementType;
   gradient: string;
   onClick?: () => void;
 }
 
-function KPICard({ title, value, change, icon: Icon, gradient, onClick }: KPICardProps) {
+function KPICard({ title, value, change, subtitle, icon: Icon, gradient, onClick }: KPICardProps) {
   const isPositive = change !== undefined && change > 0;
 
   return (
@@ -141,6 +142,9 @@ function KPICard({ title, value, change, icon: Icon, gradient, onClick }: KPICar
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
             <p className="text-3xl font-bold text-slate-900">{value}</p>
+            {subtitle && (
+              <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
+            )}
             {change !== undefined && (
               <div className={`flex items-center gap-1 mt-2 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>
                 {isPositive ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
