@@ -2280,6 +2280,17 @@ export const adminApi = {
     return fetchApi<any>(`/admin/premium-users${params.toString() ? '?' + params.toString() : ''}`);
   },
 
+  // All Users Management (with pagination, search, role filter)
+  getAllUsers: (params?: { page?: number; limit?: number; search?: string; role?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("limit", params.limit.toString());
+    if (params?.search) searchParams.append("search", params.search);
+    if (params?.role && params.role !== "all") searchParams.append("role", params.role);
+    const query = searchParams.toString();
+    return fetchApi<any>(`/admin/all-users${query ? `?${query}` : ""}`);
+  },
+
   // Subscription Control
   makeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/make-premium`, { method: "POST" }),
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),

@@ -328,7 +328,7 @@ function AdminDashboard() {
             return { data: null, source: 'detailed' };
           }),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })).catch(() => ({ data: [], source: 'activity' })),
-          userApi.getAllNoPagination()
+          adminApi.getAllUsers({ limit: 500 })
             .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], users: [] }; }),
           examApi.getAllNoPagination()
             .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], exams: [] }; }),
