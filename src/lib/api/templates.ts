@@ -1,4 +1,5 @@
-import { api } from "./core";
+// Template API Module
+// Uses the global fetchApi function from ../api.ts
 
 // Template Category Types
 export interface TemplateCategory {

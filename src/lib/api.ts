@@ -2534,23 +2534,99 @@ export const leaderboardApi = {
 export interface Plan {
   id: number;
   name: string;
+  description?: string;
   price: number;
   duration_days: number;
-  description?: string;
+  features: string[];
   is_active: boolean;
-  created_at?: string;
-  updated_at?: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export const planApi = {
-  getAll: () => fetchApi<{ plans: Plan[] }>("/plans"),
-  getAdminAll: () => fetchApi<{ plans: Plan[] }>("/admin/subscription-plans"),
-  getById: (id: number) => fetchApi<Plan>(`/plans/${id}`),
+  getAdminAll: () => fetchApi<Plan[]>("/admin/subscription-plans"),
   create: (data: Partial<Plan>) =>
     fetchApi<Plan>("/admin/subscription-plans", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Plan>) =>
     fetchApi<Plan>(`/admin/subscription-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/admin/subscription-plans/${id}`, { method: "DELETE" }),
+};
+
+// ============ PPT TEMPLATES ============
+
+export interface TemplateCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  templates_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Template {
+  id: number;
+  title: string;
+  description?: string;
+  category_id: number;
+  category?: TemplateCategory;
+  file_path: string;
+  preview_images: string[];
+  is_premium: boolean;
+  downloads_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TemplateDownload {
+  id: number;
+  user_id: number;
+  template_id: number;
+  template?: Template;
+  downloaded_at: string;
+  created_at: string;
+}
+
+export const templateCategoryApi = {
+  getAll: () => fetchApi<TemplateCategory[]>("/template-categories"),
+  getById: (id: number) => fetchApi<TemplateCategory>(`/template-categories/${id}`),
+  create: (data: { name: string; description?: string }) =>
+    fetchApi<TemplateCategory>("/template-categories", {
+      method: "POST",
+      body: JSON.stringify({ ...data, slug: data.name.toLowerCase().replace(/\s+/g, "-") }),
+    }),
+  update: (id: number, data: { name?: string; description?: string }) =>
+    fetchApi<TemplateCategory>(`/template-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/template-categories/${id}`, { method: "DELETE" }),
+};
+
+export const templateApi = {
+  getAll: () => fetchApi<Template[]>("/templates"),
+  getById: (id: number) => fetchApi<Template>(`/templates/${id}`),
+  getByCategory: (categoryId: number) =>
+    fetchApi<{ category: TemplateCategory; templates: Template[] }>(`/templates/category/${categoryId}`),
+  create: (data: FormData) =>
+    fetchApi<Template>("/templates", {
+      method: "POST",
+      body: data,
+      headers: {}, // Let browser set multipart/form-data
+    }),
+  update: (id: number, data: FormData) =>
+    fetchApi<Template>(`/templates/${id}?_method=PUT`, {
+      method: "POST",
+      body: data,
+      headers: {},
+    }),
+  delete: (id: number) => fetchApi<void>(`/templates/${id}`, { method: "DELETE" }),
+  requestDownload: (id: number) =>
+    fetchApi<{ template_id: number; title: string; file_url: string }>(`/templates/${id}/download`, {
+      method: "POST",
+    }),
+  downloadFile: (id: number) =>
+    fetch(`/api/templates/${id}/download-file`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    }),
+  getUserDownloads: () => fetchApi<TemplateDownload[]>("/my-template-downloads"),
 };
 
 // Export default
@@ -2579,4 +2655,6 @@ export default {
   teacher: teacherApi,
   milestone: milestoneApi,
   plan: planApi,
+  template: templateApi,
+  templateCategory: templateCategoryApi,
 };
