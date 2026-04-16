@@ -2670,14 +2670,14 @@ export interface Template {
   id: number;
   title: string;
   description?: string;
-  category_id: number;
-  category?: TemplateCategory;
-  file_path: string;
+  category: string; // API returns category name as string (e.g., "Business")
+  category_id?: number;
+  file_path?: string;
   preview_images: string[];
   is_premium: boolean;
   downloads_count: number;
   created_at: string;
-  updated_at: string;
+  updated_at?: string;
 }
 
 export interface TemplateDownload {
