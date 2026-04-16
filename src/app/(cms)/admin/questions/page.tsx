@@ -258,11 +258,26 @@ export default function AdminQuestionsPage() {
     {
       key: "exam_id",
       header: "Exam",
-      render: (q) => (
-        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-          {exams.find(e => e.id === (q.exam_id || q.exam?.id))?.exam_title || q.exam?.exam_title || `ID: ${q.exam_id || "N/A"}`}
-        </Badge>
-      ),
+      render: (q) => {
+        const exam = exams.find(e => e.id === (q.exam_id || q.exam?.id));
+        return (
+          <Badge variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200 max-w-[150px] truncate">
+            {exam?.exam_title || q.exam?.exam_title || `ID: ${q.exam_id || "N/A"}`}
+          </Badge>
+        );
+      },
+    },
+    {
+      key: "topic_id",
+      header: "Topic",
+      render: (q) => {
+        const topic = topics.find(t => t.id === q.topic_id);
+        return (
+          <Badge variant="secondary" className="bg-slate-100 text-slate-700">
+            {topic?.name || `Topic ${q.topic_id || "N/A"}`}
+          </Badge>
+        );
+      },
     },
     {
       key: "question_text",

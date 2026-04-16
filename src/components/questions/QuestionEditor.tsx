@@ -815,7 +815,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 const createdQuestion = await questionApi.create(questionData);
 
                 // Handle both direct response and wrapped response format
-                const questionId = createdQuestion?.id || createdQuestion?.data?.id;
+                const questionId = createdQuestion?.id || (createdQuestion as any)?.data?.id;
                 if (!questionId) {
                     throw new Error("Failed to create the question record");
                 }
@@ -946,10 +946,10 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
                         {/* 1. CORE DETAILS: TOPIC, QUESTION, EXPLANATION & ANSWER */}
                         <Card className="border-blue-100 shadow-sm">
-                            <CardHeader className="pb-3 border-b border-blue-50 bg-blue-50/30">
-                                <CardTitle className="flex items-center gap-2 text-blue-800 text-base">
-                                    <HelpCircle className="h-5 w-5 text-blue-600" />
-                                    Important Fields
+                            <CardHeader className="pb-3 border-b border-indigo-50 bg-indigo-50/50">
+                                <CardTitle className="flex items-center gap-2 text-indigo-900 text-base font-bold">
+                                    <HelpCircle className="h-5 w-5 text-indigo-600" />
+                                    Step 1: Question Core
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
@@ -973,17 +973,18 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                 {/* Question Text - Hidden for Matching Questions */}
                                 {questionType !== "matching" && (
                                     <div className="space-y-3">
-                                        <Label htmlFor="question_text" className="text-sm font-semibold">
-                                            1. Question Text *
+                                        <Label htmlFor="question_text" className="text-sm font-semibold flex items-center gap-2">
+                                            <FileText className="h-4 w-4 text-indigo-500" />
+                                            1. Question Content <span className="text-red-500">*</span>
                                         </Label>
                                         <Textarea
                                             id="question_text"
-                                            placeholder="Enter the question you want to ask..."
+                                            placeholder="What is the question you want to ask?"
                                             value={questionText}
                                             onChange={(e) => setQuestionText(e.target.value)}
                                             required
                                             rows={4}
-                                            className="text-base border-blue-200 focus-visible:ring-blue-500"
+                                            className="text-base border-slate-200 focus-visible:ring-indigo-500 bg-white shadow-sm rounded-xl transition-all"
                                         />
                                     </div>
                                 )}
@@ -1475,35 +1476,42 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
                                 {/* Topic field - Hidden for matching questions since topics are set per question */}
                                 {questionType !== "matching" && (
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-                                        <div className="space-y-2">
-                                            <Label htmlFor="topic" className="text-sm font-semibold">
-                                                3. Topic *
+                                    <div className="pt-4 border-t border-slate-100">
+                                        <div className="space-y-3">
+                                            <Label htmlFor="topic" className="text-sm font-semibold flex items-center gap-2">
+                                                <div className="w-5 h-5 rounded-md bg-indigo-100 flex items-center justify-center">
+                                                    <Plus className="h-3 w-3 text-indigo-600" />
+                                                </div>
+                                                2. Subject / Topic <span className="text-red-500">*</span>
                                             </Label>
                                             <Input
                                                 id="topic"
-                                                placeholder="Enter topic name..."
+                                                placeholder="e.g. Mathematics, Biology, History..."
                                                 value={topicName}
                                                 onChange={(e) => setTopicName(e.target.value)}
-                                                className="h-10 border-blue-200 focus-visible:ring-blue-500"
+                                                className="h-11 border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
                                             />
-                                            <p className="text-[10px] text-slate-500">Enter the topic name for this question.</p>
+                                            <p className="text-xs text-slate-500">Categorize this question under a specific academic topic.</p>
                                         </div>
                                     </div>
                                 )}
 
-                                <div className="space-y-3 pt-2">
-                                    <Label htmlFor="explanation" className="text-sm font-semibold">
-                                        {questionType === "matching" ? "3. Explanation (Optional)" : "4. Explanation *"}
+                                <div className="space-y-3 pt-6 border-t border-slate-100">
+                                    <Label htmlFor="explanation" className="text-sm font-semibold flex items-center gap-2">
+                                        <div className="w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center">
+                                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                        </div>
+                                        {questionType === "matching" ? "3. Explanation (Optional)" : "3. Explanation / Solution *"}
                                     </Label>
                                     <Textarea
                                         id="explanation"
-                                        placeholder={questionType === "matching" ? "Optional explanation for this matching question..." : "Explain why the answer is correct (shown to students after exam)..."}
+                                        placeholder={questionType === "matching" ? "Optional explanation for this matching set..." : "Provide a detailed explanation of the correct answer..."}
                                         value={explanation}
                                         onChange={(e) => setExplanation(e.target.value)}
-                                        rows={2}
-                                        className="border-blue-200 focus-visible:ring-blue-500 bg-white"
+                                        rows={3}
+                                        className="border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
                                     />
+                                    <p className="text-xs text-slate-500">Explain why this answer is correct. This is shown to students during review.</p>
                                 </div>
 
                             </CardContent>
