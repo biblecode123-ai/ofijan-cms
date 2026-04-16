@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
+import React, { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -219,27 +219,16 @@ function AdminDashboard() {
   const [statsData, setStatsData] = useState<StatsData | null>(null);
   const [detailedAnalytics, setDetailedAnalytics] = useState<any>(null);
   const [recentActivity, setRecentActivity] = useState<ActivityLog[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
-  const [exams, setExams] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [questions, setQuestions] = useState<any[]>([]);
   const [topicsData, setTopicsData] = useState<any[]>([]);
   const [categoryDistribution, setCategoryDistribution] = useState<any[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
-  const [expandedCategory, setExpandedCategory] = useState<number | string | null>(null);
   const [allUsers, setAllUsers] = useState<any[]>([]);
   const [allExams, setAllExams] = useState<any[]>([]);
   const [allCategories, setAllCategories] = useState<any[]>([]);
   const [allQuestions, setAllQuestions] = useState<any[]>([]);
   const [allTopics, setAllTopics] = useState<any[]>([]);
-  const [payments, setPayments] = useState<any[]>([]);
-  const [subscriptions, setSubscriptions] = useState<any[]>([]);
-  const [revenueData, setRevenueData] = useState<{ monthly: number; yearly: number; total: number; by_month: any[] } | null>(null);
-  const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
-  const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
-  const [quizStats, setQuizStats] = useState<any>(null);
-  const [templates, setTemplates] = useState<Template[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
+  const [expandedCategory, setExpandedCategory] = useState<number | string | null>(null);
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
@@ -248,6 +237,8 @@ function AdminDashboard() {
   const [topicSearchQuery, setTopicSearchQuery] = useState("");
   const [topicPage, setTopicPage] = useState(1);
   const [topicsPerPage, setTopicsPerPage] = useState(5);
+  const [userPage, setUserPage] = useState(1);
+  const [usersPerPage, setUsersPerPage] = useState(5);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [authError, setAuthError] = useState<{status: number; message: string} | null>(null);
@@ -257,6 +248,11 @@ function AdminDashboard() {
   const [showBackendError, setShowBackendError] = useState(false);
   const [diagnostics, setDiagnostics] = useState<{canConnect: boolean; corsEnabled: boolean; authWorking: boolean; issues: string[]} | null>(null);
   const [isDiagnosing, setIsDiagnosing] = useState(false);
+  
+  // CRITICAL FIX: Prevent infinite re-renders
+  const dataLoadedRef = useRef(false);
+  const fetchInProgressRef = useRef(false);
+  const lastFetchTimeRef = useRef<number>(0);
   
   // Exam creation from topic dialog
   const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
@@ -273,7 +269,11 @@ function AdminDashboard() {
 
   // Filter and paginate topics - with calculated question/exam counts
   const filteredTopics = useMemo(() => {
-    console.log('[Dashboard] Calculating topic counts. topicsData:', topicsData?.length, 'allQuestions:', allQuestions?.length, 'allExams:', allExams?.length);
+    // Skip calculation if data is not loaded yet
+    if (!dataLoadedRef.current || topicsData.length === 0) {
+      return [];
+    }
+    
     let filtered = topicsData.map((topic: any) => {
       // Calculate actual question count from allQuestions data
       const topicId = topic.id || topic.topic_id;
@@ -288,15 +288,6 @@ function AdminDashboard() {
         const eTopicId = e.topic_id ?? e.topic?.id;
         return String(eTopicId) === topicIdStr;
       }).length;
-      
-      // Debug for topics with names containing "Algebra" or "Calculus"
-      if (topic.topic_name?.includes('Algebra') || topic.topic_name?.includes('Calculus')) {
-        console.log(`[Dashboard] Topic "${topic.topic_name}" (ID: ${topicIdStr}): calculated ${calculatedQuestionCount} questions from ${allQuestions.length} total questions`);
-        // Show sample question topic_ids
-        if (allQuestions.length > 0) {
-          console.log('[Dashboard] Sample question topic_ids:', allQuestions.slice(0, 3).map((q: any) => q.topic_id ?? q.topic?.id));
-        }
-      }
       
       return {
         ...topic,
@@ -322,7 +313,7 @@ function AdminDashboard() {
     });
     
     return filtered;
-  }, [topicsData, topicSearchQuery, allQuestions, allExams]);
+  }, [topicsData, topicSearchQuery, allQuestions, allExams, loading]);
 
   const paginatedTopics = useMemo(() => {
     const startIndex = (topicPage - 1) * topicsPerPage;
@@ -344,6 +335,26 @@ function AdminDashboard() {
 
   // Fetch dashboard data function (wrapped in useCallback for stable reference)
   const fetchDashboardData = useCallback(async (isPoll = false) => {
+    // CRITICAL FIX: Prevent duplicate fetches
+    if (fetchInProgressRef.current) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Dashboard] Fetch already in progress, skipping');
+      }
+      return;
+    }
+    
+    // CRITICAL FIX: Rate limiting - don't fetch more than once every 5 seconds (unless forced)
+    const now = Date.now();
+    if (!isPoll && now - lastFetchTimeRef.current < 5000) {
+      if (process.env.NODE_ENV === 'development') {
+        console.log('[Dashboard] Rate limiting - too soon since last fetch');
+      }
+      return;
+    }
+    
+    fetchInProgressRef.current = true;
+    lastFetchTimeRef.current = now;
+    
     try {
       if (!isPoll) setLoading(true);
       else setIsRefreshing(true);
@@ -425,8 +436,10 @@ function AdminDashboard() {
           // or wrapped in { data: { monthly, yearly, total, by_month } }
           const revData = revenueResponse.data || revenueResponse;
           
-          console.log('[Dashboard] Raw revenue response:', revenueResponse);
-          console.log('[Dashboard] Extracted revenue data:', revData);
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[Dashboard] Raw revenue response:', revenueResponse);
+            console.log('[Dashboard] Extracted revenue data:', revData);
+          }
           
           if (revData && (typeof revData.monthly === 'number' || typeof revData.yearly === 'number')) {
             const revenueDataToSet = {
@@ -435,55 +448,77 @@ function AdminDashboard() {
               total: revData.total || 0,
               by_month: revData.by_month || []
             };
-            console.log('[Dashboard] Setting revenue data:', revenueDataToSet);
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Setting revenue data:', revenueDataToSet);
+            }
             setRevenueData(revenueDataToSet);
-          } else {
+          } else if (process.env.NODE_ENV === 'development') {
             console.warn('[Dashboard] Revenue data has unexpected structure:', revenueResponse);
           }
         }
 
         // Handle premium users - may be in data or directly in response
-        console.log('[Dashboard] Premium users response:', premiumUsersResponse ? (Array.isArray(premiumUsersResponse) ? `array[${premiumUsersResponse.length}]` : typeof premiumUsersResponse) : 'null');
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[Dashboard] Premium users response:', premiumUsersResponse ? (Array.isArray(premiumUsersResponse) ? `array[${premiumUsersResponse.length}]` : typeof premiumUsersResponse) : 'null');
+        }
         if (premiumUsersResponse) {
           if (Array.isArray(premiumUsersResponse)) {
             setPremiumUsers(premiumUsersResponse);
-            console.log('[Dashboard] Set premium users from array:', premiumUsersResponse.length);
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set premium users from array:', premiumUsersResponse.length);
+            }
           } else if (premiumUsersResponse.data && Array.isArray(premiumUsersResponse.data)) {
             setPremiumUsers(premiumUsersResponse.data);
-            console.log('[Dashboard] Set premium users from .data:', premiumUsersResponse.data.length);
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set premium users from .data:', premiumUsersResponse.data.length);
+            }
           } else if (premiumUsersResponse.users && Array.isArray(premiumUsersResponse.users)) {
             setPremiumUsers(premiumUsersResponse.users);
-            console.log('[Dashboard] Set premium users from .users:', premiumUsersResponse.users.length);
-          } else {
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set premium users from .users:', premiumUsersResponse.users.length);
+            }
+          } else if (process.env.NODE_ENV === 'development') {
             console.log('[Dashboard] Premium users response structure:', Object.keys(premiumUsersResponse));
           }
         } else {
           // Fallback: filter premium users from all users
           const allPremUsers = allUsers?.filter((u: any) => u.is_premium) || [];
-          console.log('[Dashboard] Fallback premium users from allUsers:', allPremUsers.length);
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[Dashboard] Fallback premium users from allUsers:', allPremUsers.length);
+          }
           setPremiumUsers(allPremUsers);
         }
 
         // Handle plans response with proper type checking
-        console.log('[Dashboard] Plans response:', plansResponse ? (Array.isArray(plansResponse) ? `array[${plansResponse.length}]` : typeof plansResponse) : 'null');
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[Dashboard] Plans response:', plansResponse ? (Array.isArray(plansResponse) ? `array[${plansResponse.length}]` : typeof plansResponse) : 'null');
+        }
         const plansRes = plansResponse as any;
         if (plansRes?.plans && Array.isArray(plansRes.plans)) {
           setSubscriptionPlans(plansRes.plans);
-          console.log('[Dashboard] Set plans from .plans:', plansRes.plans.length);
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[Dashboard] Set plans from .plans:', plansRes.plans.length);
+          }
         } else if (plansRes) {
           if (Array.isArray(plansRes)) {
             setSubscriptionPlans(plansRes);
-            console.log('[Dashboard] Set plans from array:', plansRes.length);
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set plans from array:', plansRes.length);
+            }
           } else if (plansRes.data && Array.isArray(plansRes.data)) {
             setSubscriptionPlans(plansRes.data);
-            console.log('[Dashboard] Set plans from .data:', plansRes.data.length);
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set plans from .data:', plansRes.data.length);
+            }
           } else if (plansRes.data && plansRes.data.plans && Array.isArray(plansRes.data.plans)) {
             setSubscriptionPlans(plansRes.data.plans);
-            console.log('[Dashboard] Set plans from .data.plans:', plansRes.data.plans.length);
-          } else {
+            if (process.env.NODE_ENV === 'development') {
+              console.log('[Dashboard] Set plans from .data.plans:', plansRes.data.plans.length);
+            }
+          } else if (process.env.NODE_ENV === 'development') {
             console.log('[Dashboard] Plans response structure:', Object.keys(plansRes));
           }
-        } else {
+        } else if (process.env.NODE_ENV === 'development') {
           console.warn("[Dashboard] No plans response received");
         }
 
@@ -498,14 +533,16 @@ function AdminDashboard() {
           // Handle both direct array and wrapped response
           questionsData = Array.isArray(questionsResponse) ? questionsResponse :
                           (questionsResponse?.data || questionsResponse?.questions || []);
-          console.log('[Dashboard] Questions loaded:', questionsData.length);
-          // Debug: show first few questions
-          if (questionsData.length > 0) {
-            console.log('[Dashboard] Sample question:', {
-              id: questionsData[0]?.id,
-              topic_id: questionsData[0]?.topic_id,
-              question_text: questionsData[0]?.question_text?.substring(0, 50)
-            });
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[Dashboard] Questions loaded:', questionsData.length);
+            // Debug: show first few questions
+            if (questionsData.length > 0) {
+              console.log('[Dashboard] Sample question:', {
+                id: questionsData[0]?.id,
+                topic_id: questionsData[0]?.topic_id,
+                question_text: questionsData[0]?.question_text?.substring(0, 50)
+              });
+            }
           }
         } catch (err) {
           console.error('[Dashboard] Failed to load questions:', err);
@@ -518,7 +555,9 @@ function AdminDashboard() {
           // Handle both direct array and wrapped response
           topicsResponse = Array.isArray(rawTopicsResponse) ? rawTopicsResponse :
                           rawTopicsResponse?.data || rawTopicsResponse?.topics || [];
-          console.log('[Dashboard] Topics loaded:', topicsResponse.length);
+          if (process.env.NODE_ENV === 'development') {
+            console.log('[Dashboard] Topics loaded:', topicsResponse.length);
+          }
         } catch {
           // Fallback: try to get topics from the regular topics endpoint
           try {
@@ -575,7 +614,10 @@ function AdminDashboard() {
               }).length;
             }
             
-            console.log(`[Dashboard] Topic "${topic.topic_name || topic.name}" (ID: ${topicId}): ${questionCount} questions, ${examCount} exams`);
+            // Debug logging only in development
+            if (process.env.NODE_ENV === 'development' && questionCount > 0) {
+              console.log(`[Dashboard] Topic "${topic.topic_name || topic.name}" (ID: ${topicId}): ${questionCount} questions, ${examCount} exams`);
+            }
             
             return {
               ...topic,
@@ -587,11 +629,15 @@ function AdminDashboard() {
             };
           });
           
-          console.log('[Dashboard] Final topic counts:', topicsResponse.map((t: any) => ({
-            name: t.topic_name || t.name,
-            questions: t.questions_count,
-            exams: t.exam_count
-          })));
+          // Only log summary in development
+          if (process.env.NODE_ENV === 'development') {
+            const summary = topicsResponse.slice(0, 5).map((t: any) => ({
+              name: t.topic_name || t.name,
+              questions: t.questions_count,
+              exams: t.exam_count
+            }));
+            console.log('[Dashboard] Top 5 topics:', summary);
+          }
         }
         
         // Note: examStatistics requires an exam ID - skip for now
@@ -657,54 +703,72 @@ function AdminDashboard() {
                             (templatesData?.templates || []) ||
                             (Array.isArray(templatesData) ? templatesData : []);
         
-        setUsers(usersArr);
         setTemplates(templatesArr);
-        setAllUsers(usersArr);
-        setExams(examsArr);
-        setAllExams(examsArr);
+        
+        // CRITICAL: Only update arrays if we have data to prevent state resets
+        if (usersArr.length > 0) {
+          setAllUsers(usersArr);
+        }
+        if (examsArr.length > 0) {
+          setAllExams(examsArr);
+        }
         
         // Warn if users or exams couldn't be loaded
         const hasDataIssues = usersArr.length === 0 || examsArr.length === 0 || questionsArr.length === 0;
-        setCategories(categoriesArr);
-        setAllCategories(categoriesArr);
-        setAllQuestions(questionsArr);
+        
+        if (categoriesArr.length > 0) {
+          setAllCategories(categoriesArr);
+        }
+        // Only update questions if we have data
+        if (questionsArr.length > 0) {
+          setAllQuestions(prev => prev.length > 0 ? prev : questionsArr);
+        }
         setPayments(paymentsArr);
         setSubscriptions(subscriptionsArr);
         
         if (topicsResponse) {
           const topicsArr = Array.isArray(topicsResponse) ? topicsResponse : (topicsResponse as any)?.data || [];
-          setAllTopics(topicsArr);
-          setTopicsData(topicsArr);
-          console.log('[Dashboard] Topics loaded:', topicsArr.length);
+          // CRITICAL: Only update topics if we have data
+          if (topicsArr.length > 0) {
+            setAllTopics(prev => prev.length > 0 ? prev : topicsArr);
+            setTopicsData(prev => prev.length > 0 ? prev : topicsArr);
+          }
         }
 
         if (quizStatsData) {
           setQuizStats(quizStatsData);
         }
 
-        // Debug logging for data loading
-        console.log('[Dashboard] Raw API responses:', {
-          usersData: usersData ? (Array.isArray(usersData) ? 'array' : typeof usersData) : 'null',
-          usersDataSample: usersData?.[0] || usersData?.data?.[0] || usersData?.users?.[0],
-          examsData: examsData ? (Array.isArray(examsData) ? 'array' : typeof examsData) : 'null',
-          questionsData: questionsData ? (Array.isArray(questionsData) ? 'array' : typeof questionsData) : 'null',
-          subscriptionsData: subscriptionsData ? (Array.isArray(subscriptionsData) ? 'array' : typeof subscriptionsData) : 'null',
-        });
-        console.log('[Dashboard] Extracted arrays:', {
-          users: usersArr.length,
-          exams: examsArr.length,
-          categories: categoriesArr.length,
-          questions: questionsArr.length,
-          premiumUsers: premiumUsers.length,
-          hasRevenue: !!revenueResponse
-        });
+        // Debug logging for data loading (only in development)
+        if (process.env.NODE_ENV === 'development') {
+          console.log('[Dashboard] Raw API responses:', {
+            usersData: usersData ? (Array.isArray(usersData) ? 'array' : typeof usersData) : 'null',
+            usersDataSample: usersData?.[0] || usersData?.data?.[0] || usersData?.users?.[0],
+            examsData: examsData ? (Array.isArray(examsData) ? 'array' : typeof examsData) : 'null',
+            questionsData: questionsData ? (Array.isArray(questionsData) ? 'array' : typeof questionsData) : 'null',
+            subscriptionsData: subscriptionsData ? (Array.isArray(subscriptionsData) ? 'array' : typeof subscriptionsData) : 'null',
+          });
+          console.log('[Dashboard] Extracted arrays:', {
+            users: usersArr.length,
+            exams: examsArr.length,
+            categories: categoriesArr.length,
+            questions: questionsArr.length,
+            premiumUsers: premiumUsers.length,
+            hasRevenue: !!revenueResponse
+          });
+        }
 
         setLastUpdated(new Date());
+        
+        // Mark data as loaded to prevent recalculation loops
+        dataLoadedRef.current = true;
+        
       } catch (err: any) {
         if (!isPoll) setError(err.message || "Failed to load dashboard data");
       } finally {
         setLoading(false);
         setIsRefreshing(false);
+        fetchInProgressRef.current = false; // Reset fetch lock
       }
     }, []); // Empty deps since setState functions are stable and we read no state values
 
@@ -735,16 +799,20 @@ function AdminDashboard() {
   }, []);
 
   // Polling effect for data refresh
+  // CRITICAL FIX: Use ref to avoid dependency array issues
+  const fetchDashboardDataRef = useRef(fetchDashboardData);
+  fetchDashboardDataRef.current = fetchDashboardData;
+  
   useEffect(() => {
     if (apiStatus !== 'healthy') return;
     
     // Set up polling every 60 seconds
     const pollInterval = setInterval(() => {
-      fetchDashboardData(true);
+      fetchDashboardDataRef.current(true);
     }, 60000);
 
     return () => clearInterval(pollInterval);
-  }, [apiStatus, fetchDashboardData]);
+  }, [apiStatus]); // Removed fetchDashboardData from deps to prevent re-renders
 
   // Handle creating exam from topic
   const handleCreateExamFromTopic = async (topic: any) => {
@@ -1081,6 +1149,14 @@ function AdminDashboard() {
     
     return result;
   }, [allUsers, userSearchQuery, userRoleFilter, userSortBy, userSortOrder]);
+
+  // Paginated users for table display (5 per page)
+  const paginatedUsers = useMemo(() => {
+    const startIndex = (userPage - 1) * usersPerPage;
+    return filteredUsers.slice(startIndex, startIndex + usersPerPage);
+  }, [filteredUsers, userPage, usersPerPage]);
+
+  const totalUserPages = Math.ceil(filteredUsers.length / usersPerPage);
 
   // User role badge helper
   const getRoleBadge = (role: string) => {
@@ -1849,14 +1925,20 @@ function AdminDashboard() {
                 <Input
                   placeholder="Search by name or email..."
                   value={userSearchQuery}
-                  onChange={(e) => setUserSearchQuery(e.target.value)}
+                  onChange={(e) => {
+                    setUserSearchQuery(e.target.value);
+                    setUserPage(1);
+                  }}
                   className="pl-9 w-full sm:w-64"
                 />
               </div>
               {/* Role Filter */}
               <select
                 value={userRoleFilter}
-                onChange={(e) => setUserRoleFilter(e.target.value)}
+                onChange={(e) => {
+                  setUserRoleFilter(e.target.value);
+                  setUserPage(1);
+                }}
                 className="h-10 px-3 rounded-md border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               >
                 <option value="all">All Roles</option>
@@ -1904,7 +1986,7 @@ function AdminDashboard() {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filteredUsers.slice(0, 20).map((user: any) => (
+                  paginatedUsers.map((user: any) => (
                     <TableRow key={user.id} className="hover:bg-slate-50">
                       <TableCell className="font-medium text-slate-700">
                         <div className="flex items-center gap-3">
@@ -1944,12 +2026,33 @@ function AdminDashboard() {
               </TableBody>
             </Table>
           </div>
-          {filteredUsers.length > 20 && (
+          {/* Pagination Controls */}
+          {filteredUsers.length > usersPerPage && (
             <div className="p-4 border-t border-slate-100 flex items-center justify-between">
-              <p className="text-sm text-slate-500">Showing 20 of {filteredUsers.length} users</p>
-              <Button variant="outline" size="sm" className="text-[#594fb6] border-[#594fb6] hover:bg-[#594fb6] hover:text-white">
-                View All {filteredUsers.length} Users
-              </Button>
+              <p className="text-sm text-slate-500">
+                Showing {((userPage - 1) * usersPerPage) + 1} - {Math.min(userPage * usersPerPage, filteredUsers.length)} of {filteredUsers.length} users
+              </p>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setUserPage(prev => Math.max(1, prev - 1))}
+                  disabled={userPage === 1}
+                >
+                  Previous
+                </Button>
+                <span className="text-sm text-slate-600 px-2">
+                  Page {userPage} of {totalUserPages}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setUserPage(prev => Math.min(totalUserPages, prev + 1))}
+                  disabled={userPage === totalUserPages}
+                >
+                  Next
+                </Button>
+              </div>
             </div>
           )}
         </CardContent>
