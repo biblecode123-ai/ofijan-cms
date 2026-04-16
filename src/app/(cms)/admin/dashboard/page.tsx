@@ -1240,14 +1240,14 @@ function AdminDashboard() {
         />
         <KPICard
           title="Monthly Revenue"
-          value={`$${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()}`}
+          value={`${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()} ETB`}
           icon={TrendingUp}
           gradient="bg-gradient-to-br from-[#22C55E] to-[#16A34A]"
           onClick={() => router.push('/admin/revenue')}
         />
         <KPICard
           title="Yearly Revenue"
-          value={`$${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()}`}
+          value={`${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()} ETB`}
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
           onClick={() => router.push('/admin/revenue')}
@@ -1689,7 +1689,7 @@ function AdminDashboard() {
                   <YAxis stroke="#94a3b8" fontSize={11} />
                   <Tooltip 
                     contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)" }}
-                    formatter={(value: number) => [`$${value}`, 'Revenue']}
+                    formatter={(value: number) => [`${value} ETB`, 'Revenue']}
                   />
                   <Line type="monotone" dataKey="revenue" stroke="#10B981" strokeWidth={3} dot={{ fill: '#10B981', r: 4 }} />
                 </LineChart>
@@ -1794,12 +1794,12 @@ function AdminDashboard() {
                               {planName}
                             </Badge>
                             <p className="text-xs text-slate-500">
-                              ${amountPaid}/{billingCycle.toLowerCase()}
+                              {amountPaid} ETB/{billingCycle.toLowerCase()}
                             </p>
                           </div>
                         </TableCell>
                         <TableCell className="text-right font-semibold text-slate-700">
-                          ${parseFloat(amountPaid).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}
+                          {parseFloat(amountPaid).toLocaleString()} ETB
                         </TableCell>
                         <TableCell className="text-sm text-slate-600">
                           {billingCycle === 'Yearly' || billingCycle === 'yearly' ? 'Annual' : 
