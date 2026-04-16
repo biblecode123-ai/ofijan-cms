@@ -163,22 +163,6 @@ const extensionPolyfillScript = `
       window.browser = chrome;
     }
     
-    // Patch matchMedia for SSR safety
-    if (!window.matchMedia) {
-      window.matchMedia = function(query) {
-        return {
-          matches: false,
-          media: query,
-          onchange: null,
-          addListener: function() {},
-          removeListener: function() {},
-          addEventListener: function() {},
-          removeEventListener: function() {},
-          dispatchEvent: function() { return false; }
-        };
-      };
-    }
-    
     console.log('[Polyfill] Extension APIs patched successfully');
   } catch(e) { 
     console.error('[Polyfill] Failed to patch extension APIs:', e); 
@@ -194,52 +178,92 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false">
       <head>
-        {/* CRITICAL: matchMedia addListener polyfill MUST be first to prevent chart library errors */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                try {
-                  if (typeof window === 'undefined') return;
-                  
-                  // CRITICAL: Patch matchMedia addListener/removeListener for Recharts and other libraries
-                  const originalMatchMedia = window.matchMedia;
-                  if (originalMatchMedia) {
-                    window.matchMedia = function(query) {
-                      const mql = originalMatchMedia(query);
-                      if (mql && !mql.addListener) {
-                        mql.addListener = function(cb) { 
-                          return mql.addEventListener('change', cb); 
-                        };
-                        mql.removeListener = function(cb) { 
-                          return mql.removeEventListener('change', cb); 
-                        };
-                      }
-                      return mql;
-                    };
-                  } else {
-                    // Fallback if matchMedia doesn't exist at all
-                    window.matchMedia = function(query) {
-                      return {
-                        matches: false,
-                        media: query,
-                        onchange: null,
-                        addListener: function() {},
-                        removeListener: function() {},
-                        addEventListener: function() {},
-                        removeEventListener: function() {},
-                        dispatchEvent: function() { return false; }
-                      };
+        {/* CRITICAL: Blocking matchMedia polyfill - must run BEFORE any Next.js scripts */}
+        <script dangerouslySetInnerHTML={{
+          __html: `
+            (function() {
+              if (typeof window === 'undefined') return;
+              try {
+                var orig = window.matchMedia;
+                
+                function createSafeMQL(query, nativeMQL) {
+                  // If nativeMQL is null/undefined, create complete mock
+                  if (!nativeMQL) {
+                    return {
+                      matches: false, media: query || '', onchange: null,
+                      addListener: function() {}, removeListener: function() {},
+                      addEventListener: function() {}, removeEventListener: function() {},
+                      dispatchEvent: function() { return false; }
                     };
                   }
-                  console.log('[Polyfill] matchMedia patched successfully');
-                } catch(e) { 
-                  console.error('[Polyfill] matchMedia patch failed:', e); 
+                  
+                  // Wrap the native MQL to ensure addListener always works
+                  var safeMQL = Object.create(Object.getPrototypeOf(nativeMQL));
+                  
+                  // Copy all properties
+                  try {
+                    for (var key in nativeMQL) {
+                      safeMQL[key] = nativeMQL[key];
+                    }
+                  } catch(e) {}
+                  
+                  // Explicitly define required properties
+                  safeMQL.matches = nativeMQL.matches || false;
+                  safeMQL.media = nativeMQL.media || query || '';
+                  safeMQL.onchange = nativeMQL.onchange || null;
+                  
+                  // CRITICAL: Always provide addListener/removeListener
+                  safeMQL.addListener = function(cb) {
+                    if (nativeMQL.addEventListener) {
+                      return nativeMQL.addEventListener('change', cb);
+                    }
+                    if (nativeMQL.addListener) {
+                      return nativeMQL.addListener(cb);
+                    }
+                  };
+                  
+                  safeMQL.removeListener = function(cb) {
+                    if (nativeMQL.removeEventListener) {
+                      return nativeMQL.removeEventListener('change', cb);
+                    }
+                    if (nativeMQL.removeListener) {
+                      return nativeMQL.removeListener(cb);
+                    }
+                  };
+                  
+                  // Also ensure addEventListener works
+                  safeMQL.addEventListener = function(type, cb, options) {
+                    return nativeMQL.addEventListener ? nativeMQL.addEventListener(type, cb, options) : undefined;
+                  };
+                  
+                  safeMQL.removeEventListener = function(type, cb, options) {
+                    return nativeMQL.removeEventListener ? nativeMQL.removeEventListener(type, cb, options) : undefined;
+                  };
+                  
+                  safeMQL.dispatchEvent = function(event) {
+                    return nativeMQL.dispatchEvent ? nativeMQL.dispatchEvent(event) : false;
+                  };
+                  
+                  return safeMQL;
                 }
-              })();
-            `,
-          }}
-        />
+                
+                Object.defineProperty(window, 'matchMedia', {
+                  configurable: true,
+                  enumerable: true,
+                  writable: true,
+                  value: function matchMedia(query) {
+                    try {
+                      var nativeMQL = orig ? orig.call(window, query) : null;
+                      return createSafeMQL(query, nativeMQL);
+                    } catch(e) {
+                      return createSafeMQL(query, null);
+                    }
+                  }
+                });
+              } catch(e) {}
+            })();
+          `
+        }} />
         {/* CRITICAL: Extension polyfills MUST be first script to prevent .sync errors */}
         <script
           dangerouslySetInnerHTML={{

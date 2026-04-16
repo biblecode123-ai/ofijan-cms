@@ -10,31 +10,52 @@ export function PolyfillProvider({ children }: { children: React.ReactNode }) {
     if (typeof window !== "undefined") {
       const originalMatchMedia = window.matchMedia;
       
-      if (originalMatchMedia) {
-        window.matchMedia = (query) => {
-          const mql = originalMatchMedia(query);
-          if (mql && !mql.addListener) {
-            // @ts-ignore - Adding deprecated methods for compatibility
-            mql.addListener = (cb: (ev: MediaQueryListEvent) => any) => mql.addEventListener("change", cb);
-            // @ts-ignore
-            mql.removeListener = (cb: (ev: MediaQueryListEvent) => any) => mql.removeEventListener("change", cb);
+      // Always replace window.matchMedia with our safe wrapper
+      window.matchMedia = (query: string) => {
+        try {
+          const mql = originalMatchMedia ? originalMatchMedia.call(window, query) : null;
+          
+          // If mql is null/undefined, return a complete mock
+          if (!mql) {
+            return {
+              matches: false,
+              media: query,
+              onchange: null,
+              addListener: () => {},
+              removeListener: () => {},
+              addEventListener: () => {},
+              removeEventListener: () => {},
+              dispatchEvent: () => false,
+            } as MediaQueryList;
           }
+          
+          // Ensure addListener/removeListener exist (deprecated but still used)
+          if (!mql.addListener) {
+            // @ts-ignore - Adding deprecated methods for compatibility
+            mql.addListener = (cb: (ev: MediaQueryListEvent) => any) => 
+              mql.addEventListener ? mql.addEventListener("change", cb) : undefined;
+          }
+          if (!mql.removeListener) {
+            // @ts-ignore
+            mql.removeListener = (cb: (ev: MediaQueryListEvent) => any) => 
+              mql.removeEventListener ? mql.removeEventListener("change", cb) : undefined;
+          }
+          
           return mql;
-        };
-      } else {
-        // Fallback for environments completely missing matchMedia
-        // @ts-ignore
-        window.matchMedia = (query) => ({
-          matches: false,
-          media: query,
-          onchange: null,
-          addListener: () => {},
-          removeListener: () => {},
-          addEventListener: () => {},
-          removeEventListener: () => {},
-          dispatchEvent: () => false,
-        });
-      }
+        } catch (err) {
+          // Return safe fallback on any error
+          return {
+            matches: false,
+            media: query,
+            onchange: null,
+            addListener: () => {},
+            removeListener: () => {},
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            dispatchEvent: () => false,
+          } as MediaQueryList;
+        }
+      };
     }
   }, []);
 

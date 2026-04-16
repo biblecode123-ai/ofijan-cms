@@ -352,9 +352,6 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
   }
 }
 
-// Export fetchApi for use in other modules
-export { fetchApi };
-
 // ============ AUTHENTICATION ============
 
 export interface LoginCredentials {
