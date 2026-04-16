@@ -371,10 +371,10 @@ export default function AdminExamsPage() {
     },
     {
       key: "attempts",
-      header: "Students Attempted",
+      header: "Attempts",
       render: (e) => (
         <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-100 font-semibold px-2 py-0.5">
-          -
+          {examAttempts[e.id] ?? 0}
         </Badge>
       ),
     },

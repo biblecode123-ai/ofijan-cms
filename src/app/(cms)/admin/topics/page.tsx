@@ -663,8 +663,8 @@ export default function AdminTopicsPage() {
   const handleExamClick = (examId: number, examTitle: string) => {
     console.log(`[Topics] Clicking exam: ${examTitle} (ID: ${examId})`);
     if (typeof window !== 'undefined') {
-      console.log(`[Topics] Navigating to: /teacher/exams/${examId}/questions`);
-      router.push(`/teacher/exams/${examId}/questions`);
+      console.log(`[Topics] Navigating to: /admin/exams/${examId}/questions`);
+      router.push(`/admin/exams/${examId}/questions`);
     } else {
       console.log(`[Topics] Window not available, cannot navigate`);
     }

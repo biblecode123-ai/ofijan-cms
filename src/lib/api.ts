@@ -110,7 +110,7 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  * @param cacheMode - Cache preset for Next.js
  * @param retryCount - Current retry attempt (internal use)
  */
-async function fetchApi<T>(
+export async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
   cacheMode?: keyof typeof CACHE_PRESETS,
@@ -892,20 +892,20 @@ export interface TopicGroupedWithStats {
   id: number;
   topic_id: number;
   topic_name: string;
-  category_id: number;
+  category_id?: number;
   category_name?: string;
-  difficulty: "easy" | "medium" | "hard";
+  difficulty?: "easy" | "medium" | "hard";
   is_active: boolean;
-  total_questions: number;
-  total_exams: number;
-  approved_questions: number;
-  pending_questions: number;
+  questions_count: number;
+  exams_count: number;
+  approved_questions?: number;
+  pending_questions?: number;
   avg_exam_duration?: number;
   avg_points?: number;
-  popularity_score: number;
-  exam_categories: string[];
-  question_types: string[];
-  student_attempts: number;
+  popularity_score?: number;
+  exam_categories?: string[];
+  question_types?: string[];
+  student_attempts?: number;
   difficulty_distribution?: {
     easy: number;
     medium: number;
