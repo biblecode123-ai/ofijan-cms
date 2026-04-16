@@ -10,8 +10,6 @@ const mockCategories = [
   { id: 7, name: "Exit Exam", category_name: "exit-exam", description: "Exit exam category", is_active: true, created_at: "2024-01-07" }
 ];
 
-let examCategories = [...mockCategories];
-
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -46,21 +44,21 @@ export async function PUT(
     }
 
     // Fallback to local mock
-    const categoryIndex = examCategories.findIndex(c => c.id === parseInt(id));
+    const categoryIndex = mockCategories.findIndex(c => c.id === parseInt(id));
     if (categoryIndex === -1) {
       return NextResponse.json({ error: "Category not found" }, { status: 404 });
     }
 
-    examCategories[categoryIndex] = {
-      ...examCategories[categoryIndex],
+    const updated = {
+      ...mockCategories[categoryIndex],
       ...body,
-      name: body.name || body.category_name || examCategories[categoryIndex].name,
-      category_name: body.category_name || body.name || examCategories[categoryIndex].category_name
+      name: body.name || body.category_name || mockCategories[categoryIndex].name,
+      category_name: body.category_name || body.name || mockCategories[categoryIndex].category_name
     };
 
     return NextResponse.json({
       success: true,
-      data: examCategories[categoryIndex]
+      data: updated
     });
   } catch (error) {
     console.error("[PUT /exam-categories] Error:", error);
@@ -94,14 +92,7 @@ export async function DELETE(
       console.log("[DELETE /exam-categories] Laravel unavailable, using mock");
     }
 
-    // Fallback to local mock
-    const categoryIndex = examCategories.findIndex(c => c.id === parseInt(id));
-    if (categoryIndex === -1) {
-      return NextResponse.json({ error: "Category not found" }, { status: 404 });
-    }
-
-    examCategories.splice(categoryIndex, 1);
-
+    // For mock, just return success (can't actually delete from in-memory array in serverless)
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[DELETE /exam-categories] Error:", error);
