@@ -57,7 +57,12 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
       
-      const categoriesData = await categoryApi.getAll();
+      // Fetch categories and exams in parallel
+      const [categoriesData, examsData, questionsData] = await Promise.all([
+        categoryApi.getAll().catch(() => []),
+        examApi.getAll().catch(() => [] as any),
+        questionApi.getAll().catch(() => [] as any),
+      ]);
       
       let filtered = categoriesData || [];
       if (query) {
@@ -67,16 +72,40 @@ export default function AdminCategoriesPage() {
         );
       }
       
-      // Map categories with their stats returned directly from the backend
+      // Extract arrays from potential wrappers
+      const examsArr = Array.isArray(examsData) ? examsData : examsData?.data || examsData?.exams || [];
+      const questionsArr = Array.isArray(questionsData) ? questionsData : questionsData?.data || questionsData?.questions || [];
+      
+      // Map categories with calculated stats
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
+        const categoryId = category.id;
+        
+        // Count exams for this category
+        const categoryExams = examsArr.filter((e: any) => e.category_id === categoryId);
+        const examCount = categoryExams.length;
+        const activeExams = categoryExams.filter((e: any) => e.is_active).length;
+        
+        // Count questions through exams in this category
+        const examIds = categoryExams.map((e: any) => e.id);
+        const questionCount = questionsArr.filter((q: any) => {
+          // Question linked to exam in this category OR directly has category_id
+          return examIds.includes(q.exam_id) || q.category_id === categoryId;
+        }).length;
+        
         return {
           ...category,
-          exam_count: category.exam_count || 0,
-          question_count: category.question_count || 0,
-          active_exams: category.active_exams || 0,
-          total_questions: category.question_count || 0,
+          exam_count: examCount,
+          question_count: questionCount,
+          active_exams: activeExams,
+          total_questions: questionCount,
         };
       });
+      
+      console.log('[Categories] Loaded with stats:', categoriesWithStats.map((c: any) => ({
+        name: c.category_name || c.name,
+        exams: c.exam_count,
+        questions: c.question_count
+      })));
       
       setCategories(categoriesWithStats);
     } catch (error) {
