@@ -1592,64 +1592,51 @@ app.put('/api/admin/payment-plans/:id', (req, res) => {
 // FIXED: Use ETB currency and proper premium-only calculations
 app.get('/api/admin/revenue', (req, res) => {
     try {
-        const now = new Date();
-        const currentMonth = now.getMonth();
-        const currentYear = now.getFullYear();
-        
-        // Filter approved payments with premium plan (plan_id = 2, amount = 200 ETB)
+        // Count active premium subscriptions (plan_id = 2, amount = 200 ETB)
         const premiumPayments = paymentRequests.filter(p => 
             (p.status === 'approved' || p.status === 'completed' || p.status === 'active') &&
             p.plan_id === 2 && p.amount === 200
         );
         
-        // Monthly revenue (current month) - only Premium plan payments (200 ETB)
-        const monthlyRevenue = premiumPayments
-            .filter((p) => {
-                const paymentDate = new Date(p.created_at || p.createdAt);
-                return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
-            })
-            .reduce((sum, p) => sum + (p.amount || 0), 0);
-
-        // Yearly revenue (current year) - only Premium plan payments
-        const yearlyRevenue = premiumPayments
-            .filter((p) => {
-                const paymentDate = new Date(p.created_at || p.createdAt);
-                return paymentDate.getFullYear() === currentYear;
-            })
-            .reduce((sum, p) => sum + (p.amount || 0), 0);
-
-        // All-time revenue - only Premium plan payments
-        const totalRevenue = premiumPayments.reduce((sum, p) =>
-            sum + (p.amount || 0), 0);
-
-        // Last 6 months revenue for chart - only Premium plan
+        const premiumCount = premiumPayments.length;
+        const premiumPrice = 200; // ETB per year
+        
+        // Yearly revenue = premium users × 200 ETB
+        const yearlyRevenue = premiumCount * premiumPrice;
+        
+        // Monthly revenue = yearly / 12
+        const monthlyRevenue = yearlyRevenue / 12;
+        
+        // Last 6 months revenue for chart - distribute evenly
         const revenueByMonth = [];
         for (let i = 5; i >= 0; i--) {
-            const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const monthRevenue = premiumPayments
-                .filter((p) => {
-                    const paymentDate = new Date(p.created_at || p.createdAt);
-                    return paymentDate.getMonth() === month.getMonth() && paymentDate.getFullYear() === month.getFullYear();
-                })
-                .reduce((sum, p) => sum + (p.amount || 0), 0);
-            
+            const month = new Date();
+            month.setMonth(month.getMonth() - i);
             revenueByMonth.push({
                 month: month.toLocaleDateString('en-US', { month: 'short' }),
                 year: month.getFullYear(),
-                revenue: monthRevenue
+                revenue: monthlyRevenue
             });
         }
         
         return res.json({
-            monthly: monthlyRevenue,
-            yearly: yearlyRevenue,
-            total: totalRevenue,
-            currency: 'ETB',  // FIXED: Changed from 'USD' to 'ETB'
-            by_month: revenueByMonth
+            success: true,
+            data: {
+                monthly: monthlyRevenue,
+                yearly: yearlyRevenue,
+                total: yearlyRevenue,
+                currency: 'ETB',
+                premium_subscribers: premiumCount,
+                by_month: revenueByMonth
+            },
+            message: null
         });
     } catch (error) {
         console.error('[GET Revenue] Error:', error);
-        res.status(500).json({ error: 'Failed to fetch revenue data' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to fetch revenue data' 
+        });
     }
 });
 
