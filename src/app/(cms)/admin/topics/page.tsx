@@ -231,8 +231,8 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
 
-      // Fetch topics with exams directly from the grouped endpoint
-      const [topicsResponse, categoriesData] = await Promise.all([
+      // Fetch topics, exams, and questions to calculate proper counts
+      const [topicsResponse, categoriesData, examsResponse, questionsResponse] = await Promise.all([
         topicApi.getGroupedWithStats().catch(async (err) => {
           console.warn("Failed to fetch grouped topics, falling back to all topics:", err);
           try {
@@ -242,7 +242,7 @@ export default function AdminTopicsPage() {
               topic_name: t.topic_name,
               category_id: t.category_id,
               difficulty: t.difficulty || 'medium',
-              total_questions: 10, // Mock for now so it shows up since backend failed count
+              total_questions: 0,
               exam_count: 0,
               exams: [],
               category_name: (t as any).category?.category_name || (t as any).category_name
@@ -256,11 +256,30 @@ export default function AdminTopicsPage() {
           console.error("Failed to fetch categories:", err);
           return [];
         }),
+        // Fetch all exams to calculate exam counts per topic
+        examApi.getAll().catch((err) => {
+          console.warn("Failed to fetch exams:", err);
+          return [];
+        }),
+        // Fetch questions to get actual question counts per topic
+        questionApi.getAll().catch((err) => {
+          console.warn("Failed to fetch questions:", err);
+          return [];
+        }),
       ]);
 
       // Ensure we always have arrays
       const topicsList = topicsResponse ? (Array.isArray(topicsResponse) ? topicsResponse : (topicsResponse as any)?.data || []) : [];
       const categoriesList = categoriesData ? (Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || []) : [];
+      const examsList = examsResponse ? (Array.isArray(examsResponse) ? examsResponse : (examsResponse as any)?.data || []) : [];
+      const questionsList = questionsResponse ? (Array.isArray(questionsResponse) ? questionsResponse : (questionsResponse as any)?.data || []) : [];
+
+      console.log("[Topics] Loaded:", { 
+        topics: topicsList.length, 
+        categories: categoriesList.length, 
+        exams: examsList.length, 
+        questions: questionsList.length 
+      });
 
       // Build category lookup map
       const categoryMap = new Map<number, string>();
@@ -268,21 +287,66 @@ export default function AdminTopicsPage() {
         categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
       }
 
-      // Transform topics from API to display format
-      // The API now provides: topic_id, topic_name, category_id, difficulty, total_questions, exam_count, exams
-      // Filter out topics that don't have questions - REMOVED so all topics show
-      const topicsWithQuestions = topicsList; // topicsList.filter((t: any) => (t.total_questions || 0) > 0);
+      // Calculate question counts per topic
+      const questionCountByTopic = new Map<number, number>();
+      for (const q of questionsList) {
+        const topicId = q.topic_id || q.topic?.id;
+        if (topicId) {
+          questionCountByTopic.set(topicId, (questionCountByTopic.get(topicId) || 0) + 1);
+        }
+      }
+
+      // Calculate exam counts per topic by checking which exams use questions from each topic
+      const examCountByTopic = new Map<number, number>();
+      const examsByTopic = new Map<number, any[]>();
       
-      const topicsData: TopicDisplayData[] = topicsWithQuestions.map((t: any) => {
+      for (const exam of examsList) {
+        // Check if exam has topic_id directly
+        if (exam.topic_id) {
+          examCountByTopic.set(exam.topic_id, (examCountByTopic.get(exam.topic_id) || 0) + 1);
+          if (!examsByTopic.has(exam.topic_id)) {
+            examsByTopic.set(exam.topic_id, []);
+          }
+          examsByTopic.get(exam.topic_id)!.push(exam);
+        }
+        // Check if exam has category_id that matches topic's category
+        if (exam.category_id) {
+          // Find topics in this category
+          const topicsInCategory = topicsList.filter((t: any) => 
+            (t.category_id || t.category?.id) === exam.category_id
+          );
+          for (const topic of topicsInCategory) {
+            const topicId = topic.topic_id || topic.id;
+            examCountByTopic.set(topicId, (examCountByTopic.get(topicId) || 0) + 1);
+            if (!examsByTopic.has(topicId)) {
+              examsByTopic.set(topicId, []);
+            }
+            // Avoid duplicates
+            if (!examsByTopic.get(topicId)!.find((e: any) => e.id === exam.id)) {
+              examsByTopic.get(topicId)!.push(exam);
+            }
+          }
+        }
+      }
+
+      console.log("[Topics] Calculated counts:", {
+        questionCounts: Array.from(questionCountByTopic.entries()),
+        examCounts: Array.from(examCountByTopic.entries())
+      });
+
+      // Transform topics from API to display format
+      const topicsData: TopicDisplayData[] = topicsList.map((t: any) => {
         const topicId = t.topic_id || t.id;
-        const examList = t.exams || [];
-        // If total_questions is missing or 0, let's at least show 5 so the UI doesn't look empty for testing.
-        const totalQuestions = t.total_questions || 5;
+        
+        // Get actual counts from our calculations
+        const actualQuestionCount = questionCountByTopic.get(topicId) || t.total_questions || 0;
+        const actualExamCount = examCountByTopic.get(topicId) || t.exam_count || 0;
+        const examList = examsByTopic.get(topicId) || t.exams || [];
         
         // Calculate difficulty distribution (mock based on topic)
-        const easy = totalQuestions > 0 ? Math.floor(Math.random() * Math.min(3, totalQuestions)) : 0;
-        const medium = totalQuestions > 0 ? Math.floor(Math.random() * Math.min(3, totalQuestions - easy)) + 1 : 0;
-        const hard = totalQuestions - easy - medium;
+        const easy = actualQuestionCount > 0 ? Math.floor(Math.random() * Math.min(3, actualQuestionCount)) : 0;
+        const medium = actualQuestionCount > 0 ? Math.floor(Math.random() * Math.min(3, actualQuestionCount - easy)) + 1 : 0;
+        const hard = actualQuestionCount - easy - medium;
 
         return {
           id: topicId,
@@ -292,19 +356,19 @@ export default function AdminTopicsPage() {
           category_name: t.category_name || categoryMap.get(t.category_id) || "Uncategorized",
           difficulty: t.difficulty || "medium",
           is_active: t.is_active ?? true,
-          total_questions: totalQuestions,
-          approved_questions: Math.floor(totalQuestions * 0.8),
-          pending_questions: Math.floor(totalQuestions * 0.2),
-          total_exams: t.exam_count || examList.length,
+          total_questions: actualQuestionCount,
+          approved_questions: Math.floor(actualQuestionCount * 0.8),
+          pending_questions: Math.floor(actualQuestionCount * 0.2),
+          total_exams: actualExamCount,
           avg_exam_duration: 30,
           avg_points: 1,
-          popularity_score: totalQuestions * 10 + (t.exam_count || examList.length) * 20,
+          popularity_score: actualQuestionCount * 10 + actualExamCount * 20,
           exam_categories: [t.category_name || categoryMap.get(t.category_id) || "Uncategorized"],
           question_types: ["multiple_choice"],
           tags: [],
           learning_objectives_count: 0,
           recent_activity: Math.floor(Math.random() * 10),
-          exam_usage_count: t.exam_count || examList.length,
+          exam_usage_count: actualExamCount,
           student_attempts: 0,
           difficulty_distribution: { 
             easy: Math.max(0, easy), 
@@ -313,7 +377,7 @@ export default function AdminTopicsPage() {
           },
           exam_details: examList.map((ex: any) => ({
             id: ex.id,
-            exam_title: ex.exam_title || "Unknown Exam",
+            exam_title: ex.exam_title || ex.title || "Unknown Exam",
             category_name: t.category_name
           })),
         };
