@@ -472,9 +472,9 @@ function AdminDashboard() {
         } catch {
           // Fallback: try to get topics from the regular topics endpoint
           try {
-            const fallbackTopics = await topicApi.getAll();
+            const fallbackTopics: any = await topicApi.getAll();
             // Handle both direct array and wrapped response
-            const topicsArray = Array.isArray(fallbackTopics) ? fallbackTopics : 
+            const topicsArray = Array.isArray(fallbackTopics) ? fallbackTopics :
                                fallbackTopics?.data || fallbackTopics?.topics || [];
             topicsResponse = topicsArray.map((t: any) => ({
               id: t.id,

@@ -60,8 +60,8 @@ export default function AdminCategoriesPage() {
       // Fetch categories and exams in parallel
       const [categoriesData, examsData, questionsData] = await Promise.all([
         categoryApi.getAll().catch(() => []),
-        examApi.getAll().catch(() => []),
-        questionApi.getAll().catch(() => []),
+        examApi.getAll().catch(() => [] as any),
+        questionApi.getAll().catch(() => [] as any),
       ]);
       
       let filtered = categoriesData || [];
