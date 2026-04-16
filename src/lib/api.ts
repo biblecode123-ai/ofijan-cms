@@ -192,7 +192,7 @@ async function fetchApi<T>(
         );
 
       case 422:
-        // Validation errors
+        // Validation errors - check both new and old formats
         if (errorData.errors) {
           const validationMessages = Object.entries(errorData.errors)
             .map(([field, messages]: [string, any]) => 
@@ -201,7 +201,11 @@ async function fetchApi<T>(
             .join(' | ');
           throw new Error(`Validation failed: ${validationMessages}`);
         }
-        throw new Error(errorData.message || errorData.message || "Validation failed");
+        // Also check for success=false format
+        if (errorData.success === false && errorData.message) {
+          throw new Error(errorData.message);
+        }
+        throw new Error(errorData.message || "Validation failed");
 
       case 502:
       case 503:
