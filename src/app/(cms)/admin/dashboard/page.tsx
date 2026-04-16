@@ -122,12 +122,13 @@ interface KPICardProps {
   title: string;
   value: string | number;
   change?: number;
+  subtitle?: string;
   icon: React.ElementType;
   gradient: string;
   onClick?: () => void;
 }
 
-function KPICard({ title, value, change, icon: Icon, gradient, onClick }: KPICardProps) {
+function KPICard({ title, value, change, subtitle, icon: Icon, gradient, onClick }: KPICardProps) {
   const isPositive = change !== undefined && change > 0;
 
   return (
@@ -141,6 +142,9 @@ function KPICard({ title, value, change, icon: Icon, gradient, onClick }: KPICar
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
             <p className="text-3xl font-bold text-slate-900">{value}</p>
+            {subtitle && (
+              <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
+            )}
             {change !== undefined && (
               <div className={`flex items-center gap-1 mt-2 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>
                 {isPositive ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
@@ -265,9 +269,27 @@ function AdminDashboard() {
     category_id: 0,
   });
 
-  // Filter and paginate topics
+  // Filter and paginate topics - with calculated question/exam counts
   const filteredTopics = useMemo(() => {
-    let filtered = topicsData;
+    let filtered = topicsData.map((topic: any) => {
+      // Calculate actual question count from allQuestions data
+      const topicId = topic.id || topic.topic_id;
+      const calculatedQuestionCount = allQuestions.filter((q: any) => 
+        q.topic_id === topicId || q.topic?.id === topicId
+      ).length;
+      
+      // Calculate actual exam count from allExams data
+      const calculatedExamCount = allExams.filter((e: any) => 
+        e.topic_id === topicId || e.topic?.id === topicId
+      ).length;
+      
+      return {
+        ...topic,
+        questions_count: calculatedQuestionCount || topic.questions_count || topic.question_count || 0,
+        question_count: calculatedQuestionCount || topic.question_count || topic.questions_count || 0,
+        exam_count: calculatedExamCount || topic.exam_count || 0,
+      };
+    });
     
     // Apply search filter
     if (topicSearchQuery) {
@@ -285,7 +307,7 @@ function AdminDashboard() {
     });
     
     return filtered;
-  }, [topicsData, topicSearchQuery]);
+  }, [topicsData, topicSearchQuery, allQuestions, allExams]);
 
   const paginatedTopics = useMemo(() => {
     const startIndex = (topicPage - 1) * topicsPerPage;
@@ -1161,18 +1183,20 @@ function AdminDashboard() {
         />
         <KPICard
           title="Daily Quizzes"
-          value={Number(quizStats?.total_quizzes || 0).toLocaleString()}
+          value={quizStats?.total_quizzes != null ? Number(quizStats.total_quizzes).toLocaleString() : "N/A"}
+          subtitle={!quizStats ? "Feature unavailable" : undefined}
           change={quizStats?.completion_rate ? Math.round(quizStats.completion_rate) : undefined}
           icon={Target}
           gradient="bg-gradient-to-br from-[#F43F5E] to-[#E11D48]"
-          onClick={() => router.push('/admin/exams')}
+          onClick={() => quizStats && router.push('/admin/exams')}
         />
         <KPICard
           title="Quiz Attempts"
-          value={Number(quizStats?.total_attempts || 0).toLocaleString()}
+          value={quizStats?.total_attempts != null ? Number(quizStats.total_attempts).toLocaleString() : "N/A"}
+          subtitle={!quizStats ? "Feature unavailable" : undefined}
           icon={CheckCircle}
           gradient="bg-gradient-to-br from-[#14B8A6] to-[#0D9488]"
-          onClick={() => router.push('/admin/exams')}
+          onClick={() => quizStats && router.push('/admin/exams')}
         />
       </div>
 
