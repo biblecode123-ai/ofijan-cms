@@ -567,6 +567,7 @@ export default function TeacherDashboard() {
 
                     for (let i = 0; i < validation.validData.length; i++) {
                         const row = validation.validData[i];
+                        let newlyCreatedTopicId: number | null = null; // Track if we created a new topic for this row
                         
                         try {
                             // Prepare question data
@@ -614,6 +615,7 @@ export default function TeacherDashboard() {
                                                 is_active: true
                                             });
                                             questionData.topic_id = topicRes.id;
+                                            newlyCreatedTopicId = topicRes.id; // Mark as newly created
                                             console.log(`[Excel Upload] Created topic: ${trimmedTopic} with ID: ${topicRes.id}`);
                                         }
                                     }
@@ -622,8 +624,8 @@ export default function TeacherDashboard() {
                                 }
                             }
 
-            // Validate required fields before creating question
-            if (!examId || examId === 0) {
+                            // Validate required fields before creating question
+                            if (!examId || examId === 0) {
                                 throw new Error("Exam ID is required for question creation");
                             }
 
@@ -637,6 +639,17 @@ export default function TeacherDashboard() {
                         } catch (error: any) {
                             results.failed++;
                             results.errors.push(`Row ${i + 2}: ${error.message || 'Failed to create question'}`);
+                            
+                            // If question creation failed and we created a new topic for this row, delete it to prevent 0-question topics
+                            if (newlyCreatedTopicId) {
+                                try {
+                                    console.log(`[Excel Upload] Question creation failed for row ${i + 2}, deleting orphaned topic ${newlyCreatedTopicId}`);
+                                    await topicApi.delete(newlyCreatedTopicId);
+                                    console.log(`[Excel Upload] Successfully deleted orphaned topic ${newlyCreatedTopicId}`);
+                                } catch (deleteError: any) {
+                                    console.error(`[Excel Upload] Failed to delete orphaned topic ${newlyCreatedTopicId}:`, deleteError);
+                                }
+                            }
                         }
 
                         // Update progress
