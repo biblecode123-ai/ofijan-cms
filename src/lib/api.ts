@@ -2284,11 +2284,12 @@ export const adminApi = {
   getAllUsers: (params?: { page?: number; limit?: number; search?: string; role?: string }) => {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) searchParams.append("limit", params.limit.toString());
-    if (params?.search) searchParams.append("search", params.search);
-    if (params?.role && params.role !== "all") searchParams.append("role", params.role);
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.search) searchParams.append("q", params.search);
+    if (params?.role && params.role !== "all" && params.role !== "premium") searchParams.append("role", params.role);
+    if (params?.role === "premium") searchParams.append("is_premium", "1");
     const query = searchParams.toString();
-    return fetchApi<any>(`/admin/all-users${query ? `?${query}` : ""}`);
+    return fetchApi<any>(`/users${query ? `?${query}` : ""}`);
   },
 
   // Subscription Control

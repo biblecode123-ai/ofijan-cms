@@ -405,8 +405,27 @@ function AdminDashboard() {
           }),
         ]);
 
+        // Handle revenue response with proper extraction
         if (revenueResponse) {
-          setRevenueData(revenueResponse);
+          // Revenue API might return { monthly, yearly, total, by_month } directly
+          // or wrapped in { data: { monthly, yearly, total, by_month } }
+          const revData = revenueResponse.data || revenueResponse;
+          
+          console.log('[Dashboard] Raw revenue response:', revenueResponse);
+          console.log('[Dashboard] Extracted revenue data:', revData);
+          
+          if (revData && (typeof revData.monthly === 'number' || typeof revData.yearly === 'number')) {
+            const revenueDataToSet = {
+              monthly: revData.monthly || 0,
+              yearly: revData.yearly || 0,
+              total: revData.total || 0,
+              by_month: revData.by_month || []
+            };
+            console.log('[Dashboard] Setting revenue data:', revenueDataToSet);
+            setRevenueData(revenueDataToSet);
+          } else {
+            console.warn('[Dashboard] Revenue data has unexpected structure:', revenueResponse);
+          }
         }
 
         // Handle premium users - may be in data or directly in response
