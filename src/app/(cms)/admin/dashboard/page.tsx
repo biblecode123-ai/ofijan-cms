@@ -240,6 +240,8 @@ function AdminDashboard() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [userSearchQuery, setUserSearchQuery] = useState("");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
+  const [userStatusFilter, setUserStatusFilter] = useState<string>("all");
+  const [userPremiumFilter, setUserPremiumFilter] = useState<string>("all");
   const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
   const [userSortOrder, setUserSortOrder] = useState<"asc" | "desc">("desc");
   const [examStats, setExamStats] = useState<any>(null);
@@ -363,14 +365,40 @@ function AdminDashboard() {
           // Filter out rejected promises and extract data
           return results.map((result, index) => {
             if (result.status === 'fulfilled' && result.value) {
-              // For subscriptions, extract the actual data from the wrapper
-              if (index === 8) { // subscriptions index
-                const wrapper = result.value?.data;
+              const value = result.value;
+              // For subscriptions (index 8), extract the actual data from the wrapper
+              if (index === 8) {
+                const wrapper = value?.data;
                 if (wrapper && wrapper.data) return wrapper.data;
                 if (wrapper && Array.isArray(wrapper)) return wrapper;
                 return wrapper || [];
               }
-              return result.value?.data ?? null;
+              // For users (index 4), handle both wrapped and unwrapped responses
+              if (index === 4) {
+                if (Array.isArray(value)) return value;
+                if (value?.data) return value.data;
+                if (value?.users) return value.users;
+                return [];
+              }
+              // For exams (index 5), handle both wrapped and unwrapped responses
+              if (index === 5) {
+                if (Array.isArray(value)) return value;
+                if (value?.data) return value.data;
+                if (value?.exams) return value.exams;
+                return [];
+              }
+              // For categories (index 6)
+              if (index === 6) {
+                if (Array.isArray(value)) return value;
+                if (value?.data) return value.data;
+                if (value?.categories) return value.categories;
+                return [];
+              }
+              // For activity (index 3), return data or empty array
+              if (index === 3) {
+                return value?.data || value || [];
+              }
+              return value?.data ?? value ?? null;
             } else {
               return index === 3 ? [] : null; // activity returns [], others return null
             }
@@ -472,7 +500,7 @@ function AdminDashboard() {
         } catch {
           // Fallback: try to get topics from the regular topics endpoint
           try {
-            const fallbackTopics = await topicApi.getAll();
+            const fallbackTopics = await topicApi.getAll() as any;
             // Handle both direct array and wrapped response
             const topicsArray = Array.isArray(fallbackTopics) ? fallbackTopics : 
                                fallbackTopics?.data || fallbackTopics?.topics || [];
@@ -988,6 +1016,21 @@ function AdminDashboard() {
       result = result.filter((u: any) => u.role === userRoleFilter);
     }
     
+    // Apply status filter (active/inactive)
+    if (userStatusFilter !== "all") {
+      const isActive = userStatusFilter === "active";
+      result = result.filter((u: any) => u.is_active === isActive);
+    }
+    
+    // Apply premium filter
+    if (userPremiumFilter !== "all") {
+      if (userPremiumFilter === "premium") {
+        result = result.filter((u: any) => u.is_premium === true);
+      } else if (userPremiumFilter === "non-premium") {
+        result = result.filter((u: any) => !u.is_premium);
+      }
+    }
+    
     // Apply sorting
     result.sort((a: any, b: any) => {
       let aVal = a[userSortBy];
@@ -1009,7 +1052,7 @@ function AdminDashboard() {
     });
     
     return result;
-  }, [allUsers, userSearchQuery, userRoleFilter, userSortBy, userSortOrder]);
+  }, [allUsers, userSearchQuery, userRoleFilter, userStatusFilter, userPremiumFilter, userSortBy, userSortOrder]);
 
   // User role badge helper
   const getRoleBadge = (role: string) => {
@@ -1811,6 +1854,65 @@ function AdminDashboard() {
               </select>
             </div>
           </div>
+          {/* Filter Tabs */}
+          <div className="flex flex-wrap gap-2 mt-4">
+            {/* Status Filter Tabs */}
+            <div className="flex bg-slate-100 rounded-lg p-1">
+              {[
+                { key: 'all', label: 'All Status', count: allUsers.length },
+                { key: 'active', label: 'Active', count: allUsers.filter((u: any) => u.is_active).length },
+                { key: 'inactive', label: 'Inactive', count: allUsers.filter((u: any) => !u.is_active).length },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setUserStatusFilter(tab.key)}
+                  className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${
+                    userStatusFilter === tab.key
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                  <span className="ml-1.5 text-xs text-slate-400">({tab.count})</span>
+                </button>
+              ))}
+            </div>
+            {/* Premium Filter Tabs */}
+            <div className="flex bg-slate-100 rounded-lg p-1">
+              {[
+                { key: 'all', label: 'All Users', count: allUsers.length },
+                { key: 'premium', label: 'Premium', count: allUsers.filter((u: any) => u.is_premium).length },
+                { key: 'free', label: 'Free', count: allUsers.filter((u: any) => !u.is_premium).length },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  onClick={() => setUserPremiumFilter(tab.key === 'free' ? 'non-premium' : tab.key)}
+                  className={`px-3 py-1.5 rounded-md text-sm font-medium transition-all ${
+                    (tab.key === 'free' ? userPremiumFilter === 'non-premium' : userPremiumFilter === tab.key)
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                  <span className="ml-1.5 text-xs text-slate-400">({tab.count})</span>
+                </button>
+              ))}
+            </div>
+            {/* Clear Filters Button */}
+            {(userSearchQuery || userRoleFilter !== "all" || userStatusFilter !== "all" || userPremiumFilter !== "all") && (
+              <button
+                onClick={() => {
+                  setUserSearchQuery("");
+                  setUserRoleFilter("all");
+                  setUserStatusFilter("all");
+                  setUserPremiumFilter("all");
+                }}
+                className="px-3 py-1.5 rounded-md text-sm font-medium text-slate-500 hover:text-red-600 hover:bg-red-50 transition-all"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -1841,10 +1943,43 @@ function AdminDashboard() {
               <TableBody>
                 {filteredUsers.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-slate-500">
-                      {userSearchQuery || userRoleFilter !== "all" 
-                        ? "No users found matching your criteria" 
-                        : "No users found"}
+                    <TableCell colSpan={7} className="text-center py-8">
+                      <div className="flex flex-col items-center gap-3">
+                        <p className="text-slate-500">
+                          {userSearchQuery || userRoleFilter !== "all" || userStatusFilter !== "all" || userPremiumFilter !== "all"
+                            ? "No users found matching your filters" 
+                            : allUsers.length === 0 
+                              ? "No users loaded from server"
+                              : "No users found"}
+                        </p>
+                        {allUsers.length === 0 ? (
+                          <Button 
+                            variant="outline" 
+                            size="sm" 
+                            onClick={() => fetchDashboardData()}
+                            className="text-[#594fb6] border-[#594fb6] hover:bg-[#594fb6] hover:text-white"
+                          >
+                            <Loader2 className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
+                            Refresh Users
+                          </Button>
+                        ) : (
+                          (userSearchQuery || userRoleFilter !== "all" || userStatusFilter !== "all" || userPremiumFilter !== "all") && (
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              onClick={() => {
+                                setUserSearchQuery("");
+                                setUserRoleFilter("all");
+                                setUserStatusFilter("all");
+                                setUserPremiumFilter("all");
+                              }}
+                              className="text-slate-500 border-slate-300 hover:bg-slate-50"
+                            >
+                              Clear Filters
+                            </Button>
+                          )
+                        )}
+                      </div>
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -1896,6 +2031,32 @@ function AdminDashboard() {
               </Button>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      {/* Advanced Analytics Link Card */}
+      <Card className="shadow-sm border-slate-200/60 bg-gradient-to-r from-violet-50 to-purple-50 border-violet-200">
+        <CardContent className="p-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className="p-3 bg-violet-100 rounded-xl">
+                <BarChartIcon className="h-6 w-6 text-violet-600" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900">Advanced Analytics</h3>
+                <p className="text-sm text-slate-600 mt-1">
+                  View detailed insights on exams, questions, topics, users, and revenue with new analytics APIs.
+                </p>
+              </div>
+            </div>
+            <Button 
+              onClick={() => router.push('/admin/analytics')}
+              className="bg-violet-600 hover:bg-violet-700 text-white"
+            >
+              View Analytics
+              <TrendingUp className="ml-2 h-4 w-4" />
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
