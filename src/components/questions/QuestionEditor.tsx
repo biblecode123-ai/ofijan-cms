@@ -727,10 +727,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     createdQuestions.push(createdQuestion.id);
                 }
                 
-                // Link all created questions to the exam
-                if (createdQuestions.length > 0) {
-                    await examQuestionApi.batchAddQuestions(examId, createdQuestions);
-                }
+                // Backend handles linking questions to exam in store method
 
                 const questionCount = matchingQuestions.filter(q => q.question_text.trim()).length;
                 toast.success(`Successfully created ${questionCount} matching questions and linked them to the exam!`);
@@ -847,8 +844,8 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     }
                 }
 
-                // 3. Link Question to Exam
-                await examQuestionApi.batchAddQuestions(examId, [questionId]);
+                // 3. Link Question to Exam (Backend now handles this in store)
+                // await examQuestionApi.batchAddQuestions(examId, [questionId]);
 
                 toast.success("Question created and linked to exam!");
                 

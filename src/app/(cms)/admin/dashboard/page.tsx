@@ -345,6 +345,22 @@ function AdminDashboard() {
   }, [apiStatus, fetchDashboardData]);
 
   // Derived Values
+  const usersPerPlan = useMemo(() => {
+    const studentUsers = allUsers.filter(u => u.role === 'student');
+    const premiumCount = premiumUsers.length;
+    const freeCount = studentUsers.length - premiumCount;
+    return {
+      Free: freeCount > 0 ? freeCount : 0,
+      Premium: premiumCount
+    };
+  }, [allUsers, premiumUsers]);
+
+  const getUsersCountForPlan = (plan: any) => {
+    if (plan.price === 0 || !plan.is_premium) {
+      return usersPerPlan.Free;
+    }
+    return usersPerPlan.Premium;
+  };
   const totalStudents = allUsers.filter(u => u.role === 'student').length;
   const totalAdmins = allUsers.filter(u => u.role === 'admin').length;
   const totalUsersMetric = totalStudents + totalAdmins;
@@ -606,6 +622,7 @@ function AdminDashboard() {
                   <TableHead>Plan</TableHead>
                   <TableHead className="text-right">Price</TableHead>
                   <TableHead className="text-center">Duration</TableHead>
+                  <TableHead className="text-center">Subscribers</TableHead>
                   <TableHead>Description</TableHead>
                 </TableRow>
               </TableHeader>
@@ -615,6 +632,11 @@ function AdminDashboard() {
                     <TableCell className="font-bold">{plan.name}</TableCell>
                     <TableCell className="text-right font-bold text-[#594fb6]">{plan.price} ETB</TableCell>
                     <TableCell className="text-center">{plan.duration_days} days</TableCell>
+                    <TableCell className="text-center">
+                      <span className={`font-bold ${(plan.price === 0 || !plan.is_premium) ? 'text-slate-600' : 'text-green-600'}`}>
+                        {getUsersCountForPlan(plan)}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-xs text-slate-500">{plan.description}</TableCell>
                   </TableRow>
                 ))}

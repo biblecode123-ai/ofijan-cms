@@ -673,10 +673,10 @@ export default function AdminTopicsPage() {
   const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
     setSelectedTopicForQuestions(topic);
     setNewExam({
-      exam_title: topic.topic_name,
-      description: `Exam covering questions from the "${topic.topic_name}" topic.`,
+      exam_title: `${topic.topic_name} Exam`,
+      description: `Exam generated from topic: ${topic.topic_name}`,
       password: "",
-      total_time: topic.avg_exam_duration > 0 ? topic.avg_exam_duration : 30,
+      total_time: 30,
       category_id: topic.category_id || 0,
     });
     setIsCreateExamDialogOpen(true);
@@ -1380,7 +1380,7 @@ export default function AdminTopicsPage() {
             <div className="space-y-4">
               <div className="bg-blue-50 p-3 rounded-lg flex items-center justify-between">
                 <p className="text-sm text-blue-700">
-                  <strong>{topicQuestions.length}</strong> questions found for this topic
+                  <strong>{Math.min(topicQuestions.length, 5)}</strong> questions shown (of <strong>{topicQuestions.length}</strong> total)
                 </p>
                 <div className="flex items-center gap-3 text-xs text-blue-600">
                   <span>
@@ -1393,7 +1393,7 @@ export default function AdminTopicsPage() {
               </div>
 
               <div className="space-y-3">
-                {topicQuestions.map((question, idx) => (
+                {topicQuestions.slice(0, 5).map((question, idx) => (
                   <div
                     key={question.id}
                     className="border border-slate-200 rounded-lg p-4 hover:bg-slate-50 transition-colors"

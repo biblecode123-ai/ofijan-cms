@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 
 const mockCategories = [
   { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
@@ -17,14 +17,13 @@ const mockCategories = [
 
 let examCategories = [...mockCategories];
 
-async function fetchFromLaravel(endpoint: string, authHeader?: string | null) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+async function fetchFromLocalBackend(endpoint: string, authHeader?: string | null) {
+  const url = `${BACKEND_URL}/api${endpoint}`;
   const headers: Record<string, string> = {
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
   
-  // Forward Authorization header if present
   if (authHeader) {
     headers["Authorization"] = authHeader;
   }
@@ -40,20 +39,17 @@ async function fetchFromLaravel(endpoint: string, authHeader?: string | null) {
 }
 
 export async function GET(request: NextRequest) {
+  // Try local backend first
   try {
-    // Get Authorization header from incoming request
     const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    const data = await fetchFromLaravel('/exam-categories', authHeader);
+    const data = await fetchFromLocalBackend('/exam-categories', authHeader);
     const categories = data.data || data;
     return NextResponse.json({
       success: true,
       data: categories
     });
   } catch (error) {
-    // Only log in development to reduce noise
-    if (process.env.NODE_ENV === 'development') {
-      console.log("[exam-categories] Backend returned 500, using fallback mock data");
-    }
+    // Local backend unavailable, use mock data silently
     return NextResponse.json({
       success: true,
       data: examCategories
@@ -65,7 +61,6 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     
-    // Validate required fields
     if (!body.name && !body.category_name) {
       return NextResponse.json(
         { error: "Category name is required" },
@@ -73,12 +68,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Try to create in Laravel backend
+    // Try local backend first
     try {
-      const url = `${LARAVEL_API_URL}/api/exam-categories`;
-      
-      // Get Authorization header from incoming request
       const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
+      const url = `${BACKEND_URL}/api/exam-categories`;
       
       const headers: Record<string, string> = {
         "Accept": "application/json",
@@ -86,7 +79,6 @@ export async function POST(request: NextRequest) {
         "X-Requested-With": "XMLHttpRequest",
       };
       
-      // Forward Authorization header if present
       if (authHeader) {
         headers["Authorization"] = authHeader;
       }
@@ -106,10 +98,9 @@ export async function POST(request: NextRequest) {
         }, { status: 201 });
       }
     } catch (e) {
-      console.log("[POST /exam-categories] Laravel unavailable, using mock:", e);
+      // Local backend unavailable, use mock
     }
 
-    // Fallback to local mock
     const maxId = Math.max(...examCategories.map(c => c.id), 0);
     const newCategory = {
       id: maxId + 1,
@@ -127,7 +118,6 @@ export async function POST(request: NextRequest) {
       data: newCategory
     }, { status: 201 });
   } catch (error) {
-    console.error("[POST /exam-categories] Error:", error);
     return NextResponse.json(
       { error: "Failed to create exam category" },
       { status: 500 }

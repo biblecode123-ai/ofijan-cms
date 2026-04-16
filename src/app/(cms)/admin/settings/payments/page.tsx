@@ -564,7 +564,7 @@ export default function PaymentsPage() {
                 <CardContent className="pt-4">
                   <p className="text-sm text-slate-600 mb-4">{plan.description}</p>
                   <ul className="space-y-2 mb-4">
-                    {plan.features.map((feature, index) => (
+                    {(Array.isArray(plan.features) ? plan.features : []).map((feature, index) => (
                       <li key={index} className="flex items-center gap-2 text-sm">
                         <CheckCircle className="h-4 w-4 text-green-500" />
                         {feature}

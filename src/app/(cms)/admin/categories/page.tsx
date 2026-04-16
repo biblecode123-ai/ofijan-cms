@@ -18,9 +18,17 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Plus, BookOpen, FileQuestion } from "lucide-react";
-import { categoryApi, examApi, questionApi, ExamCategory } from "@/lib/api";
+import { categoryApi, examApi, questionApi } from "@/lib/api";
 
-// Enhanced interface for category with counts
+interface ExamCategory {
+  id: number;
+  name: string;
+  category_name?: string;
+  description?: string;
+  is_active?: boolean;
+  created_at?: string;
+}
+
 interface CategoryWithStats extends ExamCategory {
   exam_count: number;
   question_count: number;
@@ -32,15 +40,12 @@ export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryWithStats[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Dialog states
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-  // Selected category state
   const [selectedCategory, setSelectedCategory] = useState<ExamCategory | null>(null);
 
-  // Form state - backend only accepts name and description
   const [formData, setFormData] = useState({
     name: "",
     description: "",
@@ -54,62 +59,39 @@ export default function AdminCategoriesPage() {
   const fetchCategories = async (page = 1, query = "") => {
     try {
       setLoading(true);
-      
-      // Define allowed exam categories
-      const ALLOWED_CATEGORIES = [
-        'grade 6 exam',
-        'grade 8 exam', 
-        'grade 12 exams',
-        'coc exams',
-        'exit exams',
-        'gat exams',
-        'job exams'
-      ];
-      
-      // Fetch categories and exams in parallel
+
       const [categoriesData, examsData, questionsData] = await Promise.all([
         categoryApi.getAll().catch(() => []),
         examApi.getAll().catch(() => [] as any),
         questionApi.getAll().catch(() => [] as any),
       ]);
-      
-      let filtered = categoriesData || [];
-      
-      // Filter to only include allowed categories
-      filtered = filtered.filter((c: any) => {
-        const name = (c.name || c.category_name || "").toLowerCase();
-        return ALLOWED_CATEGORIES.some(allowed => name.includes(allowed.toLowerCase()));
-      });
-      
+
+      let filtered = categoriesData?.data || categoriesData || [];
+
       if (query) {
-        filtered = filtered.filter(c => 
+        filtered = filtered.filter((c: any) =>
           (c.name || c.category_name || "").toLowerCase().includes(query.toLowerCase()) ||
           (c.description || "").toLowerCase().includes(query.toLowerCase())
         );
       }
-      
-      // Extract arrays from potential wrappers
+
       const examsArr = Array.isArray(examsData) ? examsData : examsData?.data || examsData?.exams || [];
       const questionsArr = Array.isArray(questionsData) ? questionsData : questionsData?.data || questionsData?.questions || [];
-      
-      // Map categories with calculated stats
+
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
         const categoryId = String(category.id);
-        
-        // Count exams for this category
+
         const categoryExams = examsArr.filter((e: any) => String(e.category_id) === categoryId);
         const examCount = categoryExams.length;
         const activeExams = categoryExams.filter((e: any) => e.is_active).length;
-        
-        // Count questions through exams in this category
+
         const examIds = categoryExams.map((e: any) => String(e.id));
         const questionCount = questionsArr.filter((q: any) => {
-          // Question linked to exam in this category OR directly has category_id
           const qExamId = String(q.exam_id ?? '');
           const qCategoryId = String(q.category_id ?? '');
           return examIds.includes(qExamId) || qCategoryId === categoryId;
         }).length;
-        
+
         return {
           ...category,
           exam_count: examCount,
@@ -118,13 +100,7 @@ export default function AdminCategoriesPage() {
           total_questions: questionCount,
         };
       });
-      
-      console.log('[Categories] Loaded with stats:', categoriesWithStats.map((c: any) => ({
-        name: c.category_name || c.name,
-        exams: c.exam_count,
-        questions: c.question_count
-      })));
-      
+
       setCategories(categoriesWithStats);
     } catch (error) {
       console.error("Failed to fetch categories:", error);
@@ -148,7 +124,6 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
-      // Backend only accepts name and description
       await categoryApi.create({
         name: formData.name,
         description: formData.description,
@@ -173,7 +148,6 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
-      // Backend only accepts name and description
       await categoryApi.update(selectedCategory.id, {
         name: formData.name,
         description: formData.description,
@@ -228,11 +202,6 @@ export default function AdminCategoriesPage() {
   const openDeleteDialog = (category: ExamCategory) => {
     setSelectedCategory(category);
     setIsDeleteOpen(true);
-  };
-
-  // Note: Backend doesn't support is_active for categories, so this is disabled
-  const handleToggleActive = async (id: number, currentStatus: boolean) => {
-    toast.info("Category active status is not supported in the current API");
   };
 
   const columns: Column<CategoryWithStats>[] = [
@@ -309,7 +278,6 @@ export default function AdminCategoriesPage() {
         emptyMessage="No categories found. Create one to get started."
       />
 
-      {/* CREATE DIALOG */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -350,7 +318,6 @@ export default function AdminCategoriesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* EDIT DIALOG */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -389,7 +356,6 @@ export default function AdminCategoriesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* DELETE DIALOG */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>

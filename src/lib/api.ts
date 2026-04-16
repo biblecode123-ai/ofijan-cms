@@ -939,7 +939,7 @@ export const topicApi = {
   getDashboard: () => fetchApi<any>("/topics/dashboard"),
   activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
   deactivate: (id: number) => fetchApi<Topic>(`/topics/${id}/deactivate`, { method: "POST" }),
-  getWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
+  getWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count"),
   getAnalytics: (id: number) => fetchApi<any>(`/admin/topics/${id}/analytics`),
   getQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions`),
   getApprovedQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions/approved`),
@@ -2246,7 +2246,7 @@ export const adminApi = {
   getCategories: () => fetchApi<any>("/exam-categories"),
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
   getTopics: () => fetchApi<any>("/topics"),
-  getTopicsWithQuestionsCount: () => fetchApi<any>("/topics/with-questions-count"),
+  getTopicsWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count"),
 
   // Feature Settings
   getFeatureSettings: () => fetchApi<any>("/admin/feature-settings"),
