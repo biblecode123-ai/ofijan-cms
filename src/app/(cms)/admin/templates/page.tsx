@@ -120,9 +120,9 @@ export default function TemplatesManagementPage() {
       );
     }
 
-    // Category filter
+    // Category filter - use category name (string) from API
     if (categoryFilter !== "all") {
-      result = result.filter((t) => t.category_id === categoryFilter);
+      result = result.filter((t) => t.category === categories.find(c => c.id === categoryFilter)?.name);
     }
 
     // Type filter
