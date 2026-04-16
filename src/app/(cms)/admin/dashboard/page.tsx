@@ -274,14 +274,17 @@ function AdminDashboard() {
     let filtered = topicsData.map((topic: any) => {
       // Calculate actual question count from allQuestions data
       const topicId = topic.id || topic.topic_id;
-      const calculatedQuestionCount = allQuestions.filter((q: any) => 
-        q.topic_id === topicId || q.topic?.id === topicId
-      ).length;
-      
+      const topicIdStr = String(topicId);
+      const calculatedQuestionCount = allQuestions.filter((q: any) => {
+        const qTopicId = q.topic_id ?? q.topic?.id ?? q.topicId;
+        return String(qTopicId) === topicIdStr;
+      }).length;
+
       // Calculate actual exam count from allExams data
-      const calculatedExamCount = allExams.filter((e: any) => 
-        e.topic_id === topicId || e.topic?.id === topicId
-      ).length;
+      const calculatedExamCount = allExams.filter((e: any) => {
+        const eTopicId = e.topic_id ?? e.topic?.id;
+        return String(eTopicId) === topicIdStr;
+      }).length;
       
       return {
         ...topic,
@@ -499,26 +502,30 @@ function AdminDashboard() {
         if (Array.isArray(topicsResponse) && topicsResponse.length > 0) {
           topicsResponse = topicsResponse.map((topic: any) => {
             const topicId = topic.id || topic.topic_id;
+            const topicIdStr = String(topicId);
             
             let questionCount = 0;
             
             // If we have questions data, calculate count
             if (Array.isArray(questionsData) && questionsData.length > 0) {
               questionCount = questionsData.filter((q: any) => {
-                const qTopicId = q.topic_id || q.topic?.id;
-                return qTopicId === topicId;
+                const qTopicId = q.topic_id || q.topic?.id || q.topicId;
+                return String(qTopicId) === topicIdStr;
               }).length;
             }
             
-            // If still 0, try to use the API-provided count
+            // If calculated count is 0, try to use the API-provided count from the topic
             if (questionCount === 0) {
-              questionCount = topic.questions_count || topic.question_count || topic.total_questions || 0;
+              questionCount = topic.questions_count || topic.question_count || topic.total_questions || topic.questions?.length || 0;
             }
             
             // Count exams for this topic
-            let examCount = topic.exam_count || topic.exams_count || topic.total_exams || 0;
+            let examCount = topic.exam_count || topic.exams_count || topic.total_exams || topic.exams?.length || 0;
             if (examCount === 0 && availableExams.length > 0) {
-              examCount = availableExams.filter((e: any) => e.topic_id === topicId).length;
+              examCount = availableExams.filter((e: any) => {
+                const examTopicId = e.topic_id || e.topic?.id;
+                return String(examTopicId) === topicIdStr;
+              }).length;
             }
             
             console.log(`[Dashboard] Topic "${topic.topic_name || topic.name}" (ID: ${topicId}): ${questionCount} questions, ${examCount} exams`);
@@ -868,17 +875,18 @@ function AdminDashboard() {
     // Calculate monthly revenue based on subscription plans
     // For each premium user, find their plan price and calculate monthly equivalent
     const monthlyRev = premiumUsersList.reduce((sum: number, user: any) => {
-      // Find the user's subscription plan
-      const userPlan = subscriptionPlans.find((plan: any) => 
-        plan.id === user.subscription_plan_id || plan.id === user.plan_id
+      // Find the user's subscription plan with string comparison for IDs
+      const userPlanId = String(user.subscription_plan_id ?? user.plan_id ?? user.plan?.id ?? '');
+      const userPlan = subscriptionPlans.find((plan: any) =>
+        String(plan.id) === userPlanId
       );
-      
+
       if (userPlan) {
         // Calculate monthly price (price / duration_days * 30)
-        const monthlyPrice = (userPlan.price / userPlan.duration_days) * 30;
+        const monthlyPrice = (userPlan.price / (userPlan.duration_days || 30)) * 30;
         return sum + monthlyPrice;
       }
-      
+
       return sum;
     }, 0);
     
@@ -926,11 +934,17 @@ function AdminDashboard() {
   const categoryQuestionsData = useMemo(() => {
     return allCategories.slice(0, 6).map((cat: any) => {
       // Calculate actual question count for this category
+      const catIdStr = String(cat.id);
       const questionCount = allQuestions.filter((q: any) => {
-        const questionTopic = allTopics.find((t: any) => t.id === q.topic_id || t.topic_id === q.topic_id);
-        return questionTopic && (questionTopic.category_id === cat.id || questionTopic.category?.id === cat.id);
+        const qTopicId = String(q.topic_id ?? q.topic?.id ?? '');
+        const questionTopic = allTopics.find((t: any) => {
+          const tId = String(t.id ?? t.topic_id ?? '');
+          return tId === qTopicId;
+        });
+        const topicCatId = String(questionTopic?.category_id ?? questionTopic?.category?.id ?? '');
+        return questionTopic && topicCatId === catIdStr;
       }).length;
-      
+
       return {
         name: cat.category_name || cat.name || 'Unknown',
         questions: questionCount,
@@ -1380,14 +1394,16 @@ function AdminDashboard() {
                 <tbody className="divide-y divide-slate-100">
                   {subscriptionPlans.map((plan: any) => {
                     const planId = String(plan.id);
+                    // Count subscriptions with loose type matching (handle both string and number IDs)
                     const subs = subscriptions?.filter((s: any) => {
-                      const subPlanId = String(s.plan_id || s.plan?.id || '');
-                      return subPlanId === planId;
+                      const subPlanId = s.plan_id ?? s.plan?.id ?? s.subscription_plan_id ?? '';
+                      return String(subPlanId) === planId;
                     }).length || 0;
-                    const premUsers = premiumUsers?.filter((u: any) => 
-                      String(u.subscription_plan_id) === planId || 
-                      String(u.plan_id) === planId
-                    ).length || 0;
+                    // Count premium users with the same plan
+                    const premUsers = premiumUsers?.filter((u: any) => {
+                      const userPlanId = u.subscription_plan_id ?? u.plan_id ?? u.plan?.id ?? '';
+                      return String(userPlanId) === planId;
+                    }).length || 0;
                     const totalSubs = subs + premUsers;
                     const monthlyRevenue = (plan.price / (plan.duration_days || 30)) * 30;
                     const estimatedMonthly = totalSubs * monthlyRevenue;
