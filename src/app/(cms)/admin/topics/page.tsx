@@ -343,10 +343,11 @@ export default function AdminTopicsPage() {
         const actualExamCount = examCountByTopic.get(topicId) || t.exam_count || 0;
         const examList = examsByTopic.get(topicId) || t.exams || [];
         
-        // Calculate difficulty distribution (mock based on topic)
-        const easy = actualQuestionCount > 0 ? Math.floor(Math.random() * Math.min(3, actualQuestionCount)) : 0;
-        const medium = actualQuestionCount > 0 ? Math.floor(Math.random() * Math.min(3, actualQuestionCount - easy)) + 1 : 0;
-        const hard = actualQuestionCount - easy - medium;
+        // Difficulty distribution would come from question API with difficulty field
+        // For now, default to 0 until backend provides this data
+        const easy = 0;
+        const medium = 0;
+        const hard = 0;
 
         return {
           id: topicId,
@@ -367,7 +368,7 @@ export default function AdminTopicsPage() {
           question_types: ["multiple_choice"],
           tags: [],
           learning_objectives_count: 0,
-          recent_activity: Math.floor(Math.random() * 10),
+          recent_activity: 0,
           exam_usage_count: actualExamCount,
           student_attempts: 0,
           difficulty_distribution: { 
@@ -466,24 +467,19 @@ export default function AdminTopicsPage() {
         const response = await examApi.getAll();
         const examsData = Array.isArray(response) ? response : (response as any)?.data || [];
         
+        // Use real exam data without mock values - attempts data should come from exam-attempts API
         const attemptsData = examsData.map((exam: any) => ({
           exam_id: exam.id,
           exam_title: exam.exam_title || exam.title,
           category_id: exam.category_id,
-          attempts: Math.floor(Math.random() * 100) + 10,
-          completed: Math.floor(Math.random() * 80) + 5,
-          avg_score: Math.floor(Math.random() * 30) + 60,
-          last_attempt: new Date(Date.now() - Math.random() * 7 * 24 * 60 * 60 * 1000).toISOString(),
+          attempts: exam.attempts_count || 0,
+          completed: exam.completed_count || 0,
+          avg_score: exam.average_score || 0,
+          last_attempt: exam.updated_at || null,
         }));
         
         setExamAttempts(attemptsData);
-        setScoreDistribution([
-          { range: "0-20", count: 5 },
-          { range: "21-40", count: 12 },
-          { range: "41-60", count: 28 },
-          { range: "61-80", count: 45 },
-          { range: "81-100", count: 22 },
-        ]);
+        setScoreDistribution([]);
       } catch (fallbackErr) {
         console.error("Fallback also failed:", fallbackErr);
         setExamAttempts([]);

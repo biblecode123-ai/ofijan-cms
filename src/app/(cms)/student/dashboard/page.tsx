@@ -142,13 +142,13 @@ export default function StudentDashboardPage() {
         active_challenges: challenges.slice(0, 3).map((c: any, idx: number) => ({
           id: c.id || idx,
           name: c.topic_name || `Challenge ${idx + 1}`,
-          progress: Math.floor(Math.random() * 100), // Simulated progress
+          progress: 0, // Real progress would come from challenge attempt data
           total: c.question_count || 10,
           difficulty: c.difficulty || "medium",
         })),
-        completed_challenges: Math.floor(Math.random() * 20), // Simulated
-        total_points: Math.floor(Math.random() * 1000), // Simulated
-        rank: Math.floor(Math.random() * 100) + 1, // Simulated
+        completed_challenges: 0, // Will be populated when challenge API provides this data
+        total_points: perfData?.total_points || 0,
+        rank: 0, // Will be populated when leaderboard API provides this data
       });
 
       setLastUpdated(new Date());
@@ -191,9 +191,9 @@ export default function StudentDashboardPage() {
   // ── Exam History Data for Chart ──
   const examChartData = useMemo(() => {
     return examHistory.slice(0, 6).map((exam, idx) => ({
-      name: `Exam ${idx + 1}`,
-      score: exam.score || Math.floor(Math.random() * 40) + 60,
-      fullMark: exam.full_mark || 100,
+      name: exam.exam_title || `Exam ${idx + 1}`,
+      score: exam.score || exam.total_score || 0,
+      fullMark: exam.full_mark || exam.total_points || 100,
     }));
   }, [examHistory]);
 

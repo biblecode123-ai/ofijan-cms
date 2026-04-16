@@ -3,11 +3,16 @@ import { NextRequest, NextResponse } from "next/server";
 const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
 
 const mockCategories = [
-  { id: 1, name: "Real Exam", category_name: "Real Exam", description: "Main exam category", is_active: true, created_at: "2024-01-01" },
-  { id: 2, name: "Daily Quiz", category_name: "Daily Quiz", description: "Daily quiz category", is_active: true, created_at: "2024-01-02" },
-  { id: 5, name: "Grade8 Exam", category_name: "grade8-exam", description: "Grade 8 exam category", is_active: true, created_at: "2024-01-05" },
-  { id: 6, name: "Grade12 Exam", category_name: "grade12-exam", description: "Grade 12 exam category", is_active: true, created_at: "2024-01-06" },
-  { id: 7, name: "Exit Exam", category_name: "exit-exam", description: "Exit exam category", is_active: true, created_at: "2024-01-07" }
+  { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
+  { id: 2, name: "Daily Quiz", category_name: "daily-quiz", description: "Daily quiz category for practice", is_active: true, created_at: "2024-01-02" },
+  { id: 3, name: "Science", category_name: "science", description: "Science subjects and topics", is_active: true, created_at: "2024-01-03" },
+  { id: 4, name: "Mathematics", category_name: "mathematics", description: "Math topics and problem solving", is_active: true, created_at: "2024-01-04" },
+  { id: 5, name: "Grade8 Exam", category_name: "grade8-exam", description: "Grade 8 national exam preparation", is_active: true, created_at: "2024-01-05" },
+  { id: 6, name: "Grade10 Exam", category_name: "grade10-exam", description: "Grade 10 national exam preparation", is_active: true, created_at: "2024-01-06" },
+  { id: 7, name: "Grade12 Exam", category_name: "grade12-exam", description: "Grade 12 national exam preparation", is_active: true, created_at: "2024-01-07" },
+  { id: 8, name: "Exit Exam", category_name: "exit-exam", description: "Exit exam for course completion", is_active: true, created_at: "2024-01-08" },
+  { id: 9, name: "English", category_name: "english", description: "English language and literature", is_active: true, created_at: "2024-01-09" },
+  { id: 10, name: "General Knowledge", category_name: "general-knowledge", description: "General knowledge and current affairs", is_active: false, created_at: "2024-01-10" }
 ];
 
 let examCategories = [...mockCategories];
