@@ -752,6 +752,37 @@ app.get('/api/topics/with-questions-count', (req, res) => {
     }
 });
 
+// GET /api/topics/with-many-questions - Get topics with at least minQuestions
+app.get('/api/topics/with-many-questions', (req, res) => {
+    try {
+        const { min_questions, category_id } = req.query;
+        const minQuestions = parseInt(min_questions) || 3;
+        
+        let topics = mockTopics.map(t => ({
+            ...t,
+            questions_count: questionCounts[t.id] || 0,
+            exams_count: t.exam_ids.length,
+            total_questions: questionCounts[t.id] || 0,
+            exam_details: t.exam_ids.map(eid => {
+                const exam = mockAdminExams.find(e => e.id === eid);
+                return exam ? { id: exam.id, exam_title: exam.exam_title, category_id: exam.category_id } : null;
+            }).filter(Boolean)
+        }));
+        
+        // Filter to only topics with at least minQuestions
+        topics = topics.filter(t => (questionCounts[t.id] || 0) >= minQuestions);
+        
+        if (category_id) {
+            topics = topics.filter(t => t.category_id === parseInt(category_id));
+        }
+        
+        return res.json(topics);
+    } catch (error) {
+        console.error('Topics with many questions error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
 // GET /api/topics/grouped - Get topics grouped by category
 app.get('/api/topics/grouped', (req, res) => {
     try {

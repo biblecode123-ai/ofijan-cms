@@ -78,6 +78,7 @@ const extractArray = (data: any): any[] => {
   if (!data) return [];
   if (Array.isArray(data)) return data;
   if (data?.data && Array.isArray(data.data)) return data.data;
+  if (data?.users && Array.isArray(data.users)) return data.users;
   return [];
 };
 
@@ -364,8 +365,10 @@ function AdminDashboard() {
             return { data: null, source: 'detailed' };
           }),
           studentActivityLogApi.getRecent(10).then((data) => ({ data, source: 'activity' })).catch(() => ({ data: [], source: 'activity' })),
-          adminApi.getAllUsers({ limit: 500 })
-            .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], users: [] }; }),
+          // Use userApi.getAllNoPagination as primary since it's more reliable for fetching all users
+          userApi.getAllNoPagination()
+            .then((data) => ({ data: Array.isArray(data) ? data : [], source: 'users' }))
+            .catch(() => ({ data: [], source: 'users' })),
           examApi.getAllNoPagination()
             .catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return { data: [], exams: [] }; }),
           categoryApi.getAll().catch((err) => { if (err?.status === 401 || err?.status === 403) throw err; return []; }),
@@ -632,6 +635,7 @@ function AdminDashboard() {
                         (usersData?.data ? extractArray(usersData.data) : []) ||
                         (usersData?.users || []) ||
                         (Array.isArray(usersData) ? usersData : []);
+        
         const examsArr = extractArray(examsData) || 
                         (examsData?.exams || []) ||
                         (Array.isArray(examsData) ? examsData : []);
@@ -640,7 +644,6 @@ function AdminDashboard() {
                             (categoriesData?.data || []) ||
                             (Array.isArray(categoriesData) ? categoriesData : []);
         const questionsArr = extractArray(questionsData) ||
-                            (questionsData?.questions || []) ||
                             (Array.isArray(questionsData) ? questionsData : []);
         const paymentsArr = extractArray(paymentsData) ||
                            (paymentsData?.payments || []) ||
