@@ -284,6 +284,14 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  
+  // New Admin Analytics Data
+  const [analyticsDashboard, setAnalyticsDashboard] = useState<any>(null);
+  const [analyticsExams, setAnalyticsExams] = useState<any>(null);
+  const [analyticsQuestions, setAnalyticsQuestions] = useState<any>(null);
+  const [analyticsTopics, setAnalyticsTopics] = useState<any>(null);
+  const [analyticsUsers, setAnalyticsUsers] = useState<any>(null);
+  const [analyticsRevenue, setAnalyticsRevenue] = useState<any>(null);
 
   const fetchAll = async () => {
     try {
@@ -304,6 +312,13 @@ export default function AnalyticsPage() {
         activityRes,
         detailedAnalyticsRes,
         attemptsByDayRes,
+        // New Admin Analytics APIs
+        analyticsDashboardRes,
+        analyticsExamsRes,
+        analyticsQuestionsRes,
+        analyticsTopicsRes,
+        analyticsUsersRes,
+        analyticsRevenueRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
@@ -317,6 +332,13 @@ export default function AnalyticsPage() {
         studentActivityLogApi.getRecent(10),
         adminApi.getDetailedAnalytics(),
         examAttemptApi.getByDayOfWeek(),
+        // New Admin Analytics APIs
+        adminApi.getAnalyticsDashboard().catch(() => null),
+        adminApi.getAnalyticsExams().catch(() => null),
+        adminApi.getAnalyticsQuestions().catch(() => null),
+        adminApi.getAnalyticsTopics().catch(() => null),
+        adminApi.getAnalyticsUsers().catch(() => null),
+        adminApi.getAnalyticsRevenue().catch(() => null),
       ]);
 
       // Safely extract results
@@ -337,6 +359,14 @@ export default function AnalyticsPage() {
       const activityLogs = activityRes.status === "fulfilled" && Array.isArray(activityRes.value) ? activityRes.value : [];
       const detailedAnalytics = detailedAnalyticsRes.status === "fulfilled" ? detailedAnalyticsRes.value : null;
       const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
+      
+      // Extract new admin analytics data
+      const newAnalyticsDashboard = analyticsDashboardRes.status === "fulfilled" ? analyticsDashboardRes.value : null;
+      const newAnalyticsExams = analyticsExamsRes.status === "fulfilled" ? analyticsExamsRes.value : null;
+      const newAnalyticsQuestions = analyticsQuestionsRes.status === "fulfilled" ? analyticsQuestionsRes.value : null;
+      const newAnalyticsTopics = analyticsTopicsRes.status === "fulfilled" ? analyticsTopicsRes.value : null;
+      const newAnalyticsUsers = analyticsUsersRes.status === "fulfilled" ? analyticsUsersRes.value : null;
+      const newAnalyticsRevenue = analyticsRevenueRes.status === "fulfilled" ? analyticsRevenueRes.value : null;
 
       // Growth percentages from admin/stats
       const sd = (statsData as any)?.data || statsData;
@@ -387,6 +417,14 @@ export default function AnalyticsPage() {
 
       setData(analyticsData);
       setLastUpdated(new Date());
+      
+      // Store new admin analytics data
+      setAnalyticsDashboard(newAnalyticsDashboard);
+      setAnalyticsExams(newAnalyticsExams);
+      setAnalyticsQuestions(newAnalyticsQuestions);
+      setAnalyticsTopics(newAnalyticsTopics);
+      setAnalyticsUsers(newAnalyticsUsers);
+      setAnalyticsRevenue(newAnalyticsRevenue);
     } catch (err: any) {
       console.error("Analytics fetch error:", err);
       setError(err?.message || "Failed to load analytics data.");
@@ -792,6 +830,162 @@ export default function AnalyticsPage() {
           </CardContent>
         </Card>
       </div>
+      
+      {/* Advanced Admin Analytics Section */}
+      {(analyticsDashboard || analyticsExams || analyticsQuestions || analyticsTopics || analyticsUsers || analyticsRevenue) && (
+        <div className="space-y-6">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-5 w-5 text-primary" />
+            <h2 className="text-lg font-semibold text-slate-900">Advanced Analytics</h2>
+            <span className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded-full">New APIs</span>
+          </div>
+          
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Analytics Dashboard Summary */}
+            {analyticsDashboard && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Dashboard Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Overview from new analytics API</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsDashboard).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Exam Analytics */}
+            {analyticsExams && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Exam Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Performance metrics</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsExams).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Question Analytics */}
+            {analyticsQuestions && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Question Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Question insights</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsQuestions).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Topic Analytics */}
+            {analyticsTopics && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Topic Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Topic performance</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Array.isArray(analyticsTopics) ? (
+                      analyticsTopics.slice(0, 5).map((topic: any, idx: number) => (
+                        <div key={idx} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                          <span className="text-sm text-slate-600">{topic.name || topic.topic_name || `Topic ${idx + 1}`}</span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {topic.question_count ?? topic.questions_count ?? topic.count ?? '-'}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      Object.entries(analyticsTopics).slice(0, 6).map(([key, value]: [string, any]) => (
+                        <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                          <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* User Analytics */}
+            {analyticsUsers && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">User Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">User insights by role</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsUsers).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Revenue Analytics */}
+            {analyticsRevenue && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Revenue Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Financial metrics</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsRevenue).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? `$${value.toLocaleString()}` : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

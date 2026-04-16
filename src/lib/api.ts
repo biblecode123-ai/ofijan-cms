@@ -2303,6 +2303,33 @@ export const adminApi = {
   getScholarshipPreferenceOverview: () => fetchApi<any>("/student-scholarship-preferences/dashboard"),
   getScholarshipPreferences: (query?: string) => fetchApi<any>(`/student-scholarship-preferences${query ? `/search?query=${query}` : ""}`),
   getScholarshipPreferenceTrends: (timeRange: string) => fetchApi<any>(`/student-scholarship-preferences/trends?time_range=${timeRange}`),
+
+  // Admin Analytics APIs (New)
+  getAnalyticsDashboard: () => fetchApi<any>("/admin/analytics/dashboard"),
+  getAnalyticsExams: (params?: { start_date?: string; end_date?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.start_date) query.append("start_date", params.start_date);
+    if (params?.end_date) query.append("end_date", params.end_date);
+    return fetchApi<any>(`/admin/analytics/exams${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getAnalyticsQuestions: (params?: { category_id?: number; difficulty?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.category_id) query.append("category_id", params.category_id.toString());
+    if (params?.difficulty) query.append("difficulty", params.difficulty);
+    return fetchApi<any>(`/admin/analytics/questions${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getAnalyticsTopics: () => fetchApi<any>("/admin/analytics/topics"),
+  getAnalyticsUsers: (params?: { role?: string; period?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.role) query.append("role", params.role);
+    if (params?.period) query.append("period", params.period);
+    return fetchApi<any>(`/admin/analytics/users${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getAnalyticsRevenue: (params?: { period?: 'daily' | 'weekly' | 'monthly' | 'yearly' }) => {
+    const query = new URLSearchParams();
+    if (params?.period) query.append("period", params.period);
+    return fetchApi<any>(`/admin/analytics/revenue${query.toString() ? `?${query.toString()}` : ""}`);
+  },
 } as const;
 
 // ============ ENCODER DASHBOARD ============
@@ -2456,6 +2483,57 @@ export const secureExamApi = {
       body: JSON.stringify({ access_token: accessToken }) 
     }),
 };
+
+// ============ STUDENT PERFORMANCE & CHALLENGE APIs ============
+
+export const studentApi = {
+  // Student Performance
+  getMyPerformance: () => fetchApi<any>("/performance/me"),
+  getPerformanceByTopic: (topicId?: number) => {
+    const query = topicId ? `?topic_id=${topicId}` : "";
+    return fetchApi<any>(`/performance/topics/search${query}`);
+  },
+  getPerformanceByQuestionType: (type?: string) => {
+    const query = type ? `?type=${type}` : "";
+    return fetchApi<any>(`/performance/question-types${query}`);
+  },
+  
+  // Student Dashboard & Progress
+  getMyDashboard: () => fetchApi<any>("/student/dashboard"),
+  getMyProgress: () => fetchApi<any>("/student/progress"),
+  getMyStats: () => fetchApi<any>("/student/stats"),
+  
+  // Exam History & Results
+  getMyExamHistory: () => fetchApi<any>("/student/exam-history"),
+  getMyExamResults: (examId: number) => fetchApi<any>(`/student/exams/${examId}/results`),
+} as const;
+
+export const challengeApi = {
+  // Challenge System
+  getChallengeQuestions: (params?: { topic_id?: number; difficulty?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.topic_id) query.append("topic_id", params.topic_id.toString());
+    if (params?.difficulty) query.append("difficulty", params.difficulty);
+    if (params?.limit) query.append("limit", params.limit.toString());
+    return fetchApi<any>(`/performance/challenge${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  startChallenge: (config?: { topic_id?: number; question_count?: number; time_limit?: number }) =>
+    fetchApi<any>("/challenge/start", { 
+      method: "POST", 
+      body: JSON.stringify(config || {}) 
+    }),
+  submitChallengeAnswer: (challengeId: number, answerData: any) =>
+    fetchApi<any>(`/challenge/${challengeId}/answer`, { 
+      method: "POST", 
+      body: JSON.stringify(answerData) 
+    }),
+  completeChallenge: (challengeId: number) =>
+    fetchApi<any>(`/challenge/${challengeId}/complete`, { method: "POST" }),
+  getChallengeResults: (challengeId: number) =>
+    fetchApi<any>(`/challenge/${challengeId}/results`),
+  getChallengeLeaderboard: (limit?: number) =>
+    fetchApi<any>(`/challenge/leaderboard${limit ? `?limit=${limit}` : ""}`),
+} as const;
 
 // ============ LEADERBOARD ============
 
@@ -2768,6 +2846,8 @@ export default {
   admin: adminApi,
   encoder: encoderApi,
   teacher: teacherApi,
+  student: studentApi,
+  challenge: challengeApi,
   milestone: milestoneApi,
   plan: planApi,
   template: templateApi,

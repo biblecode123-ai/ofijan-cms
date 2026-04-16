@@ -63,14 +63,42 @@ export default function RevenuePage() {
         setYearlyRevenue(revenueResponse.yearly || 0);
       }
 
-      // Set subscription plans from API
-      if (plansResponse?.plans) {
-        setSubscriptionPlans(plansResponse.plans);
+      // Set subscription plans from API - handle various response formats
+      if (plansResponse) {
+        let plans: any[] = [];
+        const pr = plansResponse as any;
+        if (Array.isArray(pr)) {
+          plans = pr;
+        } else if (Array.isArray(pr.plans)) {
+          plans = pr.plans;
+        } else if (Array.isArray(pr.data)) {
+          plans = pr.data;
+        } else if (pr.data?.plans && Array.isArray(pr.data.plans)) {
+          plans = pr.data.plans;
+        }
+        console.log("Extracted Plans:", plans.length);
+        setSubscriptionPlans(plans);
       }
 
-      // Set premium users from API
-      if (premiumUsersResponse?.data) {
-        setPremiumUsers(premiumUsersResponse.data);
+      // Set premium users from API - handle various response formats
+      if (premiumUsersResponse) {
+        // Extract users from different possible response structures
+        let users: any[] = [];
+        const pur = premiumUsersResponse as any;
+        if (Array.isArray(pur)) {
+          users = pur;
+        } else if (Array.isArray(pur.data)) {
+          users = pur.data;
+        } else if (Array.isArray(pur.users)) {
+          users = pur.users;
+        } else if (pur.data?.data && Array.isArray(pur.data.data)) {
+          users = pur.data.data;
+        }
+        
+        // Filter to only premium users if the API returns all users
+        const premiumOnlyUsers = users.filter((u: any) => u.is_premium === true || u.is_premium === 1);
+        console.log("Extracted Premium Users:", premiumOnlyUsers.length, "from total:", users.length);
+        setPremiumUsers(premiumOnlyUsers);
       }
 
     } catch (err) {
@@ -85,20 +113,38 @@ export default function RevenuePage() {
     { month: "Current", monthly: revenueData?.monthly || 0, yearly: revenueData?.yearly || 0 },
   ];
 
-  // Dynamic revenue by plan data based on real subscription data
-  const revenueByPlanData = revenueByPlan.map((plan: any, index: number) => ({
-    name: plan.name,
-    value: plan.users,
-    color: ["#22C55E", "#10B981", "#059669", "#047857"][index % 4] || "#22C55E"
-  }));
-
-  // Calculate revenue by plan
+  // Calculate revenue by plan with improved subscriber counting
   const calculateRevenueByPlan = () => {
+    // Debug: Log premium users structure
+    console.log("Premium Users:", premiumUsers);
+    console.log("Subscription Plans:", subscriptionPlans);
+
     return subscriptionPlans.map((plan: any) => {
-      const usersWithPlan = premiumUsers.filter((user: any) => 
-        user.subscription_plan_id === plan.id || user.plan_id === plan.id
-      );
-      const monthlyPrice = (plan.price / plan.duration_days) * 30;
+      // Check various possible field names for plan association
+      const usersWithPlan = premiumUsers.filter((user: any) => {
+        // Check if user has explicit plan_id or subscription_plan_id
+        const hasPlanId = user.subscription_plan_id === plan.id || user.plan_id === plan.id;
+        
+        // For Free plan: count non-premium users OR users with plan_id matching
+        if (plan.name?.toLowerCase().includes('free') || plan.price === 0) {
+          return !user.is_premium || hasPlanId;
+        }
+        
+        // For Paid plans: count premium users that match this plan OR all premium if no plan_id specified
+        if (plan.price > 0) {
+          if (hasPlanId) return true;
+          // If user is premium but has no specific plan_id, count in first paid plan as fallback
+          if (user.is_premium && !user.subscription_plan_id && !user.plan_id) {
+            // Only count in the first paid plan to avoid double counting
+            const firstPaidPlan = subscriptionPlans.find((p: any) => p.price > 0);
+            return firstPaidPlan?.id === plan.id;
+          }
+        }
+        
+        return hasPlanId;
+      });
+      
+      const monthlyPrice = plan.duration_days > 0 ? (plan.price / plan.duration_days) * 30 : 0;
       const totalMonthlyRevenue = usersWithPlan.length * monthlyPrice;
       
       return {
@@ -113,6 +159,13 @@ export default function RevenuePage() {
   };
 
   const revenueByPlan = calculateRevenueByPlan();
+
+  // Dynamic revenue by plan data for pie chart
+  const revenueByPlanData = revenueByPlan.map((plan: any, index: number) => ({
+    name: plan.name,
+    value: plan.users,
+    color: ["#22C55E", "#10B981", "#059669", "#047857"][index % 4] || "#22C55E"
+  }));
 
   return (
     <div className="space-y-6">
