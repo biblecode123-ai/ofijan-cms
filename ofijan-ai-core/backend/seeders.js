@@ -1,90 +1,72 @@
 /**
  * Database Seeders for Payment Plans and Payment Requests
  * This file contains seed data for payment plans and sample payment requests
+ * 
+ * CORE BUSINESS RULE: Only 2 plans exist:
+ * 1. Free Plan → 0 ETB/year
+ * 2. Premium Plan → 200 ETB/year
+ * Currency: ETB (Ethiopian Birr)
+ * Billing cycle: yearly (365 days)
  */
 
-// Payment Plans Seeder
+// Payment Plans Seeder - ONLY 2 PLANS
 const paymentPlansSeeder = [
     {
         id: 1,
-        name: "Monthly",
-        price: 199,
-        duration: 30,
-        description: "Access for 1 month",
+        name: "Free",
+        price: 0,
+        duration_days: 365,
+        duration: "yearly",
+        description: "Free tier with limited access to exams and features",
         features: [
-            "Full exam access",
-            "Progress tracking", 
-            "Certificate download"
+            "Access to practice exams",
+            "Basic progress tracking",
+            "Limited question bank access"
         ],
         is_active: true,
+        is_premium: false,
+        currency: "ETB",
+        billing_cycle: "yearly",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
     },
     {
         id: 2,
-        name: "3 Months",
-        price: 499,
-        duration: 90,
-        description: "Access for 3 months",
-        features: [
-            "Full exam access",
-            "Progress tracking",
-            "Certificate download", 
-            "Priority support"
-        ],
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-    },
-    {
-        id: 3,
-        name: "6 Months",
-        price: 899,
-        duration: 180,
-        description: "Access for 6 months",
+        name: "Premium",
+        price: 200,
+        duration_days: 365,
+        duration: "yearly",
+        description: "Full access to all exams and features for one year",
         features: [
             "Full exam access",
             "Progress tracking",
             "Certificate download",
             "Priority support",
-            "Study materials"
+            "All question banks",
+            "Analytics dashboard"
         ],
         is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
-    },
-    {
-        id: 4,
-        name: "Yearly",
-        price: 1499,
-        duration: 365,
-        description: "Access for 1 year",
-        features: [
-            "Full exam access",
-            "Progress tracking",
-            "Certificate download",
-            "Priority support",
-            "Study materials",
-            "1-on-1 tutoring"
-        ],
-        is_active: true,
+        is_premium: true,
+        currency: "ETB",
+        billing_cycle: "yearly",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
     }
 ];
 
-// Payment Requests Seeder
+// Payment Requests Seeder - Updated for 2-plan system (Free: 0 ETB, Premium: 200 ETB)
 const paymentRequestsSeeder = [
     {
         id: 1,
         user_id: "user_1",
         plan_id: 1,
-        amount: 199,
+        amount: 0,
+        currency: "ETB",
         status: "pending",
         screenshot: "payments/payment1.jpg",
         payment_method: "bank_transfer",
         transaction_id: "TXN001234567",
-        notes: "Payment made via CBE bank transfer",
+        notes: "Free plan registration",
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
         user: {
@@ -93,18 +75,19 @@ const paymentRequestsSeeder = [
             email: "abebe@example.com",
             phone: "+251911234567"
         },
-        plan: paymentPlansSeeder[0]
+        plan: paymentPlansSeeder[0]  // Free plan
     },
     {
         id: 2,
         user_id: "user_2", 
         plan_id: 2,
-        amount: 499,
+        amount: 200,
+        currency: "ETB",
         status: "approved",
         screenshot: "payments/payment2.jpg",
         payment_method: "mobile_money",
         transaction_id: "TXN001234568",
-        notes: "Payment via TeleBirr",
+        notes: "Premium yearly subscription - 200 ETB",
         approved_at: new Date(Date.now() - 86400000).toISOString(),
         approved_by: "admin_1",
         created_at: new Date(Date.now() - 86400000).toISOString(),
@@ -115,21 +98,21 @@ const paymentRequestsSeeder = [
             email: "marta@example.com",
             phone: "+251911234568"
         },
-        plan: paymentPlansSeeder[1]
+        plan: paymentPlansSeeder[1]  // Premium plan
     },
     {
         id: 3,
         user_id: "user_3",
-        plan_id: 3,
-        amount: 899,
-        status: "rejected",
+        plan_id: 2,
+        amount: 200,
+        currency: "ETB",
+        status: "approved",
         screenshot: "payments/payment3.jpg",
         payment_method: "bank_transfer",
         transaction_id: "TXN001234569",
-        notes: "Screenshot unclear - request resubmission",
-        rejection_reason: "Payment receipt not clearly visible",
-        rejected_at: new Date(Date.now() - 172800000).toISOString(),
-        rejected_by: "admin_1",
+        notes: "Premium yearly subscription - 200 ETB",
+        approved_at: new Date(Date.now() - 172800000).toISOString(),
+        approved_by: "admin_1",
         created_at: new Date(Date.now() - 172800000).toISOString(),
         updated_at: new Date(Date.now() - 172800000).toISOString(),
         user: {
@@ -138,18 +121,21 @@ const paymentRequestsSeeder = [
             email: "dawit@example.com",
             phone: "+251911234569"
         },
-        plan: paymentPlansSeeder[2]
+        plan: paymentPlansSeeder[1]  // Premium plan
     },
     {
         id: 4,
         user_id: "user_4",
-        plan_id: 4,
-        amount: 1499,
-        status: "pending",
+        plan_id: 1,
+        amount: 0,
+        currency: "ETB",
+        status: "approved",
         screenshot: "payments/payment4.jpg",
         payment_method: "mobile_money",
         transaction_id: "TXN001234570",
-        notes: "Yearly subscription payment",
+        notes: "Free plan registration",
+        approved_at: new Date(Date.now() - 3600000).toISOString(),
+        approved_by: "admin_1",
         created_at: new Date(Date.now() - 3600000).toISOString(),
         updated_at: new Date(Date.now() - 3600000).toISOString(),
         user: {
@@ -158,18 +144,19 @@ const paymentRequestsSeeder = [
             email: "sara@example.com",
             phone: "+251911234570"
         },
-        plan: paymentPlansSeeder[3]
+        plan: paymentPlansSeeder[0]  // Free plan
     },
     {
         id: 5,
         user_id: "user_5",
-        plan_id: 1,
-        amount: 199,
+        plan_id: 2,
+        amount: 200,
+        currency: "ETB",
         status: "approved",
         screenshot: "payments/payment5.jpg",
         payment_method: "bank_transfer",
         transaction_id: "TXN001234571",
-        notes: "Monthly subscription payment",
+        notes: "Premium yearly subscription - 200 ETB",
         approved_at: new Date(Date.now() - 7200000).toISOString(),
         approved_by: "admin_2",
         created_at: new Date(Date.now() - 7200000).toISOString(),
@@ -180,22 +167,23 @@ const paymentRequestsSeeder = [
             email: "khalid@example.com",
             phone: "+251911234571"
         },
-        plan: paymentPlansSeeder[0]
+        plan: paymentPlansSeeder[1]  // Premium plan
     }
 ];
 
-// Additional payment requests for testing pagination
+// Additional payment requests for testing pagination - Updated for 2-plan system
 const additionalPaymentRequests = [
     {
         id: 6,
         user_id: "user_6",
         plan_id: 2,
-        amount: 499,
+        amount: 200,
+        currency: "ETB",
         status: "pending",
         screenshot: "payments/payment6.jpg",
         payment_method: "mobile_money",
         transaction_id: "TXN001234572",
-        notes: "3 months subscription payment",
+        notes: "Premium yearly subscription - 200 ETB",
         created_at: new Date(Date.now() - 10800000).toISOString(),
         updated_at: new Date(Date.now() - 10800000).toISOString(),
         user: {
@@ -204,18 +192,19 @@ const additionalPaymentRequests = [
             email: "fatima@example.com",
             phone: "+251911234572"
         },
-        plan: paymentPlansSeeder[1]
+        plan: paymentPlansSeeder[1]  // Premium plan
     },
     {
         id: 7,
         user_id: "user_7",
-        plan_id: 3,
-        amount: 899,
+        plan_id: 2,
+        amount: 200,
+        currency: "ETB",
         status: "approved",
         screenshot: "payments/payment7.jpg",
         payment_method: "bank_transfer",
         transaction_id: "TXN001234573",
-        notes: "6 months subscription payment",
+        notes: "Premium yearly subscription - 200 ETB",
         approved_at: new Date(Date.now() - 14400000).toISOString(),
         approved_by: "admin_1",
         created_at: new Date(Date.now() - 14400000).toISOString(),
@@ -226,21 +215,21 @@ const additionalPaymentRequests = [
             email: "yohannes@example.com",
             phone: "+251911234573"
         },
-        plan: paymentPlansSeeder[2]
+        plan: paymentPlansSeeder[1]  // Premium plan
     },
     {
         id: 8,
         user_id: "user_8",
-        plan_id: 4,
-        amount: 1499,
-        status: "rejected",
+        plan_id: 2,
+        amount: 200,
+        currency: "ETB",
+        status: "approved",
         screenshot: "payments/payment8.jpg",
         payment_method: "mobile_money",
         transaction_id: "TXN001234574",
-        notes: "Payment amount doesn't match plan price",
-        rejection_reason: "Incorrect payment amount",
-        rejected_at: new Date(Date.now() - 18000000).toISOString(),
-        rejected_by: "admin_2",
+        notes: "Premium yearly subscription - 200 ETB",
+        approved_at: new Date(Date.now() - 18000000).toISOString(),
+        approved_by: "admin_2",
         created_at: new Date(Date.now() - 18000000).toISOString(),
         updated_at: new Date(Date.now() - 18000000).toISOString(),
         user: {
@@ -249,7 +238,7 @@ const additionalPaymentRequests = [
             email: "ruth@example.com",
             phone: "+251911234574"
         },
-        plan: paymentPlansSeeder[3]
+        plan: paymentPlansSeeder[1]  // Premium plan
     }
 ];
 

@@ -55,6 +55,17 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
       
+      // Define allowed exam categories
+      const ALLOWED_CATEGORIES = [
+        'grade 6 exam',
+        'grade 8 exam', 
+        'grade 12 exams',
+        'coc exams',
+        'exit exams',
+        'gat exams',
+        'job exams'
+      ];
+      
       // Fetch categories and exams in parallel
       const [categoriesData, examsData, questionsData] = await Promise.all([
         categoryApi.getAll().catch(() => []),
@@ -63,6 +74,13 @@ export default function AdminCategoriesPage() {
       ]);
       
       let filtered = categoriesData || [];
+      
+      // Filter to only include allowed categories
+      filtered = filtered.filter((c: any) => {
+        const name = (c.name || c.category_name || "").toLowerCase();
+        return ALLOWED_CATEGORIES.some(allowed => name.includes(allowed.toLowerCase()));
+      });
+      
       if (query) {
         filtered = filtered.filter(c => 
           (c.name || c.category_name || "").toLowerCase().includes(query.toLowerCase()) ||

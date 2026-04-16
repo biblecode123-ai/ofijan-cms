@@ -1,6 +1,12 @@
 /**
  * Payment Plan Seeder
  * Backend database seeder for payment plans
+ * 
+ * CORE BUSINESS RULE: Only 2 plans exist:
+ * 1. Free Plan → 0 ETB/year
+ * 2. Premium Plan → 200 ETB/year
+ * Currency: ETB (Ethiopian Birr)
+ * Billing cycle: yearly (365 days)
  */
 
 class PaymentPlanSeeder {
@@ -8,67 +14,42 @@ class PaymentPlanSeeder {
         this.paymentPlans = [
             {
                 id: 1,
-                name: "Monthly",
-                price: 199,
-                duration: 30,
-                description: "Access for 1 month",
+                name: "Free",
+                price: 0,
+                duration_days: 365,
+                duration: "yearly",
+                description: "Free tier with limited access to exams and features",
                 features: [
-                    "Full exam access",
-                    "Progress tracking", 
-                    "Certificate download"
+                    "Access to practice exams",
+                    "Basic progress tracking",
+                    "Limited question bank access"
                 ],
                 is_active: true,
+                is_premium: false,
+                currency: "ETB",
+                billing_cycle: "yearly",
                 created_at: new Date(),
                 updated_at: new Date()
             },
             {
                 id: 2,
-                name: "3 Months",
-                price: 499,
-                duration: 90,
-                description: "Access for 3 months",
-                features: [
-                    "Full exam access",
-                    "Progress tracking",
-                    "Certificate download", 
-                    "Priority support"
-                ],
-                is_active: true,
-                created_at: new Date(),
-                updated_at: new Date()
-            },
-            {
-                id: 3,
-                name: "6 Months",
-                price: 899,
-                duration: 180,
-                description: "Access for 6 months",
+                name: "Premium",
+                price: 200,
+                duration_days: 365,
+                duration: "yearly",
+                description: "Full access to all exams and features for one year",
                 features: [
                     "Full exam access",
                     "Progress tracking",
                     "Certificate download",
                     "Priority support",
-                    "Study materials"
+                    "All question banks",
+                    "Analytics dashboard"
                 ],
                 is_active: true,
-                created_at: new Date(),
-                updated_at: new Date()
-            },
-            {
-                id: 4,
-                name: "Yearly",
-                price: 1499,
-                duration: 365,
-                description: "Access for 1 year",
-                features: [
-                    "Full exam access",
-                    "Progress tracking",
-                    "Certificate download",
-                    "Priority support",
-                    "Study materials",
-                    "1-on-1 tutoring"
-                ],
-                is_active: true,
+                is_premium: true,
+                currency: "ETB",
+                billing_cycle: "yearly",
                 created_at: new Date(),
                 updated_at: new Date()
             }

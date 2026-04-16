@@ -259,9 +259,9 @@ export default function RevenuePage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-4xl font-bold">${Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()}</div>
+                <div className="text-4xl font-bold">{Number(revenueData?.monthly || monthlyRevenue || 0).toLocaleString()} ETB</div>
                 <p className="text-sm opacity-90 mt-2">
-                  Recurring monthly income from all active subscriptions
+                  Recurring yearly income from all Premium subscriptions (200 ETB/year each)
                 </p>
               </CardContent>
             </Card>
@@ -274,9 +274,9 @@ export default function RevenuePage() {
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="text-4xl font-bold">${Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()}</div>
+                <div className="text-4xl font-bold">{Number(revenueData?.yearly || yearlyRevenue || 0).toLocaleString()} ETB</div>
                 <p className="text-sm opacity-90 mt-2">
-                  Projected annual revenue based on current monthly income
+                  Total yearly revenue from Premium subscriptions (200 ETB/year each)
                 </p>
               </CardContent>
             </Card>
@@ -304,7 +304,8 @@ export default function RevenuePage() {
                 <div>
                   <p className="text-sm text-slate-500">Avg. Revenue/User</p>
                   <p className="text-2xl font-bold text-slate-900">
-                    ${premiumUsers.length > 0 ? (monthlyRevenue / premiumUsers.length).toFixed(2) : '0.00'}
+                    {premiumUsers.length > 0 ? (yearlyRevenue / premiumUsers.length).toFixed(0) : '0'}
+                    <span className="text-sm font-normal text-slate-500"> ETB/user</span>
                   </p>
                 </div>
               </div>
@@ -351,14 +352,14 @@ export default function RevenuePage() {
                       dataKey="monthly" 
                       stroke="#22C55E" 
                       strokeWidth={3}
-                      name="Monthly Revenue ($)"
+                      name="Monthly Revenue (ETB)"
                     />
                     <Line 
                       type="monotone" 
                       dataKey="yearly" 
                       stroke="#10B981" 
                       strokeWidth={3}
-                      name="Yearly Revenue ($)"
+                      name="Yearly Revenue (ETB)"
                     />
                   </LineChart>
                 </ResponsiveContainer>
@@ -414,12 +415,12 @@ export default function RevenuePage() {
                       </div>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <p className="text-slate-500">Monthly Revenue</p>
-                          <p className="font-semibold text-green-600">${plan.monthlyRevenue.toFixed(2)}</p>
+                          <p className="text-slate-500">Yearly Revenue</p>
+                          <p className="font-semibold text-green-600">{plan.yearlyRevenue.toFixed(0)} ETB</p>
                         </div>
                         <div>
-                          <p className="text-slate-500">Yearly Revenue</p>
-                          <p className="font-semibold text-green-600">${plan.yearlyRevenue.toFixed(2)}</p>
+                          <p className="text-slate-500">Total Revenue</p>
+                          <p className="font-semibold text-green-600">{plan.yearlyRevenue.toFixed(0)} ETB</p>
                         </div>
                       </div>
                     </div>

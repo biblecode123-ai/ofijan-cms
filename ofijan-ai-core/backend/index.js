@@ -296,10 +296,30 @@ async function proxyToLaravel(req, res, laravelPath) {
 // ============ QUESTION TOPIC ANALYTICS API ============
 
 /**
- * Get all exam categories - proxy to Laravel
+ * Get all exam categories - use mock data when Laravel is down
  * GET /api/exam-categories
  */
-app.get('/api/exam-categories', (req, res) => proxyToLaravel(req, res, '/exam-categories'));
+app.get('/api/exam-categories', async (req, res) => {
+    try {
+        // Check if Laravel is available first
+        const axios = require('axios');
+        const healthCheck = await axios.get(`${LARAVEL_API_URL}/exam-categories`, {
+            timeout: 3000,
+            headers: { 'Accept': 'application/json' }
+        }).catch(() => null);
+        
+        if (healthCheck) {
+            // Laravel is available, proxy the request
+            return proxyToLaravel(req, res, '/exam-categories');
+        }
+    } catch (error) {
+        // Laravel unavailable, fall through to mock data
+    }
+    
+    // Fallback to mock data
+    console.log('[Exam Categories] Using mock data (Laravel unavailable)');
+    return res.json(mockAllCategories);
+});
 
 // GET /api/exam-categories/dashboard - Get exam categories dashboard data
 app.get('/api/exam-categories/dashboard', (req, res) => {
@@ -776,10 +796,18 @@ app.get('/api/topics/with-many-questions', (req, res) => {
             topics = topics.filter(t => t.category_id === parseInt(category_id));
         }
         
-        return res.json(topics);
+        return res.json({
+            success: true,
+            data: topics || [],
+            total: topics.length,
+            message: null
+        });
     } catch (error) {
         console.error('Topics with many questions error:', error);
-        res.status(500).json({ error: 'Failed to fetch topics' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to fetch topics' 
+        });
     }
 });
 
@@ -870,13 +898,44 @@ app.get('/api/admin/topics/:id/questions', (req, res) => {
     }
 });
 
-// POST /api/admin/topics - Create a new topic
-app.post('/api/admin/topics', (req, res) => {
+// POST /api/admin/topics - Create a new topic - use mock data when Laravel is down
+app.post('/api/admin/topics', async (req, res) => {
+    try {
+        // Check if Laravel is available first
+        const axios = require('axios');
+        const healthCheck = await axios.post(`${LARAVEL_API_URL}/admin/topics`, req.body, {
+            timeout: 3000,
+            headers: { 
+                'Content-Type': 'application/json', 
+                'Accept': 'application/json',
+                'Authorization': req.headers.authorization || ''
+            }
+        }).catch(() => null);
+        
+        if (healthCheck) {
+            // Laravel is available, proxy the request
+            return proxyToLaravel(req, res, '/admin/topics');
+        }
+    } catch (error) {
+        // Laravel unavailable, fall through to mock data
+    }
+    
+    // Fallback to mock data - create topic locally
     try {
         const { topic_name, name, category_id, difficulty, is_active } = req.body;
         
+        // Validate required fields
+        const errors = {};
         if (!topic_name && !name) {
-            return res.status(400).json({ error: 'Topic name is required' });
+            errors.topic_name = ['Topic name is required'];
+        }
+        
+        if (Object.keys(errors).length > 0) {
+            return res.status(422).json({
+                success: false,
+                message: 'Validation failed',
+                errors: errors
+            });
         }
         
         const newTopic = {
@@ -892,29 +951,52 @@ app.post('/api/admin/topics', (req, res) => {
         
         mockTopics.push(newTopic);
         
-        return res.status(201).json(newTopic);
+        console.log('[Topics] Created topic with mock data:', newTopic.id);
+        return res.status(201).json({
+            success: true,
+            data: newTopic,
+            message: 'Topic created successfully'
+        });
     } catch (error) {
         console.error('Create topic error:', error);
-        res.status(500).json({ error: 'Failed to create topic' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to create topic' 
+        });
     }
 });
 
 // ============ QUESTIONS API ============
 
-// GET /api/content/questions - Get all questions (for admin dashboard)
-app.get('/api/content/questions', (req, res) => {
+// GET /api/content/questions - Get all questions (for admin dashboard) - use mock data when Laravel is down
+app.get('/api/content/questions', async (req, res) => {
     try {
-        return res.json({
-            data: mockAllQuestions,
-            total: mockAllQuestions.length,
-            current_page: 1,
-            per_page: 15,
-            last_page: 1
-        });
+        // Check if Laravel is available first
+        const axios = require('axios');
+        const healthCheck = await axios.get(`${LARAVEL_API_URL}/content/questions`, {
+            timeout: 3000,
+            headers: { 'Accept': 'application/json' }
+        }).catch(() => null);
+        
+        if (healthCheck) {
+            // Laravel is available, proxy the request
+            return proxyToLaravel(req, res, '/content/questions');
+        }
     } catch (error) {
-        console.error('Questions error:', error);
-        res.status(500).json({ error: 'Failed to fetch questions' });
+        // Laravel unavailable, fall through to mock data
     }
+    
+    // Fallback to mock data
+    console.log('[Questions] Using mock data (Laravel unavailable)');
+    return res.json({
+        success: true,
+        data: mockAllQuestions,
+        total: mockAllQuestions.length,
+        current_page: 1,
+        per_page: 15,
+        last_page: 1,
+        message: null
+    });
 });
 
 // GET /api/questions - Get all questions
@@ -927,8 +1009,29 @@ app.get('/api/questions', (req, res) => {
     }
 });
 
-// POST /api/questions - Create a new question
-app.post('/api/questions', (req, res) => {
+// POST /api/questions - Create a new question - use mock data when Laravel is down
+app.post('/api/questions', async (req, res) => {
+    try {
+        // Check if Laravel is available first
+        const axios = require('axios');
+        const healthCheck = await axios.post(`${LARAVEL_API_URL}/questions`, req.body, {
+            timeout: 3000,
+            headers: { 
+                'Content-Type': 'application/json', 
+                'Accept': 'application/json',
+                'Authorization': req.headers.authorization || ''
+            }
+        }).catch(() => null);
+        
+        if (healthCheck) {
+            // Laravel is available, proxy the request
+            return proxyToLaravel(req, res, '/questions');
+        }
+    } catch (error) {
+        // Laravel unavailable, fall through to mock data
+    }
+    
+    // Fallback to mock data - create question locally
     try {
         const { 
             question_text, 
@@ -976,10 +1079,18 @@ app.post('/api/questions', (req, res) => {
             questionCounts[topic_id]++;
         }
         
-        return res.status(201).json(newQuestion);
+        console.log('[Questions] Created question with mock data:', newQuestion.id);
+        return res.status(201).json({
+            success: true,
+            data: newQuestion,
+            message: 'Question created successfully'
+        });
     } catch (error) {
         console.error('Create question error:', error);
-        res.status(500).json({ error: 'Failed to create question' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to create question' 
+        });
     }
 });
 
@@ -1120,15 +1231,20 @@ app.get('/api/users', (req, res) => {
         const paginatedUsers = users.slice(startIndex, endIndex);
         
         return res.json({
+            success: true,
             data: paginatedUsers,
             current_page: pageNum,
             total: users.length,
             per_page: perPageNum,
-            last_page: Math.ceil(users.length / perPageNum)
+            last_page: Math.ceil(users.length / perPageNum),
+            message: null
         });
     } catch (error) {
         console.error('Users error:', error);
-        res.status(500).json({ error: 'Failed to fetch users' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to fetch users' 
+        });
     }
 });
 
@@ -1180,12 +1296,49 @@ app.get('/api/exams/dashboard', (req, res) => {
     }
 });
 
+// GET /api/exams/:id/questions - Get questions for a specific exam
+app.get('/api/exams/:id/questions', (req, res) => {
+    try {
+        const examId = parseInt(req.params.id);
+        const exam = mockAdminExams.find(e => e.id === examId);
+        
+        if (!exam) {
+            return res.status(404).json({ 
+                success: false,
+                message: 'Exam not found',
+                errors: { exam: ['Exam with ID ' + examId + ' not found'] }
+            });
+        }
+        
+        // Get questions for this exam from mock data
+        const examQuestions = mockAllQuestions.filter(q => q.exam_id === examId);
+        
+        return res.json({
+            success: true,
+            data: {
+                exam: exam,
+                questions: examQuestions,
+                total: examQuestions.length
+            },
+            message: null
+        });
+    } catch (error) {
+        console.error('Exam questions error:', error);
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to fetch exam questions' 
+        });
+    }
+});
+
 // ============ ADMIN DASHBOARD API ENDPOINTS ============
 
 // GET /api/admin/dashboard - Get admin dashboard data
 app.get('/api/admin/dashboard', (req, res) => {
     try {
-        const activeExams = mockAdminExams.filter(e => e.is_active).length;
+        const totalAttempts = mockExamAttempts.reduce((sum, e) => sum + e.attempts, 0);
+        const completedAttempts = mockExamAttempts.reduce((sum, e) => sum + e.completed, 0);
+        
         const dashboardData = {
             total_users: mockAllUsers.length,
             total_questions: mockAllQuestions.length,
@@ -1193,8 +1346,8 @@ app.get('/api/admin/dashboard', (req, res) => {
             total_categories: mockAllCategories.length,
             active_students: mockAllUsers.filter(u => u.role === 'student').length,
             pending_questions: 0,
-            total_exam_attempts: 1250,
-            completed_attempts: 1100
+            total_exam_attempts: totalAttempts,
+            completed_attempts: completedAttempts
         };
         return res.json(dashboardData);
     } catch (error) {
@@ -1379,6 +1532,24 @@ app.get('/api/admin/payment-plans', (req, res) => {
     }
 });
 
+// GET /api/admin/subscription-plans - Get subscription plans (alias for payment-plans, returns Free + Premium)
+app.get('/api/admin/subscription-plans', (req, res) => {
+    try {
+        // Return only the 2 plans: Free and Premium
+        const subscriptionPlans = paymentPlans.map(plan => ({
+            ...plan,
+            duration_days: plan.duration_days || plan.duration || 365,
+            billing_cycle: 'yearly',
+            currency: 'ETB',
+            price: plan.price || 0
+        }));
+        return res.json({ plans: subscriptionPlans, success: true });
+    } catch (error) {
+        console.error('[GET Subscription Plans] Error:', error);
+        res.status(500).json({ error: 'Failed to fetch subscription plans' });
+    }
+});
+
 // PUT /api/admin/payment-plans/:id - Update payment plan
 app.put('/api/admin/payment-plans/:id', (req, res) => {
     try {
@@ -1408,47 +1579,49 @@ app.put('/api/admin/payment-plans/:id', (req, res) => {
 });
 
 // GET /api/admin/revenue - Get revenue statistics
+// FIXED: Use ETB currency and proper premium-only calculations
 app.get('/api/admin/revenue', (req, res) => {
     try {
         const now = new Date();
         const currentMonth = now.getMonth();
         const currentYear = now.getFullYear();
         
-        // Filter approved/completed payments
-        const completedPayments = paymentRequests.filter(p => 
-            p.status === 'approved' || p.status === 'completed' || p.status === 'active'
+        // Filter approved payments with premium plan (plan_id = 2, amount = 200 ETB)
+        const premiumPayments = paymentRequests.filter(p => 
+            (p.status === 'approved' || p.status === 'completed' || p.status === 'active') &&
+            p.plan_id === 2 && p.amount === 200
         );
         
-        // Monthly revenue (current month)
-        const monthlyRevenue = completedPayments
+        // Monthly revenue (current month) - only Premium plan payments (200 ETB)
+        const monthlyRevenue = premiumPayments
             .filter((p) => {
                 const paymentDate = new Date(p.created_at || p.createdAt);
                 return paymentDate.getMonth() === currentMonth && paymentDate.getFullYear() === currentYear;
             })
-            .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+            .reduce((sum, p) => sum + (p.amount || 0), 0);
 
-        // Yearly revenue (current year)
-        const yearlyRevenue = completedPayments
+        // Yearly revenue (current year) - only Premium plan payments
+        const yearlyRevenue = premiumPayments
             .filter((p) => {
                 const paymentDate = new Date(p.created_at || p.createdAt);
                 return paymentDate.getFullYear() === currentYear;
             })
-            .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+            .reduce((sum, p) => sum + (p.amount || 0), 0);
 
-        // All-time revenue
-        const totalRevenue = completedPayments.reduce((sum, p) =>
-            sum + (p.amount || p.price || p.total_amount || 0), 0);
+        // All-time revenue - only Premium plan payments
+        const totalRevenue = premiumPayments.reduce((sum, p) =>
+            sum + (p.amount || 0), 0);
 
-        // Last 6 months revenue for chart
+        // Last 6 months revenue for chart - only Premium plan
         const revenueByMonth = [];
         for (let i = 5; i >= 0; i--) {
             const month = new Date(now.getFullYear(), now.getMonth() - i, 1);
-            const monthRevenue = completedPayments
+            const monthRevenue = premiumPayments
                 .filter((p) => {
                     const paymentDate = new Date(p.created_at || p.createdAt);
                     return paymentDate.getMonth() === month.getMonth() && paymentDate.getFullYear() === month.getFullYear();
                 })
-                .reduce((sum, p) => sum + (p.amount || p.price || p.total_amount || 0), 0);
+                .reduce((sum, p) => sum + (p.amount || 0), 0);
             
             revenueByMonth.push({
                 month: month.toLocaleDateString('en-US', { month: 'short' }),
@@ -1461,7 +1634,7 @@ app.get('/api/admin/revenue', (req, res) => {
             monthly: monthlyRevenue,
             yearly: yearlyRevenue,
             total: totalRevenue,
-            currency: 'USD',
+            currency: 'ETB',  // FIXED: Changed from 'USD' to 'ETB'
             by_month: revenueByMonth
         });
     } catch (error) {
@@ -1477,17 +1650,21 @@ app.get('/api/admin/premium-users', (req, res) => {
         const pageNum = parseInt(page);
         const limitNum = parseInt(limit);
         
-        // Get users with approved payments (premium users)
+        // Get users with approved payments - ONLY Premium plan (plan_id = 2, amount = 200 ETB)
         const premiumUsers = paymentRequests
-            .filter(p => p.status === 'approved' || p.status === 'completed' || p.status === 'active')
+            .filter(p => 
+                (p.status === 'approved' || p.status === 'completed' || p.status === 'active') &&
+                p.plan_id === 2 && p.amount === 200  // Only Premium plan at 200 ETB
+            )
             .map(p => ({
                 id: p.user?.id || p.user_id,
                 name: p.user?.name || 'Unknown User',
                 email: p.user?.email || '',
                 phone: p.user?.phone || '',
                 plan_id: p.plan_id,
-                plan_name: p.plan?.name || 'Unknown Plan',
-                amount_paid: p.amount || p.price || 0,
+                plan_name: p.plan?.name || 'Premium',
+                amount_paid: p.amount || 200,  // Always 200 ETB for Premium
+                currency: 'ETB',  // FIXED: Always ETB
                 payment_status: p.status,
                 last_payment_date: p.approved_at || p.created_at,
                 created_at: p.created_at
@@ -2147,14 +2324,19 @@ app.get('/api/admin/topics/:id/questions', (req, res) => {
 
 // Mock data for teacher endpoints (must be declared first)
 const mockTeacherCategories = [
-    { id: 1, name: "Real Exam", category_name: "Real Exam", is_active: true },
-    { id: 2, name: "Practice Exam", category_name: "Practice Exam", is_active: true },
+    { id: 1, name: "Grade 6 Exam", category_name: "Grade 6 Exam", is_active: true },
+    { id: 2, name: "Grade 8 Exam", category_name: "Grade 8 Exam", is_active: true },
+    { id: 3, name: "Grade 12 Exams", category_name: "Grade 12 Exams", is_active: true },
+    { id: 4, name: "Coc Exams", category_name: "Coc Exams", is_active: true },
+    { id: 5, name: "Exit Exams", category_name: "Exit Exams", is_active: true },
+    { id: 6, name: "Gat Exams", category_name: "Gat Exams", is_active: true },
+    { id: 7, name: "Job Exams", category_name: "Job Exams", is_active: true },
 ];
 
 const mockTeacherExams = [
     {
         id: 1,
-        exam_title: "Mathematics Final Exam",
+        exam_title: "Grade 6 Mathematics Final Exam",
         category_id: 1,
         total_time: 120,
         password: "math123",
@@ -2164,8 +2346,8 @@ const mockTeacherExams = [
     },
     {
         id: 2,
-        exam_title: "Physics Midterm",
-        category_id: 1,
+        exam_title: "Grade 8 Physics Midterm",
+        category_id: 2,
         total_time: 90,
         password: "phys123",
         is_active: true,
@@ -2176,9 +2358,34 @@ const mockTeacherExams = [
 
 // Mock exam attempts data with real attempt counts per exam
 const mockExamAttempts = [
-    { exam_id: 1, exam_title: "Mathematics Final Exam", attempts: 87, completed: 72, avg_score: 76, last_attempt: "2024-04-08T10:30:00Z" },
-    { exam_id: 2, exam_title: "Physics Midterm", attempts: 54, completed: 48, avg_score: 68, last_attempt: "2024-04-07T15:45:00Z" },
-    { exam_id: 3, exam_title: "Practice Quiz", attempts: 124, completed: 98, avg_score: 82, last_attempt: "2024-04-09T09:00:00Z" },
+    { exam_id: 1, exam_title: "Grade 6 Mathematics Final Exam", attempts: 87, completed: 72, avg_score: 76, last_attempt: "2024-04-08T10:30:00Z" },
+    { exam_id: 2, exam_title: "Grade 8 Physics Midterm", attempts: 54, completed: 48, avg_score: 68, last_attempt: "2024-04-07T15:45:00Z" },
+    { exam_id: 3, exam_title: "Grade 6 Science Quiz", attempts: 124, completed: 98, avg_score: 82, last_attempt: "2024-04-09T09:00:00Z" },
+    { exam_id: 4, exam_title: "Grade 6 English Test", attempts: 45, completed: 38, avg_score: 71, last_attempt: "2024-04-06T11:00:00Z" },
+    { exam_id: 5, exam_title: "Grade 6 Amharic Exam", attempts: 38, completed: 32, avg_score: 74, last_attempt: "2024-04-05T14:00:00Z" },
+    { exam_id: 6, exam_title: "Grade 8 Mathematics Midterm", attempts: 62, completed: 55, avg_score: 69, last_attempt: "2024-04-08T10:00:00Z" },
+    { exam_id: 7, exam_title: "Grade 8 Chemistry Quiz", attempts: 41, completed: 35, avg_score: 65, last_attempt: "2024-04-07T09:00:00Z" },
+    { exam_id: 8, exam_title: "Grade 8 Biology Test", attempts: 35, completed: 28, avg_score: 62, last_attempt: "2024-04-06T15:00:00Z" },
+    { exam_id: 9, exam_title: "Grade 12 Mathematics Final", attempts: 156, completed: 142, avg_score: 78, last_attempt: "2024-04-09T08:00:00Z" },
+    { exam_id: 10, exam_title: "Grade 12 Physics Final", attempts: 98, completed: 85, avg_score: 72, last_attempt: "2024-04-08T09:00:00Z" },
+    { exam_id: 11, exam_title: "Grade 12 Chemistry Final", attempts: 76, completed: 68, avg_score: 70, last_attempt: "2024-04-07T10:00:00Z" },
+    { exam_id: 12, exam_title: "Grade 12 Biology Final", attempts: 64, completed: 55, avg_score: 68, last_attempt: "2024-04-06T11:00:00Z" },
+    { exam_id: 13, exam_title: "Grade 12 English Final", attempts: 52, completed: 45, avg_score: 75, last_attempt: "2024-04-05T14:00:00Z" },
+    { exam_id: 14, exam_title: "Coc Exam Preparation", attempts: 89, completed: 78, avg_score: 80, last_attempt: "2024-04-09T07:00:00Z" },
+    { exam_id: 15, exam_title: "Coc Mathematics Test", attempts: 55, completed: 48, avg_score: 72, last_attempt: "2024-04-08T08:00:00Z" },
+    { exam_id: 16, exam_title: "Exit Exam Grade 10", attempts: 110, completed: 95, avg_score: 74, last_attempt: "2024-04-09T06:00:00Z" },
+    { exam_id: 17, exam_title: "Exit Exam Grade 12", attempts: 145, completed: 128, avg_score: 76, last_attempt: "2024-04-08T07:00:00Z" },
+    { exam_id: 18, exam_title: "GAT General Test", attempts: 78, completed: 65, avg_score: 71, last_attempt: "2024-04-07T08:00:00Z" },
+    { exam_id: 19, exam_title: "GAT Technical Test", attempts: 42, completed: 35, avg_score: 68, last_attempt: "2024-04-06T09:00:00Z" },
+    { exam_id: 20, exam_title: "Job Exam Numerical", attempts: 95, completed: 82, avg_score: 73, last_attempt: "2024-04-09T10:00:00Z" },
+    { exam_id: 21, exam_title: "Job Exam Verbal", attempts: 88, completed: 75, avg_score: 70, last_attempt: "2024-04-08T11:00:00Z" },
+    { exam_id: 22, exam_title: "Job Exam Analytical", attempts: 65, completed: 55, avg_score: 67, last_attempt: "2024-04-07T12:00:00Z" },
+    { exam_id: 23, exam_title: "Practice Math Grade 6", attempts: 150, completed: 135, avg_score: 85, last_attempt: "2024-04-09T13:00:00Z" },
+    { exam_id: 24, exam_title: "Practice Science Grade 8", attempts: 120, completed: 105, avg_score: 82, last_attempt: "2024-04-08T14:00:00Z" },
+    { exam_id: 25, exam_title: "Mock Exam Grade 12 - Set A", attempts: 200, completed: 180, avg_score: 75, last_attempt: "2024-04-09T06:00:00Z" },
+    { exam_id: 26, exam_title: "Mock Exam Grade 12 - Set B", attempts: 185, completed: 168, avg_score: 77, last_attempt: "2024-04-08T07:00:00Z" },
+    { exam_id: 27, exam_title: "Quiz - Mathematics Basics", attempts: 220, completed: 200, avg_score: 88, last_attempt: "2024-04-09T15:00:00Z" },
+    { exam_id: 28, exam_title: "Quiz - General Knowledge", attempts: 195, completed: 175, avg_score: 86, last_attempt: "2024-04-08T16:00:00Z" },
 ];
 
 // Mock score distribution for histogram
@@ -2218,25 +2425,41 @@ app.get('/api/admin/exam-attempts', (req, res) => {
     }
 });
 
-// Mock data for admin exams
+// Mock data for admin exams - 28 exams to match dashboard
 const mockAdminExams = [
     ...mockTeacherExams,
-    {
-        id: 3,
-        exam_title: "Practice Quiz",
-        category_id: 2,
-        total_time: 30,
-        password: "",
-        is_active: true,
-        created_at: "2024-01-25T09:00:00Z",
-        questions_count: 20
-    }
+    { id: 3, exam_title: "Grade 6 Science Quiz", category_id: 1, total_time: 60, password: "", is_active: true, created_at: "2024-01-25T09:00:00Z", questions_count: 25 },
+    { id: 4, exam_title: "Grade 6 English Test", category_id: 1, total_time: 45, password: "", is_active: true, created_at: "2024-02-01T10:00:00Z", questions_count: 30 },
+    { id: 5, exam_title: "Grade 6 Amharic Exam", category_id: 1, total_time: 45, password: "", is_active: true, created_at: "2024-02-05T11:00:00Z", questions_count: 25 },
+    { id: 6, exam_title: "Grade 8 Mathematics Midterm", category_id: 2, total_time: 90, password: "", is_active: true, created_at: "2024-02-10T09:00:00Z", questions_count: 40 },
+    { id: 7, exam_title: "Grade 8 Chemistry Quiz", category_id: 2, total_time: 60, password: "", is_active: true, created_at: "2024-02-15T14:00:00Z", questions_count: 30 },
+    { id: 8, exam_title: "Grade 8 Biology Test", category_id: 2, total_time: 60, password: "", is_active: true, created_at: "2024-02-20T10:00:00Z", questions_count: 35 },
+    { id: 9, exam_title: "Grade 12 Mathematics Final", category_id: 3, total_time: 180, password: "math12", is_active: true, created_at: "2024-03-01T08:00:00Z", questions_count: 60 },
+    { id: 10, exam_title: "Grade 12 Physics Final", category_id: 3, total_time: 150, password: "phys12", is_active: true, created_at: "2024-03-05T09:00:00Z", questions_count: 50 },
+    { id: 11, exam_title: "Grade 12 Chemistry Final", category_id: 3, total_time: 150, password: "chem12", is_active: true, created_at: "2024-03-10T10:00:00Z", questions_count: 50 },
+    { id: 12, exam_title: "Grade 12 Biology Final", category_id: 3, total_time: 120, password: "bio12", is_active: true, created_at: "2024-03-15T11:00:00Z", questions_count: 45 },
+    { id: 13, exam_title: "Grade 12 English Final", category_id: 3, total_time: 90, password: "", is_active: true, created_at: "2024-03-20T09:00:00Z", questions_count: 40 },
+    { id: 14, exam_title: "Coc Exam Preparation", category_id: 4, total_time: 120, password: "coc123", is_active: true, created_at: "2024-03-25T08:00:00Z", questions_count: 50 },
+    { id: 15, exam_title: "Coc Mathematics Test", category_id: 4, total_time: 90, password: "", is_active: true, created_at: "2024-04-01T10:00:00Z", questions_count: 40 },
+    { id: 16, exam_title: "Exit Exam Grade 10", category_id: 5, total_time: 180, password: "exit10", is_active: true, created_at: "2024-04-05T07:00:00Z", questions_count: 60 },
+    { id: 17, exam_title: "Exit Exam Grade 12", category_id: 5, total_time: 200, password: "exit12", is_active: true, created_at: "2024-04-10T08:00:00Z", questions_count: 70 },
+    { id: 18, exam_title: "GAT General Test", category_id: 6, total_time: 120, password: "gat123", is_active: true, created_at: "2024-04-15T09:00:00Z", questions_count: 50 },
+    { id: 19, exam_title: "GAT Technical Test", category_id: 6, total_time: 90, password: "", is_active: true, created_at: "2024-04-20T10:00:00Z", questions_count: 40 },
+    { id: 20, exam_title: "Job Exam Numerical", category_id: 7, total_time: 60, password: "job123", is_active: true, created_at: "2024-04-25T11:00:00Z", questions_count: 30 },
+    { id: 21, exam_title: "Job Exam Verbal", category_id: 7, total_time: 60, password: "", is_active: true, created_at: "2024-05-01T09:00:00Z", questions_count: 30 },
+    { id: 22, exam_title: "Job Exam Analytical", category_id: 7, total_time: 45, password: "", is_active: true, created_at: "2024-05-05T10:00:00Z", questions_count: 25 },
+    { id: 23, exam_title: "Practice Math Grade 6", category_id: 1, total_time: 30, password: "", is_active: true, created_at: "2024-05-10T11:00:00Z", questions_count: 20 },
+    { id: 24, exam_title: "Practice Science Grade 8", category_id: 2, total_time: 30, password: "", is_active: true, created_at: "2024-05-15T09:00:00Z", questions_count: 20 },
+    { id: 25, exam_title: "Mock Exam Grade 12 - Set A", category_id: 3, total_time: 180, password: "", is_active: true, created_at: "2024-05-20T08:00:00Z", questions_count: 60 },
+    { id: 26, exam_title: "Mock Exam Grade 12 - Set B", category_id: 3, total_time: 180, password: "", is_active: true, created_at: "2024-05-25T09:00:00Z", questions_count: 60 },
+    { id: 27, exam_title: "Quiz - Mathematics Basics", category_id: 7, total_time: 20, password: "", is_active: true, created_at: "2024-06-01T10:00:00Z", questions_count: 15 },
+    { id: 28, exam_title: "Quiz - General Knowledge", category_id: 7, total_time: 20, password: "", is_active: true, created_at: "2024-06-05T11:00:00Z", questions_count: 15 },
 ];
 
 const mockAllCategories = [
     ...mockTeacherCategories,
-    { id: 3, name: "Practice Quiz", category_name: "Practice Quiz", is_active: true },
-    { id: 4, name: "Mock Test", category_name: "Mock Test", is_active: true }
+    { id: 8, name: "Practice Quiz", category_name: "Practice Quiz", is_active: true },
+    { id: 9, name: "Mock Test", category_name: "Mock Test", is_active: true }
 ];
 
 let nextAdminExamId = 4;

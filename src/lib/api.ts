@@ -201,7 +201,7 @@ async function fetchApi<T>(
             .join(' | ');
           throw new Error(`Validation failed: ${validationMessages}`);
         }
-        throw new Error(errorData.message || "Validation failed");
+        throw new Error(errorData.message || errorData.message || "Validation failed");
 
       case 502:
       case 503:

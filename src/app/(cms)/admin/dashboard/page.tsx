@@ -1444,9 +1444,9 @@ function AdminDashboard() {
                       const userPlanId = u.subscription_plan_id ?? u.plan_id ?? u.plan?.id ?? '';
                       return String(userPlanId) === planId;
                     }).length || 0;
-                    const totalSubs = subs + premUsers;
-                    const monthlyRevenue = (plan.price / (plan.duration_days || 30)) * 30;
-                    const estimatedMonthly = totalSubs * monthlyRevenue;
+                      const totalSubs = subs + premUsers;
+                      // FIXED: For yearly billing at 200 ETB, show yearly revenue instead of monthly
+                      const yearlyRevenue = plan.is_premium ? (totalSubs * (plan.price || 200)) : 0;
                     
                     return (
                       <tr key={plan.id} className="hover:bg-slate-50/50 transition-colors">
@@ -1472,20 +1472,20 @@ function AdminDashboard() {
                           )}
                         </td>
                         <td className="px-4 py-4 text-right">
-                          <span className="text-lg font-bold text-[#594fb6]">${Number(plan.price).toFixed(2)}</span>
-                          <span className="text-xs text-slate-500">/{plan.billing_cycle || 'month'}</span>
+                          <span className="text-lg font-bold text-[#594fb6]">{Number(plan.price || 0).toFixed(0)} ETB</span>
+                          <span className="text-xs text-slate-500">/year</span>
                         </td>
                         <td className="px-4 py-4 text-right text-sm text-slate-600">
-                          {plan.duration_days || 30} days
+                          {plan.duration_days || 365} days
                         </td>
                         <td className="px-4 py-4 text-center">
                           <div className="flex flex-col items-center">
                             <span className={`text-lg font-bold ${totalSubs > 0 ? 'text-primary' : 'text-slate-400'}`}>
                               {totalSubs}
                             </span>
-                            {totalSubs > 0 && (
+                            {totalSubs > 0 && plan.is_premium && (
                               <span className="text-xs text-emerald-600">
-                                ${estimatedMonthly.toFixed(2)}/mo
+                                {yearlyRevenue.toFixed(0)} ETB/year
                               </span>
                             )}
                           </div>
