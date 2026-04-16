@@ -16,7 +16,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Plus, BookOpen, FileQuestion } from "lucide-react";
 import { categoryApi, examApi, questionApi, ExamCategory } from "@/lib/api";
@@ -41,11 +40,10 @@ export default function AdminCategoriesPage() {
   // Selected category state
   const [selectedCategory, setSelectedCategory] = useState<ExamCategory | null>(null);
 
-  // Form state
+  // Form state - backend only accepts name and description
   const [formData, setFormData] = useState({
     name: "",
     description: "",
-    is_active: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -78,18 +76,20 @@ export default function AdminCategoriesPage() {
       
       // Map categories with calculated stats
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
-        const categoryId = category.id;
+        const categoryId = String(category.id);
         
         // Count exams for this category
-        const categoryExams = examsArr.filter((e: any) => e.category_id === categoryId);
+        const categoryExams = examsArr.filter((e: any) => String(e.category_id) === categoryId);
         const examCount = categoryExams.length;
         const activeExams = categoryExams.filter((e: any) => e.is_active).length;
         
         // Count questions through exams in this category
-        const examIds = categoryExams.map((e: any) => e.id);
+        const examIds = categoryExams.map((e: any) => String(e.id));
         const questionCount = questionsArr.filter((q: any) => {
           // Question linked to exam in this category OR directly has category_id
-          return examIds.includes(q.exam_id) || q.category_id === categoryId;
+          const qExamId = String(q.exam_id ?? '');
+          const qCategoryId = String(q.category_id ?? '');
+          return examIds.includes(qExamId) || qCategoryId === categoryId;
         }).length;
         
         return {
@@ -130,11 +130,10 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
+      // Backend only accepts name and description
       await categoryApi.create({
-        name: formData.name, // The backend model uses category_name in some places, but api uses name or category_name. Let's send both to be safe
-        category_name: formData.name,
+        name: formData.name,
         description: formData.description,
-        is_active: formData.is_active,
       });
       toast.success("Category created successfully");
       setIsCreateOpen(false);
@@ -156,11 +155,10 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
+      // Backend only accepts name and description
       await categoryApi.update(selectedCategory.id, {
         name: formData.name,
-        category_name: formData.name,
         description: formData.description,
-        is_active: formData.is_active,
       });
       toast.success("Category updated successfully");
       setIsEditOpen(false);
@@ -191,7 +189,7 @@ export default function AdminCategoriesPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", description: "", is_active: true });
+    setFormData({ name: "", description: "" });
     setSelectedCategory(null);
   };
 
@@ -205,7 +203,6 @@ export default function AdminCategoriesPage() {
     setFormData({
       name: category.name || category.category_name || "",
       description: category.description || "",
-      is_active: category.is_active,
     });
     setIsEditOpen(true);
   };
@@ -215,15 +212,9 @@ export default function AdminCategoriesPage() {
     setIsDeleteOpen(true);
   };
 
+  // Note: Backend doesn't support is_active for categories, so this is disabled
   const handleToggleActive = async (id: number, currentStatus: boolean) => {
-    try {
-      await categoryApi.update(id, { is_active: !currentStatus });
-      toast.success(`Category ${!currentStatus ? 'activated' : 'deactivated'}`);
-      fetchCategories();
-    } catch (error) {
-      console.error("Toggle error:", error);
-      toast.error("Failed to update category status");
-    }
+    toast.info("Category active status is not supported in the current API");
   };
 
   const columns: Column<CategoryWithStats>[] = [
@@ -329,16 +320,6 @@ export default function AdminCategoriesPage() {
                 className="resize-none h-20"
               />
             </div>
-            <div className="flex items-center justify-between mt-2">
-              <div className="space-y-0.5">
-                <Label>Active Status</Label>
-                <p className="text-xs text-muted-foreground">Category will be visible to students</p>
-              </div>
-              <Switch
-                checked={formData.is_active}
-                onCheckedChange={(c) => setFormData({ ...formData, is_active: c })}
-              />
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
@@ -376,16 +357,6 @@ export default function AdminCategoriesPage() {
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 className="resize-none h-20"
-              />
-            </div>
-            <div className="flex items-center justify-between mt-2">
-              <div className="space-y-0.5">
-                <Label>Active Status</Label>
-                <p className="text-xs text-muted-foreground">Category will be visible to students</p>
-              </div>
-              <Switch
-                checked={formData.is_active}
-                onCheckedChange={(c) => setFormData({ ...formData, is_active: c })}
               />
             </div>
           </div>

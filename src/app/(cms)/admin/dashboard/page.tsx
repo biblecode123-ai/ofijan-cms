@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ import {
 } from "recharts";
 import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // CRITICAL FIX: Error handling components
 import { DashboardErrorBoundary } from "@/components/error-boundary";
@@ -271,6 +272,7 @@ function AdminDashboard() {
 
   // Filter and paginate topics - with calculated question/exam counts
   const filteredTopics = useMemo(() => {
+    console.log('[Dashboard] Calculating topic counts. topicsData:', topicsData?.length, 'allQuestions:', allQuestions?.length, 'allExams:', allExams?.length);
     let filtered = topicsData.map((topic: any) => {
       // Calculate actual question count from allQuestions data
       const topicId = topic.id || topic.topic_id;
@@ -285,6 +287,15 @@ function AdminDashboard() {
         const eTopicId = e.topic_id ?? e.topic?.id;
         return String(eTopicId) === topicIdStr;
       }).length;
+      
+      // Debug for topics with names containing "Algebra" or "Calculus"
+      if (topic.topic_name?.includes('Algebra') || topic.topic_name?.includes('Calculus')) {
+        console.log(`[Dashboard] Topic "${topic.topic_name}" (ID: ${topicIdStr}): calculated ${calculatedQuestionCount} questions from ${allQuestions.length} total questions`);
+        // Show sample question topic_ids
+        if (allQuestions.length > 0) {
+          console.log('[Dashboard] Sample question topic_ids:', allQuestions.slice(0, 3).map((q: any) => q.topic_id ?? q.topic?.id));
+        }
+      }
       
       return {
         ...topic,
@@ -330,8 +341,8 @@ function AdminDashboard() {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Fetch dashboard data function (defined before useEffect that uses it)
-  const fetchDashboardData = async (isPoll = false) => {
+  // Fetch dashboard data function (wrapped in useCallback for stable reference)
+  const fetchDashboardData = useCallback(async (isPoll = false) => {
     try {
       if (!isPoll) setLoading(true);
       else setIsRefreshing(true);
@@ -410,31 +421,45 @@ function AdminDashboard() {
         }
 
         // Handle premium users - may be in data or directly in response
+        console.log('[Dashboard] Premium users response:', premiumUsersResponse ? (Array.isArray(premiumUsersResponse) ? `array[${premiumUsersResponse.length}]` : typeof premiumUsersResponse) : 'null');
         if (premiumUsersResponse) {
           if (Array.isArray(premiumUsersResponse)) {
             setPremiumUsers(premiumUsersResponse);
+            console.log('[Dashboard] Set premium users from array:', premiumUsersResponse.length);
           } else if (premiumUsersResponse.data && Array.isArray(premiumUsersResponse.data)) {
             setPremiumUsers(premiumUsersResponse.data);
+            console.log('[Dashboard] Set premium users from .data:', premiumUsersResponse.data.length);
           } else if (premiumUsersResponse.users && Array.isArray(premiumUsersResponse.users)) {
             setPremiumUsers(premiumUsersResponse.users);
+            console.log('[Dashboard] Set premium users from .users:', premiumUsersResponse.users.length);
+          } else {
+            console.log('[Dashboard] Premium users response structure:', Object.keys(premiumUsersResponse));
           }
         } else {
           // Fallback: filter premium users from all users
           const allPremUsers = allUsers?.filter((u: any) => u.is_premium) || [];
+          console.log('[Dashboard] Fallback premium users from allUsers:', allPremUsers.length);
           setPremiumUsers(allPremUsers);
         }
 
         // Handle plans response with proper type checking
+        console.log('[Dashboard] Plans response:', plansResponse ? (Array.isArray(plansResponse) ? `array[${plansResponse.length}]` : typeof plansResponse) : 'null');
         const plansRes = plansResponse as any;
         if (plansRes?.plans && Array.isArray(plansRes.plans)) {
           setSubscriptionPlans(plansRes.plans);
+          console.log('[Dashboard] Set plans from .plans:', plansRes.plans.length);
         } else if (plansRes) {
           if (Array.isArray(plansRes)) {
             setSubscriptionPlans(plansRes);
+            console.log('[Dashboard] Set plans from array:', plansRes.length);
           } else if (plansRes.data && Array.isArray(plansRes.data)) {
             setSubscriptionPlans(plansRes.data);
+            console.log('[Dashboard] Set plans from .data:', plansRes.data.length);
           } else if (plansRes.data && plansRes.data.plans && Array.isArray(plansRes.data.plans)) {
             setSubscriptionPlans(plansRes.data.plans);
+            console.log('[Dashboard] Set plans from .data.plans:', plansRes.data.plans.length);
+          } else {
+            console.log('[Dashboard] Plans response structure:', Object.keys(plansRes));
           }
         } else {
           console.warn("[Dashboard] No plans response received");
@@ -583,17 +608,32 @@ function AdminDashboard() {
         if (detailed) setDetailedAnalytics(getData(detailed));
         setRecentActivity((activityData || []) as any);
         
-        // Extract arrays with better fallbacks
+        // Extract arrays with better fallbacks - handle multiple API response formats
         const usersArr = extractArray(usersData) || 
                         (usersData?.data ? extractArray(usersData.data) : []) ||
-                        (usersData?.users || []);
-        const examsArr = extractArray(examsData) || (examsData?.exams || []);
-        const categoriesArr = extractArray(categoriesData) || (categoriesData?.categories || []);
-        const questionsArr = extractArray(questionsData);
-        const paymentsArr = extractArray(paymentsData);
-        const subscriptionsArr = extractArray(subscriptionsData);
+                        (usersData?.users || []) ||
+                        (Array.isArray(usersData) ? usersData : []);
+        const examsArr = extractArray(examsData) || 
+                        (examsData?.exams || []) ||
+                        (Array.isArray(examsData) ? examsData : []);
+        const categoriesArr = extractArray(categoriesData) || 
+                            (categoriesData?.categories || []) ||
+                            (categoriesData?.data || []) ||
+                            (Array.isArray(categoriesData) ? categoriesData : []);
+        const questionsArr = extractArray(questionsData) ||
+                            (questionsData?.questions || []) ||
+                            (Array.isArray(questionsData) ? questionsData : []);
+        const paymentsArr = extractArray(paymentsData) ||
+                           (paymentsData?.payments || []) ||
+                           (Array.isArray(paymentsData) ? paymentsData : []);
+        const subscriptionsArr = extractArray(subscriptionsData) ||
+                               (subscriptionsData?.subscriptions || []) ||
+                               (subscriptionsData?.data || []) ||
+                               (Array.isArray(subscriptionsData) ? subscriptionsData : []);
         const quizStatsData = quizStatsDataResponse;
-        const templatesArr = extractArray(templatesData);
+        const templatesArr = extractArray(templatesData) ||
+                            (templatesData?.templates || []) ||
+                            (Array.isArray(templatesData) ? templatesData : []);
         
         setUsers(usersArr);
         setTemplates(templatesArr);
@@ -621,7 +661,14 @@ function AdminDashboard() {
         }
 
         // Debug logging for data loading
-        console.log('[Dashboard] Data loaded:', {
+        console.log('[Dashboard] Raw API responses:', {
+          usersData: usersData ? (Array.isArray(usersData) ? 'array' : typeof usersData) : 'null',
+          usersDataSample: usersData?.[0] || usersData?.data?.[0] || usersData?.users?.[0],
+          examsData: examsData ? (Array.isArray(examsData) ? 'array' : typeof examsData) : 'null',
+          questionsData: questionsData ? (Array.isArray(questionsData) ? 'array' : typeof questionsData) : 'null',
+          subscriptionsData: subscriptionsData ? (Array.isArray(subscriptionsData) ? 'array' : typeof subscriptionsData) : 'null',
+        });
+        console.log('[Dashboard] Extracted arrays:', {
           users: usersArr.length,
           exams: examsArr.length,
           categories: categoriesArr.length,
@@ -637,7 +684,7 @@ function AdminDashboard() {
         setLoading(false);
         setIsRefreshing(false);
       }
-    };
+    }, []); // Empty deps since setState functions are stable and we read no state values
 
   // CRITICAL FIX: Check API health before fetching data
   useEffect(() => {
@@ -675,7 +722,7 @@ function AdminDashboard() {
     }, 60000);
 
     return () => clearInterval(pollInterval);
-  }, [apiStatus]);
+  }, [apiStatus, fetchDashboardData]);
 
   // Handle creating exam from topic
   const handleCreateExamFromTopic = async (topic: any) => {
@@ -733,6 +780,7 @@ function AdminDashboard() {
         total_time: newExam.total_time,
         description: newExam.description,
         exam_type: "practice",
+        category_id: newExam.category_id || undefined,
       };
 
       const res = await examApi.createFromTopic(examData);
@@ -848,60 +896,47 @@ function AdminDashboard() {
   };
 
   // Get stats values from API data only - prioritizing dashboardData totals
-  const totalStudents = dashboardData?.active_students ?? allUsers.filter((u: any) => u.role === "student").length;
-  const totalExams = dashboardData?.total_exams ?? allExams.length;
-  const activeExams = allExams.filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length;
-  const totalCategories = dashboardData?.total_categories ?? allCategories.length;
+  // With safety checks for undefined arrays
+  const totalStudents = dashboardData?.active_students ?? (allUsers || []).filter((u: any) => u.role === "student").length;
+  const totalExams = dashboardData?.total_exams ?? (allExams || []).length;
+  const activeExams = (allExams || []).filter((e: any) => e.is_active === true || e.is_active === 1 || e.is_active === '1').length;
+  const totalCategories = dashboardData?.total_categories ?? (allCategories || []).length;
   
   const studentGrowth = statsData?.total_users?.percentage ?? 0; 
   const activeExamGrowth = statsData?.active_exams?.percentage ?? 0;
   
-  const totalTeachers = allUsers.filter((u: any) => u.role === "teacher").length; // Not in dashboardData, keep calc
-  const totalQuestions = dashboardData?.total_questions ?? allQuestions.length;
-  const totalTopics = allTopics.length;
-  const activeQuestions = allQuestions.filter((q: any) => q.status === "approved" || q.approved === true).length;
-  const pendingQuestions = dashboardData?.pending_questions ?? allQuestions.filter((q: any) => q.status === "pending").length;
-  const activeCategories = allCategories.filter((c: any) => c.is_active === true || c.is_active === 1).length;
+  const totalTeachers = (allUsers || []).filter((u: any) => u.role === "teacher").length;
+  const totalQuestions = dashboardData?.total_questions ?? (allQuestions || []).length;
+  const totalTopics = (allTopics || []).length;
+  const activeQuestions = (allQuestions || []).filter((q: any) => q.status === "approved" || q.approved === true).length;
+  const pendingQuestions = dashboardData?.pending_questions ?? (allQuestions || []).filter((q: any) => q.status === "pending").length;
+  const activeCategories = (allCategories || []).filter((c: any) => c.is_active === true || c.is_active === 1).length;
 
-  // Revenue calculations from subscription plans
-  const calculateRevenue = () => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-    
+  // Revenue calculations from subscription plans - memoized for performance
+  const { monthlyRevenue, yearlyRevenue } = useMemo(() => {
     // Get premium users with their subscriptions
     const premiumUsersList = premiumUsers?.length > 0 ? premiumUsers : allUsers?.filter((u: any) => u.is_premium) || [];
     
     // Calculate monthly revenue based on subscription plans
-    // For each premium user, find their plan price and calculate monthly equivalent
     const monthlyRev = premiumUsersList.reduce((sum: number, user: any) => {
-      // Find the user's subscription plan with string comparison for IDs
       const userPlanId = String(user.subscription_plan_id ?? user.plan_id ?? user.plan?.id ?? '');
-      const userPlan = subscriptionPlans.find((plan: any) =>
-        String(plan.id) === userPlanId
-      );
+      const userPlan = subscriptionPlans.find((plan: any) => String(plan.id) === userPlanId);
 
-      if (userPlan) {
-        // Calculate monthly price (price / duration_days * 30)
-        const monthlyPrice = (userPlan.price / (userPlan.duration_days || 30)) * 30;
+      if (userPlan && typeof userPlan.price === 'number' && userPlan.price > 0) {
+        // Calculate monthly price with safety checks
+        const durationDays = Math.max(1, userPlan.duration_days || 30); // Ensure at least 1 day
+        const monthlyPrice = (userPlan.price / durationDays) * 30;
         return sum + monthlyPrice;
       }
 
       return sum;
     }, 0);
     
-    // Yearly revenue = monthly * 12
-    const yearlyRev = monthlyRev * 12;
-    
     return {
-      monthly: Math.round(monthlyRev * 100) / 100,
-      yearly: Math.round(yearlyRev * 100) / 100
+      monthlyRevenue: Math.round(monthlyRev * 100) / 100,
+      yearlyRevenue: Math.round(monthlyRev * 12 * 100) / 100
     };
-  };
-  
-  const revenue = calculateRevenue();
-  const monthlyRevenue = revenue.monthly;
-  const yearlyRevenue = revenue.yearly;
+  }, [premiumUsers, allUsers, subscriptionPlans]);
 
   // Use real category distribution from backend endpoint; show error if API fails
   const getCategoryStats = () => {
@@ -1194,23 +1229,6 @@ function AdminDashboard() {
           icon={Award}
           gradient="bg-gradient-to-br from-[#10B981] to-[#059669]"
           onClick={() => router.push('/admin/revenue')}
-        />
-        <KPICard
-          title="Daily Quizzes"
-          value={quizStats?.total_quizzes != null ? Number(quizStats.total_quizzes).toLocaleString() : "N/A"}
-          subtitle={!quizStats ? "Feature unavailable" : undefined}
-          change={quizStats?.completion_rate ? Math.round(quizStats.completion_rate) : undefined}
-          icon={Target}
-          gradient="bg-gradient-to-br from-[#F43F5E] to-[#E11D48]"
-          onClick={() => quizStats && router.push('/admin/exams')}
-        />
-        <KPICard
-          title="Quiz Attempts"
-          value={quizStats?.total_attempts != null ? Number(quizStats.total_attempts).toLocaleString() : "N/A"}
-          subtitle={!quizStats ? "Feature unavailable" : undefined}
-          icon={CheckCircle}
-          gradient="bg-gradient-to-br from-[#14B8A6] to-[#0D9488]"
-          onClick={() => quizStats && router.push('/admin/exams')}
         />
       </div>
 
@@ -1974,6 +1992,29 @@ function AdminDashboard() {
                     onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
                     placeholder="For Real Exam..."
                   />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="category">Exam Category</Label>
+                  <Select
+                    value={String(newExam.category_id || "")}
+                    onValueChange={(value) => setNewExam({ ...newExam, category_id: Number(value) })}
+                  >
+                    <SelectTrigger id="category" className="w-full">
+                      <SelectValue placeholder="Select a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {allCategories && allCategories.length > 0 ? (
+                        allCategories.map((cat: any) => (
+                          <SelectItem key={cat.id} value={String(cat.id)}>
+                            {cat.name || cat.category_name || cat.title}
+                          </SelectItem>
+                        ))
+                      ) : (
+                        <SelectItem value="0" disabled>No categories available</SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

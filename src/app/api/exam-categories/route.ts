@@ -45,7 +45,10 @@ export async function GET(request: NextRequest) {
       data: categories
     });
   } catch (error) {
-    console.log("[GET /exam-categories] Using mock data, backend unavailable:", error);
+    // Only log in development to reduce noise
+    if (process.env.NODE_ENV === 'development') {
+      console.log("[exam-categories] Backend returned 500, using fallback mock data");
+    }
     return NextResponse.json({
       success: true,
       data: examCategories

@@ -816,7 +816,7 @@ export interface ExamCategory {
   category_name?: string;
   slug?: string;
   description?: string;
-  is_active: boolean;
+  is_active?: boolean; // Backend doesn't support this, but keep for compatibility
   created_at: string;
 }
 
@@ -1304,6 +1304,7 @@ export const examApi = {
     total_time: number;
     description?: string;
     exam_type?: string;
+    category_id?: number;
   }) => fetchApi<any>("/exams/from-topic", { method: "POST", body: JSON.stringify(data) }),
   // Batch add questions to exam
   batchAddQuestionsToExam: (examId: number, questionIds: number[]) => {
