@@ -53,39 +53,44 @@ export default function RevenuePage() {
       const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
         adminApi.getRevenue().catch(() => null),
         adminApi.getPremiumUsers({ limit: 1000 }).catch(() => null),
-        planApi.getAdminAll().catch(() => null),
+        Promise.all([
+          adminApi.getSubscriptionPlans().catch(() => null),
+          planApi.getAdminAll().catch(() => null)
+        ]).then(([adminPlans, apiPlans]) => adminPlans || apiPlans || null),
       ]);
 
-      // Handle revenue response with proper extraction
+      console.log('[Revenue] API Response - Revenue:', revenueResponse);
+      console.log('[Revenue] API Response - Premium Users:', premiumUsersResponse);
+      console.log('[Revenue] API Response - Plans:', plansResponse);
+
+      // Handle revenue response with standardized format
       if (revenueResponse) {
+        // Extract data from new standardized format: { success: true, data: {...}, message: null }
         const revData = revenueResponse.data || revenueResponse;
-        console.log('[Revenue] Raw response:', revenueResponse);
-        console.log('[Revenue] Extracted data:', revData);
         
         if (revData && (typeof revData.monthly === 'number' || typeof revData.yearly === 'number')) {
           setRevenueData({
             monthly: revData.monthly || 0,
             yearly: revData.yearly || 0,
             total: revData.total || 0,
+            currency: revData.currency || 'ETB',
+            premium_subscribers: revData.premium_subscribers || 0,
             by_month: revData.by_month || []
           });
           setMonthlyRevenue(revData.monthly || 0);
           setYearlyRevenue(revData.yearly || 0);
-        } else {
-          console.warn('[Revenue] Unexpected structure:', revenueResponse);
         }
       }
 
-      // Set subscription plans from API - handle various response formats
+      // Set subscription plans from API - handle standardized response format
       if (plansResponse) {
         let plans: any[] = [];
         const pr = plansResponse as any;
-        if (Array.isArray(pr)) {
-          plans = pr;
+        // Handle: { success: true, data: [...], message: null } or { plans: [...] } or [...]
+        if (Array.isArray(pr.data)) {
+          plans = pr.data;
         } else if (Array.isArray(pr.plans)) {
           plans = pr.plans;
-        } else if (Array.isArray(pr.data)) {
-          plans = pr.data;
         } else if (pr.data?.plans && Array.isArray(pr.data.plans)) {
           plans = pr.data.plans;
         }
@@ -93,25 +98,22 @@ export default function RevenuePage() {
         setSubscriptionPlans(plans);
       }
 
-      // Set premium users from API - handle various response formats
+      // Set premium users from API - handle standardized response format
       if (premiumUsersResponse) {
-        // Extract users from different possible response structures
         let users: any[] = [];
         const pur = premiumUsersResponse as any;
-        if (Array.isArray(pur)) {
-          users = pur;
-        } else if (Array.isArray(pur.data)) {
+        // Handle: { success: true, data: [...], message: null } or { data: [...], total: n } or [...]
+        if (Array.isArray(pur.data)) {
           users = pur.data;
+        } else if (Array.isArray(pur)) {
+          users = pur;
         } else if (Array.isArray(pur.users)) {
           users = pur.users;
-        } else if (pur.data?.data && Array.isArray(pur.data.data)) {
-          users = pur.data.data;
         }
         
-        // Filter to only premium users if the API returns all users
+        // Filter to only premium users
         const premiumOnlyUsers = users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1');
-        console.log("[Revenue] Extracted Premium Users:", premiumOnlyUsers.length, "from total:", users.length);
-        console.log("[Revenue] Sample user:", premiumOnlyUsers[0]);
+        console.log("[Revenue] Extracted Premium Users:", premiumOnlyUsers.length);
         setPremiumUsers(premiumOnlyUsers);
       }
 
@@ -134,78 +136,37 @@ export default function RevenuePage() {
         { month: "Jun", monthly: monthlyRevenue * 1.05, yearly: yearlyRevenue * 1.05 },
       ];
 
-  // Calculate revenue by plan with improved subscriber counting
+  // Calculate revenue by plan - simplified for 2-plan system (Free: 0 ETB, Premium: 200 ETB/year)
   const calculateRevenueByPlan = () => {
-    // Debug: Log premium users structure
-    console.log("[Revenue] Premium Users:", premiumUsers.length, premiumUsers);
-    console.log("[Revenue] Subscription Plans:", subscriptionPlans.length, subscriptionPlans);
+    console.log("[Revenue] Calculating with Premium Users:", premiumUsers.length, "Plans:", subscriptionPlans.length);
 
-    if (!subscriptionPlans.length || !premiumUsers.length) {
-      return [];
+    if (!subscriptionPlans.length) {
+      // If no plans from API, use default 2-plan structure
+      return [
+        { name: "Free", users: 0, yearlyRevenue: 0, planPrice: 0 },
+        { name: "Premium", users: premiumUsers.length, yearlyRevenue: premiumUsers.length * 200, planPrice: 200 }
+      ];
     }
 
-    // Calculate total revenue from all paid plans
-    let calculatedMonthlyRevenue = 0;
+    // Calculate based on actual Premium users (200 ETB/year each)
+    const premiumPlan = subscriptionPlans.find((p: any) => p.is_premium || p.price > 0);
+    const freePlan = subscriptionPlans.find((p: any) => !p.is_premium && p.price === 0);
+    
+    const premiumCount = premiumUsers.length;
+    const freeCount = 0; // Non-premium users not tracked in this context
 
     const result = subscriptionPlans.map((plan: any) => {
-      // Find users subscribed to this plan
-      const usersWithPlan = premiumUsers.filter((user: any) => {
-        // Check various plan_id field names
-        const userPlanId = user.subscription_plan_id || user.plan_id || user.plan?.id;
-        const planId = plan.id;
-        
-        // Match by plan ID
-        const hasPlanId = userPlanId == planId || String(userPlanId) === String(planId);
-        
-        // For Free plan: count non-premium users OR users with this plan
-        if (plan.name?.toLowerCase().includes('free') || plan.price === 0) {
-          return !user.is_premium || hasPlanId;
-        }
-        
-        // For Paid plans: count premium users that match this plan
-        if (plan.price > 0) {
-          // If user explicitly has this plan
-          if (hasPlanId) return true;
-          
-          // If user is premium but has no specific plan_id, 
-          // assign to the first paid plan (avoid double counting)
-          if (user.is_premium && !userPlanId) {
-            const firstPaidPlan = subscriptionPlans.find((p: any) => p.price > 0);
-            return firstPaidPlan?.id === plan.id;
-          }
-        }
-        
-        return false;
-      });
-      
-      // Calculate monthly price (price / duration_days * 30)
-      const durationDays = plan.duration_days || plan.duration || 30;
-      const monthlyPrice = plan.price > 0 && durationDays > 0 
-        ? (plan.price / durationDays) * 30 
-        : 0;
-      
-      const totalMonthlyRevenue = usersWithPlan.length * monthlyPrice;
-      calculatedMonthlyRevenue += totalMonthlyRevenue;
+      const isPremium = plan.is_premium || plan.price > 0;
       
       return {
-        name: plan.name || plan.plan_name || 'Unknown Plan',
-        users: usersWithPlan.length,
-        monthlyRevenue: totalMonthlyRevenue,
-        yearlyRevenue: totalMonthlyRevenue * 12,
+        name: plan.name || 'Unknown',
+        users: isPremium ? premiumCount : freeCount,
+        yearlyRevenue: isPremium ? premiumCount * 200 : 0,
         planPrice: plan.price || 0,
-        duration: durationDays
+        duration: plan.duration_days || 365,
+        isPremium: isPremium
       };
     });
-
-    // Update monthly revenue based on calculated total from all plans
-    if (calculatedMonthlyRevenue > 0 && calculatedMonthlyRevenue !== monthlyRevenue) {
-      console.log('[Revenue] Calculated monthly revenue:', calculatedMonthlyRevenue, 'vs API:', monthlyRevenue);
-      // Use calculated value if API value seems incorrect
-      if (monthlyRevenue === 0 || monthlyRevenue < calculatedMonthlyRevenue * 0.5) {
-        setMonthlyRevenue(calculatedMonthlyRevenue);
-        setYearlyRevenue(calculatedMonthlyRevenue * 12);
-      }
-    }
 
     return result;
   };
@@ -213,11 +174,14 @@ export default function RevenuePage() {
   const revenueByPlan = calculateRevenueByPlan();
 
   // Dynamic revenue by plan data for pie chart
-  const revenueByPlanData = revenueByPlan.map((plan: any, index: number) => ({
-    name: plan.name,
-    value: plan.users,
-    color: ["#22C55E", "#10B981", "#059669", "#047857"][index % 4] || "#22C55E"
-  }));
+  const revenueByPlanData = revenueByPlan
+    .filter((plan: any) => plan.users > 0) // Only show plans with users
+    .map((plan: any, index: number) => ({
+      name: plan.name,
+      value: plan.users,
+      revenue: plan.yearlyRevenue,
+      color: plan.isPremium ? ["#f59e0b", "#d97706", "#b45309"][index % 3] : ["#10b981", "#059669", "#047857"][index % 3]
+    }));
 
   return (
     <div className="space-y-6">
@@ -407,16 +371,21 @@ export default function RevenuePage() {
               </CardHeader>
               <CardContent className="pt-6">
                 <div className="space-y-4">
-                  {revenueByPlan.map((plan: any) => (
-                    <div key={plan.name} className="p-4 bg-slate-50 rounded-lg">
+                  {revenueByPlan.filter(p => p.users > 0).map((plan: any) => (
+                    <div key={plan.name} className={`p-4 rounded-lg ${plan.isPremium ? 'bg-amber-50 border border-amber-200' : 'bg-emerald-50 border border-emerald-200'}`}>
                       <div className="flex items-center justify-between mb-2">
-                        <h4 className="font-semibold text-slate-900">{plan.name}</h4>
-                        <span className="text-sm text-slate-500">{plan.users} users</span>
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold text-slate-900">{plan.name}</h4>
+                          {plan.isPremium && (
+                            <span className="px-2 py-0.5 text-xs bg-amber-100 text-amber-700 rounded-full">Premium</span>
+                          )}
+                        </div>
+                        <span className="text-sm text-slate-500">{plan.users} subscribers</span>
                       </div>
                       <div className="grid grid-cols-2 gap-4 text-sm">
                         <div>
-                          <p className="text-slate-500">Yearly Revenue</p>
-                          <p className="font-semibold text-green-600">{plan.yearlyRevenue.toFixed(0)} ETB</p>
+                          <p className="text-slate-500">Price</p>
+                          <p className="font-semibold text-slate-900">{plan.planPrice} ETB/year</p>
                         </div>
                         <div>
                           <p className="text-slate-500">Total Revenue</p>
@@ -425,6 +394,9 @@ export default function RevenuePage() {
                       </div>
                     </div>
                   ))}
+                  {revenueByPlan.filter(p => p.users > 0).length === 0 && (
+                    <p className="text-center text-slate-500 py-4">No subscription data available</p>
+                  )}
                 </div>
               </CardContent>
             </Card>

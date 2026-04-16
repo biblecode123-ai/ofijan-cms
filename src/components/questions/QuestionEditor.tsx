@@ -814,7 +814,9 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
                 const createdQuestion = await questionApi.create(questionData);
 
-                if (!createdQuestion || !createdQuestion.id) {
+                // Handle both direct response and wrapped response format
+                const questionId = createdQuestion?.id || createdQuestion?.data?.id;
+                if (!questionId) {
                     throw new Error("Failed to create the question record");
                 }
 
@@ -823,30 +825,30 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     const optionsPayload = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: createdQuestion.id,
+                            question_id: questionId,
                             option_text: o.option_text,
                             is_correct: o.is_correct
                         }));
 
                     if (optionsPayload.length > 0) {
-                        await questionOptionApi.bulkCreate(createdQuestion.id, optionsPayload as Partial<QuestionOption>[]);
+                        await questionOptionApi.bulkCreate(questionId, optionsPayload as Partial<QuestionOption>[]);
                     }
                 } else if (questionType === "blank") {
                     const blankOptions = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: createdQuestion.id,
+                            question_id: questionId,
                             option_text: o.option_text,
                             is_correct: true
                         }));
 
                     if (blankOptions.length > 0) {
-                        await questionOptionApi.bulkCreate(createdQuestion.id, blankOptions as Partial<QuestionOption>[]);
+                        await questionOptionApi.bulkCreate(questionId, blankOptions as Partial<QuestionOption>[]);
                     }
                 }
 
                 // 3. Link Question to Exam
-                await examQuestionApi.batchAddQuestions(examId, [createdQuestion.id]);
+                await examQuestionApi.batchAddQuestions(examId, [questionId]);
 
                 toast.success("Question created and linked to exam!");
                 

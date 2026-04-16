@@ -318,7 +318,12 @@ app.get('/api/exam-categories', async (req, res) => {
     
     // Fallback to mock data
     console.log('[Exam Categories] Using mock data (Laravel unavailable)');
-    return res.json(mockAllCategories);
+    return res.json({
+        success: true,
+        data: mockAllCategories,
+        total: mockAllCategories.length,
+        message: null
+    });
 });
 
 // GET /api/exam-categories/dashboard - Get exam categories dashboard data
@@ -1269,15 +1274,20 @@ app.get('/api/exams', (req, res) => {
         const paginatedExams = exams.slice(startIndex, endIndex);
         
         return res.json({
-            data: paginatedExams,
+            success: true,
+            data: paginatedExams || [],
             current_page: pageNum,
             total: exams.length,
             per_page: perPageNum,
-            last_page: Math.ceil(exams.length / perPageNum)
+            last_page: Math.ceil(exams.length / perPageNum),
+            message: null
         });
     } catch (error) {
         console.error('Exams error:', error);
-        res.status(500).json({ error: 'Failed to fetch exams' });
+        res.status(500).json({ 
+            success: false,
+            message: 'Failed to fetch exams' 
+        });
     }
 });
 
