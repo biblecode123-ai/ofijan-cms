@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
 
 const mockCategories = [
   { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
@@ -23,9 +23,9 @@ export async function PUT(
     const { id } = await params;
     const body = await request.json();
 
-    // Try Laravel first
+    // Try local backend first
     try {
-      const url = `${LARAVEL_API_URL}/api/exam-categories/${id}`;
+      const url = `${BACKEND_URL}/api/exam-categories/${id}`;
       const response = await fetch(url, {
         method: 'PUT',
         headers: {
@@ -45,7 +45,7 @@ export async function PUT(
         });
       }
     } catch (e) {
-      console.log("[PUT /exam-categories] Laravel unavailable, using mock");
+      // Local backend unavailable
     }
 
     // Fallback to local mock
@@ -66,7 +66,6 @@ export async function PUT(
       data: updated
     });
   } catch (error) {
-    console.error("[PUT /exam-categories] Error:", error);
     return NextResponse.json({ error: "Failed to update exam category" }, { status: 500 });
   }
 }
@@ -78,9 +77,9 @@ export async function DELETE(
   try {
     const { id } = await params;
 
-    // Try Laravel first
+    // Try local backend first
     try {
-      const url = `${LARAVEL_API_URL}/api/exam-categories/${id}`;
+      const url = `${BACKEND_URL}/api/exam-categories/${id}`;
       const response = await fetch(url, {
         method: 'DELETE',
         headers: {
@@ -94,13 +93,11 @@ export async function DELETE(
         return NextResponse.json({ success: true });
       }
     } catch (e) {
-      console.log("[DELETE /exam-categories] Laravel unavailable, using mock");
+      // Local backend unavailable
     }
 
-    // For mock, just return success (can't actually delete from in-memory array in serverless)
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[DELETE /exam-categories] Error:", error);
     return NextResponse.json({ error: "Failed to delete exam category" }, { status: 500 });
   }
 }

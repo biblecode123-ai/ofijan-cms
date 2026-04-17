@@ -1173,10 +1173,13 @@ export const examApi = {
   getAll: () => fetchApi<Exam[]>("/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
-      const response = await fetchApi<any>("/exams?per_page=500");
+      const response = await fetchApi<any>("/exams?per_page=1000");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
+      if (response.data?.data && Array.isArray(response.data.data)) return response.data.data;
+      // Handle response with total property (Node.js backend format)
+      if (response.data && response.total !== undefined) return response.data;
       return [];
     } catch (error) {
       console.error("[API] getAllNoPagination error:", error);

@@ -378,6 +378,56 @@ app.get('/api/exam-categories/statistics', (req, res) => {
 // GET /api/exam-categories/topics-questions - Get topics and questions per category
 app.get('/api/exam-categories/topics-questions', (req, res) => proxyToLaravel(req, res, '/exam-categories/topics-questions'));
 
+// PUT /api/exam-categories/:id - Update exam category
+app.put('/api/exam-categories/:id', (req, res) => {
+    try {
+        const categoryId = parseInt(req.params.id);
+        const { name, description, is_active } = req.body;
+        
+        const categoryIndex = mockAllCategories.findIndex(c => c.id === categoryId);
+        if (categoryIndex === -1) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        
+        mockAllCategories[categoryIndex] = {
+            ...mockAllCategories[categoryIndex],
+            name: name || mockAllCategories[categoryIndex].name,
+            description: description !== undefined ? description : mockAllCategories[categoryIndex].description,
+            is_active: is_active !== undefined ? is_active : mockAllCategories[categoryIndex].is_active
+        };
+        
+        return res.json({
+            success: true,
+            data: mockAllCategories[categoryIndex]
+        });
+    } catch (error) {
+        console.error('Update exam category error:', error);
+        res.status(500).json({ error: 'Failed to update category' });
+    }
+});
+
+// DELETE /api/exam-categories/:id - Delete exam category
+app.delete('/api/exam-categories/:id', (req, res) => {
+    try {
+        const categoryId = parseInt(req.params.id);
+        
+        const categoryIndex = mockAllCategories.findIndex(c => c.id === categoryId);
+        if (categoryIndex === -1) {
+            return res.status(404).json({ error: 'Category not found' });
+        }
+        
+        mockAllCategories.splice(categoryIndex, 1);
+        
+        return res.json({
+            success: true,
+            message: 'Category deleted successfully'
+        });
+    } catch (error) {
+        console.error('Delete exam category error:', error);
+        res.status(500).json({ error: 'Failed to delete category' });
+    }
+});
+
 /**
  * Get questions grouped by topic with analytics - proxy to Laravel
  * GET /api/admin/questions/by-topic-analytics
@@ -844,6 +894,32 @@ app.get('/api/topics/grouped', (req, res) => {
         return res.json(topics);
     } catch (error) {
         console.error('Topics grouped error:', error);
+        res.status(500).json({ error: 'Failed to fetch topics' });
+    }
+});
+
+// GET /api/admin/topics/with-questions-count - Get topics with question counts for admin
+app.get('/api/admin/topics/with-questions-count', (req, res) => {
+    try {
+        const { category_id } = req.query;
+        let topics = mockTopics.map(t => ({
+            ...t,
+            questions_count: questionCounts[t.id] || 0,
+            exams_count: t.exam_ids.length,
+            total_questions: questionCounts[t.id] || 0,
+            exam_details: t.exam_ids.map(eid => {
+                const exam = mockAdminExams.find(e => e.id === eid);
+                return exam ? { id: exam.id, exam_title: exam.exam_title, category_id: exam.category_id } : null;
+            }).filter(Boolean)
+        }));
+        
+        if (category_id) {
+            topics = topics.filter(t => t.category_id === parseInt(category_id));
+        }
+        
+        return res.json(topics);
+    } catch (error) {
+        console.error('Admin topics with counts error:', error);
         res.status(500).json({ error: 'Failed to fetch topics' });
     }
 });
