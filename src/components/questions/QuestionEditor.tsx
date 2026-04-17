@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, encoderApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -744,13 +744,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         instruction: instruction || undefined,
                         question_type: "multiple_choice", // Store as multiple choice for compatibility
                         exam_id: examId, // CRITICAL: Backend requires exam_id
-                        topic_id: resolvedTopicId,
                         topic_name: matchingQuestion.topic_name?.trim() || finalTopicName,
                         created_by: user.id,
                         points: points || 1,
                         explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
                         approved: true,
                     };
+                    
+                    // Only include topic_id if we have a valid one
+                    if (resolvedTopicId && resolvedTopicId > 0) {
+                        questionData.topic_id = resolvedTopicId;
+                    }
 
                     // Use compressed image from preview (already base64)
                     if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
@@ -761,10 +765,10 @@ let savedQuestion;
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
-                    savedQuestion = await questionApi.create(questionData);
+                    savedQuestion = await encoderApi.createQuestion(questionData);
                 }
                     if (!savedQuestion || !savedQuestion.id) {
-                        throw new Error(isEditMode ? "Failed to update matching question" : "Failed to create matching question");
+                        throw new Error("Failed to create matching question");
                     }
                     
                     // Create options for this specific question using global options pool
@@ -775,7 +779,10 @@ let savedQuestion;
                             is_correct: correctAnswers.get(matchingQuestion.id) === o.letter
                         }));
                         
-                        await questionOptionApi.bulkCreate(savedQuestion.id, optionsPayload as Partial<QuestionOption>[]);
+                        // Use individual creates instead of bulk (bulk endpoint returns 405)
+                        for (const opt of optionsPayload) {
+                            await questionOptionApi.create(opt as Partial<QuestionOption>);
+                        }
                     }
                     
                     createdQuestions.push(savedQuestion.id);
@@ -784,7 +791,7 @@ let savedQuestion;
                 // Backend handles linking questions to exam in store method
 
                 const questionCount = matchingQuestions.filter(q => q.question_text.trim()).length;
-                toast.success(isEditMode ? `Successfully updated ${questionCount} matching questions!` : `Successfully created ${questionCount} matching questions and linked them to the exam!`);
+                toast.success(`Successfully created ${questionCount} matching questions and linked them to the exam!`);
 
                 if (addAnother) {
                     resetFormFields();
@@ -843,37 +850,35 @@ let savedQuestion;
                     resolvedTopicId = 0;
                 }
                 
-                // Ensure we have a valid topic_id
-                if (!resolvedTopicId || resolvedTopicId <= 0) {
-                    toast.error("Failed to resolve topic. Please try again.");
-                    setSaving(false);
-                    return;
-                }
-
-                // 1. Create Question
+                // 1. Create/Update Question
                 const questionData: any = {
                     question_text: questionText,
                     instruction: instruction || undefined,
                     question_type: questionType,
                     exam_id: examId,
-                    topic_id: resolvedTopicId,
                     topic_name: finalTopicName,
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
                     approved: true,
                 };
+                
+                // Only include topic_id if we have a valid one
+                if (resolvedTopicId && resolvedTopicId > 0) {
+                    questionData.topic_id = resolvedTopicId;
+                }
 
                 // Use compressed image from preview (already base64)
                 if (imagePreview && imagePreview.startsWith('data:image')) {
                     questionData.question_image = imagePreview;
                 }
 
-                let savedQuestion;
+let savedQuestion;
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
-                    savedQuestion = await questionApi.create(questionData);
+                    // Use encoderApi for better compatibility with backend
+                    savedQuestion = await encoderApi.createQuestion(questionData);
                 }
 
                 // Handle both direct response and wrapped response format
@@ -888,11 +893,17 @@ let savedQuestion;
                     try {
                         const existingOptions = await questionOptionApi.getByQuestion(questionId);
                         if (existingOptions && existingOptions.length > 0) {
-                            const ids = existingOptions.map((opt: QuestionOption) => opt.id);
-                            await questionOptionApi.bulkDelete(ids);
+                            // Use individual deletes instead of bulk (bulk endpoint returns 405)
+                            for (const opt of existingOptions) {
+                                try {
+                                    await questionOptionApi.delete(opt.id);
+                                } catch (delErr) {
+                                    console.warn("Could not delete option:", opt.id, delErr);
+                                }
+                            }
                         }
                     } catch (optErr) {
-                        console.warn("Could not delete existing options:", optErr);
+                        console.warn("Could not fetch existing options:", optErr);
                     }
                 }
 

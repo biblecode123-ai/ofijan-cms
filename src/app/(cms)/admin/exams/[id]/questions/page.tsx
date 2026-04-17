@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, topicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -228,20 +228,19 @@ export default function ExamQuestionsViewPage() {
   };
 
   const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
-    if (!confirm("Are you sure you want to delete this question? This will permanently remove it.")) return;
+    if (!confirm("Are you sure you want to delete this question?")) return;
     try {
       setDeletingId(examQuestionId);
       
-      // Try to use batch remove first (more reliable than individual delete)
+      // Try teacher API to remove question from exam
       try {
-        await examQuestionApi.batchRemoveQuestions(Number(examId), [questionId]);
-      } catch (batchErr) {
-        // Fallback to direct delete if batch fails
+        await teacherApi.removeQuestionFromExam(Number(examId), questionId);
+      } catch (teacherErr) {
+        // Fallback to examQuestionApi delete
         try {
           await examQuestionApi.delete(examQuestionId);
-        } catch (deleteErr: any) {
-          // If exam-questions delete fails, just try to delete the question itself
-          console.warn("Could not remove from exam, trying direct question delete:", deleteErr);
+        } catch (eqErr: any) {
+          console.warn("Could not remove from exam:", eqErr);
         }
       }
       
