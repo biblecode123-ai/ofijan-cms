@@ -18,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Plus, BookOpen, FileQuestion } from "lucide-react";
-import { categoryApi, examApi, questionApi } from "@/lib/api";
+import { categoryApi, examApi, questionApi, fetchApi } from "@/lib/api";
 
 interface ExamCategory {
   id: number;
@@ -60,13 +60,48 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
 
-      const [categoriesData, examsData, questionsData] = await Promise.all([
-        categoryApi.getAll().catch(() => []),
-        examApi.getAll().catch(() => [] as any),
-        questionApi.getAll().catch(() => [] as any),
+      // Fetch all data using direct fetch to bypass any API wrapper issues
+      const [categoriesRes, examsRes, questionsRes] = await Promise.all([
+        categoryApi.getAll().catch(() => null),
+        examApi.getAll().catch(() => null),
+        questionApi.getAll().catch(() => null),
       ]);
 
-      let filtered = categoriesData?.data || categoriesData || [];
+      // Handle different response formats for categories
+      let filtered: any[] = [];
+      if (Array.isArray(categoriesRes)) {
+        filtered = categoriesRes;
+      } else if (categoriesRes?.data && Array.isArray(categoriesRes.data)) {
+        filtered = categoriesRes.data;
+      } else if (categoriesRes?.categories && Array.isArray(categoriesRes.categories)) {
+        filtered = categoriesRes.categories;
+      }
+
+      // Handle different response formats for exams
+      let examsArr: any[] = [];
+      if (Array.isArray(examsRes)) {
+        examsArr = examsRes;
+      } else if (examsRes?.data && Array.isArray(examsRes.data)) {
+        examsArr = examsRes.data;
+      } else if (examsRes?.exams && Array.isArray(examsRes.exams)) {
+        examsArr = examsRes.exams;
+      }
+
+      // Handle different response formats for questions  
+      let questionsArr: any[] = [];
+      if (Array.isArray(questionsRes)) {
+        questionsArr = questionsRes;
+      } else if (questionsRes?.data && Array.isArray(questionsRes.data)) {
+        questionsArr = questionsRes.data;
+      } else if (questionsRes?.questions && Array.isArray(questionsRes.questions)) {
+        questionsArr = questionsRes.questions;
+      }
+
+      console.log("Categories:", categoriesRes, "Exams count:", examsArr.length, "Questions count:", questionsArr.length);
+
+      // Prepare arrays for counting
+      const examsData = examsArr || [];
+      const questionsData = questionsArr || [];
 
       if (query) {
         filtered = filtered.filter((c: any) =>
@@ -75,18 +110,15 @@ export default function AdminCategoriesPage() {
         );
       }
 
-      const examsArr = Array.isArray(examsData) ? examsData : examsData?.data || examsData?.exams || [];
-      const questionsArr = Array.isArray(questionsData) ? questionsData : questionsData?.data || questionsData?.questions || [];
-
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
         const categoryId = String(category.id);
 
-        const categoryExams = examsArr.filter((e: any) => String(e.category_id) === categoryId);
+        const categoryExams = examsData.filter((e: any) => String(e.category_id) === categoryId);
         const examCount = categoryExams.length;
         const activeExams = categoryExams.filter((e: any) => e.is_active).length;
 
         const examIds = categoryExams.map((e: any) => String(e.id));
-        const questionCount = questionsArr.filter((q: any) => {
+        const questionCount = questionsData.filter((q: any) => {
           const qExamId = String(q.exam_id ?? '');
           const qCategoryId = String(q.category_id ?? '');
           return examIds.includes(qExamId) || qCategoryId === categoryId;
@@ -124,10 +156,16 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
-      await categoryApi.create({
-        name: formData.name,
-        description: formData.description,
+      
+      // Use direct fetch to avoid API wrapper issues
+      const response = await fetch("/api/exam-categories", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: formData.name, description: formData.description })
       });
+      
+      if (!response.ok) throw new Error("Failed to create");
+      
       toast.success("Category created successfully");
       setIsCreateOpen(false);
       resetForm();
@@ -148,10 +186,15 @@ export default function AdminCategoriesPage() {
         return;
       }
       setIsSubmitting(true);
-      await categoryApi.update(selectedCategory.id, {
-        name: formData.name,
-        description: formData.description,
+      
+      const response = await fetch(`/api/exam-categories/${selectedCategory.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: formData.name, description: formData.description })
       });
+      
+      if (!response.ok) throw new Error("Failed to update");
+      
       toast.success("Category updated successfully");
       setIsEditOpen(false);
       resetForm();
@@ -168,7 +211,13 @@ export default function AdminCategoriesPage() {
     if (!selectedCategory) return;
     try {
       setIsSubmitting(true);
-      await categoryApi.delete(selectedCategory.id);
+      
+      const response = await fetch(`/api/exam-categories/${selectedCategory.id}`, {
+        method: "DELETE",
+      });
+      
+      if (!response.ok) throw new Error("Failed to delete");
+      
       toast.success("Category deleted successfully");
       setIsDeleteOpen(false);
       fetchCategories();
