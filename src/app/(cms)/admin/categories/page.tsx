@@ -60,13 +60,8 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
 
-      const [categoriesData, examsData, questionsData] = await Promise.all([
-        categoryApi.getAll().catch(() => []),
-        examApi.getAll().catch(() => [] as any),
-        questionApi.getAll().catch(() => [] as any),
-      ]);
-
-      let filtered = categoriesData?.data || categoriesData || [];
+      const categoriesData = await categoryApi.getAll();
+      let filtered = categoriesData || [];
 
       if (query) {
         filtered = filtered.filter((c: any) =>
@@ -75,29 +70,13 @@ export default function AdminCategoriesPage() {
         );
       }
 
-      const examsArr = Array.isArray(examsData) ? examsData : examsData?.data || examsData?.exams || [];
-      const questionsArr = Array.isArray(questionsData) ? questionsData : questionsData?.data || questionsData?.questions || [];
-
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
-        const categoryId = String(category.id);
-
-        const categoryExams = examsArr.filter((e: any) => String(e.category_id) === categoryId);
-        const examCount = categoryExams.length;
-        const activeExams = categoryExams.filter((e: any) => e.is_active).length;
-
-        const examIds = categoryExams.map((e: any) => String(e.id));
-        const questionCount = questionsArr.filter((q: any) => {
-          const qExamId = String(q.exam_id ?? '');
-          const qCategoryId = String(q.category_id ?? '');
-          return examIds.includes(qExamId) || qCategoryId === categoryId;
-        }).length;
-
         return {
           ...category,
-          exam_count: examCount,
-          question_count: questionCount,
-          active_exams: activeExams,
-          total_questions: questionCount,
+          exam_count: category.exam_count ?? 0,
+          question_count: category.question_count ?? 0,
+          active_exams: category.active_exams ?? 0,
+          total_questions: category.question_count ?? 0,
         };
       });
 
