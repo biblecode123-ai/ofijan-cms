@@ -939,7 +939,7 @@ export const topicApi = {
   getDashboard: () => fetchApi<any>("/topics/dashboard"),
   activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
   deactivate: (id: number) => fetchApi<Topic>(`/topics/${id}/deactivate`, { method: "POST" }),
-  getWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count"),
+  getWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count?per_page=100"),
   getAnalytics: (id: number) => fetchApi<any>(`/admin/topics/${id}/analytics`),
   getQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions`),
   getApprovedQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions/approved`),
@@ -970,40 +970,47 @@ export const topicApi = {
 
 // ============ QUESTIONS ============
 
+export interface QuestionOption {
+  id: number;
+  question_id: number;
+  option_text: string;
+  is_correct: boolean;
+  order_number?: number;
+}
+
+export interface MatchingPair {
+  id?: number;
+  question_id?: number;
+  left_item: string;
+  right_item: string;
+}
+
 export interface Question {
   id: number;
   question_text: string;
-  question_type: "multiple_choice" | "essay" | "blank" | "matching";
+  question_type: "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
   exam_id: number;
   topic_id?: number;
   exam?: Exam;
   topic?: Topic;
   creator_id: number;
   status: "pending" | "approved" | "rejected";
-  difficulty: "easy" | "medium" | "hard";
-  explanation?: string;
-  answer?: string;
   points?: number;
   question_image?: string;
+  explanation?: string;
+  answer?: string;
+  options?: QuestionOption[];
+  matching_pairs?: MatchingPair[];
   images?: Array<{
     id: number;
     url: string;
     image_url: string;
     sort_order: number;
   }>;
-  options?: QuestionOption[]; // Options for the question
   created_at: string;
   updated_at: string;
-  student_attempts?: number;
-  exams?: Array<{
-    id: number;
-    exam_title: string;
-    category?: {
-      id: number;
-      category_name: string;
-    };
-  }>;
 }
+
 
 export interface QuestionWithOptions extends Question {
   options: QuestionOption[];
@@ -1174,7 +1181,13 @@ export const examApi = {
   getAll: () => fetchApi<Exam[]>("/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
+<<<<<<< HEAD
       const response = await fetchApi<any>("/exams?per_page=1000");
+=======
+      // Try content/exams first (admin endpoint)
+      const response = await fetchApi<any>("/content/exams?per_page=1000");
+
+>>>>>>> 63404a4dd416320fb0c5b0af511ac8eb3998b5f6
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
@@ -2249,7 +2262,7 @@ export const adminApi = {
   getCategories: () => fetchApi<any>("/exam-categories"),
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
   getTopics: () => fetchApi<any>("/topics"),
-  getTopicsWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count"),
+  getTopicsWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count?per_page=100"),
 
   // Add questions to exam
   addQuestionsToExam: (examId: number, data: any) =>
