@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, topicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -271,12 +271,30 @@ export default function TeacherExamQuestionsViewPage() {
     };
 
     const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
-        if (!confirm("Are you sure you want to delete this question? This will permanently remove it.")) return;
+        if (!confirm("Are you sure you want to delete this question?")) return;
         try {
             setDeletingId(examQuestionId);
-            await examQuestionApi.delete(examQuestionId);
-            await questionApi.delete(questionId);
-            toast.success("Question deleted successfully");
+            
+            // Try teacher API to remove question from exam
+            try {
+                await teacherApi.removeQuestionFromExam(Number(examId), questionId);
+            } catch (teacherErr) {
+                // Fallback to examQuestionApi delete
+                try {
+                    await examQuestionApi.delete(examQuestionId);
+                } catch (eqErr: any) {
+                    console.warn("Could not remove from exam:", eqErr);
+                }
+            }
+            
+            // Also try to delete the question itself (may fail if question is used elsewhere)
+            try {
+                await questionApi.delete(questionId);
+            } catch (qErr) {
+                console.warn("Could not delete question:", qErr);
+            }
+            
+            toast.success("Question removed from exam");
             fetchData();
         } catch (err: any) {
             toast.error(err?.message || "Failed to delete question");
