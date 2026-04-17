@@ -28,6 +28,11 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/exams/category',
   '/questions/statistics',
   '/questions/with-options',
+  '/questions',
+  '/exams/',  // Exam questions endpoint
+  '/admin/topics/with-questions-count',
+  '/admin/topics',
+  '/topics',
   '/notifications',
   '/notifications/unread-count',
   '/notifications/mark-as-read',
@@ -191,7 +196,11 @@ const PUBLIC_ROUTES = [
   '/user',  // For getting current user after login
   '/logout',  // For logging out
   '/notifications',  // TEMP: Allow notifications without auth for testing
-  '/notifications/unread-count'  // TEMP: Allow unread count without auth
+  '/notifications/unread-count',  // TEMP: Allow unread count without auth
+  // TEMP: Allow admin topics without auth for development
+  '/admin/topics',
+  '/admin/topics/with-questions-count',
+  '/topics'
 ];
 
 async function proxyRequest(request: NextRequest, path: string[]) {
@@ -207,6 +216,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   let backendUrl = LARAVEL_API_URL;
   const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
   const shouldUseNodeJs = !!matchingRoute && NODEJS_BACKEND_URL && process.env.USE_NODEJS_BACKEND === 'true';
+  
+  // Debug logging for development
+  if (process.env.NODE_ENV === 'development' && matchingRoute) {
+    console.log(`[API Proxy] Routing ${fullPath} to Node.js backend: ${shouldUseNodeJs ? NODEJS_BACKEND_URL : 'Laravel'}`);
+  }
 
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
   const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories');

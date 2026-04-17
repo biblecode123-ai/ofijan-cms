@@ -939,7 +939,7 @@ export const topicApi = {
   getDashboard: () => fetchApi<any>("/topics/dashboard"),
   activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
   deactivate: (id: number) => fetchApi<Topic>(`/topics/${id}/deactivate`, { method: "POST" }),
-  getWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count?per_page=100"),
+  getWithQuestionsCount: () => fetchApi<any>("/topics?per_page=100"),
   getAnalytics: (id: number) => fetchApi<any>(`/admin/topics/${id}/analytics`),
   getQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions`),
   getApprovedQuestions: (id: number) => fetchApi<any>(`/admin/topics/${id}/questions/approved`),
@@ -1181,13 +1181,8 @@ export const examApi = {
   getAll: () => fetchApi<Exam[]>("/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
-<<<<<<< HEAD
-      const response = await fetchApi<any>("/exams?per_page=1000");
-=======
       // Try content/exams first (admin endpoint)
       const response = await fetchApi<any>("/content/exams?per_page=1000");
-
->>>>>>> 63404a4dd416320fb0c5b0af511ac8eb3998b5f6
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
@@ -2262,7 +2257,7 @@ export const adminApi = {
   getCategories: () => fetchApi<any>("/exam-categories"),
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
   getTopics: () => fetchApi<any>("/topics"),
-  getTopicsWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count?per_page=100"),
+  getTopicsWithQuestionsCount: () => fetchApi<any>("/topics?per_page=100"),
 
   // Add questions to exam
   addQuestionsToExam: (examId: number, data: any) =>

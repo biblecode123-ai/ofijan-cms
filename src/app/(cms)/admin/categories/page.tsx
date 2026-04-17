@@ -66,7 +66,19 @@ export default function AdminCategoriesPage() {
         questionApi.getAll().catch(() => [] as any),
       ]);
 
-      let filtered = categoriesData?.data || categoriesData || [];
+      const extractArray = (res: any) => {
+        if (!res) return [];
+        if (Array.isArray(res)) return res;
+        if (res.data && Array.isArray(res.data)) return res.data;
+        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
+        // Sometimes Laravel returns a paginated object where the top level is the paginator
+        if(typeof res === 'object') return Object.values(res).find(Array.isArray) || [];
+        return [];
+      };
+
+      let filtered = extractArray(categoriesData);
+      let examsArr = extractArray(examsData);
+      let questionsArr = extractArray(questionsData);
 
       if (query) {
         filtered = filtered.filter((c: any) =>
@@ -122,14 +134,11 @@ export default function AdminCategoriesPage() {
       }
       setIsSubmitting(true);
 
-      // Use direct fetch to avoid API wrapper issues
-      const response = await fetch("/api/exam-categories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: formData.name, description: formData.description })
+      await categoryApi.create({ 
+        name: formData.name,
+        category_name: formData.name,
+        description: formData.description 
       });
-
-      if (!response.ok) throw new Error("Failed to create");
 
       toast.success("Category created successfully");
       setIsCreateOpen(false);
@@ -152,13 +161,11 @@ export default function AdminCategoriesPage() {
       }
       setIsSubmitting(true);
 
-      const response = await fetch(`/api/exam-categories/${selectedCategory.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: formData.name, description: formData.description })
+      await categoryApi.update(selectedCategory.id, {
+        name: formData.name,
+        category_name: formData.name,
+        description: formData.description 
       });
-
-      if (!response.ok) throw new Error("Failed to update");
 
       toast.success("Category updated successfully");
       setIsEditOpen(false);
@@ -177,11 +184,7 @@ export default function AdminCategoriesPage() {
     try {
       setIsSubmitting(true);
 
-      const response = await fetch(`/api/exam-categories/${selectedCategory.id}`, {
-        method: "DELETE",
-      });
-
-      if (!response.ok) throw new Error("Failed to delete");
+      await categoryApi.delete(selectedCategory.id);
 
       toast.success("Category deleted successfully");
       setIsDeleteOpen(false);
