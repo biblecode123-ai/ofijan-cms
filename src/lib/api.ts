@@ -1007,7 +1007,6 @@ export interface Question {
     image_url: string;
     sort_order: number;
   }>;
-  options?: QuestionOption[]; // Options for the question
   created_at: string;
   updated_at: string;
 }
