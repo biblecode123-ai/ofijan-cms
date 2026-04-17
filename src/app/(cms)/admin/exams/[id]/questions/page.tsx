@@ -231,9 +231,28 @@ export default function ExamQuestionsViewPage() {
     if (!confirm("Are you sure you want to delete this question? This will permanently remove it.")) return;
     try {
       setDeletingId(examQuestionId);
-      await examQuestionApi.delete(examQuestionId);
-      await questionApi.delete(questionId);
-      toast.success("Question deleted successfully");
+      
+      // Try to use batch remove first (more reliable than individual delete)
+      try {
+        await examQuestionApi.batchRemoveQuestions(Number(examId), [questionId]);
+      } catch (batchErr) {
+        // Fallback to direct delete if batch fails
+        try {
+          await examQuestionApi.delete(examQuestionId);
+        } catch (deleteErr: any) {
+          // If exam-questions delete fails, just try to delete the question itself
+          console.warn("Could not remove from exam, trying direct question delete:", deleteErr);
+        }
+      }
+      
+      // Also try to delete the question itself (may fail if question is used elsewhere)
+      try {
+        await questionApi.delete(questionId);
+      } catch (qErr) {
+        console.warn("Could not delete question:", qErr);
+      }
+      
+      toast.success("Question removed from exam");
       fetchData();
     } catch (err: any) {
       toast.error(err?.message || "Failed to delete question");

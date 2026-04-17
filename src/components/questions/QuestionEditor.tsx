@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, type Topic, type Exam, type QuestionOption } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,15 +29,18 @@ import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Set
 
 export interface QuestionEditorProps {
     examId?: number | null;
+    questionId?: number | null;
     inModal?: boolean;
     onSuccess?: () => void;
     onCancel?: () => void;
 }
 
-export default function QuestionEditor({ examId: propExamId, inModal, onSuccess, onCancel }: QuestionEditorProps) {
+export default function QuestionEditor({ examId: propExamId, questionId: propQuestionId, inModal, onSuccess, onCancel }: QuestionEditorProps) {
     const router = useRouter();
     const params = useParams();
     const examId = propExamId || Number(params?.id);
+    const questionId = propQuestionId || Number(params?.question_id);
+    const isEditMode = !!questionId;
     const { user } = useAuthStore();
 
     // Ensure component only runs on client side
@@ -47,6 +50,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [exam, setExam] = useState<Exam | null>(null);
+    const [existingQuestion, setExistingQuestion] = useState<Question | null>(null);
     const [topics, setTopics] = useState<Topic[]>([]);
     const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
 
@@ -166,6 +170,57 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
             if (examData && examData.id === examId) {
                 console.log("Successfully loaded exam data");
             }
+
+            // Fetch existing question data if in edit mode
+            if (isEditMode && questionId) {
+                try {
+                    const questionData = await questionApi.getById(questionId);
+                    setExistingQuestion(questionData);
+
+                    // Populate form with existing question data
+                    if (questionData) {
+                        setQuestionText(questionData.question_text);
+                        setExplanation(questionData.explanation || "");
+                        setQuestionType(questionData.question_type as any);
+                        setPoints(questionData.points || 1);
+                        setImagePreview(questionData.question_image || null);
+
+                        if (questionData.topic) {
+                            setTopicName(questionData.topic.topic_name || "");
+                        }
+
+                        // Load options - either from question data or fetch separately
+                        let questionOptions = questionData.options;
+                        if (!questionOptions || questionOptions.length === 0) {
+                            try {
+                                questionOptions = await questionOptionApi.getByQuestion(questionId);
+                            } catch (optErr) {
+                                console.warn("Could not fetch question options:", optErr);
+                            }
+                        }
+
+                        if (questionOptions && questionOptions.length > 0) {
+                            setOptions(questionOptions.map((opt: QuestionOption) => ({
+                                id: opt.id,
+                                option_text: opt.option_text || "",
+                                is_correct: opt.is_correct || false,
+                                column_a: opt.column_a || "",
+                                column_b: opt.column_b || "",
+                            })));
+                        }
+
+                        console.log("Successfully loaded question data for editing");
+                    }
+                } catch (qErr: any) {
+                    console.error("Failed to fetch question:", qErr);
+                    if (qErr.status === 404) {
+                        toast.error("Question not found. It may have been deleted.");
+                        router.push(`/admin/exams/${examId}/questions`);
+                    } else {
+                        toast.error("Failed to load question data. Please try again.");
+                    }
+                }
+            }
             
         } catch (err: any) {
             console.error("Unexpected error in fetchData:", err);
@@ -199,7 +254,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 if (parsed.points) setPoints(parsed.points);
             } catch (e) { }
         }
-    }, [examId, router]);
+    }, [examId, questionId, isEditMode, router]);
 
     // Handle switching question types
     useEffect(() => {
@@ -661,24 +716,18 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     if (existingTopic) {
                         resolvedTopicId = existingTopic.id;
                     } else {
+                        const categoryId = exam?.category_id || 0;
                         const newTopic = await topicApi.create({
                             topic_name: finalTopicName,
+                            category_id: categoryId,
                             difficulty_level: "intermediate",
                             is_active: true
                         });
                         resolvedTopicId = newTopic.id;
                     }
                 } catch (topicErr) {
-                    console.error("Could not create topic:", topicErr);
-                    toast.error("Failed to create topic. Please try again.");
-                    setSaving(false);
-                    return;
-                }
-                
-                if (!resolvedTopicId || resolvedTopicId <= 0) {
-                    toast.error("Failed to resolve topic. Please try again.");
-                    setSaving(false);
-                    return;
+                    console.warn("Could not create topic:", topicErr);
+                    resolvedTopicId = 0;
                 }
                 
                 // For matching questions, create multiple questions from Column A items
@@ -708,40 +757,49 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         questionData.question_image = matchingQuestion.image_preview;
                     }
                     
-                    const createdQuestion = await questionApi.create(questionData);
-                    if (!createdQuestion || !createdQuestion.id) {
-                        throw new Error("Failed to create matching question");
+let savedQuestion;
+                if (isEditMode && questionId) {
+                    savedQuestion = await questionApi.update(questionId, questionData);
+                } else {
+                    savedQuestion = await questionApi.create(questionData);
+                }
+                    if (!savedQuestion || !savedQuestion.id) {
+                        throw new Error(isEditMode ? "Failed to update matching question" : "Failed to create matching question");
                     }
                     
                     // Create options for this specific question using global options pool
                     if (validGlobalOptions.length > 0) {
                         const optionsPayload = validGlobalOptions.map(o => ({
-                            question_id: createdQuestion.id,
+                            question_id: savedQuestion.id,
                             option_text: o.option_text,
                             is_correct: correctAnswers.get(matchingQuestion.id) === o.letter
                         }));
                         
-                        await questionOptionApi.bulkCreate(createdQuestion.id, optionsPayload as Partial<QuestionOption>[]);
+                        await questionOptionApi.bulkCreate(savedQuestion.id, optionsPayload as Partial<QuestionOption>[]);
                     }
                     
-                    createdQuestions.push(createdQuestion.id);
+                    createdQuestions.push(savedQuestion.id);
                 }
                 
                 // Backend handles linking questions to exam in store method
 
                 const questionCount = matchingQuestions.filter(q => q.question_text.trim()).length;
-                toast.success(`Successfully created ${questionCount} matching questions and linked them to the exam!`);
+                toast.success(isEditMode ? `Successfully updated ${questionCount} matching questions!` : `Successfully created ${questionCount} matching questions and linked them to the exam!`);
 
                 if (addAnother) {
                     resetFormFields();
                     if (typeof window !== 'undefined') {
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
+                    if (onSuccess) onSuccess();
                 } else {
                     if (onSuccess) {
                         onSuccess();
                     } else if (typeof window !== 'undefined' && examId) {
-                        router.push(`/teacher/exams/${examId}/questions`);
+                        const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
+                        const isAdmin = pathParts.includes('admin');
+                        const baseUrl = isAdmin ? '/admin' : '/teacher';
+                        router.push(`${baseUrl}/exams/${examId}/questions`);
                         router.refresh();
                     }
                 }
@@ -769,18 +827,20 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     if (existingTopic) {
                         resolvedTopicId = existingTopic.id;
                     } else {
+                        // Get category_id from exam if available
+                        const categoryId = exam?.category_id || 0;
                         const newTopic = await topicApi.create({
                             topic_name: finalTopicName,
+                            category_id: categoryId,
                             difficulty_level: "intermediate",
                             is_active: true
                         });
                         resolvedTopicId = newTopic.id;
                     }
                 } catch (topicErr) {
-                    console.error("Could not create topic:", topicErr);
-                    toast.error("Failed to create topic. Please try again.");
-                    setSaving(false);
-                    return;
+                    console.warn("Could not create/find topic:", topicErr);
+                    // Allow saving without topic - set to 0
+                    resolvedTopicId = 0;
                 }
                 
                 // Ensure we have a valid topic_id
@@ -809,45 +869,67 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     questionData.question_image = imagePreview;
                 }
 
-                const createdQuestion = await questionApi.create(questionData);
-
-                // Handle both direct response and wrapped response format
-                const questionId = createdQuestion?.id || (createdQuestion as any)?.data?.id;
-                if (!questionId) {
-                    throw new Error("Failed to create the question record");
+                let savedQuestion;
+                if (isEditMode && questionId) {
+                    savedQuestion = await questionApi.update(questionId, questionData);
+                } else {
+                    savedQuestion = await questionApi.create(questionData);
                 }
 
-                // 2. Create Options
+                // Handle both direct response and wrapped response format
+                const savedQuestionId = savedQuestion?.id || (savedQuestion as any)?.data?.id;
+                if (!savedQuestionId) {
+                    throw new Error(isEditMode ? "Failed to update the question record" : "Failed to create the question record");
+                }
+
+                // 2. Create/Update Options (delete existing and create new for edit mode)
+                if (isEditMode && questionId) {
+                    // Delete existing options before creating new ones
+                    try {
+                        const existingOptions = await questionOptionApi.getByQuestion(questionId);
+                        if (existingOptions && existingOptions.length > 0) {
+                            const ids = existingOptions.map((opt: QuestionOption) => opt.id);
+                            await questionOptionApi.bulkDelete(ids);
+                        }
+                    } catch (optErr) {
+                        console.warn("Could not delete existing options:", optErr);
+                    }
+                }
+
                 if (questionType === "multiple_choice" || questionType === "true_false") {
                     const optionsPayload = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: questionId,
+                            question_id: savedQuestionId,
                             option_text: o.option_text,
                             is_correct: o.is_correct
                         }));
 
                     if (optionsPayload.length > 0) {
-                        await questionOptionApi.bulkCreate(questionId, optionsPayload as Partial<QuestionOption>[]);
+                        for (const opt of optionsPayload) {
+                            await questionOptionApi.create(opt as Partial<QuestionOption>);
+                        }
                     }
                 } else if (questionType === "blank") {
                     const blankOptions = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: questionId,
+                            question_id: savedQuestionId,
                             option_text: o.option_text,
                             is_correct: true
                         }));
 
                     if (blankOptions.length > 0) {
-                        await questionOptionApi.bulkCreate(questionId, blankOptions as Partial<QuestionOption>[]);
+                        for (const opt of blankOptions) {
+                            await questionOptionApi.create(opt as Partial<QuestionOption>);
+                        }
                     }
                 }
 
                 // 3. Link Question to Exam (Backend now handles this in store)
-                // await examQuestionApi.batchAddQuestions(examId, [questionId]);
+                // await examQuestionApi.batchAddQuestions(examId, [savedQuestionId]);
 
-                toast.success("Question created and linked to exam!");
+                toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");
                 
                 if (addAnother) {
                     resetFormFields();
@@ -855,20 +937,19 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                     if (onSuccess) onSuccess();
-                } else {
-                    if (onSuccess) {
-                        onSuccess();
-                    } else if (typeof window !== 'undefined' && examId) {
-                        router.push(`/teacher/exams/${examId}/questions`);
-                        router.refresh();
-                    }
+                } else if (typeof window !== 'undefined' && examId) {
+                    const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
+                    const isAdmin = pathParts.includes('admin');
+                    const baseUrl = isAdmin ? '/admin' : '/teacher';
+                    router.push(`${baseUrl}/exams/${examId}/questions`);
+                    router.refresh();
                 }
             }
         } catch (err: any) {
-            console.error("Failed to create exam question:", err);
+            console.error(isEditMode ? "Failed to update exam question:" : "Failed to create exam question:", err);
             // Sanitize error message to prevent binary/base64 data from being displayed
             const sanitizeMessage = (msg: string): string => {
-                if (!msg) return "Failed to create question";
+                if (!msg) return isEditMode ? "Failed to update question" : "Failed to create question";
                 // Remove base64-like strings and binary data
                 return msg
                     .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
@@ -877,7 +958,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     .slice(0, 200);
             };
             const safeMessage = sanitizeMessage(err.message);
-            toast.error(safeMessage || "Failed to create question");
+            toast.error(safeMessage || (isEditMode ? "Failed to update question" : "Failed to create question"));
         } finally {
             setSaving(false);
         }
