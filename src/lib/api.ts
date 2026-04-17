@@ -1171,15 +1171,15 @@ export interface ExamStartResponse {
 
 export const examApi = {
   // ============ BASIC CRUD ============
-  getAll: () => fetchApi<Exam[]>("/exams"),
+  getAll: () => fetchApi<Exam[]>("/content/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
-      const response = await fetchApi<any>("/exams?per_page=1000");
+      // Try content/exams first (admin endpoint)
+      const response = await fetchApi<any>("/content/exams?per_page=1000");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;
       if (response.data?.data && Array.isArray(response.data.data)) return response.data.data;
-      // Handle response with total property (Node.js backend format)
       if (response.data && response.total !== undefined) return response.data;
       return [];
     } catch (error) {
@@ -2252,6 +2252,10 @@ export const adminApi = {
   getTopics: () => fetchApi<any>("/topics"),
   getTopicsWithQuestionsCount: () => fetchApi<any>("/admin/topics/with-questions-count"),
 
+  // Add questions to exam
+  addQuestionsToExam: (examId: number, data: any) =>
+    fetchApi<any>(`/content/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
+
   // Feature Settings
   getFeatureSettings: () => fetchApi<any>("/admin/feature-settings"),
   createFeatureSetting: (data: any) => fetchApi<any>("/admin/feature-settings", { method: "POST", body: JSON.stringify(data) }),
@@ -2351,9 +2355,13 @@ export const encoderApi = {
   getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
 
   // Encoder can create/update/delete
-  createQuestion: (data: any) => fetchApi<any>("/questions", { method: "POST", body: JSON.stringify(data) }),
-  updateQuestion: (id: number, data: any) => fetchApi<any>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deleteQuestion: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
+  createQuestion: (data: any) => fetchApi<any>("/content/questions", { method: "POST", body: JSON.stringify(data) }),
+  updateQuestion: (id: number, data: any) => fetchApi<any>(`/content/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteQuestion: (id: number) => fetchApi<void>(`/content/questions/${id}`, { method: "DELETE" }),
+  
+  // Add questions to exam
+  addQuestionsToExam: (examId: number, data: any) =>
+    fetchApi<any>(`/content/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
 
   createExam: (data: any) => fetchApi<any>("/exams", { method: "POST", body: JSON.stringify(data) }),
   updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),

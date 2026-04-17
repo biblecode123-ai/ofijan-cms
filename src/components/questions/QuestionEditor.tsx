@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, encoderApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -765,7 +765,17 @@ let savedQuestion;
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
-                    savedQuestion = await encoderApi.createQuestion(questionData);
+                    // Use role-based API for creating questions
+                    const userRole = user?.role;
+                    const examQuestionData = { questions: [{ ...questionData }] };
+                    
+                    if (userRole === 'admin' || userRole === 'encoder') {
+                        const result = await encoderApi.addQuestionsToExam(examId, examQuestionData);
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                    } else {
+                        const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                    }
                 }
                     if (!savedQuestion || !savedQuestion.id) {
                         throw new Error("Failed to create matching question");
@@ -877,12 +887,35 @@ let savedQuestion;
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
-                    // Use encoderApi for better compatibility with backend
-                    savedQuestion = await encoderApi.createQuestion(questionData);
+                    // Use role-based API for creating questions
+                    const userRole = user?.role;
+                    if (userRole === 'admin' || userRole === 'encoder') {
+                        // Admin and encoder use admin API
+                        const result = await adminApi.addQuestionsToExam(examId, {
+                            questions: [{ ...questionData }]
+                        });
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                    } else {
+                        // Teachers use teacher API
+                        const examQuestionData = {
+                            questions: [{
+                                ...questionData,
+                            }]
+                        };
+                        const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                    }
                 }
 
                 // Handle both direct response and wrapped response format
-                const savedQuestionId = savedQuestion?.id || (savedQuestion as any)?.data?.id;
+                // teacherApi.addQuestionsToExam returns an array of questions
+                let savedQuestionId: number | undefined;
+                if (Array.isArray(savedQuestion)) {
+                    savedQuestionId = savedQuestion[0]?.id;
+                } else {
+                    savedQuestionId = savedQuestion?.id || (savedQuestion as any)?.data?.id;
+                }
+                
                 if (!savedQuestionId) {
                     throw new Error(isEditMode ? "Failed to update the question record" : "Failed to create the question record");
                 }
