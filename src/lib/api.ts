@@ -822,13 +822,13 @@ export interface ExamCategory {
 }
 
 export const categoryApi = {
-  getAll: () => fetchApi<ExamCategory[]>("/exam-categories"),
+  getAll: () => fetchApi<ExamCategory[]>("/content/exam-categories"),
   getById: (id: number) => fetchApi<ExamCategory>(`/exam-categories/${id}`),
   create: (data: Partial<ExamCategory>) =>
-    fetchApi<ExamCategory>("/exam-categories", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<ExamCategory>("/content/exam-categories", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<ExamCategory>) =>
-    fetchApi<ExamCategory>(`/exam-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/exam-categories/${id}`, { method: "DELETE" }),
+    fetchApi<ExamCategory>(`/content/exam-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/content/exam-categories/${id}`, { method: "DELETE" }),
   getStatistics: () => fetchApi<any>("/exam-categories/statistics"),
   search: (query: string) => fetchApi<ExamCategory[]>(`/exam-categories/search?q=${query}`),
   getByName: (name: string) => fetchApi<ExamCategory[]>(`/exam-categories/name/${name}`),
@@ -1024,10 +1024,10 @@ export const questionApi = {
   getAll: () => fetchApi<Question[]>("/content/questions"),
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
-    fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Question>("/content/questions", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Question>) =>
-    fetchApi<Question>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),
+    fetchApi<Question>(`/content/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/content/questions/${id}`, { method: "DELETE" }),
   approve: (id: number) => fetchApi<Question>(`/questions/${id}/approve`, { method: "PUT" }),
   reject: (id: number) => fetchApi<Question>(`/questions/${id}/reject`, { method: "PUT" }),
 
@@ -1189,10 +1189,10 @@ export const examApi = {
   },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
   create: (data: Partial<Exam>) =>
-    fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Exam>("/content/exams", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Exam>) =>
-    fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+    fetchApi<Exam>(`/content/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/content/exams/${id}`, { method: "DELETE" }),
 
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
