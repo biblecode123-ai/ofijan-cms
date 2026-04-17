@@ -970,21 +970,37 @@ export const topicApi = {
 
 // ============ QUESTIONS ============
 
+export interface QuestionOption {
+  id: number;
+  question_id: number;
+  option_text: string;
+  is_correct: boolean;
+  order_number?: number;
+}
+
+export interface MatchingPair {
+  id?: number;
+  question_id?: number;
+  left_item: string;
+  right_item: string;
+}
+
 export interface Question {
   id: number;
   question_text: string;
-  question_type: "multiple_choice" | "essay" | "blank" | "matching";
+  question_type: "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
   exam_id: number;
   topic_id?: number;
   exam?: Exam;
   topic?: Topic;
   creator_id: number;
   status: "pending" | "approved" | "rejected";
-  difficulty: "easy" | "medium" | "hard";
-  explanation?: string;
-  answer?: string;
   points?: number;
   question_image?: string;
+  explanation?: string;
+  answer?: string;
+  options?: QuestionOption[];
+  matching_pairs?: MatchingPair[];
   images?: Array<{
     id: number;
     url: string;
@@ -993,16 +1009,8 @@ export interface Question {
   }>;
   created_at: string;
   updated_at: string;
-  student_attempts?: number;
-  exams?: Array<{
-    id: number;
-    exam_title: string;
-    category?: {
-      id: number;
-      category_name: string;
-    };
-  }>;
 }
+
 
 export interface QuestionWithOptions extends Question {
   options: QuestionOption[];
@@ -1170,10 +1178,10 @@ export interface ExamStartResponse {
 
 export const examApi = {
   // ============ BASIC CRUD ============
-  getAll: () => fetchApi<Exam[]>("/exams"),
+  getAll: () => fetchApi<Exam[]>("/content/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
-      const response = await fetchApi<any>("/exams?per_page=1000");
+      const response = await fetchApi<any>("/content/exams?per_page=1000");
       if (!response) return [];
       if (Array.isArray(response)) return response;
       if (response.data && Array.isArray(response.data)) return response.data;

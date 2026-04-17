@@ -27,6 +27,11 @@ import {
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText } from "lucide-react";
 
+export interface MatchingPair {
+    left_item: string;
+    right_item: string;
+}
+
 export interface QuestionEditorProps {
     examId?: number | null;
     inModal?: boolean;
@@ -42,7 +47,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
     // Ensure component only runs on client side
     const [isMounted, setIsMounted] = useState(false);
-    
+
     // All other hooks must be declared before any conditional returns
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
@@ -75,48 +80,13 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Matching questions structure: Column A questions with global options pool
-    const [matchingQuestions, setMatchingQuestions] = useState<Array<{
-        id: number;
-        question_text: string; // Column A item
-        question_image?: File | null; // Optional image for Column A
-        image_preview?: string | null; // Preview URL for image
-        topic_name?: string; // Individual topic for each question
-        explanation?: string; // Individual explanation for each question
-    }>>([
-        {
-            id: 1,
-            question_text: "",
-        },
-        {
-            id: 2,
-            question_text: "",
-        }
+
+    // New Matching Question pairs (One question with multiple pairs)
+    const [matchingPairs, setMatchingPairs] = useState<MatchingPair[]>([
+        { left_item: "", right_item: "" },
+        { left_item: "", right_item: "" }
     ]);
 
-    // Global options pool for all matching questions with letter identification
-    const [globalOptions, setGlobalOptions] = useState<Array<{
-        id: number;
-        option_text: string;
-        letter: string; // A, B, C, D, etc.
-    }>>([
-        { id: 1, option_text: "", letter: "A" },
-        { id: 2, option_text: "", letter: "B" },
-        { id: 3, option_text: "", letter: "C" },
-        { id: 4, option_text: "", letter: "D" }
-    ]);
-
-    // Correct answers mapping: question_id -> letter (not option_id)
-    const [correctAnswers, setCorrectAnswers] = useState<Map<number, string>>(new Map());
-
-    // Sequential workflow state for matching questions
-    const [matchingStep, setMatchingStep] = useState<"questions" | "options" | "answers">("questions");
-    const [completedQuestions, setCompletedQuestions] = useState<Array<{
-        id: number;
-        question_text: string;
-        image_preview?: string | null; // Preview URL for image
-        topic_name?: string; // Individual topic for each question
-        explanation?: string; // Individual explanation for each question
-    }>>([]);
 
     // Keep original options for other question types
     const [options, setOptions] = useState<Partial<QuestionOption>[]>([
@@ -129,15 +99,15 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
     const fetchData = async () => {
         try {
             setLoading(true);
-            
+
             // Try to fetch exam data (topics no longer needed since we use text input)
             let examData: Exam | null = null;
-            
+
             try {
                 examData = await examApi.getById(examId);
             } catch (examErr: any) {
                 console.error("Failed to fetch exam details:", examErr);
-                
+
                 // Check if it's a permission issue
                 if (examErr.status === 403 || examErr.message?.includes('Unauthorized')) {
                     toast.error("You don't have permission to access this exam. Please check your permissions.");
@@ -146,7 +116,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 } else {
                     toast.error("Failed to load exam details. Please try again later.");
                 }
-                
+
                 // Create a minimal exam object to prevent page crashes
                 examData = {
                     id: examId,
@@ -159,14 +129,14 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     created_at: new Date().toISOString()
                 };
             }
-            
+
             setExam(examData);
             setTopics([]); // Topics no longer needed, set to empty array
-            
+
             if (examData && examData.id === examId) {
                 console.log("Successfully loaded exam data");
             }
-            
+
         } catch (err: any) {
             console.error("Unexpected error in fetchData:", err);
             toast.error("An unexpected error occurred while loading the page. Please refresh and try again.");
@@ -241,13 +211,6 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
         }
     }, [topicName, questionType, points, loading]);
 
-    // Force preview dialog to update when matching state changes
-    useEffect(() => {
-        if (isPreviewDialogOpen && questionType === "matching") {
-            // This will trigger a re-render of the preview dialog when matching state changes
-            const forceUpdate = Date.now();
-        }
-    }, [matchingStep, matchingQuestions, globalOptions, correctAnswers, isPreviewDialogOpen, questionType]);
 
     // Don't render anything until mounted (after all hooks are declared)
     if (!isMounted) {
@@ -268,18 +231,18 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     const canvas = document.createElement('canvas');
                     let width = img.width;
                     let height = img.height;
-                    
+
                     // Calculate new dimensions
                     if (width > maxWidth) {
                         height = Math.round((height * maxWidth) / width);
                         width = maxWidth;
                     }
-                    
+
                     canvas.width = width;
                     canvas.height = height;
                     const ctx = canvas.getContext('2d');
                     ctx?.drawImage(img, 0, 0, width, height);
-                    
+
                     // Convert to compressed base64
                     const compressedBase64 = canvas.toDataURL('image/jpeg', quality);
                     resolve(compressedBase64);
@@ -303,7 +266,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 toast.error("Image size must be less than 5MB");
                 return;
             }
-            
+
             try {
                 // Compress image to reduce base64 size
                 const compressedImage = await compressImage(file, 800, 0.7);
@@ -332,12 +295,12 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
     const addOption = () => {
         if (questionType === "true_false") return; // Cannot add options to true/false
-        setOptions([...options, { 
-            id: Date.now() as any, 
-            option_text: "", 
-            is_correct: false, 
-            column_a: "", 
-            column_b: "" 
+        setOptions([...options, {
+            id: Date.now() as any,
+            option_text: "",
+            is_correct: false,
+            column_a: "",
+            column_b: ""
         }]);
     };
 
@@ -351,207 +314,61 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
     };
 
     const setCorrectOption = (id: number) => {
-        setOptions(options.map((opt) => ({ 
-            ...opt, 
-            is_correct: opt.id === id 
+        setOptions(options.map((opt) => ({
+            ...opt,
+            is_correct: opt.id === id
         })));
     };
 
-    // Matching question management functions
-    const addMatchingQuestion = () => {
-        const newId = Math.max(...matchingQuestions.map(q => q.id), 0) + 1;
-        setMatchingQuestions([...matchingQuestions, {
-            id: newId,
-            question_text: ""
-        }]);
+    // --- NEW MATCHING PAIRS MANAGEMENT ---
+    const addMatchingPair = () => {
+        setMatchingPairs([...matchingPairs, { left_item: "", right_item: "" }]);
     };
 
-    const removeMatchingQuestion = (questionId: number) => {
-        if (matchingQuestions.length <= 1) {
-            toast.error("At least one question is required for matching");
+    const removeMatchingPair = (index: number) => {
+        if (matchingPairs.length <= 2) {
+            toast.error("At least 2 pairs are required");
             return;
         }
-        setMatchingQuestions(matchingQuestions.filter(q => q.id !== questionId));
-        // Remove correct answer mapping for this question
-        const newCorrectAnswers = new Map(correctAnswers);
-        newCorrectAnswers.delete(questionId);
-        setCorrectAnswers(newCorrectAnswers);
+        setMatchingPairs(matchingPairs.filter((_, i) => i !== index));
     };
 
-    const updateMatchingQuestion = (questionId: number, text: string) => {
-        setMatchingQuestions(matchingQuestions.map(q => 
-            q.id === questionId ? { ...q, question_text: text } : q
-        ));
+    const updateMatchingPair = (index: number, field: 'left_item' | 'right_item', value: string) => {
+        const newPairs = [...matchingPairs];
+        newPairs[index][field] = value;
+        setMatchingPairs(newPairs);
     };
 
-    const updateMatchingTopic = (questionId: number, topic: string) => {
-        setMatchingQuestions(matchingQuestions.map(q => 
-            q.id === questionId ? { ...q, topic_name: topic } : q
-        ));
-    };
-
-    const updateMatchingExplanation = (questionId: number, explanation: string) => {
-        setMatchingQuestions(matchingQuestions.map(q => 
-            q.id === questionId ? { ...q, explanation: explanation } : q
-        ));
-    };
-
-    // Image handling functions for matching questions
-    const handleMatchingImageChange = async (questionId: number, e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            if (!file.type.startsWith("image/")) {
-                toast.error("Please select an image file");
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error("Image size must be less than 5MB");
-                return;
-            }
-
-            try {
-                // Compress image to reduce base64 size
-                const compressedImage = await compressImage(file, 800, 0.7);
-                setMatchingQuestions(matchingQuestions.map(q => 
-                    q.id === questionId ? { 
-                        ...q, 
-                        question_image: file, // Keep original for reference
-                        image_preview: compressedImage // Store compressed base64
-                    } : q
-                ));
-            } catch (error) {
-                console.error("Image compression failed:", error);
-                // Fallback to original
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                    setMatchingQuestions(matchingQuestions.map(q => 
-                        q.id === questionId ? { 
-                            ...q, 
-                            question_image: file, 
-                            image_preview: reader.result as string 
-                        } : q
-                    ));
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-    };
-
-    const removeMatchingImage = (questionId: number) => {
-        setMatchingQuestions(matchingQuestions.map(q => 
-            q.id === questionId ? { 
-                ...q, 
-                question_image: null, 
-                image_preview: null 
-            } : q
-        ));
-    };
-
-    // Global options management functions
-    const addGlobalOption = () => {
-        const nextLetter = String.fromCharCode(65 + globalOptions.length); // A, B, C, D, E, etc.
-        setGlobalOptions([...globalOptions, { 
-            id: Date.now(), 
-            option_text: "", 
-            letter: nextLetter 
-        }]);
-    };
-
-    const removeGlobalOption = (optionId: number) => {
-        if (globalOptions.length <= 1) {
-            toast.error("At least one option is required");
-            return;
-        }
-        setGlobalOptions(globalOptions.filter(o => o.id !== optionId));
-        // Remove this option from any correct answer mappings
-        const newCorrectAnswers = new Map(correctAnswers);
-        for (const [questionId, answerLetter] of newCorrectAnswers) {
-            const removedOption = globalOptions.find(o => o.id === optionId);
-            if (removedOption && answerLetter === removedOption.letter) {
-                newCorrectAnswers.delete(questionId);
-            }
-        }
-        setCorrectAnswers(newCorrectAnswers);
-    };
-
-    const updateGlobalOption = (optionId: number, text: string) => {
-        setGlobalOptions(globalOptions.map(o => 
-            o.id === optionId ? { ...o, option_text: text } : o
-        ));
-    };
-
-    const setCorrectAnswer = (questionId: number, letter: string) => {
-        const newCorrectAnswers = new Map(correctAnswers);
-        newCorrectAnswers.set(questionId, letter);
-        setCorrectAnswers(newCorrectAnswers);
-    };
-
-    // Sequential workflow functions for matching
-    const moveToOptionsStep = () => {
-        const validQuestions = matchingQuestions.filter(q => q.question_text.trim());
-        if (validQuestions.length === 0) {
-            toast.error("Please add at least one question in Column A before proceeding");
-            return;
-        }
-        setCompletedQuestions(validQuestions);
-        setMatchingStep("options");
-    };
-
-    const moveToAnswersStep = () => {
-        const validOptions = globalOptions.filter(o => o.option_text.trim());
-        if (validOptions.length === 0) {
-            toast.error("Please add at least one option before proceeding");
-            return;
-        }
-        setMatchingStep("answers");
-    };
-
-    const backToQuestionsStep = () => {
-        setMatchingStep("questions");
-    };
-
-    const backToOptionsStep = () => {
-        setMatchingStep("options");
-    };
 
     const validateForm = (): boolean => {
-        // Topic validation - optional for matching questions
-        if (questionType !== "matching" && !topicName.trim()) {
+        // Topic validation
+        if (!topicName.trim()) {
             toast.error("Please enter a Topic name");
             return false;
         }
-        if (questionType === "matching") { // test
-            // For matching questions, ensure at least one question and one option exist
-            const hasValidQuestion = matchingQuestions.some(q => q.question_text.trim());
-            const hasValidOption = globalOptions.some(o => o.option_text.trim());
-            
-            if (!hasValidQuestion) {
-                toast.error("Please add at least one question in Column A");
+
+        if (questionType === "matching") {
+            // Ensure at least 2 pairs exist and are filled
+            const validPairs = matchingPairs.filter(p => p.left_item.trim() && p.right_item.trim());
+            if (validPairs.length < 2) {
+                toast.error("Matching questions require at least 2 complete pairs");
                 return false;
             }
-            
-            if (!hasValidOption) {
-                toast.error("Please add at least one option in Column B");
-                return false;
-            }
-            
-            // Ensure each question has a correct answer assigned
-            const allQuestionsHaveCorrectAnswer = completedQuestions.every(q => 
-                correctAnswers.has(q.id)
-            );
-            if (!allQuestionsHaveCorrectAnswer) {
-                toast.error("Please assign a correct answer for each question");
-                return false;
+
+            // Check for duplicate right-side answers (optional but recommended)
+            const rightItems = validPairs.map(p => p.right_item.trim().toLowerCase());
+            if (new Set(rightItems).size !== rightItems.length) {
+                toast.warning("Warning: Some Column B items are identical. This might make the question too easy or confusing.");
             }
         } else {
             if (!questionText.trim()) {
                 toast.error("Please enter question text");
                 return false;
             }
-        }
-        if (!explanation.trim() && questionType !== "matching") {
-            toast.error("Please enter an explanation");
-            return false;
+            if (!explanation.trim()) {
+                toast.error("Please enter an explanation");
+                return false;
+            }
         }
         return true;
     };
@@ -562,13 +379,13 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
             // Always allow preview for matching questions to show current progress
             return true;
         }
-        
+
         // For other question types, require question text
         if (!questionText.trim()) {
             toast.error("Please enter question text to preview");
             return false;
         }
-        
+
         return true;
     };
 
@@ -578,9 +395,9 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
             e.preventDefault();
             e.stopPropagation();
         }
-        
+
         if (!validateFormForPreview()) return;
-        
+
         // Force a small delay to ensure all state updates are captured
         setTimeout(() => {
             setIsPreviewDialogOpen(true);
@@ -602,19 +419,9 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 { id: Date.now() as any, option_text: "", is_correct: false },
             ]);
         } else if (questionType === "matching") {
-            // Reset matching questions to initial state and workflow
-            setMatchingStep("questions");
-            setCompletedQuestions([]);
-            setCorrectAnswers(new Map());
-            setMatchingQuestions([
-                { id: Date.now(), question_text: "" },
-                { id: Date.now() + 1, question_text: "" }
-            ]);
-            setGlobalOptions([
-                { id: Date.now() + 2, option_text: "", letter: "A" },
-                { id: Date.now() + 3, option_text: "", letter: "B" },
-                { id: Date.now() + 4, option_text: "", letter: "C" },
-                { id: Date.now() + 5, option_text: "", letter: "D" }
+            setMatchingPairs([
+                { left_item: "", right_item: "" },
+                { left_item: "", right_item: "" }
             ]);
         } else {
             setOptions([
@@ -639,22 +446,15 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
             setSaving(true);
 
             if (questionType === "matching") {
-                // MATCHING QUESTION HANDLING - Create multiple questions from Column A items
                 const finalTopicName = topicName.trim();
-                
-                if (!finalTopicName) {
-                    toast.error("Please enter a topic name");
-                    setSaving(false);
-                    return;
-                }
-                
-                // Handle topic lookup/create for matching questions
+
+                // Handle topic lookup/create
                 let resolvedTopicId = 0;
                 try {
                     const existingTopics = await topicApi.getAll();
                     const existingTopic = Array.isArray(existingTopics)
-                        ? existingTopics.find((t: any) => 
-                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                        ? existingTopics.find((t: any) =>
+                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() ||
                             t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
                         )
                         : null;
@@ -674,63 +474,29 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     setSaving(false);
                     return;
                 }
-                
-                if (!resolvedTopicId || resolvedTopicId <= 0) {
-                    toast.error("Failed to resolve topic. Please try again.");
-                    setSaving(false);
-                    return;
-                }
-                
-                // For matching questions, create multiple questions from Column A items
-                // Each Column A item becomes a separate question with global options
-                const createdQuestions = [];
-                const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
-                
-                for (const matchingQuestion of matchingQuestions) {
-                    if (!matchingQuestion.question_text.trim()) continue; // Skip empty questions
-                    
-                    // Create a separate question for each Column A item
-                    let questionData: any = {
-                        question_text: matchingQuestion.question_text,
-                        instruction: instruction || undefined,
-                        question_type: "multiple_choice", // Store as multiple choice for compatibility
-                        exam_id: examId, // CRITICAL: Backend requires exam_id
-                        topic_id: resolvedTopicId,
-                        topic_name: matchingQuestion.topic_name?.trim() || finalTopicName,
-                        created_by: user.id,
-                        points: points || 1,
-                        explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
-                        approved: true,
-                    };
 
-                    // Use compressed image from preview (already base64)
-                    if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
-                        questionData.question_image = matchingQuestion.image_preview;
-                    }
-                    
-                    const createdQuestion = await questionApi.create(questionData);
-                    if (!createdQuestion || !createdQuestion.id) {
-                        throw new Error("Failed to create matching question");
-                    }
-                    
-                    // Create options for this specific question using global options pool
-                    if (validGlobalOptions.length > 0) {
-                        const optionsPayload = validGlobalOptions.map(o => ({
-                            question_id: createdQuestion.id,
-                            option_text: o.option_text,
-                            is_correct: correctAnswers.get(matchingQuestion.id) === o.letter
-                        }));
-                        
-                        await questionOptionApi.bulkCreate(createdQuestion.id, optionsPayload as Partial<QuestionOption>[]);
-                    }
-                    
-                    createdQuestions.push(createdQuestion.id);
-                }
-                
-                // Backend handles linking questions to exam in store method
+                // Prepare payload for single matching question
+                const questionData: any = {
+                    question_text: questionText || "Match the following items.",
+                    instruction: instruction || "Match each item in Column A with the correct corresponding item from Column B.",
+                    question_type: "matching",
+                    exam_id: examId,
+                    topic_id: resolvedTopicId,
+                    topic_name: finalTopicName,
+                    created_by: user.id,
+                    points: points || 1,
+                    explanation: explanation || "",
+                    approved: true,
+                    matching_pairs: matchingPairs.filter(p => p.left_item.trim() && p.right_item.trim())
+                };
 
-                const questionCount = matchingQuestions.filter(q => q.question_text.trim()).length;
-                toast.success(`Successfully created ${questionCount} matching questions and linked them to the exam!`);
+                const createdQuestion = await questionApi.create(questionData);
+
+                if (!createdQuestion) {
+                    throw new Error("Failed to create matching question");
+                }
+
+                toast.success("Successfully created matching question!");
 
                 if (addAnother) {
                     resetFormFields();
@@ -745,24 +511,24 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         router.refresh();
                     }
                 }
-                
+
             } else {
                 // NON-MATCHING QUESTION HANDLING - Single question creation
                 const finalTopicName = topicName.trim();
-                
+
                 if (!finalTopicName) {
                     toast.error("Please enter a topic name");
                     setSaving(false);
                     return;
                 }
-                
+
                 // Handle topic lookup/create
                 let resolvedTopicId = 0;
                 try {
                     const existingTopics = await topicApi.getAll();
-                    const existingTopic = Array.isArray(existingTopics) 
-                        ? existingTopics.find((t: any) => 
-                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                    const existingTopic = Array.isArray(existingTopics)
+                        ? existingTopics.find((t: any) =>
+                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() ||
                             t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
                         )
                         : null;
@@ -782,7 +548,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                     setSaving(false);
                     return;
                 }
-                
+
                 // Ensure we have a valid topic_id
                 if (!resolvedTopicId || resolvedTopicId <= 0) {
                     toast.error("Failed to resolve topic. Please try again.");
@@ -848,7 +614,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                 // await examQuestionApi.batchAddQuestions(examId, [questionId]);
 
                 toast.success("Question created and linked to exam!");
-                
+
                 if (addAnother) {
                     resetFormFields();
                     if (typeof window !== 'undefined') {
@@ -987,7 +753,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                 )}
 
                                 {/* ANSWER OPTIONS (Required part) */}
-                                
+
                                 {/* Multiple Choice & True/False */}
                                 {(questionType === "multiple_choice" || questionType === "true_false") && (
                                     <div className="space-y-3 pt-4 border-t border-slate-100">
@@ -1059,7 +825,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                                 placeholder="Enter the correct answer..."
                                                 value={options[0]?.option_text || ""}
                                                 onChange={(e) => {
-                                                    const newOptions = options.map((opt, index) => 
+                                                    const newOptions = options.map((opt, index) =>
                                                         index === 0 ? { ...opt, option_text: e.target.value, is_correct: true } : opt
                                                     );
                                                     setOptions(newOptions);
@@ -1078,380 +844,80 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
                                 {/* Matching */}
                                 {questionType === "matching" && (
-                                    <div className="space-y-3 pt-4 border-t border-slate-100">
+                                    <div className="space-y-6 pt-4 border-t border-slate-100">
                                         <div className="flex items-center justify-between">
-                                            <Label className="text-sm font-semibold flex items-center gap-2">
-                                                1. Matching Questions *
-                                            </Label>
-                                            {matchingStep === "questions" && (
-                                                <Button type="button" variant="outline" size="sm" onClick={addMatchingQuestion} className="h-8 text-xs bg-white hover:bg-slate-50">
-                                                    <Plus className="h-3 w-3 mr-1" /> Add Question
-                                                </Button>
-                                            )}
+                                            <div>
+
+                                            </div>
+                                            <Button type="button" variant="outline" size="sm" onClick={addMatchingPair} className="h-9 px-4 bg-white border-indigo-200 text-indigo-700 hover:bg-indigo-50 font-medium rounded-xl">
+                                                <Plus className="h-4 w-4 mr-2" /> Add Pair
+                                            </Button>
                                         </div>
 
-                                        {/* Step Indicator */}
-                                        <div className="flex items-center gap-2 mb-4">
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "questions" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : "bg-green-100 text-green-700 border-green-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "questions" ? "bg-purple-500" : "bg-green-500"
-                                                }`}>
-                                                    {matchingStep === "questions" ? "1" : "✓"}
-                                                </div>
-                                                Step 1: Column A (Questions)
+                                        <div className="space-y-4">
+                                            <div className="grid grid-cols-[1fr,1fr,auto] gap-4 px-2 pb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                                <span>Column A (Prompts)</span>
+                                                <span>Column B (Correct Answers)</span>
+                                                <span className="w-10"></span>
                                             </div>
-                                            <div className="w-8 h-0.5 bg-slate-300"></div>
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "options" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : matchingStep === "answers"
-                                                    ? "bg-green-100 text-green-700 border-green-200"
-                                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "options" ? "bg-purple-500" : matchingStep === "answers" ? "bg-green-500" : "bg-slate-300"
-                                                }`}>
-                                                    {matchingStep === "options" ? "2" : matchingStep === "answers" ? "✓" : "2"}
+
+                                            {matchingPairs.map((pair, index) => (
+                                                <div
+                                                    key={index}
+                                                    className="grid grid-cols-[1fr,1fr,auto] gap-4 p-4 bg-slate-50 rounded-2xl border border-slate-100 group hover:border-indigo-200 hover:bg-white transition-all duration-200"
+                                                >
+                                                    <div className="relative">
+                                                        <div className="absolute -left-2 top-1/2 -translate-y-1/2 w-1 h-8 bg-indigo-500 rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
+                                                        <Input
+                                                            placeholder={`Term ${index + 1}...`}
+                                                            value={pair.left_item}
+                                                            onChange={(e) => updateMatchingPair(index, 'left_item', e.target.value)}
+                                                            className="border-slate-200 focus-visible:ring-indigo-500 h-11 bg-white/50 focus:bg-white transition-all rounded-xl"
+                                                        />
+                                                    </div>
+
+                                                    <Input
+                                                        placeholder={`Match ${index + 1}...`}
+                                                        value={pair.right_item}
+                                                        onChange={(e) => updateMatchingPair(index, 'right_item', e.target.value)}
+                                                        className="border-slate-200 focus-visible:ring-emerald-500 h-11 bg-white/50 focus:bg-white transition-all rounded-xl"
+                                                    />
+
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => removeMatchingPair(index)}
+                                                        disabled={matchingPairs.length <= 2}
+                                                        className="h-11 w-11 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-all"
+                                                    >
+                                                        <Trash2 className="h-5 w-5" />
+                                                    </Button>
                                                 </div>
-                                                Step 2: Column B (Options)
-                                            </div>
-                                            <div className="w-8 h-0.5 bg-slate-300"></div>
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "answers" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "answers" ? "bg-purple-500" : "bg-slate-300"
-                                                }`}>
-                                                    {matchingStep === "answers" ? "3" : "3"}
-                                                </div>
-                                                Step 3: Correct Answers
-                                            </div>
+                                            ))}
                                         </div>
 
-                                        {matchingStep === "questions" && (
-                                            <>
-                                                <p className="text-xs text-slate-500 mb-2">
-                                                    Enter all your questions in Column A first. Each question will become a separate multiple-choice question.
-                                                </p>
-
-                                                <div className="space-y-4">
-                                                    {matchingQuestions.map((question, qIndex) => (
-                                                        <div key={question.id} className="p-4 bg-purple-50/30 rounded-lg border border-purple-200">
-                                                            <div className="flex items-center justify-between mb-3">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                        {qIndex + 1}
-                                                                    </div>
-                                                                    <h4 className="text-sm font-medium text-purple-700">Column A - Item {qIndex + 1}</h4>
-                                                                </div>
-                                                                {matchingQuestions.length > 1 && (
-                                                                    <Button 
-                                                                        type="button" 
-                                                                        variant="ghost" 
-                                                                        size="sm" 
-                                                                        onClick={() => removeMatchingQuestion(question.id)}
-                                                                        className="text-red-500 hover:text-red-700 h-6 w-6 p-0"
-                                                                    >
-                                                                        <Trash2 className="h-3 w-3" />
-                                                                    </Button>
-                                                                )}
-                                                            </div>
-
-                                                            <div className="space-y-3">
-                                                                <Label className="text-xs font-medium text-purple-600 mb-1 block">Column A - Item {qIndex + 1}</Label>
-                                                                <Input
-                                                                    placeholder={`Enter Column A item ${qIndex + 1}...`}
-                                                                    value={question.question_text}
-                                                                    onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                                    className="border-purple-200 bg-purple-50/30"
-                                                                />
-                                                                
-                                                                {/* Image Upload for Column A */}
-                                                                <div className="space-y-2">
-                                                                    <Label className="text-xs font-medium text-purple-600">Optional Image</Label>
-                                                                    <div className="flex items-center gap-2">
-                                                                        <input
-                                                                            type="file"
-                                                                            accept="image/*"
-                                                                            onChange={(e) => handleMatchingImageChange(question.id, e)}
-                                                                            className="hidden"
-                                                                            id={`matching-image-${question.id}`}
-                                                                        />
-                                                                        <Button
-                                                                            type="button"
-                                                                            variant="outline"
-                                                                            size="sm"
-                                                                            onClick={() => document.getElementById(`matching-image-${question.id}`)?.click()}
-                                                                            className="h-8 text-xs border-purple-200 text-purple-700 hover:bg-purple-50"
-                                                                        >
-                                                                            <ImageIcon className="h-3 w-3 mr-1" />
-                                                                            {question.image_preview ? 'Change Image' : 'Add Image'}
-                                                                        </Button>
-                                                                        {question.image_preview && (
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="sm"
-                                                                                onClick={() => removeMatchingImage(question.id)}
-                                                                                className="h-8 text-xs text-red-500 hover:text-red-700"
-                                                                            >
-                                                                                <Trash2 className="h-3 w-3" />
-                                                                            </Button>
-                                                                        )}
-                                                                    </div>
-                                                                    
-                                                                    {question.image_preview && (
-                                                                        <div className="mt-2">
-                                                                            <img 
-                                                                                src={question.image_preview} 
-                                                                                alt={`Column A item ${qIndex + 1}`}
-                                                                                className="h-20 w-20 object-cover rounded-lg border border-purple-200"
-                                                                            />
-                                                                        </div>
-                                                                    )}
-                                                                    
-                                                                    {/* Topic input for individual question */}
-                                                                    <div className="space-y-2">
-                                                                        <Label className="text-xs font-medium text-purple-600">Optional Topic</Label>
-                                                                        <Input
-                                                                            placeholder={`Enter topic for item ${qIndex + 1}...`}
-                                                                            value={question.topic_name || ""}
-                                                                            onChange={(e) => updateMatchingTopic(question.id, e.target.value)}
-                                                                            className="border-purple-200 bg-purple-50/30 text-sm"
-                                                                        />
-                                                                    </div>
-                                                                    
-                                                                    {/* Explanation input for individual question */}
-                                                                    <div className="space-y-2">
-                                                                        <Label className="text-xs font-medium text-purple-600">Optional Explanation</Label>
-                                                                        <Textarea
-                                                                            placeholder={`Enter explanation for item ${qIndex + 1}...`}
-                                                                            value={question.explanation || ""}
-                                                                            onChange={(e) => updateMatchingExplanation(question.id, e.target.value)}
-                                                                            rows={2}
-                                                                            className="border-purple-200 bg-purple-50/30 text-sm resize-none"
-                                                                        />
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-
-                                                <div className="flex justify-center mt-6">
-                                                    <Button 
-                                                        type="button" 
-                                                        onClick={moveToOptionsStep}
-                                                        className="bg-purple-600 hover:bg-purple-700"
-                                                        disabled={matchingQuestions.filter(q => q.question_text.trim()).length === 0}
-                                                    >
-                                                        Continue to Column B (Options) →
-                                                    </Button>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {matchingStep === "options" && (
-                                            <>
-                                                <p className="text-xs text-slate-500 mb-2">
-                                                    Add all possible options that will be available for all questions. These options will be used for every question.
-                                                </p>
-
-                                                <div className="space-y-4">
-                                                    <div className="p-4 bg-blue-50/30 rounded-lg border border-blue-200">
-                                                        <div className="flex items-center justify-between mb-3">
-                                                            <h4 className="text-sm font-medium text-blue-700">Global Options Pool</h4>
-                                                            <Button 
-                                                                type="button" 
-                                                                variant="outline" 
-                                                                size="sm" 
-                                                                onClick={addGlobalOption}
-                                                                className="h-6 text-xs bg-white hover:bg-slate-50"
-                                                            >
-                                                                <Plus className="h-2 w-2 mr-1" /> Add Option
-                                                            </Button>
-                                                        </div>
-                                                        
-                                                        <div className="space-y-2">
-                                                            {globalOptions.map((option, oIndex) => (
-                                                                <div key={option.id} className="flex items-center gap-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                        {String.fromCharCode(65 + oIndex)}
-                                                                    </div>
-                                                                    <div className="flex-1">
-                                                                        <Label className="text-xs font-medium text-blue-600 mb-1 block">Column B - Option {String.fromCharCode(65 + oIndex)}</Label>
-                                                                        <Input
-                                                                            placeholder={`Enter Column B option ${String.fromCharCode(65 + oIndex)}...`}
-                                                                            value={option.option_text}
-                                                                            onChange={(e) => updateGlobalOption(option.id, e.target.value)}
-                                                                            className="border-blue-200 bg-blue-50/30"
-                                                                        />
-                                                                    </div>
-                                                                    {globalOptions.length > 1 && (
-                                                                        <Button 
-                                                                            type="button" 
-                                                                            variant="ghost" 
-                                                                            size="sm" 
-                                                                            onClick={() => removeGlobalOption(option.id)}
-                                                                            className="text-red-500 hover:text-red-700 h-6 w-6 p-0"
-                                                                        >
-                                                                            <Trash2 className="h-3 w-3" />
-                                                                        </Button>
-                                                                    )}
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                                                        <p className="text-xs text-amber-800">
-                                                            <strong>Note:</strong> These options will be available for ALL questions. In the next step, you'll assign the correct answer for each question.
-                                                        </p>
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex justify-between mt-6">
-                                                    <Button 
-                                                        type="button" 
-                                                        variant="outline"
-                                                        onClick={backToQuestionsStep}
-                                                        className="border-purple-200 text-purple-700 hover:bg-purple-50"
-                                                    >
-                                                        ← Back to Column A
-                                                    </Button>
-                                                    <Button 
-                                                        type="button" 
-                                                        onClick={moveToAnswersStep}
-                                                        className="bg-blue-600 hover:bg-blue-700"
-                                                        disabled={globalOptions.filter(o => o.option_text.trim()).length === 0}
-                                                    >
-                                                        Continue to Correct Answers →
-                                                    </Button>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {matchingStep === "answers" && (
-                                            <>
-                                                <p className="text-xs text-slate-500 mb-2">
-                                                    Match each Column A item with the correct answer from Column B.
-                                                </p>
-
-                                                <div className="space-y-6">
-                                                    {completedQuestions.map((question, qIndex) => (
-                                                        <div key={question.id} className="p-4 bg-green-50/30 rounded-lg border border-green-200">
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                                                {/* Column A */}
-                                                                <div className="space-y-3">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <div className="w-6 h-6 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                            {qIndex + 1}
-                                                                        </div>
-                                                                        <h4 className="text-sm font-medium text-purple-700">Column A</h4>
-                                                                    </div>
-                                                                    <div className="p-3 bg-purple-50 rounded-lg border border-purple-200">
-                                                                        <div className="space-y-2">
-                                                                            <div className="text-sm font-medium text-purple-800">
-                                                                                {qIndex + 1}. {question.question_text}
-                                                                            </div>
-                                                                            {question.image_preview && (
-                                                                                <div className="mt-2">
-                                                                                    <img 
-                                                                                        src={question.image_preview} 
-                                                                                        alt={`Column A item ${qIndex + 1}`}
-                                                                                        className="h-16 w-16 object-cover rounded border border-purple-200"
-                                                                                    />
-                                                                                </div>
-                                                                            )}
-                                                                            {question.explanation && (
-                                                                                <div className="mt-2 p-2 bg-purple-100 rounded border border-purple-200">
-                                                                                    <div className="text-xs text-purple-700">
-                                                                                        <strong>Explanation:</strong> {question.explanation}
-                                                                                    </div>
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Column B */}
-                                                                <div className="space-y-3">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <div className="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                            B
-                                                                        </div>
-                                                                        <h4 className="text-sm font-medium text-blue-700">Column B</h4>
-                                                                    </div>
-                                                                    <div className="space-y-2">
-                                                                        {globalOptions.map((option, oIndex) => (
-                                                                            <button
-                                                                                key={option.id}
-                                                                                type="button"
-                                                                                onClick={() => setCorrectAnswer(question.id, option.letter)}
-                                                                                className={`flex items-center gap-3 p-2 rounded-lg border-2 transition-colors text-left w-full ${
-                                                                                    correctAnswers.get(question.id) === option.letter
-                                                                                        ? "bg-emerald-50 border-emerald-500"
-                                                                                        : "bg-white border-slate-200 hover:border-blue-300"
-                                                                                }`}
-                                                                            >
-                                                                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                                                                                    correctAnswers.get(question.id) === option.letter
-                                                                                        ? "bg-emerald-500 border-emerald-500"
-                                                                                        : "border-slate-300"
-                                                                                }`}>
-                                                                                    {correctAnswers.get(question.id) === option.letter && (
-                                                                                        <div className="w-2 h-2 rounded-full bg-white"></div>
-                                                                                    )}
-                                                                                </div>
-                                                                                <div className="flex-1">
-                                                                                    <div className="font-medium text-sm">
-                                                                                        {option.letter}. {option.option_text || `Option ${option.letter}`}
-                                                                                    </div>
-                                                                                    {correctAnswers.get(question.id) === option.letter && (
-                                                                                        <div className="text-xs text-emerald-600 font-medium">Correct Answer</div>
-                                                                                    )}
-                                                                                </div>
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-
-                                                <div className="flex justify-between mt-6">
-                                                    <Button 
-                                                        type="button" 
-                                                        variant="outline"
-                                                        onClick={backToOptionsStep}
-                                                        className="border-blue-200 text-blue-700 hover:bg-blue-50"
-                                                    >
-                                                        ← Back to Column B
-                                                    </Button>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-xs text-purple-800">
-                                                <strong>Sequential Workflow:</strong> 
-                                                {matchingStep === "questions" 
-                                                    ? " First, enter all your questions in Column A. Each question will become a separate multiple-choice question."
-                                                    : matchingStep === "options"
-                                                    ? " Now add all possible options that will be available for every question."
-                                                    : " Finally, assign the correct answer for each question from the global options pool."
-                                                }
-                                            </p>
+                                        <div className="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100 flex items-start gap-3">
+                                            <HelpCircle className="h-5 w-5 text-indigo-500 mt-0.5" />
+                                            <div className="text-xs text-indigo-800 leading-relaxed">
+                                                <p className="font-bold mb-1">How it works:</p>
+                                                <ul className="list-disc pl-4 space-y-1">
+                                                    <li>Items in <strong>Column A</strong> will stay in their static order.</li>
+                                                    <li>Items in <strong>Column B</strong> will be automatically shuffled when presented to the student.</li>
+                                                    <li>Students must match each prompt with its corresponding correct answer.</li>
+                                                </ul>
+                                            </div>
                                         </div>
                                     </div>
                                 )}
+
+
+
+
+
+
+
+
 
                                 {/* Essay */}
                                 {questionType === "essay" && (
@@ -1642,10 +1108,10 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
             </form>
 
             {/* Preview Dialog */}
-            <Dialog 
-                open={isPreviewDialogOpen} 
+            <Dialog
+                open={isPreviewDialogOpen}
                 onOpenChange={setIsPreviewDialogOpen}
-                key={`${questionType}-${matchingStep}-${matchingQuestions.length}-${globalOptions.length}-${correctAnswers.size}`}
+                key={`${questionType}-${matchingPairs.length}`}
             >
                 <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
                     <DialogHeader>
@@ -1657,7 +1123,7 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                             Review how your question will appear to students
                         </DialogDescription>
                     </DialogHeader>
-                    
+
                     <div className="space-y-6">
                         {/* Question Header */}
                         <div className="border-b pb-4">
@@ -1683,9 +1149,9 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                 <p className="text-base whitespace-pre-wrap">{questionText || "No question text provided"}</p>
                                 {imagePreview && (
                                     <div className="mt-3">
-                                        <img 
-                                            src={imagePreview} 
-                                            alt="Question image" 
+                                        <img
+                                            src={imagePreview}
+                                            alt="Question image"
                                             className="max-w-full h-auto rounded border"
                                         />
                                     </div>
@@ -1699,26 +1165,23 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                                 <h3 className="font-semibold text-lg">Answer Options:</h3>
                                 <div className="space-y-2">
                                     {options.filter(o => o.option_text && o.option_text.trim()).map((option, index) => (
-                                        <div 
-                                            key={option.id} 
-                                            className={`p-3 rounded-lg border flex items-center gap-3 ${
-                                                option.is_correct 
-                                                    ? 'bg-green-50 border-green-200' 
+                                        <div
+                                            key={option.id}
+                                            className={`p-3 rounded-lg border flex items-center gap-3 ${option.is_correct
+                                                    ? 'bg-green-50 border-green-200'
                                                     : 'bg-white border-slate-200'
-                                            }`}
+                                                }`}
                                         >
-                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
-                                                option.is_correct 
-                                                    ? 'bg-green-500 border-green-500' 
+                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${option.is_correct
+                                                    ? 'bg-green-500 border-green-500'
                                                     : 'border-slate-300'
-                                            }`}>
+                                                }`}>
                                                 {option.is_correct && (
                                                     <div className="w-2 h-2 rounded-full bg-white" />
                                                 )}
                                             </div>
-                                            <span className={`flex-1 ${
-                                                option.is_correct ? 'font-medium text-green-800' : 'text-slate-700'
-                                            }`}>
+                                            <span className={`flex-1 ${option.is_correct ? 'font-medium text-green-800' : 'text-slate-700'
+                                                }`}>
                                                 {String.fromCharCode(65 + index)}. {option.option_text || ""}
                                             </span>
                                             {option.is_correct && (
@@ -1752,143 +1215,56 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
                         )}
 
                         {/* Matching */}
+                        {/* Matching */}
                         {questionType === "matching" && (
                             <div className="space-y-4">
                                 <h3 className="font-semibold text-lg">Matching Questions Preview:</h3>
+                                <p className="text-sm text-slate-600 mb-3">
+                                    Match the items in Column A with the correct definition or partner in Column B:
+                                </p>
 
-                                        {/* Show side-by-side matching table */}
-                                        {matchingStep === "answers" && completedQuestions.length > 0 ? (
-                                            <div className="space-y-4">
-                                                <p className="text-sm text-slate-600 mb-3">
-                                                    Match the items in Column A with the correct definition or partner in Column B:
-                                                </p>
+                                {/* Matching Table */}
+                                <div className="overflow-x-auto rounded-lg border border-slate-200">
+                                    <table className="w-full border-collapse text-sm">
+                                        <thead>
+                                            <tr className="bg-slate-50 border-b border-slate-200">
+                                                <th className="px-4 py-2.5 text-left font-semibold text-slate-700 w-1/2">Column A (Premise)</th>
+                                                <th className="px-4 py-2.5 text-left font-semibold text-slate-700 w-1/2">Column B (Correct Match)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-200">
+                                            {matchingPairs.filter(p => p.left_item.trim() || p.right_item.trim()).map((pair, index) => (
+                                                <tr key={index} className="hover:bg-slate-50/50">
+                                                    <td className="px-4 py-3 align-top">
+                                                        <div className="flex gap-2">
+                                                            <span className="text-slate-400 font-medium">{index + 1}.</span>
+                                                            <span className="text-slate-700">{pair.left_item || <em className="text-slate-400">Empty</em>}</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-4 py-3 align-top">
+                                                        <div className="flex gap-2">
+                                                            <span className="text-slate-400 font-medium">{String.fromCharCode(65 + index)}.</span>
+                                                            <span className="text-indigo-700 font-medium">{pair.right_item || <em className="text-slate-400">Empty</em>}</span>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                            {matchingPairs.filter(p => p.left_item.trim() || p.right_item.trim()).length === 0 && (
+                                                <tr>
+                                                    <td colSpan={2} className="px-4 py-8 text-center text-slate-400 italic">
+                                                        No pairs added yet.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
 
-                                                {/* Matching Table - Two Column Format */}
-                                                <div className="overflow-x-auto">
-                                                    <table className="w-full border-collapse text-sm">
-                                                        <thead>
-                                                            <tr className="bg-slate-100">
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column A (Premises)</th>
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column B (Responses)</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) > 0 ? (
-                                                                Array.from({ length: Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) }).map((_, index) => {
-                                                                    const question = completedQuestions[index];
-                                                                    const option = globalOptions.filter(o => o.option_text.trim())[index];
-                                                                    const correctLetter = question ? correctAnswers.get(question.id) : null;
-                                                                    const isCorrect = option && correctLetter === option.letter;
-
-                                                                    return (
-                                                                        <tr key={index}>
-                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
-                                                                                {question ? (
-                                                                                    <div className="flex items-start gap-2">
-                                                                                        <span className="font-medium">{index + 1}.</span>
-                                                                                        <div className="flex-1">
-                                                                                            <span>{question.question_text}</span>
-                                                                                            {question.image_preview && (
-                                                                                                <img
-                                                                                                    src={question.image_preview}
-                                                                                                    alt={`Item ${index + 1}`}
-                                                                                                    className="mt-1 h-12 w-12 object-cover rounded border border-purple-200"
-                                                                                                />
-                                                                                            )}
-                                                                                        </div>
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    <div className="h-6"></div>
-                                                                                )}
-                                                                            </td>
-                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
-                                                                                {option ? (
-                                                                                    <div className={`p-1 rounded ${isCorrect ? "bg-green-100 border border-green-300 font-medium text-green-800" : "text-slate-700"}`}>
-                                                                                        {option.letter}. {option.option_text}
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    <div className="h-6"></div>
-                                                                                )}
-                                                                            </td>
-                                                                        </tr>
-                                                                    );
-                                                                })
-                                                            ) : (
-                                                                <tr>
-                                                                    <td colSpan={2} className="border border-slate-300 px-3 py-4 text-center text-slate-500">
-                                                                        No questions or options added yet
-                                                                    </td>
-                                                                </tr>
-                                                            )}
-                                                        </tbody>
-                                                    </table>
-                                                </div>
-
-                                                {/* Answer Key */}
-                                                <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                                                    <p className="text-sm font-semibold text-slate-700 mb-2">Answer Key:</p>
-                                                    <div className="flex flex-wrap gap-2 text-sm">
-                                                        {completedQuestions.map((question, qIndex) => {
-                                                            const correctLetter = correctAnswers.get(question.id);
-                                                            return (
-                                                                <span key={question.id} className="px-2 py-1 bg-blue-100 text-blue-800 rounded">
-                                                                    {qIndex + 1} → {correctLetter || "?"}
-                                                                </span>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        ) : matchingStep === "options" ? (
-                                    <div className="space-y-4">
-                                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                                            <p className="text-blue-800 text-sm font-medium mb-2">Step 2: Global Options Pool</p>
-                                            <div className="space-y-1">
-                                                {globalOptions.filter(o => o.option_text.trim()).map((option) => (
-                                                    <div key={option.id} className="text-sm text-blue-700">
-                                                        {option.letter}. {option.option_text}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-purple-800 text-sm font-medium mb-2">Questions Added:</p>
-                                            <div className="space-y-1">
-                                                {matchingQuestions.filter(q => q.question_text.trim()).map((question, qIndex) => (
-                                                    <div key={question.id} className="text-sm text-purple-700">
-                                                        {qIndex + 1}. {question.question_text}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <p className="text-sm text-slate-600 italic">
-                                            Proceed to Step 3 to assign correct answers and see the complete preview.
-                                        </p>
-                                    </div>
-                                ) : (
-                                    <div className="space-y-4">
-                                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-purple-800 text-sm font-medium mb-2">Step 1: Column A (Questions)</p>
-                                            <div className="space-y-1">
-                                                {matchingQuestions.filter(q => q.question_text.trim()).map((question, qIndex) => (
-                                                    <div key={question.id} className="text-sm text-purple-700">
-                                                        {qIndex + 1}. {question.question_text}
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                                            <p className="text-amber-800 text-sm">
-                                                <strong>Current Progress:</strong> Step 1 of 3 completed
-                                            </p>
-                                            <ul className="text-amber-700 text-sm mt-2 space-y-1">
-                                                <li>✓ Step 1: Add questions in Column A</li>
-                                                <li>⏳ Step 2: Create options in Column B</li>
-                                                <li>⏳ Step 3: Assign correct answers</li>
-                                            </ul>
-                                        </div>
-                                    </div>
-                                )}
+                                <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-lg">
+                                    <p className="text-xs text-indigo-700">
+                                        <strong>Teacher Preview:</strong> In the student view, Column B items will be shuffled.
+                                    </p>
+                                </div>
                             </div>
                         )}
 
@@ -1914,13 +1290,13 @@ export default function QuestionEditor({ examId: propExamId, inModal, onSuccess,
 
                         {/* Missing Fields Warning */}
                         {!topicName.trim() || !explanation.trim() || (
-                            questionType !== "essay" && 
+                            questionType !== "essay" &&
                             questionType !== "blank" &&
                             !options.some(o => o.is_correct && o.option_text && o.option_text.trim())
                         ) || (
-                            questionType === "blank" &&
-                            !options.some(o => o.option_text && o.option_text.trim())
-                        ) ? (
+                                questionType === "blank" &&
+                                !options.some(o => o.option_text && o.option_text.trim())
+                            ) ? (
                             <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                                 <p className="text-sm text-yellow-800">
                                     <strong>Note:</strong> Some required fields are missing. Complete all fields before saving.
