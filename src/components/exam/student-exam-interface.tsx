@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { SafeHTML } from "@/components/ui/safe-html";
+import { MatchingQuestion } from "@/components/questions/MatchingQuestion";
 import { 
   Clock, 
   ChevronRight, 
@@ -25,11 +26,15 @@ import { toast } from "sonner";
 interface Question {
   id: number;
   question_text: string;
-  question_type: "multiple_choice" | "essay" | "blank";
+  question_type: "multiple_choice" | "essay" | "blank" | "matching";
   options?: Array<{
     id: number;
     text: string;
   }>;
+  matching_data?: {
+    left_items: Array<{ id: number; text: string }>;
+    right_items: Array<{ id: number; text: string }>;
+  };
   correct_answer?: string;
   explanation?: string;
   difficulty: string;
@@ -42,7 +47,7 @@ interface StudentExamInterfaceProps {
   questions: Question[];
   examTitle: string;
   timeLimit: number; // in minutes
-  onSubmit: (answers: Record<number, string>) => void;
+  onSubmit: (answers: Record<number, string | { left_id: number; right_id: number }[]>) => void;
 }
 
 export function StudentExamInterface({ 
@@ -53,7 +58,7 @@ export function StudentExamInterface({
   onSubmit 
 }: StudentExamInterfaceProps) {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Record<number, string | { left_id: number; right_id: number }[]>>({});
   const [timeRemaining, setTimeRemaining] = useState(timeLimit * 60); // convert to seconds
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
@@ -91,6 +96,15 @@ export function StudentExamInterface({
 
   const handleAnswerChange = (questionId: number, answer: string) => {
     setAnswers(prev => ({ ...prev, [questionId]: answer }));
+  };
+
+  const handleMatchingAnswerChange = (questionId: number, matchingAnswers: { left_id: number; right_id: number }[]) => {
+    setAnswers(prev => ({ ...prev, [questionId]: matchingAnswers }));
+  };
+
+  const getAnswerString = (questionId: number) => {
+    const answer = answers[questionId];
+    return typeof answer === 'string' ? answer : '';
   };
 
   const handleNext = () => {
@@ -132,7 +146,7 @@ export function StudentExamInterface({
 
       const response = await aiService.explainQuestion({
         question: currentQuestion.question_text.replace(/<[^>]*>/g, ''),
-        answer: answers[currentQuestion.id] || '',
+        answer: getAnswerString(currentQuestion.id),
         options: currentQuestion.options,
         level: 'brief'
       }, context);
@@ -182,7 +196,8 @@ export function StudentExamInterface({
   };
 
   const renderQuestion = () => {
-    const currentAnswer = answers[currentQuestion.id] || '';
+    const currentAnswer = answers[currentQuestion.id];
+    const currentAnswerString = typeof currentAnswer === 'string' ? currentAnswer : '';
 
     switch (currentQuestion.question_type) {
       case "multiple_choice":
@@ -195,7 +210,7 @@ export function StudentExamInterface({
                   name={`question-${currentQuestion.id}`}
                   value={option.text.toString()}
                   id={`option-${option.id}`}
-                  checked={currentAnswer === option.text.toString()}
+                  checked={currentAnswerString === option.text.toString()}
                   onChange={(e: any) => handleAnswerChange(currentQuestion.id, e.target.value)}
                   className="w-4 h-4"
                 />
@@ -213,7 +228,7 @@ export function StudentExamInterface({
       case "essay":
         return (
           <Textarea
-            value={currentAnswer}
+            value={currentAnswerString}
             onChange={(e) => handleAnswerChange(currentQuestion.id, e.target.value)}
             placeholder="Write your answer here..."
             className="min-h-[120px]"
@@ -224,10 +239,32 @@ export function StudentExamInterface({
       case "blank":
         return (
           <Input
-            value={currentAnswer}
+            value={currentAnswerString}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleAnswerChange(currentQuestion.id, e.target.value)}
             placeholder="Type your answer..."
             disabled={isSubmitted}
+          />
+        );
+
+      case "matching":
+        if (!currentQuestion.matching_data) {
+          return <div className="text-red-500">Matching data not available</div>;
+        }
+        
+        const matchingAnswers = Array.isArray(currentAnswer) ? currentAnswer : [];
+        const currentMatchingAnswers = matchingAnswers.reduce((acc, answer) => {
+          acc[answer.left_id] = answer.right_id;
+          return acc;
+        }, {} as Record<number, number>);
+
+        return (
+          <MatchingQuestion
+            leftItems={currentQuestion.matching_data.left_items}
+            rightItems={currentQuestion.matching_data.right_items}
+            onSubmit={(newAnswers) => handleMatchingAnswerChange(currentQuestion.id, newAnswers)}
+            disabled={isSubmitted}
+            showResetButton={false}
+            showShuffleButton={false}
           />
         );
 

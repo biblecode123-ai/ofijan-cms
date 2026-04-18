@@ -25,7 +25,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle } from "lucide-react";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -114,6 +114,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
     // Sequential workflow state for matching questions
     const [matchingStep, setMatchingStep] = useState<"questions" | "options" | "answers">("questions");
+    
+    // NEW: Choose between backend format (single question) or frontend format (multiple questions)
+    const [matchingFormat, setMatchingFormat] = useState<"backend_pairs" | "frontend_individual">("frontend_individual");
     const [completedQuestions, setCompletedQuestions] = useState<Array<{
         id: number;
         question_text: string;
@@ -682,6 +685,233 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         setInstruction(getInstructionDefault(questionType));
     };
 
+    // NEW: Handler functions for matching question formats
+    const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false) => {
+        // BACKEND FORMAT: Create single question with matching_pairs
+        let resolvedTopicId = 0;
+        try {
+            const existingTopics = await topicApi.getAll();
+            const existingTopic = Array.isArray(existingTopics)
+                ? existingTopics.find((t: any) => 
+                    t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                    t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
+                )
+                : null;
+            if (existingTopic) {
+                resolvedTopicId = existingTopic.id;
+            } else {
+                const categoryId = exam?.category_id || 0;
+                const newTopic = await topicApi.create({
+                    topic_name: finalTopicName,
+                    category_id: categoryId,
+                    difficulty_level: "intermediate",
+                    is_active: true
+                });
+                resolvedTopicId = newTopic.id;
+                console.log("Created new topic for backend matching:", newTopic);
+            }
+        } catch (topicErr) {
+            console.error("Topic resolution failed for backend matching:", topicErr);
+            toast.error("Failed to resolve topic for matching question. Please check topic name and try again.");
+            setSaving(false);
+            return;
+        }
+        
+        if (!resolvedTopicId || resolvedTopicId === 0) {
+            toast.error("Topic ID is required for matching questions. Please enter a valid topic name.");
+            setSaving(false);
+            return;
+        }
+
+        // Create matching pairs from current data
+        const matchingPairs = completedQuestions.map(q => {
+            const correctLetter = correctAnswers.get(q.id);
+            const correctOption = globalOptions.find(o => o.letter === correctLetter);
+            return {
+                left_item: q.question_text,
+                right_item: correctOption?.option_text || ""
+            };
+        }).filter(pair => pair.left_item && pair.right_item);
+
+        if (matchingPairs.length === 0) {
+            toast.error("Please complete at least one matching pair before submitting.");
+            setSaving(false);
+            return;
+        }
+
+        // Create single question with matching_pairs
+        const questionData: any = {
+            question_text: "Match the following items with their correct answers",
+            instruction: instruction || "Match each item in Column A with the correct corresponding item from Column B.",
+            question_type: "matching",
+            exam_id: examId,
+            topic_id: resolvedTopicId,
+            created_by: user?.id,
+            points: points || matchingPairs.length,
+            explanation: explanation || "Match each item correctly.",
+            approved: true,
+            matching_pairs: matchingPairs
+        };
+
+        try {
+            let savedQuestion;
+            if (isEditMode && questionId) {
+                savedQuestion = await questionApi.update(questionId, questionData);
+            } else {
+                const userRole = user?.role;
+                if (userRole === 'admin' || userRole === 'encoder') {
+                    const result = await adminApi.addQuestionsToExam(examId, {
+                        questions: [{ ...questionData }]
+                    });
+                    savedQuestion = Array.isArray(result) ? result[0] : result;
+                } else {
+                    const result = await teacherApi.addQuestionsToExam(examId, {
+                        questions: [{ ...questionData }]
+                    });
+                    savedQuestion = Array.isArray(result) ? result[0] : result;
+                }
+            }
+
+            toast.success(`Successfully created matching question with ${matchingPairs.length} pairs!`);
+            
+            if (addAnother) {
+                resetFormFields();
+                if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
+                if (onSuccess) onSuccess();
+            } else {
+                if (onSuccess) {
+                    onSuccess();
+                } else if (typeof window !== 'undefined' && examId) {
+                    const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
+                    const isAdmin = pathParts.includes('admin');
+                    const baseUrl = isAdmin ? '/admin' : '/teacher';
+                    router.push(`${baseUrl}/exams/${examId}/questions`);
+                    router.refresh();
+                }
+            }
+        } catch (error: any) {
+            console.error('Error creating backend matching question:', error);
+            toast.error(error.message || 'Failed to create matching question. Please try again.');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false) => {
+        // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
+        let resolvedTopicId = 0;
+        try {
+            const existingTopics = await topicApi.getAll();
+            const existingTopic = Array.isArray(existingTopics)
+                ? existingTopics.find((t: any) => 
+                    t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                    t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
+                )
+                : null;
+            if (existingTopic) {
+                resolvedTopicId = existingTopic.id;
+            } else {
+                const categoryId = exam?.category_id || 0;
+                const newTopic = await topicApi.create({
+                    topic_name: finalTopicName,
+                    category_id: categoryId,
+                    difficulty_level: "intermediate",
+                    is_active: true
+                });
+                resolvedTopicId = newTopic.id;
+                console.log("Created new topic for frontend matching:", newTopic);
+            }
+        } catch (topicErr) {
+            console.error("Topic resolution failed for frontend matching:", topicErr);
+            toast.error("Failed to resolve topic for matching questions. Please check topic name and try again.");
+            setSaving(false);
+            return;
+        }
+        
+        if (!resolvedTopicId || resolvedTopicId === 0) {
+            toast.error("Topic ID is required for matching questions. Please enter a valid topic name.");
+            setSaving(false);
+            return;
+        }
+
+        // Create multiple questions from Column A items using new bulk endpoint
+        const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
+        
+        // Prepare questions array for bulk creation
+        const questionsPayload = [];
+        
+        for (const matchingQuestion of completedQuestions) {
+            if (!matchingQuestion.question_text.trim()) continue;
+            
+            let questionData: any = {
+                question_text: matchingQuestion.question_text,
+                instruction: instruction || undefined,
+                question_type: "multiple_choice",
+                exam_id: examId,
+                topic_id: resolvedTopicId,
+                created_by: user?.id,
+                points: points || 1,
+                explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
+                approved: true,
+            };
+
+            if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
+                questionData.question_image = matchingQuestion.image_preview;
+            }
+            
+            // Add options to the question data
+            if (validGlobalOptions.length > 0) {
+                questionData.options = validGlobalOptions.map(o => ({
+                    option_text: o.option_text,
+                    is_correct: correctAnswers.get(matchingQuestion.id) === o.letter
+                }));
+            }
+            
+            questionsPayload.push(questionData);
+        }
+
+        // Use the new bulk creation endpoint
+        let savedQuestions;
+        if (isEditMode && questionId) {
+            // For edit mode, update the single question as before
+            savedQuestions = [await questionApi.update(questionId, questionsPayload[0])];
+        } else {
+            // For create mode, use the new bulk endpoint
+            const result = await questionApi.createMultiple({ questions: questionsPayload });
+            savedQuestions = result.data?.questions || [];
+        }
+        
+        if (!savedQuestions || savedQuestions.length === 0) {
+            throw new Error("Failed to create matching questions");
+        }
+
+        const createdQuestions = savedQuestions.map((q: any) => q.id);
+
+        toast.success(`Successfully created ${createdQuestions.length} matching questions!`);
+        
+        if (addAnother) {
+            resetFormFields();
+            if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            if (onSuccess) onSuccess();
+        } else {
+            if (onSuccess) {
+                onSuccess();
+            } else if (typeof window !== 'undefined' && examId) {
+                const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
+                const isAdmin = pathParts.includes('admin');
+                const baseUrl = isAdmin ? '/admin' : '/teacher';
+                router.push(`${baseUrl}/exams/${examId}/questions`);
+                router.refresh();
+            }
+        }
+        
+        setSaving(false);
+    };
+
     const handleSubmit = async (e: React.FormEvent, addAnother: boolean = false) => {
         e.preventDefault();
         if (!validateForm()) return;
@@ -694,7 +924,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             setSaving(true);
 
             if (questionType === "matching") {
-                // MATCHING QUESTION HANDLING - Create multiple questions from Column A items
+                // MATCHING QUESTION HANDLING - Support both formats
                 const finalTopicName = topicName.trim();
                 
                 if (!finalTopicName) {
@@ -703,124 +933,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     return;
                 }
                 
-                // Handle topic lookup/create for matching questions
-                let resolvedTopicId = 0;
-                try {
-                    const existingTopics = await topicApi.getAll();
-                    const existingTopic = Array.isArray(existingTopics)
-                        ? existingTopics.find((t: any) => 
-                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                            t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                        )
-                        : null;
-                    if (existingTopic) {
-                        resolvedTopicId = existingTopic.id;
-                    } else {
-                        const categoryId = exam?.category_id || 0;
-                        const newTopic = await topicApi.create({
-                            topic_name: finalTopicName,
-                            category_id: categoryId,
-                            difficulty_level: "intermediate",
-                            is_active: true
-                        });
-                        resolvedTopicId = newTopic.id;
-                    }
-                } catch (topicErr) {
-                    console.warn("Could not create topic:", topicErr);
-                    resolvedTopicId = 0;
+                // Handle format choice
+                if (matchingFormat === "backend_pairs") {
+                    // BACKEND FORMAT: Create single question with matching_pairs
+                    await handleBackendMatchingFormat(finalTopicName, addAnother);
+                    return;
                 }
                 
-                // For matching questions, create multiple questions from Column A items
-                // Each Column A item becomes a separate question with global options
-                const createdQuestions = [];
-                const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
-                
-                for (const matchingQuestion of matchingQuestions) {
-                    if (!matchingQuestion.question_text.trim()) continue; // Skip empty questions
-                    
-                    // Create a separate question for each Column A item
-                    let questionData: any = {
-                        question_text: matchingQuestion.question_text,
-                        instruction: instruction || undefined,
-                        question_type: "multiple_choice", // Store as multiple choice for compatibility
-                        exam_id: examId, // CRITICAL: Backend requires exam_id
-                        topic_name: matchingQuestion.topic_name?.trim() || finalTopicName,
-                        created_by: user.id,
-                        points: points || 1,
-                        explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
-                        approved: true,
-                    };
-                    
-                    // Only include topic_id if we have a valid one
-                    if (resolvedTopicId && resolvedTopicId > 0) {
-                        questionData.topic_id = resolvedTopicId;
-                    }
-
-                    // Use compressed image from preview (already base64)
-                    if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
-                        questionData.question_image = matchingQuestion.image_preview;
-                    }
-                    
-let savedQuestion;
-                if (isEditMode && questionId) {
-                    savedQuestion = await questionApi.update(questionId, questionData);
-                } else {
-                    // Use role-based API for creating questions
-                    const userRole = user?.role;
-                    const examQuestionData = { questions: [{ ...questionData }] };
-                    
-                    if (userRole === 'admin' || userRole === 'encoder') {
-                        const result = await encoderApi.addQuestionsToExam(examId, examQuestionData);
-                        savedQuestion = Array.isArray(result) ? result[0] : result;
-                    } else {
-                        const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
-                        savedQuestion = Array.isArray(result) ? result[0] : result;
-                    }
-                }
-                    if (!savedQuestion || !savedQuestion.id) {
-                        throw new Error("Failed to create matching question");
-                    }
-                    
-                    // Create options for this specific question using global options pool
-                    if (validGlobalOptions.length > 0) {
-                        const optionsPayload = validGlobalOptions.map(o => ({
-                            question_id: savedQuestion.id,
-                            option_text: o.option_text,
-                            is_correct: correctAnswers.get(matchingQuestion.id) === o.letter
-                        }));
-                        
-                        // Use individual creates instead of bulk (bulk endpoint returns 405)
-                        for (const opt of optionsPayload) {
-                            await questionOptionApi.create(opt as Partial<QuestionOption>);
-                        }
-                    }
-                    
-                    createdQuestions.push(savedQuestion.id);
-                }
-                
-                // Backend handles linking questions to exam in store method
-
-                const questionCount = matchingQuestions.filter(q => q.question_text.trim()).length;
-                toast.success(`Successfully created ${questionCount} matching questions and linked them to the exam!`);
-
-                if (addAnother) {
-                    resetFormFields();
-                    if (typeof window !== 'undefined') {
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }
-                    if (onSuccess) onSuccess();
-                } else {
-                    if (onSuccess) {
-                        onSuccess();
-                    } else if (typeof window !== 'undefined' && examId) {
-                        const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
-                        const isAdmin = pathParts.includes('admin');
-                        const baseUrl = isAdmin ? '/admin' : '/teacher';
-                        router.push(`${baseUrl}/exams/${examId}/questions`);
-                        router.refresh();
-                    }
-                }
-                
+                // FRONTEND FORMAT: Create multiple questions (original logic)
+                await handleFrontendMatchingFormat(finalTopicName, addAnother);
+                return;
             } else {
                 // NON-MATCHING QUESTION HANDLING - Single question creation
                 const finalTopicName = topicName.trim();
@@ -831,7 +953,7 @@ let savedQuestion;
                     return;
                 }
                 
-                // Handle topic lookup/create
+                // Handle topic resolution - CRITICAL: Backend requires valid topic_id
                 let resolvedTopicId = 0;
                 try {
                     const existingTopics = await topicApi.getAll();
@@ -844,7 +966,7 @@ let savedQuestion;
                     if (existingTopic) {
                         resolvedTopicId = existingTopic.id;
                     } else {
-                        // Get category_id from exam if available
+                        // Create new topic first before creating question
                         const categoryId = exam?.category_id || 0;
                         const newTopic = await topicApi.create({
                             topic_name: finalTopicName,
@@ -853,11 +975,20 @@ let savedQuestion;
                             is_active: true
                         });
                         resolvedTopicId = newTopic.id;
+                        console.log("Created new topic:", newTopic);
                     }
                 } catch (topicErr) {
-                    console.warn("Could not create/find topic:", topicErr);
-                    // Allow saving without topic - set to 0
-                    resolvedTopicId = 0;
+                    console.error("Topic resolution failed:", topicErr);
+                    toast.error("Failed to resolve topic. Please check topic name and try again.");
+                    setSaving(false);
+                    return;
+                }
+                
+                // CRITICAL: Backend requires topic_id to exist
+                if (!resolvedTopicId || resolvedTopicId === 0) {
+                    toast.error("Topic ID is required. Please enter a valid topic name.");
+                    setSaving(false);
+                    return;
                 }
                 
                 // 1. Create/Update Question
@@ -866,24 +997,19 @@ let savedQuestion;
                     instruction: instruction || undefined,
                     question_type: questionType,
                     exam_id: examId,
-                    topic_name: finalTopicName,
+                    topic_id: resolvedTopicId,  // CRITICAL: Backend requires this
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
                     approved: true,
                 };
-                
-                // Only include topic_id if we have a valid one
-                if (resolvedTopicId && resolvedTopicId > 0) {
-                    questionData.topic_id = resolvedTopicId;
-                }
 
                 // Use compressed image from preview (already base64)
                 if (imagePreview && imagePreview.startsWith('data:image')) {
                     questionData.question_image = imagePreview;
                 }
 
-let savedQuestion;
+                let savedQuestion;
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
@@ -944,34 +1070,35 @@ let savedQuestion;
                     const optionsPayload = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: savedQuestionId,
                             option_text: o.option_text,
                             is_correct: o.is_correct
                         }));
 
                     if (optionsPayload.length > 0) {
                         for (const opt of optionsPayload) {
-                            await questionOptionApi.create(opt as Partial<QuestionOption>);
+                            await questionOptionApi.create({
+                                ...opt,
+                                question_id: savedQuestionId
+                            } as Partial<QuestionOption>);
                         }
                     }
                 } else if (questionType === "blank") {
                     const blankOptions = options
                         .filter((o) => o.option_text && o.option_text.trim())
                         .map((o) => ({
-                            question_id: savedQuestionId,
                             option_text: o.option_text,
                             is_correct: true
                         }));
 
                     if (blankOptions.length > 0) {
                         for (const opt of blankOptions) {
-                            await questionOptionApi.create(opt as Partial<QuestionOption>);
+                            await questionOptionApi.create({
+                                ...opt,
+                                question_id: savedQuestionId
+                            } as Partial<QuestionOption>);
                         }
                     }
                 }
-
-                // 3. Link Question to Exam (Backend now handles this in store)
-                // await examQuestionApi.batchAddQuestions(examId, [savedQuestionId]);
 
                 toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");
                 
@@ -981,27 +1108,28 @@ let savedQuestion;
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                     }
                     if (onSuccess) onSuccess();
-                } else if (typeof window !== 'undefined' && examId) {
-                    const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
-                    const isAdmin = pathParts.includes('admin');
-                    const baseUrl = isAdmin ? '/admin' : '/teacher';
-                    router.push(`${baseUrl}/exams/${examId}/questions`);
-                    router.refresh();
+                } else {
+                    if (onSuccess) {
+                        onSuccess();
+                    } else if (typeof window !== 'undefined' && examId) {
+                        const pathParts = typeof window !== 'undefined' ? window.location.pathname.split('/') : [];
+                        const isAdmin = pathParts.includes('admin');
+                        const baseUrl = isAdmin ? '/admin' : '/teacher';
+                        router.push(`${baseUrl}/exams/${examId}/questions`);
+                        router.refresh();
+                    }
                 }
             }
-        } catch (err: any) {
-            console.error(isEditMode ? "Failed to update exam question:" : "Failed to create exam question:", err);
-            // Sanitize error message to prevent binary/base64 data from being displayed
-            const sanitizeMessage = (msg: string): string => {
-                if (!msg) return isEditMode ? "Failed to update question" : "Failed to create question";
-                // Remove base64-like strings and binary data
-                return msg
-                    .replace(/[A-Za-z0-9+/]{50,}[A-Za-z0-9+/=]*/g, '[DATA]')
+
+        } catch (error: any) {
+            console.error('Error saving question:', error);
+            const sanitizeMessage = (message: string) => {
+                return message
                     .replace(/[a-f0-9]{40,}/gi, '[DATA]')
                     .replace(/0x[0-9a-f]+/gi, '[BIN]')
                     .slice(0, 200);
             };
-            const safeMessage = sanitizeMessage(err.message);
+            const safeMessage = sanitizeMessage(error.message);
             toast.error(safeMessage || (isEditMode ? "Failed to update question" : "Failed to create question"));
         } finally {
             setSaving(false);
@@ -1030,9 +1158,9 @@ let savedQuestion;
                                 <h2 className="text-lg font-bold text-slate-900">{exam.exam_title}</h2>
                                 <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
                                     <span>Category: {exam.category?.name || "N/A"}</span>
-                                    <span className="hidden md:inline">•</span>
+                                    <span className="hidden md:inline">â¢</span>
                                     <span>Duration: {exam.total_time}min</span>
-                                    <span className="hidden md:inline">•</span>
+                                    <span className="hidden md:inline">â¢</span>
                                     <span>Status: {exam.is_active ? "Active" : "Inactive"}</span>
                                 </div>
                             </div>
@@ -1213,6 +1341,48 @@ let savedQuestion;
                                                     <Plus className="h-3 w-3 mr-1" /> Add Question
                                                 </Button>
                                             )}
+                                        </div>
+
+                                        {/* NEW: Format Choice */}
+                                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                            <Label className="text-sm font-semibold text-blue-800 mb-2 block">
+                                                Question Format (Choose One):
+                                            </Label>
+                                            <div className="flex items-center gap-4">
+                                                <label className="flex items-center gap-2 cursor-pointer">
+                                                    <input
+                                                        type="radio"
+                                                        name="matchingFormat"
+                                                        value="frontend_individual"
+                                                        checked={matchingFormat === "frontend_individual"}
+                                                        onChange={(e) => setMatchingFormat(e.target.value as any)}
+                                                        className="text-blue-600"
+                                                    />
+                                                    <span className="text-sm">
+                                                        <strong>Individual Questions</strong> (Original - creates separate questions)
+                                                    </span>
+                                                </label>
+                                                <label className="flex items-center gap-2 cursor-pointer">
+                                                    <input
+                                                        type="radio"
+                                                        name="matchingFormat"
+                                                        value="backend_pairs"
+                                                        checked={matchingFormat === "backend_pairs"}
+                                                        onChange={(e) => setMatchingFormat(e.target.value as any)}
+                                                        className="text-blue-600"
+                                                    />
+                                                    <span className="text-sm">
+                                                        <strong>Matching Pairs</strong> (Backend format - single question)
+                                                    </span>
+                                                </label>
+                                            </div>
+                                            <div className="mt-2 text-xs text-blue-700">
+                                                {matchingFormat === "frontend_individual" ? (
+                                                    <p>Creates separate multiple-choice questions for maximum flexibility and reusability.</p>
+                                                ) : (
+                                                    <p>Creates one matching question with pairs for traditional matching interface.</p>
+                                                )}
+                                            </div>
                                         </div>
 
                                         {/* Step Indicator */}
@@ -1465,90 +1635,124 @@ let savedQuestion;
                                         {matchingStep === "answers" && (
                                             <>
                                                 <p className="text-xs text-slate-500 mb-2">
-                                                    Match each Column A item with the correct answer from Column B.
+                                                    Match each Column A item with the correct answer from Column B. Each option can only be used once.
                                                 </p>
 
-                                                <div className="space-y-6">
-                                                    {completedQuestions.map((question, qIndex) => (
-                                                        <div key={question.id} className="p-4 bg-green-50/30 rounded-lg border border-green-200">
-                                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                                                {/* Column A */}
-                                                                <div className="space-y-3">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <div className="w-6 h-6 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                            {qIndex + 1}
-                                                                        </div>
-                                                                        <h4 className="text-sm font-medium text-purple-700">Column A</h4>
-                                                                    </div>
-                                                                    <div className="p-3 bg-purple-50 rounded-lg border border-purple-200">
-                                                                        <div className="space-y-2">
-                                                                            <div className="text-sm font-medium text-purple-800">
-                                                                                {qIndex + 1}. {question.question_text}
-                                                                            </div>
-                                                                            {question.image_preview && (
-                                                                                <div className="mt-2">
-                                                                                    <img 
-                                                                                        src={question.image_preview} 
-                                                                                        alt={`Column A item ${qIndex + 1}`}
-                                                                                        className="h-16 w-16 object-cover rounded border border-purple-200"
-                                                                                    />
-                                                                                </div>
-                                                                            )}
-                                                                            {question.explanation && (
-                                                                                <div className="mt-2 p-2 bg-purple-100 rounded border border-purple-200">
-                                                                                    <div className="text-xs text-purple-700">
-                                                                                        <strong>Explanation:</strong> {question.explanation}
-                                                                                    </div>
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Column B */}
-                                                                <div className="space-y-3">
-                                                                    <div className="flex items-center gap-2">
-                                                                        <div className="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                            B
-                                                                        </div>
-                                                                        <h4 className="text-sm font-medium text-blue-700">Column B</h4>
-                                                                    </div>
-                                                                    <div className="space-y-2">
-                                                                        {globalOptions.map((option, oIndex) => (
-                                                                            <button
-                                                                                key={option.id}
-                                                                                type="button"
-                                                                                onClick={() => setCorrectAnswer(question.id, option.letter)}
-                                                                                className={`flex items-center gap-3 p-2 rounded-lg border-2 transition-colors text-left w-full ${
-                                                                                    correctAnswers.get(question.id) === option.letter
-                                                                                        ? "bg-emerald-50 border-emerald-500"
-                                                                                        : "bg-white border-slate-200 hover:border-blue-300"
-                                                                                }`}
-                                                                            >
-                                                                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                                                                                    correctAnswers.get(question.id) === option.letter
-                                                                                        ? "bg-emerald-500 border-emerald-500"
-                                                                                        : "border-slate-300"
-                                                                                }`}>
-                                                                                    {correctAnswers.get(question.id) === option.letter && (
-                                                                                        <div className="w-2 h-2 rounded-full bg-white"></div>
-                                                                                    )}
-                                                                                </div>
+                                                {/* Two-Column Matching Interface */}
+                                                <div className="border rounded-lg overflow-hidden">
+                                                    <div className="grid grid-cols-2 divide-x">
+                                                        {/* Column A - Questions */}
+                                                        <div className="bg-gray-50 p-4">
+                                                            <h4 className="font-semibold text-sm text-gray-700 mb-3">Questions</h4>
+                                                            <div className="space-y-2">
+                                                                {completedQuestions.map((question, qIndex) => {
+                                                                    const selectedLetter = correctAnswers.get(question.id);
+                                                                    const selectedOption = globalOptions.find(opt => opt.letter === selectedLetter);
+                                                                    
+                                                                    return (
+                                                                        <div
+                                                                            key={question.id}
+                                                                            className={`p-3 border rounded-lg transition-colors ${
+                                                                                selectedLetter ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'
+                                                                            }`}
+                                                                        >
+                                                                            <div className="flex items-start gap-2">
+                                                                                <span className="font-medium text-sm">{qIndex + 1}.</span>
                                                                                 <div className="flex-1">
-                                                                                    <div className="font-medium text-sm">
-                                                                                        {option.letter}. {option.option_text || `Option ${option.letter}`}
-                                                                                    </div>
-                                                                                    {correctAnswers.get(question.id) === option.letter && (
-                                                                                        <div className="text-xs text-emerald-600 font-medium">Correct Answer</div>
+                                                                                    <p className="text-sm">{question.question_text}</p>
+                                                                                    {selectedOption && (
+                                                                                        <div className="mt-2 flex items-center gap-1 text-green-700">
+                                                                                            <CheckCircle2 className="h-3 w-3" />
+                                                                                            <span className="text-xs font-medium">{selectedOption.letter}. {selectedOption.option_text}</span>
+                                                                                        </div>
                                                                                     )}
                                                                                 </div>
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-                                                                </div>
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
                                                             </div>
                                                         </div>
-                                                    ))}
+
+                                                        {/* Column B - Options */}
+                                                        <div className="bg-white p-4">
+                                                            <h4 className="font-semibold text-sm text-gray-700 mb-3">Options</h4>
+                                                            <div className="space-y-2">
+                                                                {globalOptions.map((option) => {
+                                                                    const isUsed = Array.from(correctAnswers.values()).includes(option.letter);
+                                                                    const questionId = Array.from(correctAnswers.entries()).find(([_, letter]) => letter === option.letter)?.[0];
+                                                                    const questionIndex = questionId ? completedQuestions.findIndex(q => q.id === questionId) : -1;
+                                                                    
+                                                                    return (
+                                                                        <div
+                                                                            key={option.id}
+                                                                            className={`p-3 border rounded-lg transition-colors ${
+                                                                                isUsed ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200'
+                                                                            }`}
+                                                                        >
+                                                                            <div className="flex items-center gap-3">
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        if (isUsed && questionId) {
+                                                                                            // Clear selection
+                                                                                            const newAnswers = new Map(correctAnswers);
+                                                                                            newAnswers.delete(questionId);
+                                                                                            setCorrectAnswers(newAnswers);
+                                                                                        } else if (!isUsed) {
+                                                                                            // Find first unanswered question
+                                                                                            const unansweredQuestion = completedQuestions.find(q => !correctAnswers.has(q.id));
+                                                                                            if (unansweredQuestion) {
+                                                                                                setCorrectAnswer(unansweredQuestion.id, option.letter);
+                                                                                            }
+                                                                                        }
+                                                                                    }}
+                                                                                    disabled={isUsed && !questionId}
+                                                                                    className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                                                                                        isUsed 
+                                                                                            ? 'bg-blue-500 border-blue-500' 
+                                                                                            : 'border-gray-300 hover:border-blue-400'
+                                                                                    }`}
+                                                                                >
+                                                                                    {isUsed && (
+                                                                                        <div className="w-2 h-2 rounded-full bg-white"></div>
+                                                                                    )}
+                                                                                </button>
+                                                                                <label className={`text-sm cursor-pointer flex-1 ${
+                                                                                    isUsed ? 'text-blue-700 font-medium' : 'text-gray-700'
+                                                                                }`}>
+                                                                                    {option.letter}. {option.option_text || `Option ${option.letter}`}
+                                                                                </label>
+                                                                                {isUsed && questionIndex >= 0 && (
+                                                                                    <Badge variant="secondary" className="text-xs">
+                                                                                        Q{questionIndex + 1}
+                                                                                    </Badge>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* Progress Indicator */}
+                                                <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                                                    <div className="flex items-center justify-between mb-2">
+                                                        <span className="text-sm text-blue-800">
+                                                            Progress: {correctAnswers.size} / {completedQuestions.length} questions matched
+                                                        </span>
+                                                        <Badge variant={correctAnswers.size === completedQuestions.length ? "default" : "secondary"}>
+                                                            {correctAnswers.size === completedQuestions.length ? "Complete" : "In Progress"}
+                                                        </Badge>
+                                                    </div>
+                                                    <div className="w-full bg-blue-200 rounded-full h-2">
+                                                        <div
+                                                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                                                            style={{ width: `${(correctAnswers.size / completedQuestions.length) * 100}%` }}
+                                                        />
+                                                    </div>
                                                 </div>
 
                                                 <div className="flex justify-between mt-6">
@@ -1560,6 +1764,31 @@ let savedQuestion;
                                                     >
                                                         ← Back to Column B
                                                     </Button>
+                                                    <div className="flex items-center gap-2">
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => {
+                                                                const shuffled = [...globalOptions].sort(() => Math.random() - 0.5);
+                                                                setGlobalOptions(shuffled);
+                                                            }}
+                                                            className="border-purple-200 text-purple-700 hover:bg-purple-50"
+                                                        >
+                                                            <Shuffle className="h-4 w-4 mr-2" />
+                                                            Shuffle Options
+                                                        </Button>
+                                                        <Button
+                                                            type="button"
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => setCorrectAnswers(new Map())}
+                                                            className="border-orange-200 text-orange-700 hover:bg-orange-50"
+                                                        >
+                                                            <RotateCcw className="h-4 w-4 mr-2" />
+                                                            Clear All
+                                                        </Button>
+                                                    </div>
                                                 </div>
                                             </>
                                         )}
@@ -1881,90 +2110,111 @@ let savedQuestion;
                             <div className="space-y-4">
                                 <h3 className="font-semibold text-lg">Matching Questions Preview:</h3>
 
-                                        {/* Show side-by-side matching table */}
-                                        {matchingStep === "answers" && completedQuestions.length > 0 ? (
-                                            <div className="space-y-4">
-                                                <p className="text-sm text-slate-600 mb-3">
-                                                    Match the items in Column A with the correct definition or partner in Column B:
-                                                </p>
+                                {/* Show side-by-side matching interface */}
+                                {matchingStep === "answers" && completedQuestions.length > 0 ? (
+                                    <div className="space-y-4">
+                                        <p className="text-sm text-slate-600 mb-3">
+                                            Match each item in Column A with the correct corresponding item from Column B:
+                                        </p>
 
-                                                {/* Matching Table - Two Column Format */}
-                                                <div className="overflow-x-auto">
-                                                    <table className="w-full border-collapse text-sm">
-                                                        <thead>
-                                                            <tr className="bg-slate-100">
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column A (Premises)</th>
-                                                                <th className="border border-slate-300 px-3 py-2 text-left font-semibold text-slate-700 w-1/2">Column B (Responses)</th>
-                                                            </tr>
-                                                        </thead>
-                                                        <tbody>
-                                                            {Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) > 0 ? (
-                                                                Array.from({ length: Math.max(completedQuestions.length, globalOptions.filter(o => o.option_text.trim()).length) }).map((_, index) => {
-                                                                    const question = completedQuestions[index];
-                                                                    const option = globalOptions.filter(o => o.option_text.trim())[index];
-                                                                    const correctLetter = question ? correctAnswers.get(question.id) : null;
-                                                                    const isCorrect = option && correctLetter === option.letter;
-
-                                                                    return (
-                                                                        <tr key={index}>
-                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
-                                                                                {question ? (
-                                                                                    <div className="flex items-start gap-2">
-                                                                                        <span className="font-medium">{index + 1}.</span>
-                                                                                        <div className="flex-1">
-                                                                                            <span>{question.question_text}</span>
-                                                                                            {question.image_preview && (
-                                                                                                <img
-                                                                                                    src={question.image_preview}
-                                                                                                    alt={`Item ${index + 1}`}
-                                                                                                    className="mt-1 h-12 w-12 object-cover rounded border border-purple-200"
-                                                                                                />
-                                                                                            )}
-                                                                                        </div>
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    <div className="h-6"></div>
-                                                                                )}
-                                                                            </td>
-                                                                            <td className="border border-slate-300 px-3 py-2 align-top">
-                                                                                {option ? (
-                                                                                    <div className={`p-1 rounded ${isCorrect ? "bg-green-100 border border-green-300 font-medium text-green-800" : "text-slate-700"}`}>
-                                                                                        {option.letter}. {option.option_text}
-                                                                                    </div>
-                                                                                ) : (
-                                                                                    <div className="h-6"></div>
-                                                                                )}
-                                                                            </td>
-                                                                        </tr>
-                                                                    );
-                                                                })
-                                                            ) : (
-                                                                <tr>
-                                                                    <td colSpan={2} className="border border-slate-300 px-3 py-4 text-center text-slate-500">
-                                                                        No questions or options added yet
-                                                                    </td>
-                                                                </tr>
-                                                            )}
-                                                        </tbody>
-                                                    </table>
+                                        {/* Two-Column Matching Interface Preview */}
+                                        <div className="border rounded-lg overflow-hidden">
+                                            <div className="grid grid-cols-2 divide-x">
+                                                {/* Column A - Questions */}
+                                                <div className="bg-gray-50 p-4">
+                                                    <h4 className="font-semibold text-sm text-gray-700 mb-3">Questions</h4>
+                                                    <div className="space-y-2">
+                                                        {completedQuestions.map((question, qIndex) => {
+                                                            const selectedLetter = correctAnswers.get(question.id);
+                                                            const selectedOption = globalOptions.find(opt => opt.letter === selectedLetter);
+                                                            
+                                                            return (
+                                                                <div
+                                                                    key={question.id}
+                                                                    className={`p-3 border rounded-lg transition-colors ${
+                                                                        selectedLetter ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-start gap-2">
+                                                                        <span className="font-medium text-sm">{qIndex + 1}.</span>
+                                                                        <div className="flex-1">
+                                                                            <p className="text-sm">{question.question_text}</p>
+                                                                            {selectedOption && (
+                                                                                <div className="mt-2 flex items-center gap-1 text-green-700">
+                                                                                    <CheckCircle2 className="h-3 w-3" />
+                                                                                    <span className="text-xs font-medium">{selectedOption.letter}. {selectedOption.option_text}</span>
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
                                                 </div>
 
-                                                {/* Answer Key */}
-                                                <div className="mt-4 p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                                                    <p className="text-sm font-semibold text-slate-700 mb-2">Answer Key:</p>
-                                                    <div className="flex flex-wrap gap-2 text-sm">
-                                                        {completedQuestions.map((question, qIndex) => {
-                                                            const correctLetter = correctAnswers.get(question.id);
+                                                {/* Column B - Options */}
+                                                <div className="bg-white p-4">
+                                                    <h4 className="font-semibold text-sm text-gray-700 mb-3">Options</h4>
+                                                    <div className="space-y-2">
+                                                        {globalOptions.map((option) => {
+                                                            const isUsed = Array.from(correctAnswers.values()).includes(option.letter);
+                                                            const questionId = Array.from(correctAnswers.entries()).find(([_, letter]) => letter === option.letter)?.[0];
+                                                            const questionIndex = questionId ? completedQuestions.findIndex(q => q.id === questionId) : -1;
+                                                            
                                                             return (
-                                                                <span key={question.id} className="px-2 py-1 bg-blue-100 text-blue-800 rounded">
-                                                                    {qIndex + 1} → {correctLetter || "?"}
-                                                                </span>
+                                                                <div
+                                                                    key={option.id}
+                                                                    className={`p-3 border rounded-lg transition-colors ${
+                                                                        isUsed ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-center gap-3">
+                                                                        <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                                                                            isUsed 
+                                                                                ? 'bg-blue-500 border-blue-500' 
+                                                                                : 'border-gray-300'
+                                                                        }`}>
+                                                                            {isUsed && (
+                                                                                <div className="w-2 h-2 rounded-full bg-white"></div>
+                                                                            )}
+                                                                        </div>
+                                                                        <label className={`text-sm flex-1 ${
+                                                                            isUsed ? 'text-blue-700 font-medium' : 'text-gray-700'
+                                                                        }`}>
+                                                                            {option.letter}. {option.option_text || `Option ${option.letter}`}
+                                                                        </label>
+                                                                        {isUsed && questionIndex >= 0 && (
+                                                                            <Badge variant="secondary" className="text-xs">
+                                                                                Q{questionIndex + 1}
+                                                                            </Badge>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
                                                             );
                                                         })}
                                                     </div>
                                                 </div>
                                             </div>
-                                        ) : matchingStep === "options" ? (
+                                        </div>
+
+                                        {/* Answer Key */}
+                                        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                                            <p className="text-sm font-semibold text-blue-700 mb-2">Answer Key:</p>
+                                            <div className="flex flex-wrap gap-2 text-sm">
+                                                {completedQuestions.map((question, qIndex) => {
+                                                    const correctLetter = correctAnswers.get(question.id);
+                                                    const selectedOption = globalOptions.find(opt => opt.letter === correctLetter);
+                                                    return (
+                                                        <span key={question.id} className="px-2 py-1 bg-white border border-blue-300 text-blue-800 rounded">
+                                                            {qIndex + 1} {'->'} {selectedOption ? `${correctLetter}. ${selectedOption.option_text}` : '?'}
+                                                        </span>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    </div>
+                                ) : matchingStep === "options" ? (
                                     <div className="space-y-4">
                                         <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
                                             <p className="text-blue-800 text-sm font-medium mb-2">Step 2: Global Options Pool</p>

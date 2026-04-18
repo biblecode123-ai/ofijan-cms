@@ -178,92 +178,75 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false">
       <head>
-        {/* CRITICAL: Blocking matchMedia polyfill - must run BEFORE any Next.js scripts */}
-        <script dangerouslySetInnerHTML={{
-          __html: `
+        {/* CRITICAL: matchMedia polyfill must be the FIRST script to prevent addListener errors */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
             (function() {
               if (typeof window === 'undefined') return;
               try {
+                var safeMQLProto = {
+                  matches: false,
+                  media: '',
+                  onchange: null,
+                  addListener: function() {},
+                  removeListener: function() {},
+                  addEventListener: function() {},
+                  removeEventListener: function() {},
+                  dispatchEvent: function() { return false; }
+                };
+                
                 var orig = window.matchMedia;
                 
-                function createSafeMQL(query, nativeMQL) {
-                  // If nativeMQL is null/undefined, create complete mock
-                  if (!nativeMQL) {
-                    return {
-                      matches: false, media: query || '', onchange: null,
-                      addListener: function() {}, removeListener: function() {},
-                      addEventListener: function() {}, removeEventListener: function() {},
-                      dispatchEvent: function() { return false; }
-                    };
-                  }
-                  
-                  // Wrap the native MQL to ensure addListener always works
-                  var safeMQL = Object.create(Object.getPrototypeOf(nativeMQL));
-                  
-                  // Copy all properties
+                var safeMatchMedia = function(query) {
                   try {
-                    for (var key in nativeMQL) {
-                      safeMQL[key] = nativeMQL[key];
-                    }
-                  } catch(e) {}
-                  
-                  // Explicitly define required properties
-                  safeMQL.matches = nativeMQL.matches || false;
-                  safeMQL.media = nativeMQL.media || query || '';
-                  safeMQL.onchange = nativeMQL.onchange || null;
-                  
-                  // CRITICAL: Always provide addListener/removeListener
-                  safeMQL.addListener = function(cb) {
-                    if (nativeMQL.addEventListener) {
-                      return nativeMQL.addEventListener('change', cb);
-                    }
-                    if (nativeMQL.addListener) {
-                      return nativeMQL.addListener(cb);
-                    }
-                  };
-                  
-                  safeMQL.removeListener = function(cb) {
-                    if (nativeMQL.removeEventListener) {
-                      return nativeMQL.removeEventListener('change', cb);
-                    }
-                    if (nativeMQL.removeListener) {
-                      return nativeMQL.removeListener(cb);
-                    }
-                  };
-                  
-                  // Also ensure addEventListener works
-                  safeMQL.addEventListener = function(type, cb, options) {
-                    return nativeMQL.addEventListener ? nativeMQL.addEventListener(type, cb, options) : undefined;
-                  };
-                  
-                  safeMQL.removeEventListener = function(type, cb, options) {
-                    return nativeMQL.removeEventListener ? nativeMQL.removeEventListener(type, cb, options) : undefined;
-                  };
-                  
-                  safeMQL.dispatchEvent = function(event) {
-                    return nativeMQL.dispatchEvent ? nativeMQL.dispatchEvent(event) : false;
-                  };
-                  
-                  return safeMQL;
-                }
+                    var nativeMQL = orig ? orig.call(window, query) : null;
+                    if (!nativeMQL) return Object.create(safeMQLProto);
+                    
+                    var result = Object.create(safeMQLProto);
+                    result.matches = nativeMQL.matches;
+                    result.media = nativeMQL.media;
+                    result.onchange = nativeMQL.onchange;
+                    
+                    result.addListener = function(cb) {
+                      if (nativeMQL.addEventListener) nativeMQL.addEventListener('change', cb);
+                      else if (nativeMQL.addListener) nativeMQL.addListener(cb);
+                    };
+                    
+                    result.removeListener = function(cb) {
+                      if (nativeMQL.removeEventListener) nativeMQL.removeEventListener('change', cb);
+                      else if (nativeMQL.removeListener) nativeMQL.removeListener(cb);
+                    };
+                    
+                    result.addEventListener = function(type, cb, opts) {
+                      return nativeMQL.addEventListener ? nativeMQL.addEventListener(type, cb, opts) : undefined;
+                    };
+                    
+                    result.removeEventListener = function(type, cb, opts) {
+                      return nativeMQL.removeEventListener ? nativeMQL.removeEventListener(type, cb, opts) : undefined;
+                    };
+                    
+                    result.dispatchEvent = function(evt) {
+                      return nativeMQL.dispatchEvent ? nativeMQL.dispatchEvent(evt) : false;
+                    };
+                    
+                    return result;
+                  } catch(e) {
+                    return Object.create(safeMQLProto);
+                  }
+                };
                 
                 Object.defineProperty(window, 'matchMedia', {
                   configurable: true,
                   enumerable: true,
                   writable: true,
-                  value: function matchMedia(query) {
-                    try {
-                      var nativeMQL = orig ? orig.call(window, query) : null;
-                      return createSafeMQL(query, nativeMQL);
-                    } catch(e) {
-                      return createSafeMQL(query, null);
-                    }
-                  }
+                  value: safeMatchMedia
                 });
               } catch(e) {}
             })();
-          `
-        }} />
+            `
+          }}
+        />
         {/* CRITICAL: Extension polyfills MUST be first script to prevent .sync errors */}
         <script
           dangerouslySetInnerHTML={{

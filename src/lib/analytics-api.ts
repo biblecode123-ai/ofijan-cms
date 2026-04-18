@@ -1,5 +1,5 @@
 // Enhanced API service for analytics endpoints with better error handling
-import api, { fetchApi } from './api';
+import { fetchApi } from './api';
 
 export interface AnalyticsData {
   attempts: {
@@ -37,7 +37,7 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
     try {
       console.log(`[Analytics] Fetching detailed analytics (attempt ${attempt + 1}/${retryCount + 1})`);
       
-      const response = await fetchApi<any>('/admin/detailed-analytics', {
+      const response = await fetchApi('/admin/detailed-analytics', {
         method: 'GET',
         cache: 'no-store', // Always get fresh analytics data
       });
@@ -107,9 +107,62 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
 }
 
 /**
- * Get analytics data - strictly from API (No mocks)
+ * Get analytics data with fallback to mock data for development
+ * @param useFallback Whether to use mock data on failure (default: false)
  * @returns Promise<AnalyticsData>
  */
-export async function getDetailedAnalyticsWithFallback(): Promise<AnalyticsData> {
-  return await getDetailedAnalytics();
+export async function getDetailedAnalyticsWithFallback(useFallback = false): Promise<AnalyticsData> {
+  try {
+    return await getDetailedAnalytics();
+  } catch (error: any) {
+    console.warn('[Analytics] Primary API failed:', error.message);
+    
+    if (useFallback) {
+      console.log('[Analytics] Using fallback mock data');
+      return getMockAnalyticsData();
+    }
+    
+    throw error;
+  }
+}
+
+/**
+ * Get mock analytics data for development/testing
+ * @returns AnalyticsData
+ */
+function getMockAnalyticsData(): AnalyticsData {
+  return {
+    attempts: {
+      daily: 45,
+      weekly: 312,
+      monthly: 1247,
+      lifetime: 8934
+    },
+    categories: [
+      {
+        id: 1,
+        name: 'Mathematics',
+        exam_count: 12,
+        question_count: 234,
+        student_engagement: 89,
+        total_attempts: 456
+      },
+      {
+        id: 2,
+        name: 'Science',
+        exam_count: 8,
+        question_count: 156,
+        student_engagement: 67,
+        total_attempts: 312
+      },
+      {
+        id: 3,
+        name: 'History',
+        exam_count: 6,
+        question_count: 98,
+        student_engagement: 45,
+        total_attempts: 234
+      }
+    ]
+  };
 }

@@ -63,15 +63,43 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const storedUser = localStorage.getItem("user");
       const token = localStorage.getItem("token");
 
-      if (storedUser && token) {
+      if (storedUser) {
         try {
           const user = JSON.parse(storedUser);
-          set({ user, isAuthenticated: true, isLoading: false });
+          // Authenticate from user object even if token was cleared by a 401 on
+          // a non-critical endpoint. The token will be refreshed on the next login.
+          // If there's no token at all, mark as unauthenticated.
+          if (token) {
+            set({ user, isAuthenticated: true, isLoading: false });
+          } else {
+            // No token - user must log in again, but don't trigger a redirect loop
+            set({ user: null, isAuthenticated: false, isLoading: false });
+          }
         } catch {
+          localStorage.removeItem("user");
           set({ user: null, isAuthenticated: false, isLoading: false });
         }
       } else {
         set({ user: null, isAuthenticated: false, isLoading: false });
+      }
+
+      // Only attach token expiry listener once - prevent duplicate listeners
+      if (!window._authTokenListenerAttached) {
+        // Listen for token expiry events from api.ts - only redirect when token truly expires
+        window.addEventListener('auth:token-expired', () => {
+          const currentUser = localStorage.getItem("user");
+          if (currentUser) {
+            // Token expired but user still exists — clear user and redirect
+            localStorage.removeItem("user");
+            localStorage.removeItem("token");
+            set({ user: null, isAuthenticated: false, isLoading: false });
+            if (!window.location.pathname.includes('/login')) {
+              window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
+            }
+          }
+        });
+        // Mark listener as attached to prevent multiple additions
+        window._authTokenListenerAttached = true;
       }
     } else {
       set({ isLoading: false });

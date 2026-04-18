@@ -86,15 +86,18 @@ const sanitizeErrorMessage = (msg: any): string => {
 };
 
 /**
- * Handle authentication errors (401) - clear token and redirect
+ * Handle authentication errors (401) - only clear token, do NOT force redirect.
+ * The CMS layout's auth state management will handle redirects gracefully.
+ * Forcing window.location.href causes infinite redirect loops when optional
+ * endpoints (e.g. analytics) return 401 for non-critical data.
  */
 const handleAuthError = () => {
   if (typeof window !== "undefined") {
+    // Only clear token - keep user object so session can be validated
+    // Do NOT force redirect here to prevent disrupting page navigation
     localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    if (!window.location.pathname.includes("/login")) {
-      window.location.href = "/login?redirect=" + encodeURIComponent(window.location.pathname);
-    }
+    // Signal to auth store that re-auth is needed via a custom event
+    window.dispatchEvent(new CustomEvent('auth:token-expired'));
   }
 };
 
@@ -175,7 +178,14 @@ export async function fetchApi<T>(
     // Handle specific status codes
     switch (response.status) {
       case 401:
-        handleAuthError();
+        // Only trigger auth error for non-public endpoints to avoid wiping session
+        // on optional data fetches (analytics, stats, etc.)
+        if (endpoint.includes('/login') || endpoint.includes('/auth')) {
+          handleAuthError();
+        } else {
+          // For other endpoints, just clear the token silently
+          removeToken();
+        }
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
       case 403:
@@ -1007,6 +1017,7 @@ export interface Question {
     image_url: string;
     sort_order: number;
   }>;
+  difficulty?: string; // Optional difficulty classification (e.g., "easy", "medium", "hard")
   created_at: string;
   updated_at: string;
 }
@@ -1032,6 +1043,8 @@ export const questionApi = {
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
+  createMultiple: (data: { questions: any[] }) =>
+    fetchApi<any>("/questions/multiple", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Question>) =>
     fetchApi<Question>(`/questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/questions/${id}`, { method: "DELETE" }),

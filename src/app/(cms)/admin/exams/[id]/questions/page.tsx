@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -95,32 +95,41 @@ export default function ExamQuestionsViewPage() {
         throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
       
-      // Try to get exam questions - use alternative approach if main endpoint fails
+      // Try to get exam questions - try multiple approaches
       let examWithQuestions;
+      
+      // Approach 1: Try the teacher endpoint (supports questions with full data)
       try {
-        // Try the main endpoint first
-        examWithQuestions = await examApi.getQuestions(examId);
-        console.log(`✅ Exam questions loaded via main endpoint:`, examWithQuestions);
-      } catch (questionsError) {
-        console.warn(`⚠️ Main exam questions endpoint failed:`, questionsError);
-        
-        // Fallback: Get exam with examQuestions relation
-        try {
-          const examWithRelations = await fetch(`/api/exams/${examId}?include=examQuestions`).then(r => r.json());
-          console.log(`✅ Got exam with relations:`, examWithRelations);
-          
-          // If exam has exam_questions, use that
-          if (examWithRelations.exam_questions) {
-            examWithQuestions = { ...examWithRelations, exam_questions: examWithRelations.exam_questions };
-          } else {
-            // Create empty questions array as fallback
-            examWithQuestions = { ...examWithRelations, exam_questions: [] };
-            console.log(`ℹ️ No questions found for this exam, using empty array`);
-          }
-        } catch (fallbackError) {
-          console.error(`❌ Fallback also failed:`, fallbackError);
-          examWithQuestions = { ...examData, exam_questions: [] };
+        const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
+        if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
+          const qs = teacherRes.exam_questions || teacherRes.questions;
+          examWithQuestions = { ...teacherRes, exam_questions: qs };
+          console.log(`✅ Exam questions loaded via teacher endpoint:`, examWithQuestions);
         }
+      } catch (contentErr) {
+        console.warn(`⚠️ Teacher API failed:`, contentErr);
+      }
+      
+      // Approach 2: Try main exam questions endpoint
+      if (!examWithQuestions) {
+        try {
+          const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
+          if (mainRes) {
+            examWithQuestions = mainRes;
+            console.log(`✅ Exam questions loaded via main endpoint:`, examWithQuestions);
+          }
+        } catch (questionsError) {
+          console.warn(`⚠️ Main exam questions endpoint failed:`, questionsError);
+          
+          // Approach 3: Use basic exam data with empty questions
+          examWithQuestions = { ...examData, exam_questions: [] };
+          console.log(`ℹ️ Using empty questions array as fallback`);
+        }
+      }
+      
+      // If still no questions, use exam data
+      if (!examWithQuestions) {
+        examWithQuestions = { ...examData, exam_questions: [] };
       }
       
       // Try to get analytics (optional)
@@ -164,19 +173,28 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
-  // Fetch questions by topic
-  const fetchQuestionsByTopic = async (topicId: number) => {
-    try {
-      setLoadingTopicQuestions(true);
-      const questions = await questionApi.getByTopic(topicId);
-      setTopicQuestions(questions || []);
-    } catch (err) {
-      console.error("Failed to fetch questions by topic:", err);
-      toast.error("Failed to load questions for this topic");
-    } finally {
-      setLoadingTopicQuestions(false);
-    }
-  };
+   // Fetch questions by topic
+   const fetchQuestionsByTopic = async (topicId: number) => {
+     try {
+       setLoadingTopicQuestions(true);
+       // Use proxy directly to the teacher endpoint which supports questions by topic
+       const res = await fetchApi<any[]>(`/teacher/topics/${topicId}/questions`) || await fetchApi<any[]>(`/questions/topic/${topicId}`);
+       // Unpack response correctly - handle both direct array and { data: [...] } wrapper
+       const questions = Array.isArray(res)
+         ? res
+         : (res as any)?.data
+           ? Array.isArray((res as any).data)
+             ? (res as any).data
+             : []
+           : [];
+       setTopicQuestions(questions as Question[]);
+     } catch (err) {
+       console.error("Failed to fetch questions by topic:", err);
+       toast.error("Failed to load questions for this topic");
+     } finally {
+       setLoadingTopicQuestions(false);
+     }
+   };
 
   // Open topic selector dialog
   const handleOpenTopicSelector = async () => {
@@ -232,24 +250,16 @@ export default function ExamQuestionsViewPage() {
     try {
       setDeletingId(examQuestionId);
       
-      // Try teacher API to remove question from exam
+      // Try bulk removal API to support many-to-many architecture
       try {
-        await teacherApi.removeQuestionFromExam(Number(examId), questionId);
+        await examQuestionApi.batchRemoveQuestions(Number(examId), [questionId]);
       } catch (teacherErr) {
-        // Fallback to examQuestionApi delete
-        try {
-          await examQuestionApi.delete(examQuestionId);
-        } catch (eqErr: any) {
-          console.warn("Could not remove from exam:", eqErr);
-        }
+        console.warn("Batch remove failed, trying raw fetch:", teacherErr);
+        await fetchApi(`/teacher/exams/${examId}/questions/${questionId}`, { method: 'DELETE' });
       }
       
-      // Also try to delete the question itself (may fail if question is used elsewhere)
-      try {
-        await questionApi.delete(questionId);
-      } catch (qErr) {
-        console.warn("Could not delete question:", qErr);
-      }
+      // We purposefully DO NOT delete the question from the database because it might be used by other exams
+      // Only removing it from THIS exam.
       
       toast.success("Question removed from exam");
       fetchData();
@@ -283,7 +293,25 @@ export default function ExamQuestionsViewPage() {
     );
   }
 
-  const questions = (exam.exam_questions || (exam as any).examQuestions || []) as ExamQuestionReference[];
+   // Normalize exam questions into a consistent shape with order_number
+   const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
+   // Determine if questionsRaw is a plain Question array (no pivot metadata)
+   const firstRaw = (questionsRaw as any[])[0];
+   const isPlainQuestionArray = questionsRaw.length > 0 &&
+     firstRaw && 
+     firstRaw.question_id === undefined && 
+     firstRaw.id !== undefined && 
+     firstRaw.question_text !== undefined;
+   // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
+   const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
+     ? (questionsRaw as any[]).map((q: any) => ({
+         question: q,
+         question_id: q.id,
+         id: q.pivot?.id || q.id,
+         order_number: q.pivot?.order_number ?? 0,
+         points: q.pivot?.points ?? 0,
+       }))
+     : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
 
   return (
     <div className="space-y-6">
@@ -415,7 +443,7 @@ export default function ExamQuestionsViewPage() {
                   {question.options && question.options.length > 0 && (
                     <div className="px-4 pb-3">
                       <div className="space-y-1.5">
-                        {question.options.map((opt, optIdx) => (
+                        {question.options.map((opt: QuestionOption, optIdx: number) => (
                           <div 
                             key={opt.id} 
                             className={cn(

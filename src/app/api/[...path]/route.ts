@@ -2,14 +2,24 @@ import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
 
 // Use environment variables for backend configuration (using same variables as Laravel backend)
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-  'https://ofijan-cms.vercel.app'; // Default to production backend
+const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
+  'https://ofijan.barakaagroplc.com';
 // Remove trailing /api if present to avoid double prefix
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 
 // Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
 // If empty or not set, all routes will go to Laravel
 const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || '';
+
+// Log backend configuration on startup (only in development)
+if (process.env.NODE_ENV === 'development') {
+  console.log('[API Proxy] Configuration:', {
+    rawLaravelUrl,
+    LARAVEL_API_URL,
+    NODEJS_BACKEND_URL,
+    NODE_ENV: process.env.NODE_ENV
+  });
+}
 
 const JWT_SECRET = process.env.JWT_SECRET;
 
@@ -21,8 +31,10 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/exam-questions/reorder',
   '/questions/topic',
   '/admin/questions',
+  '/exam-categories',
   '/exam-categories/topics-questions',
   '/content/questions',
+  '/content/exams',
   '/student-activity-logs',
   '/admin/premium-users',
   '/exams/category',
@@ -36,7 +48,12 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/notifications',
   '/notifications/unread-count',
   '/notifications/mark-as-read',
-  '/notifications/mark-all-as-read'
+  '/notifications/mark-all-as-read',
+  // Auth routes - handled by Node.js backend in development
+  '/login',
+  '/user',
+  '/logout',
+  '/register'
 ] : []; // Empty array = all routes go to Laravel
 
 // Role-based access control mapping
@@ -384,35 +401,57 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Note: Cookies are not forwarded to cross-origin backend
   // We rely on Bearer token authentication instead
 
-  try {
-    const response = await fetch(url, {
-      method: request.method,
-      headers,
-      body: body,
-      // credentials: "include" - Removed: We use Bearer token auth, not cookies
-    });
+   try {
+     // Debug: Log outgoing request in development
+     if (process.env.NODE_ENV === 'development') {
+       console.log(`[API Proxy] → ${request.method} ${url}`);
+       if (body) {
+         try {
+           const bodyPreview = JSON.parse(body);
+           console.log(`[API Proxy] Request body:`, { ...bodyPreview, password: '***REDACTED***' });
+         } catch {
+           console.log(`[API Proxy] Request body (raw):`, body.substring(0, 200));
+         }
+       }
+     }
 
-    // Handle non-success responses
-    if (!response.ok) {
-      const responseText = await response.text().catch(() => "Unable to read response");
-      let errorData;
-      try {
-        // Try to parse the text as JSON (we need to reuse the text since body can only be read once)
-        errorData = JSON.parse(responseText);
-      } catch (e) {
-        errorData = { message: response.statusText };
-      }
-      
-      // SECURITY: Don't expose internal errors
-      const sanitizedError = {
-        error: "Backend server error", 
-        status: response.status,
-        statusText: response.statusText,
-        message: errorData.message || "Request failed"
-      };
-      
-      return NextResponse.json(sanitizedError, { status: response.status });
-    }
+     const response = await fetch(url, {
+       method: request.method,
+       headers,
+       body: body,
+       // credentials: "include" - Removed: We use Bearer token auth, not cookies
+     });
+
+     // Handle non-success responses
+     if (!response.ok) {
+       const responseText = await response.text().catch(() => "Unable to read response");
+       let errorData: any = {};
+       try {
+         // Try to parse the text as JSON
+         errorData = JSON.parse(responseText);
+       } catch (e) {
+         errorData = { message: response.statusText };
+       }
+
+       // Log detailed backend error for debugging
+       console.error(`[API Proxy] Backend returned ${response.status}:`, {
+         url,
+         status: response.status,
+         statusText: response.statusText,
+         body: responseText.substring(0, 200),
+         parsed: errorData
+       });
+
+       // SECURITY: Don't expose internal errors
+       const sanitizedError = {
+         error: "Backend server error",
+         status: response.status,
+         statusText: response.statusText,
+         message: errorData.message || errorData.error || response.statusText || "Request failed"
+       };
+
+       return NextResponse.json(sanitizedError, { status: response.status });
+     }
     
     // Check if response is JSON
     const contentType = response.headers.get("content-type");

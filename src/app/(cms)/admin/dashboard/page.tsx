@@ -247,6 +247,8 @@ function AdminDashboard() {
   const [selectedTopic, setSelectedTopic] = useState<any>(null);
   const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
   const [isCreatingExam, setIsCreatingExam] = useState(false);
+  const [isTopicDetailOpen, setIsTopicDetailOpen] = useState(false);
+  const [topicDetailLoading, setTopicDetailLoading] = useState(false);
   const [newExam, setNewExam] = useState({
     exam_title: "",
     description: "",
@@ -262,7 +264,7 @@ function AdminDashboard() {
       setError(null);
 
       // Fetch all data in parallel
-      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, quizStatsDataResponse, templatesData, revenueRes, premiumUsersRes, plansRes, topicsRes] = await Promise.allSettled([
+      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, quizStatsDataResponse, templatesData, revenueRes, premiumUsersRes, plansRes, topicsRes, questionsRes] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
         adminApi.getDetailedAnalytics(),
@@ -275,7 +277,8 @@ function AdminDashboard() {
         adminApi.getRevenue(),
         adminApi.getPremiumUsers({ limit: 500 }),
         planApi.getAdminAll(),
-        adminApi.getTopicsWithQuestionsCount()
+        topicApi.getAll(),
+        questionApi.getAll()
       ]);
 
       const handleSettled = (res: any) => res.status === 'fulfilled' ? res.value : null;
@@ -310,8 +313,26 @@ function AdminDashboard() {
       const pPlans = extractArray(handleSettled(plansRes));
       setSubscriptionPlans(pPlans);
       
-      const tArr = extractArray(handleSettled(topicsRes));
-      setAllTopics(tArr);
+      // Get topics and questions, calculate question counts per topic
+      const topicsArr = extractArray(handleSettled(topicsRes));
+      const questionsArr = extractArray(handleSettled(questionsRes));
+      
+      // Calculate question count per topic
+      const topicQuestionCounts: Record<number, number> = {};
+      for (const q of questionsArr) {
+        const tId = q.topic_id || q.topic?.id;
+        if (tId) {
+          topicQuestionCounts[tId] = (topicQuestionCounts[tId] || 0) + 1;
+        }
+      }
+      
+      // Add question counts to topics
+      const topicsWithCounts = topicsArr.map((topic: any) => ({
+        ...topic,
+        questions_count: topicQuestionCounts[topic.id] || 0
+      }));
+      
+      setAllTopics(topicsWithCounts);
 
       setLastUpdated(new Date());
     } catch (err: any) {
@@ -451,6 +472,25 @@ function AdminDashboard() {
     }
   };
 
+  const handleViewTopicDetails = async (topic: any) => {
+    setSelectedTopic(topic);
+    setTopicDetailLoading(true);
+    setIsTopicDetailOpen(true);
+    try {
+      // Get questions for this topic from the already loaded questions
+      const topicId = topic.id || topic.topic_id;
+      const allQuestionsData = extractArray(allQuestions);
+      const filteredQuestions = allQuestionsData.filter((q: any) => 
+        (q.topic_id === topicId) || (q.topic?.id === topicId)
+      );
+      setTopicQuestions(filteredQuestions);
+    } catch {
+      toast.error("Failed to load topic questions");
+    } finally {
+      setTopicDetailLoading(false);
+    }
+  };
+
   const getRoleBadge = (role: string) => {
     const config: any = {
       admin: { bg: "bg-red-100", text: "text-red-700", label: "Admin" },
@@ -538,22 +578,25 @@ function AdminDashboard() {
               <TableRow>
                 <TableHead>Topic Name</TableHead>
                 <TableHead className="text-center">Questions</TableHead>
-                <TableHead className="text-center">Exams</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {paginatedTopics.map(topic => (
                 <TableRow key={topic.id || topic.topic_id}>
-                  <TableCell className="font-medium text-slate-700">{topic.topic_name || topic.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <button 
+                      onClick={() => handleViewTopicDetails(topic)}
+                      className="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer text-left"
+                    >
+                      {topic.topic_name || topic.name}
+                    </button>
+                  </TableCell>
                   <TableCell className="text-center font-bold text-blue-600">{topic.questions_count || 0}</TableCell>
-                  <TableCell className="text-center">{topic.exams_count || 0}</TableCell>
                   <TableCell className="text-right">
-                    {(topic.questions_count || 0) >= 3 && (
-                      <Button size="sm" variant="outline" onClick={() => handleCreateExamFromTopic(topic)} className="h-8 text-xs border-indigo-200 text-indigo-600 hover:bg-indigo-50">
-                        <Plus className="h-3 w-3 mr-1" /> Create Exam
-                      </Button>
-                    )}
+                    <Button size="sm" variant="outline" onClick={() => handleCreateExamFromTopic(topic)} className="h-8 text-xs border-indigo-200 text-indigo-600 hover:bg-indigo-50">
+                      <Plus className="h-3 w-3 mr-1" /> Create Exam
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -645,6 +688,54 @@ function AdminDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Topic Detail Dialog */}
+      <Dialog open={isTopicDetailOpen} onOpenChange={setIsTopicDetailOpen}>
+      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Topic: {selectedTopic?.topic_name || selectedTopic?.name}</DialogTitle>
+          <DialogDescription>
+            Questions in this topic ({topicQuestions.length} questions)
+          </DialogDescription>
+        </DialogHeader>
+        {topicDetailLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+          </div>
+        ) : topicQuestions.length > 0 ? (
+          <div className="space-y-3 py-2">
+            {topicQuestions.map((q: any, idx: number) => (
+              <div key={q.id || idx} className="p-3 rounded-lg border border-slate-200 bg-slate-50">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-medium text-blue-700">
+                    {idx + 1}
+                  </span>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-slate-800">{q.question_text}</p>
+                    {q.options && q.options.length > 0 && (
+                      <div className="mt-2 space-y-1">
+                        {q.options.map((opt: any, optIdx: number) => (
+                          <div key={opt.id || optIdx} className={`text-xs px-2 py-1 rounded ${opt.is_correct ? 'bg-green-100 text-green-700' : 'bg-white text-slate-600'}`}>
+                            {String.fromCharCode(65 + optIdx)}. {opt.option_text}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-center text-slate-500 py-8">No questions found for this topic.</p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setIsTopicDetailOpen(false)}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+      </Dialog>
     </div>
   );
 }
