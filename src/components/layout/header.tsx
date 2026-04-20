@@ -135,7 +135,7 @@ export function Header({ className }: HeaderProps) {
 
   return (
     <header
-      className={`sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-white px-6 ${className}`}
+      className={`sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4 lg:px-6 ${className}`}
     >
       <div className="flex-1" />
 

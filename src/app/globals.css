@@ -130,3 +130,24 @@
     transform: translateY(0);
   }
 }
+
+/* Responsive utilities */
+@layer utilities {
+  /* Touch-friendly tap targets on mobile */
+  @media (max-width: 640px) {
+    .touch-manipulation {
+      touch-action: manipulation;
+    }
+  }
+  
+  /* Prevent horizontal scroll on mobile */
+  .prevent-x-overflow {
+    overflow-x: hidden;
+  }
+  
+  /* Safe area padding for mobile devices */
+  .safe-area-pad {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+}

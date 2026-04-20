@@ -204,24 +204,24 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6 md:p-8">
       <div className="w-full max-w-md">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-2 mb-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white font-bold text-xl">
-            <GraduationCap className="h-6 w-6" />
+        <div className="flex items-center justify-center gap-2 mb-6 sm:mb-8">
+          <div className="flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl bg-primary text-white font-bold text-xl">
+            <GraduationCap className="h-5 w-5 sm:h-6 sm:w-6" />
           </div>
-          <span className="text-2xl font-bold text-slate-900">Ofijan CMS</span>
+          <span className="text-xl sm:text-2xl font-bold text-slate-900">Ofijan CMS</span>
         </div>
 
         <Card className="shadow-lg border-slate-200/60">
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl font-bold">Welcome Back</CardTitle>
-            <CardDescription>
+          <CardHeader className="text-center px-4 sm:px-6 py-4 sm:py-6">
+            <CardTitle className="text-xl sm:text-2xl font-bold">Welcome Back</CardTitle>
+            <CardDescription className="text-sm sm:text-base">
               Sign in to access your dashboard
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="px-4 sm:px-6 pb-6 sm:pb-8">
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-2">
                 <label htmlFor="email" className="text-sm font-medium text-slate-700">
@@ -234,7 +234,7 @@ export default function LoginPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
-                  className="h-11"
+                  className="h-10 sm:h-11"
                 />
               </div>
               
@@ -250,12 +250,13 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     disabled={loading}
-                    className="h-11 pr-10"
+                    className="h-10 sm:h-11 pr-10"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -268,7 +269,7 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="w-full h-11"
+                className="w-full h-10 sm:h-11 text-sm sm:text-base"
                 disabled={loading || rateLimited}
               >
                 {loading ? (
@@ -285,11 +286,10 @@ export default function LoginPage() {
             </form>
 
 
-
           </CardContent>
         </Card>
 
-        <footer className="text-center text-sm text-slate-500 mt-6">
+        <footer className="text-center text-xs sm:text-sm text-slate-500 mt-6 px-4">
           <p>© 2024 Ofijan CMS. All rights reserved.</p>
           <p className="mt-1">Powered by Ofijan Educational Platform</p>
         </footer>

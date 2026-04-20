@@ -39,7 +39,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
       <Button
         variant="ghost"
         size="icon"
-        className="fixed top-4 left-4 z-50 md:hidden"
+        className="fixed top-4 left-4 z-50 lg:hidden"
         onClick={() => setCollapsed(!collapsed)}
       >
         <Menu className="h-5 w-5" />
@@ -49,7 +49,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
       <aside
         className={cn(
           "fixed left-0 top-0 z-40 h-screen transition-all duration-300 ease-in-out flex flex-col bg-[#4F46E5] text-white shadow-2xl",
-          collapsed ? "w-20" : "w-64",
+          collapsed ? "-translate-x-full lg:translate-x-0 lg:w-20" : "translate-x-0 w-64",
           className
         )}
       >

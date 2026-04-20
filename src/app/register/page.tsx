@@ -61,20 +61,20 @@ export default function RegisterPage() {
     };
 
     return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
+        <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4 sm:p-6 md:p-8">
             <Card className="w-full max-w-md border-0 shadow-xl rounded-2xl">
-                <CardHeader className="text-center pb-4">
-                    <div className="mx-auto w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mb-4">
-                        <UserPlus className="h-8 w-8 text-blue-600" />
+                <CardHeader className="text-center pb-4 px-4 sm:px-6">
+                    <div className="mx-auto w-12 sm:w-16 h-12 sm:h-16 bg-blue-100 rounded-full flex items-center justify-center mb-3 sm:mb-4">
+                        <UserPlus className="h-6 w-6 sm:h-8 sm:w-8 text-blue-600" />
                     </div>
-                    <CardTitle className="text-2xl font-bold text-slate-900">
+                    <CardTitle className="text-xl sm:text-2xl font-bold text-slate-900">
                         Create Account
                     </CardTitle>
-                    <p className="text-slate-500 mt-2">
+                    <p className="text-sm sm:text-base text-slate-500 mt-2">
                         Register as a student to start taking exams
                     </p>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="px-4 sm:px-6 pb-6 sm:pb-8">
                     <form onSubmit={handleSubmit} className="space-y-4">
                         <div>
                             <Label htmlFor="name">Full Name *</Label>
@@ -85,7 +85,7 @@ export default function RegisterPage() {
                                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                 placeholder="Enter your full name"
                                 required
-                                className="mt-1"
+                                className="mt-1 h-10 sm:h-11"
                             />
                         </div>
 
@@ -98,7 +98,7 @@ export default function RegisterPage() {
                                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                                 placeholder="Enter your email"
                                 required
-                                className="mt-1"
+                                className="mt-1 h-10 sm:h-11"
                             />
                         </div>
 
@@ -111,7 +111,7 @@ export default function RegisterPage() {
                                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                                 placeholder="Create a password (min 6 characters)"
                                 required
-                                className="mt-1"
+                                className="mt-1 h-10 sm:h-11"
                             />
                         </div>
 
@@ -124,14 +124,14 @@ export default function RegisterPage() {
                                 onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
                                 placeholder="Confirm your password"
                                 required
-                                className="mt-1"
+                                className="mt-1 h-10 sm:h-11"
                             />
                         </div>
 
                         <Button
                             type="submit"
                             disabled={loading}
-                            className="w-full bg-[#4F46E5] hover:bg-[#4F46E5]/90 h-11"
+                            className="w-full bg-[#4F46E5] hover:bg-[#4F46E5]/90 h-10 sm:h-11 text-sm sm:text-base"
                         >
                             {loading ? (
                                 <>
@@ -148,7 +148,7 @@ export default function RegisterPage() {
                     </form>
 
                     <div className="mt-6 text-center">
-                        <p className="text-sm text-slate-600">
+                        <p className="text-sm sm:text-base text-slate-600">
                             Already have an account?{" "}
                             <Link href="/login" className="text-blue-600 hover:underline font-medium">
                                 Sign in
@@ -157,7 +157,7 @@ export default function RegisterPage() {
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-slate-200">
-                        <Link href="/" className="flex items-center justify-center text-sm text-slate-500 hover:text-slate-700">
+                        <Link href="/" className="flex items-center justify-center text-sm sm:text-base text-slate-500 hover:text-slate-700">
                             <ArrowLeft className="h-4 w-4 mr-1" />
                             Back to Home
                         </Link>
