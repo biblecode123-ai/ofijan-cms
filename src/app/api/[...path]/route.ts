@@ -4,8 +4,10 @@ import jwt from 'jsonwebtoken';
 // Use environment variables for backend configuration (using same variables as Laravel backend)
 const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
   'https://ofijan.barakaagroplc.com';
+const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
 // Remove trailing /api if present to avoid double prefix
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
+const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
 // Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
 // If empty or not set, all routes will go to Laravel
@@ -16,6 +18,7 @@ if (process.env.NODE_ENV === 'development') {
   console.log('[API Proxy] Configuration:', {
     rawLaravelUrl,
     LARAVEL_API_URL,
+    PRODUCTION_API_URL,
     NODEJS_BACKEND_URL,
     NODE_ENV: process.env.NODE_ENV
   });
@@ -149,6 +152,40 @@ function sanitizeRequestData(data: any): any {
     }
   }
   return sanitized;
+}
+
+/**
+ * Try to fetch from primary backend, fallback to production if needed
+ */
+async function fetchWithFallback(
+  primaryUrl: string,
+  fallbackUrl: string,
+  options: RequestInit,
+  path: string
+): Promise<{ response: Response; backend: string }> {
+  // Try primary backend first
+  try {
+    const response = await fetch(primaryUrl, options);
+    if (response.ok) {
+      return { response, backend: 'primary' };
+    }
+    console.warn(`[API Proxy] Primary backend failed (${response.status}), trying fallback...`);
+  } catch (error: any) {
+    console.warn(`[API Proxy] Primary backend unreachable, trying fallback:`, error.message);
+  }
+
+  // Try fallback backend
+  try {
+    const response = await fetch(fallbackUrl, options);
+    if (response.ok) {
+      console.log(`[API Proxy] Using fallback backend for ${path}`);
+      return { response, backend: 'fallback' };
+    }
+    throw new Error(`Fallback backend returned ${response.status}`);
+  } catch (error: any) {
+    console.error(`[API Proxy] Both backends failed for ${path}:`, error);
+    throw new Error(`Both primary and fallback backends failed: ${error.message}`);
+  }
 }
 
 export async function GET(
@@ -404,7 +441,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
    try {
      // Debug: Log outgoing request in development
      if (process.env.NODE_ENV === 'development') {
-       console.log(`[API Proxy] → ${request.method} ${url}`);
+       console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
+
        if (body) {
          try {
            const bodyPreview = JSON.parse(body);
@@ -415,12 +453,34 @@ async function proxyRequest(request: NextRequest, path: string[]) {
        }
      }
 
-     const response = await fetch(url, {
-       method: request.method,
-       headers,
-       body: body,
-       // credentials: "include" - Removed: We use Bearer token auth, not cookies
-     });
+     // Use fallback logic for development environment
+     let response: Response;
+     let backendUsed: string;
+     
+     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
+       // In development, try local backend first, then fallback to production
+       const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL}/api/${pathString}${queryString}`, {
+         method: request.method,
+         headers,
+         body: body,
+       }, fullPath);
+       response = fallbackResult.response;
+       backendUsed = fallbackResult.backend;
+     } else {
+       // Production or same URLs - use single backend
+       response = await fetch(url, {
+         method: request.method,
+         headers,
+         body: body,
+         // credentials: "include" - Removed: We use Bearer token auth, not cookies
+       });
+       backendUsed = 'primary';
+     }
+
+     // Log which backend was used
+     if (process.env.NODE_ENV === 'development') {
+       console.log(`[API Proxy] Using ${backendUsed} backend for ${fullPath}`);
+     }
 
      // Handle non-success responses
      if (!response.ok) {
