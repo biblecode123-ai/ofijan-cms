@@ -7,17 +7,42 @@ const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
-// Fallback fetch function
+// Fallback fetch function with timeout
+async function fetchWithTimeout(
+  url: string, 
+  options: RequestInit, 
+  timeout: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+// Intelligent backend fetch with fallback
 async function fetchWithFallback(
   primaryUrl: string,
   fallbackUrl: string,
   options: RequestInit,
   path: string
 ): Promise<{ response: Response; backend: string }> {
-  // Try primary backend first
+  console.log(`[User API] Trying primary backend: ${primaryUrl}`);
+  
+  // Try primary backend first with timeout
   try {
-    const response = await fetch(primaryUrl, options);
+    const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
+      console.log(`[User API] Primary backend successful for ${path}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[User API] Primary backend failed (${response.status}), trying fallback...`);
@@ -26,10 +51,11 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
+  console.log(`[User API] Trying fallback backend: ${fallbackUrl}`);
   try {
-    const response = await fetch(fallbackUrl, options);
+    const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[User API] Using fallback backend for ${path}`);
+      console.log(`[User API] Fallback backend successful for ${path}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -64,7 +90,7 @@ export async function GET(request: NextRequest) {
       },
     };
 
-    // Use fallback logic
+    // Use intelligent fallback logic
     let response: Response;
     let backendUsed: string;
     
@@ -81,7 +107,7 @@ export async function GET(request: NextRequest) {
     } else {
       // Production or same URLs - use single backend
       const url = `${LARAVEL_API_URL}/api/user`;
-      response = await fetch(url, options);
+      response = await fetchWithTimeout(url, options, 5000);
       backendUsed = 'primary';
     }
 
@@ -98,6 +124,7 @@ export async function GET(request: NextRequest) {
       }
 
       console.error(`[User API] Backend returned ${response.status}:`, {
+        backend: backendUsed,
         status: response.status,
         statusText: response.statusText,
         body: responseText.substring(0, 200),
@@ -115,7 +142,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(
         { 
           error: "Failed to get user info", 
-          message: errorData.message || errorData.error || `Server error (${response.status})` 
+          message: errorData.message || errorData.error || `Server error (${response.status})`,
+          backend: backendUsed
         },
         { status: response.status }
       );
@@ -123,7 +151,7 @@ export async function GET(request: NextRequest) {
 
     // Parse successful response
     const data = await response.json();
-    console.log('[User API] User info retrieved successfully');
+    console.log(`[User API] User info retrieved successfully using ${backendUsed} backend`);
 
     return NextResponse.json(data, { status: 200 });
 
@@ -133,14 +161,19 @@ export async function GET(request: NextRequest) {
     // Check if it's a connection error
     const isConnectionError = error.code === 'ECONNREFUSED' || 
                                error.message?.includes('fetch failed') ||
-                               error.message?.includes('connect');
+                               error.message?.includes('connect') ||
+                               error.message?.includes('aborted');
     
     const sanitizedError = {
       error: isConnectionError ? "Backend server is not running" : "User service unavailable",
       message: isConnectionError 
-        ? "Cannot connect to authentication server. Please try again later."
+        ? "Cannot connect to authentication server. Please ensure your local backend is running on port 8000."
         : "An error occurred while retrieving user information. Please try again.",
       timestamp: new Date().toISOString(),
+      backends: {
+        local: LARAVEL_API_URL,
+        production: PRODUCTION_API_URL
+      }
     };
     
     return NextResponse.json(sanitizedError, { status: 502 });

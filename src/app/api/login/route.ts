@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import jwt from 'jsonwebtoken';
 
 // Backend configuration
 const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
@@ -8,26 +7,48 @@ const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
-// JWT Secret
-const JWT_SECRET = process.env.JWT_SECRET;
-
 // Login interface
 interface LoginCredentials {
   email: string;
   password: string;
 }
 
-// Fallback fetch function
+// Fallback fetch function with timeout
+async function fetchWithTimeout(
+  url: string, 
+  options: RequestInit, 
+  timeout: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+// Intelligent backend fetch with fallback
 async function fetchWithFallback(
   primaryUrl: string,
   fallbackUrl: string,
   options: RequestInit,
   path: string
 ): Promise<{ response: Response; backend: string }> {
-  // Try primary backend first
+  console.log(`[Login API] Trying primary backend: ${primaryUrl}`);
+  
+  // Try primary backend first with timeout
   try {
-    const response = await fetch(primaryUrl, options);
+    const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
+      console.log(`[Login API] Primary backend successful for ${path}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[Login API] Primary backend failed (${response.status}), trying fallback...`);
@@ -36,10 +57,11 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
+  console.log(`[Login API] Trying fallback backend: ${fallbackUrl}`);
   try {
-    const response = await fetch(fallbackUrl, options);
+    const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[Login API] Using fallback backend for ${path}`);
+      console.log(`[Login API] Fallback backend successful for ${path}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -65,7 +87,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Prepare request options
+    // Prepare request options for backend
     const options: RequestInit = {
       method: "POST",
       headers: {
@@ -76,7 +98,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ email, password }),
     };
 
-    // Use fallback logic
+    // Use intelligent fallback logic
     let response: Response;
     let backendUsed: string;
     
@@ -93,7 +115,7 @@ export async function POST(request: NextRequest) {
     } else {
       // Production or same URLs - use single backend
       const url = `${LARAVEL_API_URL}/api/login`;
-      response = await fetch(url, options);
+      response = await fetchWithTimeout(url, options, 5000);
       backendUsed = 'primary';
     }
 
@@ -110,6 +132,7 @@ export async function POST(request: NextRequest) {
       }
 
       console.error(`[Login API] Backend returned ${response.status}:`, {
+        backend: backendUsed,
         status: response.status,
         statusText: response.statusText,
         body: responseText.substring(0, 200),
@@ -118,8 +141,17 @@ export async function POST(request: NextRequest) {
 
       // Handle specific error codes
       if (response.status === 401) {
+        const errorMessage = errorData.message || "Invalid email or password";
+        console.error(`[Login API] Authentication failed:`, errorMessage);
+        
         return NextResponse.json(
-          { error: "Authentication failed", message: errorData.message || "Invalid email or password" },
+          { 
+            success: false,
+            error: "Authentication failed", 
+            message: errorMessage,
+            backend: backendUsed,
+            status: 401
+          },
           { status: 401 }
         );
       }
@@ -127,15 +159,27 @@ export async function POST(request: NextRequest) {
       if (response.status === 422 && errorData.errors) {
         const validationErrors = Object.values(errorData.errors).flat().join(', ');
         return NextResponse.json(
-          { error: "Validation failed", message: `Validation error: ${validationErrors}` },
+          { 
+            success: false,
+            error: "Validation failed", 
+            message: `Validation error: ${validationErrors}`,
+            backend: backendUsed,
+            status: 422
+          },
           { status: 422 }
         );
       }
 
+      const errorMessage = errorData.message || errorData.error || `Server error (${response.status})`;
+      console.error(`[Login API] Returning error to client:`, errorMessage);
+      
       return NextResponse.json(
         { 
+          success: false,
           error: "Login failed", 
-          message: errorData.message || errorData.error || `Server error (${response.status})` 
+          message: errorMessage,
+          backend: backendUsed,
+          status: response.status
         },
         { status: response.status }
       );
@@ -143,7 +187,7 @@ export async function POST(request: NextRequest) {
 
     // Parse successful response
     const data = await response.json();
-    console.log('[Login API] Login successful');
+    console.log(`[Login API] Login successful using ${backendUsed} backend for:`, email);
 
     // Add security headers
     const responseHeaders = new Headers();
@@ -169,14 +213,19 @@ export async function POST(request: NextRequest) {
     // Check if it's a connection error
     const isConnectionError = error.code === 'ECONNREFUSED' || 
                                error.message?.includes('fetch failed') ||
-                               error.message?.includes('connect');
+                               error.message?.includes('connect') ||
+                               error.message?.includes('aborted');
     
     const sanitizedError = {
       error: isConnectionError ? "Backend server is not running" : "Login service unavailable",
       message: isConnectionError 
-        ? "Cannot connect to authentication server. Please try again later."
+        ? "Cannot connect to authentication server. Please ensure your local backend is running on port 8000."
         : "An error occurred during login. Please try again.",
       timestamp: new Date().toISOString(),
+      backends: {
+        local: LARAVEL_API_URL,
+        production: PRODUCTION_API_URL
+      }
     };
     
     return NextResponse.json(sanitizedError, { status: 502 });

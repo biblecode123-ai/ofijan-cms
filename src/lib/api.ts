@@ -1,9 +1,74 @@
 // API Service for Ofijan CMS Backend
 // All requests go through Next.js API proxy to avoid CORS issues
 
+// Backend configuration
+const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
+  'https://ofijan.barakaagroplc.com';
+const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
+const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
+const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+
 // Proxy URL - always use this to avoid CORS with production backend
 // The proxy handles authentication and forwards to the correct backend
 const API_URL = '/api';
+
+// Fallback fetch function with timeout
+async function fetchWithTimeout(
+  url: string, 
+  options: RequestInit, 
+  timeout: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+// Intelligent backend fetch with fallback
+async function fetchWithFallback(
+  primaryUrl: string,
+  fallbackUrl: string,
+  options: RequestInit,
+  endpoint: string
+): Promise<{ response: Response; backend: string }> {
+  console.log(`[API] Trying primary backend: ${primaryUrl}`);
+  
+  // Try primary backend first with timeout
+  try {
+    const response = await fetchWithTimeout(primaryUrl, options, 3000);
+    if (response.ok) {
+      console.log(`[API] Primary backend successful for ${endpoint}`);
+      return { response, backend: 'primary' };
+    }
+    console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
+  } catch (error: any) {
+    console.warn(`[API] Primary backend unreachable, trying fallback:`, error.message);
+  }
+
+  // Try fallback backend
+  console.log(`[API] Trying fallback backend: ${fallbackUrl}`);
+  try {
+    const response = await fetchWithTimeout(fallbackUrl, options, 5000);
+    if (response.ok) {
+      console.log(`[API] Fallback backend successful for ${endpoint}`);
+      return { response, backend: 'fallback' };
+    }
+    throw new Error(`Fallback backend returned ${response.status}`);
+  } catch (error: any) {
+    console.error(`[API] Both backends failed for ${endpoint}:`, error);
+    throw new Error(`Both primary and fallback backends failed: ${error.message}`);
+  }
+}
 
 // Maximum retry attempts for failed requests
 const MAX_RETRIES = 2;
@@ -120,8 +185,7 @@ export async function fetchApi<T>(
   retryCount: number = 0
 ): Promise<T> {
   const token = getToken();
-  const fullUrl = `${API_URL}${endpoint}`;
-
+  
   // Build headers
   const headers: HeadersInit = {
     "Content-Type": "application/json",
@@ -135,33 +199,72 @@ export async function fetchApi<T>(
   const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
 
   let response: Response;
+  let backendUsed: string;
 
-  try {
-    response = await fetch(fullUrl, {
-      ...options,
-      headers,
-      credentials: 'include',
-      // mode: 'same-origin' - removed CORS mode since we're using the proxy
-      next: cacheMode ? {
-        revalidate: cacheOptions.revalidate,
-      } : undefined,
-    });
-  } catch (networkError: any) {
-    // Network error - could be no connection, or server down
-    console.error(`[API] Network error for ${endpoint}:`, networkError);
+  // Use intelligent fallback logic
+  if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
+    // In development, try local backend first, then fallback to production
+    try {
+      const fallbackResult = await fetchWithFallback(
+        `${LARAVEL_API_URL}/api${endpoint}`,
+        `${PRODUCTION_API_URL}/api${endpoint}`,
+        {
+          ...options,
+          headers,
+          credentials: 'include',
+          next: cacheMode ? {
+            revalidate: cacheOptions.revalidate,
+          } : undefined,
+        },
+        endpoint
+      );
+      response = fallbackResult.response;
+      backendUsed = fallbackResult.backend;
+    } catch (error: any) {
+      console.error(`[API] Both backends failed for ${endpoint}:`, error.message);
+      
+      // Retry on network errors (up to MAX_RETRIES)
+      if (retryCount < MAX_RETRIES) {
+        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+        await delay(RETRY_DELAY * (retryCount + 1));
+        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+      }
 
-    // Retry on network errors (up to MAX_RETRIES)
-    if (retryCount < MAX_RETRIES) {
-      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-      await delay(RETRY_DELAY * (retryCount + 1));
-      return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+      throw new Error(
+        `Network error: Unable to connect to any backend server. ` +
+        `Local: ${LARAVEL_API_URL}, Production: ${PRODUCTION_API_URL}`
+      );
     }
+  } else {
+    // Production or same URLs - use single backend
+    const fullUrl = `${API_URL}${endpoint}`;
+    
+    try {
+      response = await fetch(fullUrl, {
+        ...options,
+        headers,
+        credentials: 'include',
+        next: cacheMode ? {
+          revalidate: cacheOptions.revalidate,
+        } : undefined,
+      });
+      backendUsed = 'primary';
+    } catch (networkError: any) {
+      // Network error - could be no connection, or server down
+      console.error(`[API] Network error for ${endpoint}:`, networkError);
 
-    // Final failure - provide helpful error message
-    throw new Error(
-      `Network error: Unable to connect to API server. ` +
-      `Please check your internet connection and verify the server is accessible.`
-    );
+      // Retry on network errors (up to MAX_RETRIES)
+      if (retryCount < MAX_RETRIES) {
+        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+        await delay(RETRY_DELAY * (retryCount + 1));
+        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+      }
+
+      throw new Error(
+        `Network error: Unable to connect to API server. ` +
+        `Please check your internet connection and verify the server is accessible.`
+      );
+    }
   }
 
   // Handle HTTP errors
@@ -174,6 +277,14 @@ export async function fetchApi<T>(
       // If JSON parsing fails, use status text
       errorData = { message: response.statusText };
     }
+
+    console.error(`[API] Backend returned ${response.status}:`, {
+      endpoint,
+      backend: backendUsed,
+      status: response.status,
+      statusText: response.statusText,
+      parsed: errorData
+    });
 
     // Handle specific status codes
     switch (response.status) {
@@ -227,7 +338,7 @@ export async function fetchApi<T>(
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
         throw new Error(
-          `Server error (${response.status}): The API server is temporarily unavailable. Please try again later.`
+          `Server error (${response.status}): The API server is temporarily unavailable. Backend: ${backendUsed}`
         );
 
       default:
@@ -236,15 +347,15 @@ export async function fetchApi<T>(
           const detail = sanitizeErrorMessage(errorData.error || errorData.message);
           throw new Error(
             detail 
-              ? `Server error (${response.status}): ${detail}` 
-              : `Server error (${response.status}). Please try again later.`
+              ? `Server error (${response.status}): ${detail} (Backend: ${backendUsed})` 
+              : `Server error (${response.status}). Backend: ${backendUsed}`
           );
         }
         
         // Client errors (400-499) excluding those handled above
         throw new Error(
           sanitizeErrorMessage(errorData.message || errorData.error) || 
-          `Request failed (${response.status}): ${response.statusText}`
+          `Request failed (${response.status}): ${response.statusText} (Backend: ${backendUsed})`
         );
     }
   }

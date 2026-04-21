@@ -7,17 +7,42 @@ const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
-// Fallback fetch function
+// Fallback fetch function with timeout
+async function fetchWithTimeout(
+  url: string, 
+  options: RequestInit, 
+  timeout: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+// Intelligent backend fetch with fallback
 async function fetchWithFallback(
   primaryUrl: string,
   fallbackUrl: string,
   options: RequestInit,
   path: string
 ): Promise<{ response: Response; backend: string }> {
-  // Try primary backend first
+  console.log(`[Logout API] Trying primary backend: ${primaryUrl}`);
+  
+  // Try primary backend first with timeout
   try {
-    const response = await fetch(primaryUrl, options);
+    const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
+      console.log(`[Logout API] Primary backend successful for ${path}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[Logout API] Primary backend failed (${response.status}), trying fallback...`);
@@ -26,10 +51,11 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
+  console.log(`[Logout API] Trying fallback backend: ${fallbackUrl}`);
   try {
-    const response = await fetch(fallbackUrl, options);
+    const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[Logout API] Using fallback backend for ${path}`);
+      console.log(`[Logout API] Fallback backend successful for ${path}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -57,7 +83,7 @@ export async function POST(request: NextRequest) {
       },
     };
 
-    // Use fallback logic
+    // Use intelligent fallback logic
     let response: Response;
     let backendUsed: string;
     
@@ -74,7 +100,7 @@ export async function POST(request: NextRequest) {
     } else {
       // Production or same URLs - use single backend
       const url = `${LARAVEL_API_URL}/api/logout`;
-      response = await fetch(url, options);
+      response = await fetchWithTimeout(url, options, 5000);
       backendUsed = 'primary';
     }
 
@@ -97,6 +123,7 @@ export async function POST(request: NextRequest) {
       }
 
       console.error(`[Logout API] Backend returned ${response.status}:`, {
+        backend: backendUsed,
         status: response.status,
         statusText: response.statusText,
         body: responseText.substring(0, 200),
@@ -106,7 +133,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { 
           error: "Logout failed", 
-          message: errorData.message || errorData.error || `Server error (${response.status})` 
+          message: errorData.message || errorData.error || `Server error (${response.status})`,
+          backend: backendUsed
         },
         { status: response.status }
       );
@@ -114,21 +142,41 @@ export async function POST(request: NextRequest) {
 
     // Parse successful response
     const data = await response.json();
-    console.log('[Logout API] Logout successful');
+    console.log(`[Logout API] Logout successful using ${backendUsed} backend`);
 
     return NextResponse.json(data, { status: 200 });
 
   } catch (error: any) {
     console.error("[Logout API] Error:", error.message);
     
-    // For logout, even if backend fails, we can still clear local session
-    // So we return success to avoid trapping users
+    // Check if it's a connection error
+    const isConnectionError = error.code === 'ECONNREFUSED' || 
+                               error.message?.includes('fetch failed') ||
+                               error.message?.includes('connect') ||
+                               error.message?.includes('aborted');
+    
+    if (isConnectionError) {
+      // For logout, even if backend fails, we can still clear local session
+      return NextResponse.json(
+        { 
+          message: "Logged out successfully (local session cleared)",
+          warning: "Backend logout failed, but local session was cleared",
+          backends: {
+            local: LARAVEL_API_URL,
+            production: PRODUCTION_API_URL
+          }
+        }, 
+        { status: 200 }
+      );
+    }
+    
     return NextResponse.json(
       { 
-        message: "Logged out successfully (local session cleared)",
-        warning: "Backend logout failed, but local session was cleared"
+        error: "Logout service unavailable", 
+        message: "An error occurred during logout. Please try again.",
+        timestamp: new Date().toISOString(),
       }, 
-      { status: 200 }
+      { status: 500 }
     );
   }
 }
