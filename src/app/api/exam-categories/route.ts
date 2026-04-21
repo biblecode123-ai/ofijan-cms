@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
+const LARAVEL_API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
+  'https://ofijan.barakaagroplc.com';
 
 const mockCategories = [
   { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
@@ -18,7 +19,7 @@ const mockCategories = [
 let examCategories = [...mockCategories];
 
 async function fetchFromLocalBackend(endpoint: string, authHeader?: string | null) {
-  const url = `${BACKEND_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api${endpoint}`;
   const headers: Record<string, string> = {
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
@@ -71,7 +72,7 @@ export async function POST(request: NextRequest) {
     // Try local backend first
     try {
       const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-      const url = `${BACKEND_URL}/api/exam-categories`;
+      const url = `${LARAVEL_API_URL}/api/exam-categories`;
       
       const headers: Record<string, string> = {
         "Accept": "application/json",

@@ -113,7 +113,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [correctAnswers, setCorrectAnswers] = useState<Map<number, string>>(new Map());
 
     // Sequential workflow state for matching questions
-    const [matchingStep, setMatchingStep] = useState<"questions" | "options" | "answers">("questions");
+    type MatchingStep = "questions" | "options" | "answers";
+    const [matchingStep, setMatchingStep] = useState<MatchingStep>("questions");
     
     // NEW: Choose between backend format (single question) or frontend format (multiple questions)
     const [matchingFormat, setMatchingFormat] = useState<"backend_pairs" | "frontend_individual">("frontend_individual");
@@ -1120,7 +1121,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }
                 }
             }
-
         } catch (error: any) {
             console.error('Error saving question:', error);
             const sanitizeMessage = (message: string) => {
@@ -1430,43 +1430,49 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
 
                                         {matchingStep === "questions" && (
-                                            <>
-                                                <p className="text-xs text-slate-500 mb-2">
-                                                    Enter all your questions in Column A first. Each question will become a separate multiple-choice question.
-                                                </p>
-
-                                                <div className="space-y-4">
-                                                    {matchingQuestions.map((question, qIndex) => (
-                                                        <div key={question.id} className="p-4 bg-purple-50/30 rounded-lg border border-purple-200">
-                                                            <div className="flex items-center justify-between mb-3">
-                                                                <div className="flex items-center gap-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-purple-500 text-white flex items-center justify-center text-xs font-medium">
-                                                                        {qIndex + 1}
+                                            <div className="bg-slate-50 rounded-lg p-6 border border-slate-200">
+                                                    <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                                                        <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white font-medium">
+                                                            1
+                                                        </div>
+                                                        Column A Questions
+                                                    </h3>
+                                                    <p className="text-sm text-slate-600 mb-4">
+                                                        Enter your questions for Column A. Each will be converted to a separate question.
+                                                    </p>
+                                                    <div className="space-y-3">
+                                                        {matchingQuestions.map((question, qIndex) => (
+                                                            <div key={question.id} className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+                                                                <div className="flex items-start justify-between mb-3">
+                                                                    <div className="flex items-center gap-3">
+                                                                        <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-medium">
+                                                                            {qIndex + 1}
+                                                                        </div>
+                                                                        <div className="flex-1">
+                                                                            <Label className="text-sm font-medium text-slate-700">Question {qIndex + 1}</Label>
+                                                                        </div>
                                                                     </div>
-                                                                    <h4 className="text-sm font-medium text-purple-700">Column A - Item {qIndex + 1}</h4>
+                                                                    {matchingQuestions.length > 1 && (
+                                                                        <Button 
+                                                                            type="button" 
+                                                                            variant="outline" 
+                                                                            size="sm" 
+                                                                            onClick={() => removeMatchingQuestion(question.id)}
+                                                                            className="text-red-500 hover:text-red-700"
+                                                                        >
+                                                                            <Trash2 className="h-4 w-4 mr-2" />
+                                                                            Remove
+                                                                        </Button>
+                                                                    )}
                                                                 </div>
-                                                                {matchingQuestions.length > 1 && (
-                                                                    <Button 
-                                                                        type="button" 
-                                                                        variant="ghost" 
-                                                                        size="sm" 
-                                                                        onClick={() => removeMatchingQuestion(question.id)}
-                                                                        className="text-red-500 hover:text-red-700 h-6 w-6 p-0"
-                                                                    >
-                                                                        <Trash2 className="h-3 w-3" />
-                                                                    </Button>
-                                                                )}
-                                                            </div>
-
-                                                            <div className="space-y-3">
-                                                                <Label className="text-xs font-medium text-purple-600 mb-1 block">Column A - Item {qIndex + 1}</Label>
-                                                                <Input
-                                                                    placeholder={`Enter Column A item ${qIndex + 1}...`}
-                                                                    value={question.question_text}
-                                                                    onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                                    className="border-purple-200 bg-purple-50/30"
-                                                                />
-                                                                
+                                                                <div className="mt-3">
+                                                                    <Input
+                                                                        placeholder={`Question ${qIndex + 1} text...`}
+                                                                        value={question.question_text}
+                                                                        onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
+                                                                        className="border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                                                                    />
+                                                                </div>
                                                                 {/* Image Upload for Column A */}
                                                                 <div className="space-y-2">
                                                                     <Label className="text-xs font-medium text-purple-600">Optional Image</Label>
@@ -1535,8 +1541,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                     </div>
                                                                 </div>
                                                             </div>
-                                                        </div>
-                                                    ))}
+                                                        ))}
                                                 </div>
 
                                                 <div className="flex justify-center mt-6">
@@ -1549,7 +1554,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                         Continue to Column B (Options) →
                                                     </Button>
                                                 </div>
-                                            </>
+                                            </div>
                                         )}
 
                                         {matchingStep === "options" && (
@@ -1847,23 +1852,26 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 )}
 
-                                <div className="space-y-3 pt-6 border-t border-slate-100">
-                                    <Label htmlFor="explanation" className="text-sm font-semibold flex items-center gap-2">
-                                        <div className="w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center">
-                                            <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                        </div>
-                                        {questionType === "matching" ? "3. Explanation (Optional)" : "3. Explanation / Solution *"}
-                                    </Label>
-                                    <Textarea
-                                        id="explanation"
-                                        placeholder={questionType === "matching" ? "Optional explanation for this matching set..." : "Provide a detailed explanation of the correct answer..."}
-                                        value={explanation}
-                                        onChange={(e) => setExplanation(e.target.value)}
-                                        rows={3}
-                                        className="border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
-                                    />
-                                    <p className="text-xs text-slate-500">Explain why this answer is correct. This is shown to students during review.</p>
-                                </div>
+                                {/* Explanation field - Hidden for matching questions */}
+                                {questionType !== "matching" && (
+                                    <div className="space-y-3 pt-6 border-t border-slate-100">
+                                        <Label htmlFor="explanation" className="text-sm font-semibold flex items-center gap-2">
+                                            <div className="w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center">
+                                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                            </div>
+                                            3. Explanation / Solution *
+                                        </Label>
+                                        <Textarea
+                                            id="explanation"
+                                            placeholder="Provide a detailed explanation of the correct answer..."
+                                            value={explanation}
+                                            onChange={(e) => setExplanation(e.target.value)}
+                                            rows={3}
+                                            className="border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
+                                        />
+                                        <p className="text-xs text-slate-500">Explain why this answer is correct. This is shown to students during review.</p>
+                                    </div>
+                                )}
 
                             </CardContent>
                         </Card>
@@ -1910,7 +1918,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 </div>
 
-                                {/* Optional Media */}
+                                {/* Optional Media - Hidden for matching questions */}
+                                {questionType !== "matching" && (
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="space-y-2">
                                         <Label className="text-xs text-slate-500">Question Image (Optional)</Label>
@@ -1934,6 +1943,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
                                     </div>
                                 </div>
+                                )}
                             </CardContent>
                         </Card>
                     </div>
@@ -2233,7 +2243,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                     <div key={question.id} className="text-sm text-purple-700">
                                                         {qIndex + 1}. {question.question_text}
                                                     </div>
-                                                ))}
+                                                ))},
                                             </div>
                                         </div>
                                         <p className="text-sm text-slate-600 italic">

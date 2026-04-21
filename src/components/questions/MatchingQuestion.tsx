@@ -112,13 +112,21 @@ export function MatchingQuestion({
   // Render dropdown mode
   const renderDropdownMode = () => {
     return (
-      <div className="space-y-4">
+      <div className="border border-gray-300 rounded-lg p-4">
+        <div className="grid grid-cols-2 gap-8">
+          <div className="space-y-3">
+            <h4 className="font-semibold text-sm text-gray-700 mb-3">Questions</h4>
+          </div>
+          <div className="space-y-3">
+            <h4 className="font-semibold text-sm text-gray-700 mb-3">Select Answer</h4>
+          </div>
+        </div>
         {leftItems.map((leftItem) => {
           const selectedRightId = answers[leftItem.id];
           return (
-            <div key={leftItem.id} className="flex items-center gap-4 p-3 border rounded-lg">
+            <div key={leftItem.id} className="flex items-center gap-4 p-3 border-b border-gray-200">
               <div className="flex-1">
-                <span className="font-medium text-sm">{leftItem.id}.</span> {leftItem.text}
+                <span className="font-medium text-sm">{leftItem.id}. {leftItem.text}</span>
               </div>
               <div className="w-48">
                 <Select
@@ -127,7 +135,7 @@ export function MatchingQuestion({
                   disabled={disabled}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Select answer" />
+                    <SelectValue placeholder="[ Select ▼ ]" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="">-- Select --</SelectItem>
@@ -175,7 +183,7 @@ export function MatchingQuestion({
                     {selectedRightText && (
                       <div className="mt-2 flex items-center gap-1 text-green-700">
                         <CheckCircle2 className="h-3 w-3" />
-                        <span className="text-xs font-medium">{selectedRightText}</span>
+                        <span className="text-xs font-medium">✅ {selectedRightText}</span>
                       </div>
                     )}
                   </div>

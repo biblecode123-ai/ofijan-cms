@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, ExamCategory } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, ExamCategory, collegeApi, departmentApi, College, Department } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +37,8 @@ interface ExamFormData {
   exam_title: string;
   description?: string;
   category_id: number;
+  college_id?: number;
+  department_id?: number;
   password?: string;
   total_time: number;
 }
@@ -54,11 +56,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     exam_title: initialData?.exam_title || "",
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
+    college_id: initialData?.department?.college_id || 0,
+    department_id: initialData?.department_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
+  const [colleges, setColleges] = useState<College[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   
   // Topics for creating exam from topic
   const [topics, setTopics] = useState<any[]>([]);
@@ -82,14 +88,47 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         allCategories = (categoriesData as any).categories ?? (categoriesData as any).data ?? [];
       }
       setCategories(allCategories || []);
+
+      // Fetch Colleges
+      const collegesData = await collegeApi.getAll();
+      setColleges(Array.isArray(collegesData) ? collegesData : []);
+
+      // If editing and has department, fetch departments for that college
+      if (initialData?.department?.college_id) {
+        const depts = await departmentApi.getByCollege(initialData.department.college_id);
+        setDepartments(Array.isArray(depts) ? depts : []);
+      }
     } catch (err) {
       console.error("Failed to fetch categories:", err);
       toast.error("Failed to load categories");
     }
   };
 
+  const fetchDepartments = async (collegeId: number) => {
+    try {
+      const depts = await departmentApi.getByCollege(collegeId);
+      setDepartments(Array.isArray(depts) ? depts : []);
+    } catch (err) {
+      console.error("Failed to fetch departments:", err);
+      toast.error("Failed to load departments");
+    }
+  };
+
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
+    setFormData(prev => {
+      const newData = { ...prev, [field]: value };
+      
+      // If college changes, reset and fetch departments
+      if (field === 'college_id') {
+        newData.department_id = 0;
+        if (value && value !== 0) {
+          fetchDepartments(value as number);
+        } else {
+          setDepartments([]);
+        }
+      }
+      return newData;
+    });
   };
 
   const isRealExamCategory = (categoryId: number) => {
@@ -192,6 +231,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: formData.category_id,
+        department_id: formData.department_id || undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
         questions: questions,
@@ -200,10 +240,26 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
       let res;
       if (isEditing && initialData?.id) {
-        res = await examApi.update(initialData.id, examData);
+        // Use role-specific API for updating
+        if (role === 'teacher') {
+          res = await teacherApi.updateExam(initialData.id, examData);
+        } else if (role === 'encoder') {
+          res = await encoderApi.updateExam(initialData.id, examData);
+        } else {
+          // Admin uses generic examApi
+          res = await examApi.update(initialData.id, examData);
+        }
         toast.success("Exam updated successfully!");
       } else {
-        res = await examApi.create(examData);
+        // Use role-specific API for creating
+        if (role === 'teacher') {
+          res = await teacherApi.createExam(examData);
+        } else if (role === 'encoder') {
+          res = await encoderApi.createExam(examData);
+        } else {
+          // Admin uses generic examApi
+          res = await examApi.create(examData);
+        }
         toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ''}`);
       }
 
@@ -309,9 +365,55 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 />
               </div>
 
+              {/* College Selection */}
+              <div className="grid gap-3">
+                <Label htmlFor="college" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">College</Label>
+                <Select
+                  value={String(formData.college_id)}
+                  onValueChange={(val) => handleInputChange("college_id", Number(val))}
+                >
+                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                    <SelectValue placeholder="Select a college" />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
+                    <SelectItem value="0" className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">None / General</SelectItem>
+                    {colleges.map((college: College) => (
+                      <SelectItem key={college.id} value={String(college.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                        {college.name} {college.abbreviation ? `(${college.abbreviation})` : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Department Selection */}
+              <div className="grid gap-3">
+                <Label htmlFor="department" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Department</Label>
+                <Select
+                  value={String(formData.department_id)}
+                  onValueChange={(val) => handleInputChange("department_id", Number(val))}
+                  disabled={!formData.college_id}
+                >
+                  <SelectTrigger className={cn(
+                    "rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500",
+                    !formData.college_id && "opacity-50 cursor-not-allowed"
+                  )}>
+                    <SelectValue placeholder={formData.college_id ? "Select a department" : "Select a college first"} />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
+                    <SelectItem value="0" className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">None</SelectItem>
+                    {departments.map((dept: Department) => (
+                      <SelectItem key={dept.id} value={String(dept.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                        {dept.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
               {/* Category */}
               <div className="grid gap-3">
-                <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Category</Label>
+                <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Exam Category (Level)</Label>
                 <Select
                   value={String(formData.category_id)}
                   onValueChange={(val) => handleInputChange("category_id", Number(val))}

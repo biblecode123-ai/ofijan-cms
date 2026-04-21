@@ -798,6 +798,36 @@ export interface MilestoneCreatePayload {
   period_end?: string;
 }
 
+// ============ COLLEGES & DEPARTMENTS ============
+
+export interface College {
+  id: number;
+  name: string;
+  abbreviation?: string;
+  description?: string;
+  created_at: string;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  college_id: number;
+  college?: College;
+  description?: string;
+  created_at: string;
+}
+
+export const collegeApi = {
+  getAll: () => fetchApi<College[]>("/colleges"),
+  getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
+};
+
+export const departmentApi = {
+  getAll: () => fetchApi<Department[]>("/departments"),
+  getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
+  getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
+};
+
 export const milestoneApi = {
   getAll: (periodStart?: string, periodEnd?: string) => 
     fetchApi<Milestone[]>(`/milestones?period_start=${periodStart || ''}&period_end=${periodEnd || ''}`),
@@ -1138,6 +1168,8 @@ export interface Exam {
   description?: string;
   category_id: number;
   category?: ExamCategory;
+  department_id?: number;
+  department?: Department;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
   creator_id: number;
@@ -1168,6 +1200,8 @@ export interface PublicExam {
   category_id: number;
   category_name?: string;
   category?: ExamCategory;
+  department_id?: number;
+  department_name?: string;
   has_password?: boolean;
   total_time: number;
   total_questions?: number;
@@ -1332,25 +1366,8 @@ export const examApi = {
     category_id?: number;
   }) => fetchApi<any>("/exams/from-topic", { method: "POST", body: JSON.stringify(data) }),
   // Batch add questions to exam
-  batchAddQuestionsToExam: (examId: number, questionIds: number[]) => {
-    // Call Node.js backend directly for this endpoint
-    const token = getToken();
-    const NODEJS_BACKEND_URL = "http://localhost:3001";
-    return fetch(`${NODEJS_BACKEND_URL}/api/exam-questions/batch`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": token ? `Bearer ${token}` : "",
-      },
-      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }),
-    }).then((res) => {
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-      }
-      return res.json();
-    });
-  },
+  batchAddQuestionsToExam: (examId: number, questionIds: number[]) =>
+    fetchApi<any>("/exam-questions/batch", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
 
   // ============ EXAM SHUFFLE SYSTEM ============
   // Shuffle Settings
@@ -1423,25 +1440,8 @@ export const examQuestionApi = {
   update: (id: number, data: Partial<ExamQuestion>) =>
     fetchApi<ExamQuestion>(`/exam-questions/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exam-questions/${id}`, { method: "DELETE" }),
-  batchAddQuestions: (examId: number, questionIds: number[]) => {
-    // Call Node.js backend directly for this endpoint
-    const token = getToken();
-    const NODEJS_BACKEND_URL = "http://localhost:3001";
-    return fetch(`${NODEJS_BACKEND_URL}/api/exam-questions/batch`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "Authorization": token ? `Bearer ${token}` : "",
-      },
-      body: JSON.stringify({ exam_id: examId, question_ids: questionIds }),
-    }).then((res) => {
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-      }
-      return res.json();
-    });
-  },
+  batchAddQuestions: (examId: number, questionIds: number[]) =>
+    fetchApi<any>("/exam-questions/batch", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
   batchRemoveQuestions: (examId: number, questionIds: number[]) =>
     fetchApi<any>("/exam-questions/batch-remove", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
   reorderQuestions: (examId: number, questionOrders: { question_id: number, order: number }[]) =>

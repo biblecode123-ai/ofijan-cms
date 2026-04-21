@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3001';
+const LARAVEL_API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
+  'https://ofijan.barakaagroplc.com';
 
 const mockCategories = [
   { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
@@ -25,7 +26,7 @@ export async function PUT(
 
     // Try local backend first
     try {
-      const url = `${BACKEND_URL}/api/exam-categories/${id}`;
+      const url = `${LARAVEL_API_URL}/api/exam-categories/${id}`;
       const response = await fetch(url, {
         method: 'PUT',
         headers: {
@@ -79,7 +80,7 @@ export async function DELETE(
 
     // Try local backend first
     try {
-      const url = `${BACKEND_URL}/api/exam-categories/${id}`;
+      const url = `${LARAVEL_API_URL}/api/exam-categories/${id}`;
       const response = await fetch(url, {
         method: 'DELETE',
         headers: {
