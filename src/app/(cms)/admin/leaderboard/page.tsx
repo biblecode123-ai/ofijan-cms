@@ -87,8 +87,8 @@ export default function AdminLeaderboardPage() {
 
       // Normalize: ensure rank is present
       const sorted = filteredData
-        .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-        .map((entry: Leaderboard, idx) => ({ ...entry, rank: idx + 1 }));
+        .sort((a: Leaderboard, b: Leaderboard) => (b.score ?? 0) - (a.score ?? 0))
+        .map((entry: Leaderboard, idx: number) => ({ ...entry, rank: idx + 1 }));
 
       setLeaderboardData(sorted);
     } catch (err: any) {
