@@ -21,7 +21,8 @@ import {
   Layout,
   BookOpen,
   Plus,
-  Search
+  Search,
+  Shuffle
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -31,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 
 interface ExamFormData {
@@ -41,6 +43,8 @@ interface ExamFormData {
   department_id?: number;
   password?: string;
   total_time: number;
+  shuffle_questions?: boolean;
+  question_shuffle_seed?: string | number;
 }
 
 interface ExamEditorProps {
@@ -60,6 +64,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     department_id: initialData?.department_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
+    shuffle_questions: initialData?.shuffle_questions || false,
+    question_shuffle_seed: initialData?.question_shuffle_seed || "",
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -261,6 +267,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           res = await examApi.create(examData);
         }
         toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ''}`);
+      }
+
+      // Save shuffle settings (PATCH)
+      const targetExamId = isEditing ? initialData?.id : res?.id;
+      if (targetExamId) {
+        try {
+          await examApi.saveExamSettings(targetExamId, {
+            shuffle_questions: formData.shuffle_questions,
+            question_shuffle_seed: formData.question_shuffle_seed ? Number(formData.question_shuffle_seed) : null
+          });
+        } catch (settingsErr) {
+          console.error("Failed to save shuffle settings", settingsErr);
+          toast.warning("Exam saved but failed to save shuffle settings.");
+        }
       }
 
       if (res?.id) {
@@ -495,6 +515,41 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     />
                 </div>
               )}
+
+              {/* Shuffle Settings */}
+              <div className="grid gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Shuffle className="h-4 w-4 text-indigo-500" />
+                    <Label htmlFor="shuffle_questions" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Shuffle Questions
+                    </Label>
+                  </div>
+                  <Switch
+                    id="shuffle_questions"
+                    checked={!!formData.shuffle_questions}
+                    onCheckedChange={(checked) => handleInputChange("shuffle_questions", checked)}
+                  />
+                </div>
+                {formData.shuffle_questions && (
+                  <div className="grid gap-3">
+                    <Label htmlFor="question_shuffle_seed" className="text-xs font-bold text-slate-500 ml-1">
+                      Shuffle Seed (Optional)
+                    </Label>
+                    <Input
+                      id="question_shuffle_seed"
+                      type="number"
+                      placeholder="e.g. 12345"
+                      value={formData.question_shuffle_seed || ""}
+                      onChange={(e) => handleInputChange("question_shuffle_seed", e.target.value)}
+                      className="rounded-xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800"
+                    />
+                    <p className="text-xs text-slate-400 ml-1">
+                      Provide a seed number for deterministic shuffling, or leave blank to randomly shuffle.
+                    </p>
+                  </div>
+                )}
+              </div>
             </CardContent>
             <CardFooter className="p-8 bg-slate-50/50 dark:bg-slate-800/20 border-t border-slate-100/50 dark:border-slate-800">
                 <div className="w-full space-y-4">

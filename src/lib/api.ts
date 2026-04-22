@@ -1207,6 +1207,13 @@ export const questionApi = {
   bulkApprove: (ids: number[]) => fetchApi<any>("/questions/bulk-approve", { method: "POST", body: JSON.stringify({ ids }) }),
   bulkReject: (ids: number[]) => fetchApi<any>("/questions/bulk-reject", { method: "POST", body: JSON.stringify({ ids }) }),
 
+  // Question Shuffle Rules
+  getShuffleRule: (questionId: number) => fetchApi<any>(`/questions/${questionId}/shuffle-rule`),
+  saveShuffleRule: (questionId: number, data: any) => fetchApi<any>(`/questions/${questionId}/shuffle-rule`, {
+    method: "POST",
+    body: JSON.stringify(data)
+  }),
+
   // New topic analytics endpoints
   getQuestionsByTopicAnalytics: (limit?: number, includeInactive?: boolean) => {
     const params = new URLSearchParams();
@@ -1439,6 +1446,15 @@ export const examApi = {
     fetchApi<any>(`/exams/${id}/deactivate`, { method: "POST" }),
   toggleStatus: (id: number) =>
     fetchApi<any>(`/exams/${id}/toggle-status`, { method: "POST" }),
+
+  // ============ EXAM SETTINGS ============
+  saveExamSettings: (id: number, data: {
+    shuffle_questions?: boolean;
+    question_shuffle_seed?: number | null;
+  }) => fetchApi<any>(`/exams/${id}/settings`, { 
+    method: "PATCH", 
+    body: JSON.stringify(data) 
+  }),
 
   // ============ TOPIC-BASED EXAM CREATION ============
   // Get topics with their question/exam counts

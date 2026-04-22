@@ -25,7 +25,7 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save } from "lucide-react";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -49,6 +49,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     // All other hooks must be declared before any conditional returns
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+
+    // Shuffle Config (NEW)
+    const [shuffleMode, setShuffleMode] = useState<"none" | "all" | "partial" | "group">("none");
+    const [shuffleSelectedOptions, setShuffleSelectedOptions] = useState<number[]>([]);
+    const [shuffleGroups, setShuffleGroups] = useState<{ id: string, name: string, options: number[] }[]>([]);
+    const [shuffleWithinGroups, setShuffleWithinGroups] = useState<boolean>(true);
+    const [savingShuffleRule, setSavingShuffleRule] = useState<boolean>(false);
     const [exam, setExam] = useState<Exam | null>(null);
     const [existingQuestion, setExistingQuestion] = useState<Question | null>(null);
     const [topics, setTopics] = useState<Topic[]>([]);
@@ -211,6 +218,23 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 column_a: opt.column_a || "",
                                 column_b: opt.column_b || "",
                             })));
+                        }
+
+                        // Fetch Shuffle Rule
+                        try {
+                            const rule = await questionApi.getShuffleRule(questionId);
+                            if (rule && rule.shuffle_type) {
+                                setShuffleMode(rule.shuffle_type as any);
+                                if (rule.shuffle_type === "partial" && rule.shuffle_config?.selected_options) {
+                                    setShuffleSelectedOptions(rule.shuffle_config.selected_options);
+                                }
+                                if (rule.shuffle_type === "group" && rule.shuffle_config?.groups) {
+                                    setShuffleGroups(rule.shuffle_config.groups);
+                                    setShuffleWithinGroups(rule.shuffle_config.shuffle_within_groups !== false);
+                                }
+                            }
+                        } catch (ruleErr) {
+                            console.warn("No shuffle rule found or error fetching it:", ruleErr);
                         }
 
                         console.log("Successfully loaded question data for editing");
@@ -1136,6 +1160,38 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
     };
 
+    const handleSaveShuffleRule = async () => {
+        if (!isEditMode || !questionId) {
+            toast.error("Please save the question first before setting shuffle rules.");
+            return;
+        }
+
+        try {
+            setSavingShuffleRule(true);
+            const payload: any = {
+                shuffle_type: shuffleMode,
+            };
+
+            if (shuffleMode !== "none" && shuffleMode !== "all") {
+                payload.shuffle_config = {};
+                if (shuffleMode === "partial") {
+                    payload.shuffle_config.selected_options = shuffleSelectedOptions;
+                } else if (shuffleMode === "group") {
+                    payload.shuffle_config.groups = shuffleGroups;
+                    payload.shuffle_config.shuffle_within_groups = shuffleWithinGroups;
+                }
+            }
+
+            await questionApi.saveShuffleRule(questionId, payload);
+            toast.success("Option shuffle rule saved successfully!");
+        } catch (err) {
+            console.error("Failed to save shuffle rule:", err);
+            toast.error("Failed to save shuffle rule");
+        } finally {
+            setSavingShuffleRule(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex h-[400px] items-center justify-center">
@@ -1290,6 +1346,116 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 </div>
                                             ))}
                                         </div>
+                                    </div>
+                                )}
+
+                                
+                                {/* Advanced Option Shuffle Controls */}
+                                {questionType === "multiple_choice" && isEditMode && !!questionId && (
+                                    <div className="space-y-4 pt-6 mt-4 border-t border-slate-100">
+                                        <div className="flex items-center gap-2">
+                                            <Shuffle className="h-5 w-5 text-indigo-500" />
+                                            <Label className="text-sm font-semibold">Option Shuffle Mode</Label>
+                                        </div>
+                                        <p className="text-xs text-slate-500">
+                                            Configure how options are shuffled. Required: The question must be saved before changing shuffle settings. Option IDs are used.
+                                        </p>
+                                        
+                                        <Select value={shuffleMode} onValueChange={(val: any) => setShuffleMode(val)}>
+                                            <SelectTrigger className="w-full bg-slate-50 border-slate-200">
+                                                <SelectValue placeholder="Select shuffle mode" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="none">None (Fixed Order)</SelectItem>
+                                                <SelectItem value="all">Shuffle All Options</SelectItem>
+                                                <SelectItem value="partial">Partial Shuffle (Keep some fixed)</SelectItem>
+                                                <SelectItem value="group">Group Shuffle</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+
+                                        {shuffleMode === "partial" && (
+                                            <div className="p-4 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-3 mt-3">
+                                                <Label className="text-xs font-semibold text-indigo-800">Select options that CAN be shuffled:</Label>
+                                                <p className="text-xs text-slate-500">Options left unchecked will stay in their fixed positions.</p>
+                                                <div className="space-y-2 max-h-48 overflow-y-auto pr-2">
+                                                {options.filter(o => o.id).map((opt) => (
+                                                    <div key={opt.id as number} className="flex items-center gap-2 bg-white p-2 border rounded shadow-sm">
+                                                        <input 
+                                                            type="checkbox" 
+                                                            checked={shuffleSelectedOptions.includes(opt.id as number)}
+                                                            onChange={(e) => {
+                                                                if (e.target.checked) setShuffleSelectedOptions([...shuffleSelectedOptions, opt.id as number]);
+                                                                else setShuffleSelectedOptions(shuffleSelectedOptions.filter(id => id !== opt.id));
+                                                            }}
+                                                            className="h-4 w-4 text-indigo-600 rounded border-slate-300"
+                                                        />
+                                                        <span className="text-sm text-slate-700 truncate flex-1">{opt.option_text || `Option ID: ${opt.id}`}</span>
+                                                    </div>
+                                                ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {shuffleMode === "group" && (
+                                            <div className="p-4 bg-indigo-50/50 rounded-lg border border-indigo-100 space-y-3 mt-3">
+                                                <div className="flex items-center justify-between">
+                                                    <div>
+                                                        <Label className="text-xs font-semibold text-indigo-800">Groups</Label>
+                                                        <p className="text-xs text-slate-500 mb-2">Options within a group stay together.</p>
+                                                    </div>
+                                                    <Button type="button" variant="outline" size="sm" onClick={() => setShuffleGroups([...shuffleGroups, { id: `group_${Date.now()}`, name: `Group ${shuffleGroups.length + 1}`, options: [] }])} className="h-7 text-xs bg-white text-indigo-600 border-indigo-200">
+                                                        <Plus className="h-3 w-3 mr-1" /> Add Group
+                                                    </Button>
+                                                </div>
+
+                                                <label className="flex items-center gap-2 text-xs mb-3 text-slate-700">
+                                                    <input type="checkbox" checked={shuffleWithinGroups} onChange={e => setShuffleWithinGroups(e.target.checked)} className="rounded text-indigo-600"/>
+                                                    Shuffle options within their groups
+                                                </label>
+
+                                                <div className="space-y-3 max-h-64 overflow-y-auto pr-2">
+                                                    {shuffleGroups.map((group, groupIndex) => (
+                                                        <div key={group.id} className="bg-white p-3 border rounded-lg shadow-sm space-y-2 text-sm">
+                                                            <div className="flex items-center gap-2 mb-2">
+                                                                <Input value={group.name} onChange={(e) => {
+                                                                    const ng = [...shuffleGroups];
+                                                                    ng[groupIndex].name = e.target.value;
+                                                                    setShuffleGroups(ng);
+                                                                }} className="h-7 text-xs" />
+                                                                <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500 hover:bg-red-50" onClick={() => setShuffleGroups(shuffleGroups.filter(g => g.id !== group.id))}><Trash2 className="h-3 w-3" /></Button>
+                                                            </div>
+                                                            {options.filter(o => o.id).map(opt => (
+                                                                <label key={opt.id as number} className="flex items-center gap-2 text-xs">
+                                                                    <input 
+                                                                        type="checkbox"
+                                                                        checked={group.options.includes(opt.id as number)}
+                                                                        onChange={(e) => {
+                                                                            const ng = [...shuffleGroups];
+                                                                            if (e.target.checked) ng[groupIndex].options.push(opt.id as number);
+                                                                            else ng[groupIndex].options = ng[groupIndex].options.filter(id => id !== opt.id);
+                                                                            setShuffleGroups(ng);
+                                                                        }}
+                                                                        className="rounded text-indigo-600"
+                                                                    />
+                                                                    <span className="truncate">{opt.option_text || `Option ${opt.id}`}</span>
+                                                                </label>
+                                                            ))}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        <Button 
+                                            type="button" 
+                                            onClick={handleSaveShuffleRule}
+                                            disabled={savingShuffleRule}
+                                            className="w-full mt-2 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                                            variant="outline"
+                                        >
+                                            {savingShuffleRule ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+                                            Save Shuffle Rule
+                                        </Button>
                                     </div>
                                 )}
 

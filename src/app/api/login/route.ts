@@ -98,26 +98,13 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({ email, password }),
     };
 
-    // Use intelligent fallback logic
+    // Always use production backend
     let response: Response;
     let backendUsed: string;
     
-    if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
-      // In development, try local backend first, then fallback to production
-      const fallbackResult = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api/login`,
-        `${PRODUCTION_API_URL}/api/login`,
-        options,
-        '/login'
-      );
-      response = fallbackResult.response;
-      backendUsed = fallbackResult.backend;
-    } else {
-      // Production or same URLs - use single backend
-      const url = `${LARAVEL_API_URL}/api/login`;
-      response = await fetchWithTimeout(url, options, 5000);
-      backendUsed = 'primary';
-    }
+    const url = `${LARAVEL_API_URL}/api/login`;
+    response = await fetchWithTimeout(url, options, 5000);
+    backendUsed = 'primary';
 
     console.log(`[Login API] Using ${backendUsed} backend for login`);
 
@@ -219,12 +206,11 @@ export async function POST(request: NextRequest) {
     const sanitizedError = {
       error: isConnectionError ? "Backend server is not running" : "Login service unavailable",
       message: isConnectionError 
-        ? "Cannot connect to authentication server. Please ensure your local backend is running on port 8000."
+        ? "Cannot connect to authentication server. Please check if the server is running and accessible."
         : "An error occurred during login. Please try again.",
       timestamp: new Date().toISOString(),
       backends: {
-        local: LARAVEL_API_URL,
-        production: PRODUCTION_API_URL
+        primary: LARAVEL_API_URL
       }
     };
     

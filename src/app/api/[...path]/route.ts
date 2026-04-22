@@ -560,7 +560,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     const sanitizedError = {
       error: isConnectionError ? "Backend server is not running" : "Failed to connect to backend server",
       message: isConnectionError 
-        ? `Cannot connect to backend at ${backendUrl}. Please ensure the Laravel backend is running.`
+        ? `Cannot connect to backend at ${backendUrl}. Please check if the server is running and accessible.`
         : "An error occurred while processing your request",
       timestamp: new Date().toISOString(),
       backend: backendUrl,

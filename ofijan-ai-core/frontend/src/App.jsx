@@ -28,7 +28,7 @@ export default function App() {
     setIsLoading(true);
 
     try {
-      const response = await axios.post('http://localhost:3001/api/chat', { 
+      const response = await axios.post('/api/chat', { 
         prompt: input,
         mode,
         forceFailIndex: forceFailIndex > -1 ? forceFailIndex : undefined
