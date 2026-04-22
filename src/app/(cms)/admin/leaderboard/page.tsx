@@ -79,7 +79,7 @@ export default function AdminLeaderboardPage() {
 
       // Filter to only include premium users
       const filteredData = premiumUserIds.size > 0
-        ? safeData.filter((entry) => {
+        ? safeData.filter((entry: Leaderboard) => {
             const studentId = entry.student_id ?? entry.user_id;
             return studentId != null && premiumUserIds.has(Number(studentId));
           })
@@ -88,7 +88,7 @@ export default function AdminLeaderboardPage() {
       // Normalize: ensure rank is present
       const sorted = filteredData
         .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-        .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+        .map((entry: Leaderboard, idx) => ({ ...entry, rank: idx + 1 }));
 
       setLeaderboardData(sorted);
     } catch (err: any) {
