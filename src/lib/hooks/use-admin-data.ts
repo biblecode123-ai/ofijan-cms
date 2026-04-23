@@ -2,7 +2,7 @@
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi } from "@/lib/api";
-import { fetcher } from "./fetcher";
+import { fetcher } from "../fetcher";
 
 const STALE_TIME = 2 * 60 * 1000;
 const CACHE_TIME = 10 * 60 * 1000;
