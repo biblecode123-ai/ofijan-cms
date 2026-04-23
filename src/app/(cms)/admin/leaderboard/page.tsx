@@ -194,11 +194,11 @@ export default function AdminLeaderboardPage() {
 
   // Stats cards — computed from actual filtered leaderboard data
   const computedAvgScore = leaderboardData.length > 0
-    ? (leaderboardData.reduce((sum, e) => sum + (Number(e.score) || 0), 0) / leaderboardData.length).toFixed(0)
+    ? (leaderboardData.reduce((sum: number, e: Leaderboard) => sum + (Number(e.score) || 0), 0) / leaderboardData.length).toFixed(0)
     : "—";
 
   const computedAvgTimeSeconds = leaderboardData.length > 0
-    ? leaderboardData.reduce((sum, e) => sum + (Number(e.time_taken) || 0), 0) / leaderboardData.length
+    ? leaderboardData.reduce((sum: number, e: Leaderboard) => sum + (Number(e.time_taken) || 0), 0) / leaderboardData.length
     : 0;
 
   const computedAvgTime = leaderboardData.length > 0 && computedAvgTimeSeconds > 0
@@ -206,9 +206,9 @@ export default function AdminLeaderboardPage() {
     : "—";
 
   // Calculate average accuracy
-  const validAccuracyEntries = leaderboardData.filter(e => e.accuracy_rate != null || (e.correct_answers != null && e.total_questions != null));
+  const validAccuracyEntries = leaderboardData.filter((e: Leaderboard) => e.accuracy_rate != null || (e.correct_answers != null && e.total_questions != null));
   const computedAvgAccuracy = validAccuracyEntries.length > 0
-    ? (validAccuracyEntries.reduce((sum, e) => {
+    ? (validAccuracyEntries.reduce((sum: number, e: Leaderboard) => {
         const accuracy = e.accuracy_rate != null 
           ? Number(e.accuracy_rate) 
           : (e.total_questions! > 0 ? (e.correct_answers! / e.total_questions!) * 100 : 0);
@@ -218,7 +218,7 @@ export default function AdminLeaderboardPage() {
 
   // Get top score
   const topScore = leaderboardData.length > 0
-    ? Math.max(...leaderboardData.map(e => Number(e.score) || 0)).toLocaleString()
+    ? Math.max(...leaderboardData.map((e: Leaderboard) => Number(e.score) || 0)).toLocaleString()
     : "—";
 
   const statsCards = [
@@ -387,7 +387,7 @@ export default function AdminLeaderboardPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {leaderboardData.map((entry, idx) => (
+                          {leaderboardData.map((entry: Leaderboard, idx: number) => (
                             <tr
                               key={entry.id || idx}
                               className={cn(
