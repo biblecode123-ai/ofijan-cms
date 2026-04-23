@@ -92,8 +92,8 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     featured_image: post?.featured_image || "",
     status: post?.status || "draft",
     is_featured: post?.is_featured || false,
-    category_ids: post?.categories?.map((c: any) => c.id) || [],
-    tag_ids: post?.tags?.map((t: any) => t.id) || [],
+    category_ids: post?.categories?.map((c: { id: number }) => c.id) || [],
+    tag_ids: post?.tags?.map((t: { id: number }) => t.id) || [],
     seo_title: post?.seo_title || "",
     seo_description: post?.seo_description || "",
     seo_keywords: post?.seo_keywords || "",
@@ -102,7 +102,7 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
     is_scheduled: post?.is_scheduled || false,
     metadata: post?.metadata || {},
     additional_images: Array.isArray(post?.media) 
-      ? post.media.map((m: any) => ({
+      ? post.media.map((m: { media_url: string, caption?: string, media_type?: string, order?: number }) => ({
           url: m.media_url,
           caption: m.caption || "",
           type: m.media_type || "image",

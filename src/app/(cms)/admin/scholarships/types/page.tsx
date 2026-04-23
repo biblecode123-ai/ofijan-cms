@@ -35,7 +35,6 @@ export default function ScholarshipTypesPage() {
   const [formData, setFormData] = useState({
     type_name: "",
     description: "",
-    telegram_channel_id: "",
     is_active: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -115,7 +114,6 @@ export default function ScholarshipTypesPage() {
     setFormData({ 
       type_name: "", 
       description: "", 
-      telegram_channel_id: "", 
       is_active: true 
     });
     setSelectedType(null);
@@ -131,7 +129,6 @@ export default function ScholarshipTypesPage() {
     setFormData({
       type_name: type.type_name,
       description: type.description || "",
-      telegram_channel_id: type.telegram_channel_id || "",
       is_active: type.is_active,
     });
     setIsEditOpen(true);
@@ -178,24 +175,6 @@ export default function ScholarshipTypesPage() {
         }`}>
           {item.is_active ? "Active" : "Inactive"}
         </span>
-      )
-    },
-    {
-      key: "telegram_channel_id",
-      header: "Telegram Channel",
-      render: (item) => (
-        <div className="flex items-center gap-2">
-          {item.telegram_channel_id ? (
-            <>
-              <Send className="h-3 w-3 text-blue-500" />
-              <span className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
-                {item.telegram_channel_id}
-              </span>
-            </>
-          ) : (
-            <span className="text-xs text-slate-400 italic">Not configured</span>
-          )}
-        </div>
       )
     }
   ];
@@ -256,22 +235,6 @@ export default function ScholarshipTypesPage() {
                 rows={3}
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-telegram">Telegram Channel ID</Label>
-              <div className="relative">
-                <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  id="create-telegram"
-                  className="pl-10"
-                  value={formData.telegram_channel_id}
-                  onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
-                  placeholder="@your_channel_username"
-                />
-              </div>
-              <p className="text-[10px] text-slate-500 italic">
-                Format: @channelname or -100xxxxxxxxxx
-              </p>
-            </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="create-active">Active Status</Label>
               <Switch
@@ -318,22 +281,6 @@ export default function ScholarshipTypesPage() {
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 rows={3}
               />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-telegram">Telegram Channel ID</Label>
-              <div className="relative">
-                <Send className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <Input
-                  id="edit-telegram"
-                  className="pl-10"
-                  value={formData.telegram_channel_id}
-                  onChange={(e) => setFormData({ ...formData, telegram_channel_id: e.target.value })}
-                  placeholder="@your_channel_username"
-                />
-              </div>
-              <p className="text-[10px] text-slate-500 italic">
-                Format: @channelname or -100xxxxxxxxxx
-              </p>
             </div>
             <div className="flex items-center justify-between">
               <Label htmlFor="edit-active">Active Status</Label>

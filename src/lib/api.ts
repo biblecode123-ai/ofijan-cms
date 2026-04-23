@@ -1085,7 +1085,11 @@ export const topicApi = {
   getByCategory: (categoryId: number) => fetchApi<Topic[]>(`/topics/category/${categoryId}`),
   getByDifficulty: (difficulty: string) => fetchApi<Topic[]>(`/topics/difficulty/${difficulty}`),
   getActive: () => fetchApi<Topic[]>("/topics/active"),
-  search: (query: string) => fetchApi<Topic[]>(`/topics/search?q=${query}`),
+  search: (query: string, categoryId?: number) => {
+    const params = new URLSearchParams({ query, admin: "true" });
+    if (categoryId) params.append("category_id", String(categoryId));
+    return fetchApi<Topic[]>(`/topics/search?${params.toString()}`);
+  },
   getStatistics: () => fetchApi<any>("/topics/statistics"),
   getDashboard: () => fetchApi<any>("/topics/dashboard"),
   activate: (id: number) => fetchApi<Topic>(`/topics/${id}/activate`, { method: "POST" }),
