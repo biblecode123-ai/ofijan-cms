@@ -38,7 +38,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/exam-categories/topics-questions',
   '/content/questions',
   '/content/exams',
-  '/student-activity-logs',
+  '/user-activity-logs',
   '/admin/premium-users',
   '/exams/category',
   '/questions/statistics',

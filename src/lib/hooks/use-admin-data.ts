@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi } from "@/lib/api";
 import { fetcher } from "./fetcher";
 
 const STALE_TIME = 2 * 60 * 1000;
@@ -40,7 +40,7 @@ export function useDetailedAnalytics() {
 export function useRecentActivity(limit: number = 10) {
   return useQuery({
     queryKey: ["admin", "activity", limit],
-    queryFn: () => studentActivityLogApi.getRecent(limit),
+    queryFn: () => userActivityLogApi.getRecent(limit),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
   });

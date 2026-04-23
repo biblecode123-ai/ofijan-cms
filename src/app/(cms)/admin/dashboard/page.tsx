@@ -63,7 +63,7 @@ import {
   Line,
   Legend,
 } from "recharts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, studentActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
+import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -268,7 +268,7 @@ function AdminDashboard() {
         adminApi.getDashboard(),
         adminApi.getStats(),
         adminApi.getDetailedAnalytics(),
-        studentActivityLogApi.getRecent(10),
+        userActivityLogApi.getRecent(10),
         userApi.getAllNoPagination(),
         examApi.getAllNoPagination(),
         categoryApi.getAll(),

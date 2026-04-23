@@ -44,7 +44,7 @@ import {
   scholarshipApi,
   dailyQuizApi,
   examAttemptApi,
-  studentActivityLogApi,
+  userActivityLogApi,
   categoryApi,
 } from "@/lib/api";
 
@@ -329,7 +329,7 @@ export default function AnalyticsPage() {
         examAttemptApi.getAll(),
         scholarshipApi.getAll(),
         dailyQuizApi.getAll(),
-        studentActivityLogApi.getRecent(10),
+        userActivityLogApi.getRecent(10),
         adminApi.getDetailedAnalytics(),
         examAttemptApi.getByDayOfWeek(),
         // New Admin Analytics APIs
@@ -407,8 +407,8 @@ export default function AnalyticsPage() {
         monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
         recentActivity: activityLogs.map((log: any, i: number) => ({
           id: log.id || i,
-          user: log.user_name || log.user?.name || log.name || log.student?.name || "Unknown User",
-          action: log.activity_type || log.description || log.action || log.activity || "performed an action",
+          user: log.user?.name || log.student?.name || log.user_name || log.name || "Unknown User",
+          action: log.description || log.activity_type || log.action || log.activity || "performed an action",
           type: log.activity_type || log.type || "activity",
           time: formatTimeAgo(log.created_at),
           status: log.status || "pending",

@@ -2067,18 +2067,18 @@ export const feedbackApi = {
   getDashboard: () => fetchApi<any>("/feedback/dashboard"),
 };
 
-// ============ STUDENT ACTIVITY LOGS ============
+// ============ USER ACTIVITY LOGS ============
 
-export interface StudentActivityLog {
+export interface UserActivityLog {
   id: number;
-  student_id: number;
+  user_id: number; // Changed from student_id to be more general
   activity_type: string;
   description: string;
   session_id?: string;
   created_at: string;
 }
 
-export const studentActivityLogApi = {
+export const userActivityLogApi = {
   getAll: (params?: { page?: number; limit?: number; start?: string; end?: string; type?: string; query?: string }) => {
     const queryParams = new URLSearchParams();
     if (params) {
@@ -2093,24 +2093,24 @@ export const studentActivityLogApi = {
       if (params.query) queryParams.append("query", params.query);
     }
     const queryString = queryParams.toString();
-    return fetchApi<any>(`/student-activity-logs${queryString ? `?${queryString}` : ""}`);
+    return fetchApi<any>(`/user-activity-logs${queryString ? `?${queryString}` : ""}`);
   },
-  getById: (id: number) => fetchApi<StudentActivityLog>(`/student-activity-logs/${id}`),
-  create: (data: Partial<StudentActivityLog>) =>
-    fetchApi<StudentActivityLog>("/student-activity-logs", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<StudentActivityLog>) =>
-    fetchApi<StudentActivityLog>(`/student-activity-logs/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/student-activity-logs/${id}`, { method: "DELETE" }),
-  getByStudent: (studentId: number) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/student/${studentId}`),
-  getByType: (type: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/type/${type}`),
+  getById: (id: number) => fetchApi<UserActivityLog>(`/user-activity-logs/${id}`),
+  create: (data: Partial<UserActivityLog>) =>
+    fetchApi<UserActivityLog>("/user-activity-logs", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<UserActivityLog>) =>
+    fetchApi<UserActivityLog>(`/user-activity-logs/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/user-activity-logs/${id}`, { method: "DELETE" }),
+  getByUser: (userId: number) => fetchApi<UserActivityLog[]>(`/user-activity-logs/student/${userId}`), // API still uses student segment for some reason but let's keep it for now or update if needed. Backend show student/{studentId}
+  getByType: (type: string) => fetchApi<UserActivityLog[]>(`/user-activity-logs/type/${type}`),
   getByDateRange: (start: string, end: string) =>
-    fetchApi<StudentActivityLog[]>(`/student-activity-logs/date-range?start=${start}&end=${end}`),
-  getRecent: (limit?: number) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
-  getBySession: (sessionId: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/session/${sessionId}`),
-  search: (query: string) => fetchApi<StudentActivityLog[]>(`/student-activity-logs/search?q=${query}`),
-  getStatistics: () => fetchApi<any>("/student-activity-logs/statistics"),
-  getStudentSummary: (studentId: number) => fetchApi<any>(`/student-activity-logs/student/${studentId}/summary`),
-  getDashboard: () => fetchApi<any>("/student-activity-logs/dashboard"),
+    fetchApi<UserActivityLog[]>(`/user-activity-logs/date-range?start=${start}&end=${end}`),
+  getRecent: (limit?: number) => fetchApi<UserActivityLog[]>(`/user-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
+  getBySession: (sessionId: string) => fetchApi<UserActivityLog[]>(`/user-activity-logs/session/${sessionId}`),
+  search: (query: string) => fetchApi<UserActivityLog[]>(`/user-activity-logs/search?q=${query}`),
+  getStatistics: () => fetchApi<any>("/user-activity-logs/statistics"),
+  getUserSummary: (userId: number) => fetchApi<any>(`/user-activity-logs/student/${userId}/summary`),
+  getDashboard: () => fetchApi<any>("/user-activity-logs/dashboard"),
 };
 
 // ============ NOTIFICATIONS ============
@@ -2393,7 +2393,7 @@ export const adminApi = {
   getTopicStats: () => fetchApi<TopicStats>("/topics/statistics"),
   getCategoryStats: () => fetchApi<CategoryStats>("/exam-categories/statistics"),
   getQuizStats: () => fetchApi<any>("/daily-quizzes/statistics"),
-  getActivityLogs: (limit?: number) => fetchApi<any>(`/student-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
+  getActivityLogs: (limit?: number) => fetchApi<any>(`/user-activity-logs/recent${limit ? `?limit=${limit}` : ""}`),
   getCategories: () => fetchApi<any>("/exam-categories"),
   getCategoriesWithStats: () => fetchApi<any>("/exam-categories/statistics"),
   getTopics: () => fetchApi<any>("/topics"),
@@ -3002,7 +3002,7 @@ export default {
   ad: adApi,
   leaderboard: leaderboardApi,
   feedback: feedbackApi,
-  studentActivityLog: studentActivityLogApi,
+  userActivityLog: userActivityLogApi,
   blog: blogApi,
   content: contentApi,
   admin: adminApi,

@@ -23,11 +23,11 @@ import {
   Calendar as CalendarIcon,
   RotateCw
 } from "lucide-react";
-import { studentActivityLogApi, StudentActivityLog, adminApi } from "@/lib/api";
+import { userActivityLogApi, UserActivityLog, adminApi } from "@/lib/api";
 import { toast } from "sonner";
 
-export default function StudentActivitiesPage() {
-  const [activities, setActivities] = useState<StudentActivityLog[]>([]);
+export default function ActivitiesPage() {
+  const [activities, setActivities] = useState<UserActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState("all");
   const [selectedDate, setSelectedDate] = useState<string>("");
@@ -51,8 +51,8 @@ export default function StudentActivitiesPage() {
       const today = new Date().toISOString().split('T')[0];
       
       const [allActivities, todayActivities, dashboardData] = await Promise.all([
-        studentActivityLogApi.getAll({ limit: 1 }).catch(() => null),
-        studentActivityLogApi.getAll({ start: today, end: today, limit: 1 }).catch(() => null),
+        userActivityLogApi.getAll({ limit: 1 }).catch(() => null),
+        userActivityLogApi.getAll({ start: today, end: today, limit: 1 }).catch(() => null),
         adminApi.getDashboard().catch(() => null)
       ]);
 
@@ -65,8 +65,8 @@ export default function StudentActivitiesPage() {
       if (examsStarted === 0 || quizzesCompleted === 0) {
          try {
            const [startReq, completeReq] = await Promise.all([
-             studentActivityLogApi.getAll({ type: 'exam_start', limit: 1 }).catch(() => null),
-             studentActivityLogApi.getAll({ type: 'exam_complete', limit: 1 }).catch(() => null)
+             userActivityLogApi.getAll({ type: 'exam_start', limit: 1 }).catch(() => null),
+             userActivityLogApi.getAll({ type: 'exam_complete', limit: 1 }).catch(() => null)
            ]);
            if (examsStarted === 0) examsStarted = startReq?.meta?.total || (Array.isArray(startReq) ? startReq.length : 0);
            if (quizzesCompleted === 0) quizzesCompleted = completeReq?.meta?.total || (Array.isArray(completeReq) ? completeReq.length : 0);
@@ -125,7 +125,7 @@ export default function StudentActivitiesPage() {
         end = endDate;
       }
 
-      const response = await studentActivityLogApi.getAll({
+      const response = await userActivityLogApi.getAll({
         page,
         limit: pagination.limit,
         start,
@@ -163,26 +163,26 @@ export default function StudentActivitiesPage() {
     fetchActivities(1);
   }, [fetchActivities, period, selectedDate]);
 
-  const columns: Column<StudentActivityLog>[] = [
+  const columns: Column<UserActivityLog>[] = [
     {
       key: "id",
       header: "ID",
       render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
     },
     {
-      key: "student",
-      header: "Student",
+      key: "user",
+      header: "User",
       render: (item: any) => (
         <div className="flex flex-col">
-          <span className="font-medium text-slate-900">{item.student?.name || "Unknown Student"}</span>
-          <span className="text-xs text-slate-500">{item.student?.email || "No email"}</span>
+          <span className="font-medium text-slate-900">{item.user?.name || item.student?.name || "Unknown User"}</span>
+          <span className="text-xs text-slate-500">{item.user?.email || item.student?.email || "No email"}</span>
         </div>
       ),
     },
     {
       key: "activity_type",
       header: "Activity Type",
-      render: (item: StudentActivityLog) => {
+      render: (item: UserActivityLog) => {
         const type = item.activity_type.toLowerCase();
         let variant: "default" | "secondary" | "success" | "destructive" | "warning" | "info" | "outline" = "outline";
         
@@ -201,7 +201,7 @@ export default function StudentActivitiesPage() {
     {
       key: "description",
       header: "Description",
-      render: (item: StudentActivityLog) => (
+      render: (item: UserActivityLog) => (
         <span className="text-slate-600 text-sm max-w-[300px] inline-block truncate" title={item.description}>
           {item.description}
         </span>
@@ -210,7 +210,7 @@ export default function StudentActivitiesPage() {
     {
       key: "created_at",
       header: "Time",
-      render: (item: StudentActivityLog) => (
+      render: (item: UserActivityLog) => (
         <div className="flex items-center gap-1.5 text-slate-500 text-sm">
           <Clock className="h-3.5 w-3.5" />
           {item.created_at ? new Date(item.created_at).toLocaleString() : 'N/A'}
@@ -223,7 +223,7 @@ export default function StudentActivitiesPage() {
     {
       label: "View Details",
       icon: Eye,
-      onClick: (item: StudentActivityLog) => {
+      onClick: (item: UserActivityLog) => {
         toast.info(`Details for activity #${item.id}`);
       },
     },
@@ -233,9 +233,9 @@ export default function StudentActivitiesPage() {
     <div className="space-y-6">
       <div className="flex flex-row items-center justify-between gap-1">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Student Activities</h1>
+          <h1 className="text-3xl font-bold tracking-tight">System Activities</h1>
           <p className="text-muted-foreground">
-            Monitor real-time student participation and platform engagement.
+            Monitor real-time participation and platform engagement.
           </p>
         </div>
         <Button 
@@ -376,7 +376,7 @@ export default function StudentActivitiesPage() {
 
       <AdminDataTable
         title="Activity Logs"
-        description="A list of student activities on the platform."
+        description="A list of activities on the platform."
         data={activities}
         columns={columns}
         actions={actions}
