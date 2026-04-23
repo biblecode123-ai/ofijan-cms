@@ -74,7 +74,7 @@ export default function AdminLeaderboardPage() {
           data = await leaderboardApi.getLifetime();
       }
 
-      let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
+      let safeData: Leaderboard[] = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
 
       // Filter to only include premium users
