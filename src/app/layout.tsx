@@ -202,34 +202,46 @@ export default function RootLayout({
                 }
               };
 
-              // 3. AGGRESSIVE extension POLYFILL
-              if (typeof window.chrome === 'undefined') window.chrome = {};
-              var c = window.chrome;
-              var createL = function() {
-                return {
-                  addListener: function() {}, removeListener: function() {},
-                  hasListener: function() { return false; }, hasListeners: function() { return false; },
-                  dispatchEvent: function() { return false; }
-                };
+              // 3. NUCLEAR extension POLYFILL (Proxy-based)
+              // This makes window.chrome and window.browser infinitely deep and always safe
+              var createSafeListener = function() {
+                var L = function() {};
+                L.addListener = function() {};
+                L.removeListener = function() {};
+                L.hasListener = function() { return false; };
+                L.hasListeners = function() { return false; };
+                L.dispatchEvent = function() { return false; };
+                return L;
               };
+
+              var createRecursiveProxy = function(base) {
+                return new Proxy(base || {}, {
+                  get: function(target, prop) {
+                    if (prop === 'then') return undefined; // Avoid Promise-like behavior
+                    if (prop === 'id') return 'mock-extension';
+                    if (prop === 'getURL') return function(p) { return p; };
+                    if (prop === 'sendMessage' || prop === 'connect') {
+                      return function() { 
+                        return prop === 'connect' ? createRecursiveProxy({ disconnect: function() {} }) : Promise.resolve({}); 
+                      };
+                    }
+                    
+                    if (!(prop in target)) {
+                      // Return a safe listener that is also a proxy for further depth
+                      target[prop] = createRecursiveProxy(createSafeListener());
+                    }
+                    return target[prop];
+                  },
+                  apply: function(target, thisArg, argumentsList) {
+                    return typeof target === 'function' ? target.apply(thisArg, argumentsList) : undefined;
+                  }
+                });
+              };
+
+              window.chrome = createRecursiveProxy(window.chrome);
+              window.browser = createRecursiveProxy(window.browser || window.chrome);
               
-              if (!c.runtime) {
-                c.runtime = {
-                  onMessage: createL(), onMessageExternal: createL(),
-                  onConnect: createL(), onConnectExternal: createL(),
-                  onInstalled: createL(), onStartup: createL(),
-                  sendMessage: function() { return Promise.resolve({}); },
-                  connect: function() { return { disconnect: function() {}, onMessage: createL(), onDisconnect: createL(), postMessage: function() {} }; },
-                  getManifest: function() { return {}; }, getURL: function(p) { return p; }, id: 'mock'
-                };
-              }
-              if (!c.storage) {
-                var sObj = { get: function(k, cb){if(cb)cb({}); return Promise.resolve({});}, set: function(i, cb){if(cb)cb(); return Promise.resolve();}, remove: function(k, cb){if(cb)cb(); return Promise.resolve();}, clear: function(cb){if(cb)cb(); return Promise.resolve();}, getBytesInUse: function(k, cb){if(cb)cb(0); return Promise.resolve(0);} };
-                c.storage = { sync: sObj, local: sObj, session: sObj, onChanged: createL() };
-              }
-              if (typeof window.browser === 'undefined') window.browser = window.chrome;
-              
-              console.log('[System] Environment hardened');
+              console.log('[System] Environment hardened with Proxies');
             })();
             `
           }}
