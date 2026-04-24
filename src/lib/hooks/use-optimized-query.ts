@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient, UseQueryOptions } from "@tanstack/react-query";
-import { fetcher, postFetcher, putFetcher, deleteFetcher } from "./fetcher";
+import { fetcher, postFetcher, putFetcher, deleteFetcher } from "../fetcher";
 
 export function createQueryKey(endpoint: string, params?: Record<string, any>): string[] {
   if (!params) return [endpoint];
@@ -23,14 +23,14 @@ interface PaginatedResponse<T> {
 
 export function useFetch<T>(
   endpoint: string,
-  options?: Omit<UseQueryOptions<T, Error, T, string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
-  return useQuery<T, Error>({
+  return useQuery({
     queryKey: [endpoint],
     queryFn: () => fetcher<T>([endpoint]),
     staleTime: 5 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
-    ...options,
+    ...(options as any),
   });
 }
 
@@ -38,79 +38,79 @@ export function usePaginatedFetch<T>(
   endpoint: string,
   page: number = 1,
   perPage: number = 10,
-  options?: Omit<UseQueryOptions<PaginatedResponse<T>, Error, string[], string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
   const queryKey = [endpoint, { page, per_page: perPage }];
-  return useQuery<PaginatedResponse<T>, Error>({
+  return useQuery({
     queryKey,
     queryFn: async () => {
-      const data = await fetcher<PaginatedResponse<T>>(queryKey);
+      const data = await fetcher<PaginatedResponse<T>>(queryKey as string[]);
       return data;
     },
     staleTime: 2 * 60 * 1000,
     gcTime: 5 * 60 * 1000,
-    ...options,
+    ...(options as any),
   });
 }
 
 export function usePost<TData, TResponse>(
   endpoint: string,
-  options?: Omit<UseQueryOptions<TResponse, Error, TResponse, string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
   const queryClient = useQueryClient();
   
-  return useMutation<TResponse, Error, TData>({
-    mutationFn: (data) => postFetcher<TResponse>([endpoint], data),
+  return useMutation({
+    mutationFn: (data: TData) => postFetcher<TResponse>([endpoint], data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [endpoint] });
     },
-    ...options,
+    ...(options as any),
   });
 }
 
 export function usePut<TData, TResponse>(
   endpoint: string,
-  options?: Omit<UseQueryOptions<TResponse, Error, TResponse, string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
   const queryClient = useQueryClient();
   
-  return useMutation<TResponse, Error, TData>({
-    mutationFn: (data) => putFetcher<TResponse>([endpoint], data),
+  return useMutation({
+    mutationFn: (data: TData) => putFetcher<TResponse>([endpoint], data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [endpoint] });
     },
-    ...options,
+    ...(options as any),
   });
 }
 
 export function useDelete<TResponse>(
   endpoint: string,
-  options?: Omit<UseQueryOptions<TResponse, Error, TResponse, string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
   const queryClient = useQueryClient();
   
-  return useMutation<TResponse, Error, void>({
+  return useMutation({
     mutationFn: () => deleteFetcher<TResponse>([endpoint]),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [endpoint] });
     },
-    ...options,
+    ...(options as any),
   });
 }
 
 export function usePrefetch<T>(
   endpoint: string,
-  options?: Omit<UseQueryOptions<T, Error, T, string[]>, "queryKey" | "queryFn">
+  options?: any
 ) {
   const queryClient = useQueryClient();
   
   return {
     prefetch: () => {
-      queryClient.prefetchQuery<T, Error>({
+      queryClient.prefetchQuery({
         queryKey: [endpoint],
         queryFn: () => fetcher<T>([endpoint]),
         staleTime: 5 * 60 * 1000,
-        ...options,
+        ...(options as any),
       });
     },
   };

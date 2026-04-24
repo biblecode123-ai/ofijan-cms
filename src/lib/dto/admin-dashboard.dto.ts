@@ -1,7 +1,7 @@
 // Admin Dashboard Data Transfer Objects (DTOs)
 // These types ensure consistent data models across all admin pages
 
-import type { User, Exam, ExamCategory } from "./api";
+import type { User, Exam, ExamCategory } from "../api";
 
 // ============== API Response Wrapper Types ==============
 
@@ -293,7 +293,7 @@ export function mapToDisplayCategory(category: ExamCategory): DisplayCategory {
     name: category.name || category.category_name || "Unnamed",
     slug: category.slug,
     description: category.description,
-    isActive: category.is_active,
+    isActive: category.is_active ?? true,
     examCount: 0,
     questionCount: 0,
     createdAt: category.created_at,
