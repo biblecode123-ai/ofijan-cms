@@ -25,6 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { getInitials } from "@/lib/utils";
+import { safeRender } from "@/lib/utils/safe-render";
 import { useState, useEffect, useCallback } from "react";
 import { notificationApi } from "@/lib/api";
 
@@ -198,10 +199,10 @@ export function Header({ className }: HeaderProps) {
                     </div>
                     <div className="flex-1 space-y-1">
                       <p className={`text-sm leading-tight ${!n.is_read ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
-                        {n.title}
+                        {safeRender(n.title)}
                       </p>
-                      <p className="text-xs text-slate-500 leading-snug">{n.message}</p>
-                      <p className="text-[10px] text-slate-400">{n.time_ago}</p>
+                      <p className="text-xs text-slate-500 leading-snug">{safeRender(n.message)}</p>
+                      <p className="text-[10px] text-slate-400">{safeRender(n.time_ago)}</p>
                     </div>
                     <button
                       onClick={(e) => {
@@ -245,7 +246,7 @@ export function Header({ className }: HeaderProps) {
             >
               <Avatar className="h-10 w-10">
                 <AvatarFallback className="bg-primary text-white">
-                  {user ? getInitials(user.name) : "U"}
+                  {user ? getInitials(safeRender(user.name)) : "U"}
                 </AvatarFallback>
               </Avatar>
             </Button>
@@ -253,9 +254,9 @@ export function Header({ className }: HeaderProps) {
           <DropdownMenuContent className="w-56" align="end" forceMount>
             <DropdownMenuLabel className="font-normal">
               <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium leading-none">{user?.name}</p>
+                <p className="text-sm font-medium leading-none">{safeRender(user?.name)}</p>
                 <p className="text-xs leading-none text-slate-500">
-                  {user?.email}
+                  {safeRender(user?.email)}
                 </p>
               </div>
             </DropdownMenuLabel>

@@ -148,7 +148,7 @@ function KPICard({ title, value, change, subtitle, icon: Icon, gradient, onClick
         <div className="flex items-start justify-between">
           <div className="flex-1">
             <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
-            <p className="text-3xl font-bold text-slate-900">{value}</p>
+            <p className="text-3xl font-bold text-slate-900">{safeRender(value)}</p>
             {subtitle && (
               <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
             )}
@@ -664,7 +664,7 @@ function AdminDashboard() {
                     </div>
                   </TableCell>
                   <TableCell>{getRoleBadge(user.role)}</TableCell>
-                  <TableCell className="text-sm text-slate-500">{new Date(user.created_at).toLocaleDateString()}</TableCell>
+                  <TableCell className="text-sm text-slate-500">{user.created_at ? new Date(safeRender(user.created_at)).toLocaleDateString() : "-"}</TableCell>
                   <TableCell><Badge variant={user.is_active ? "default" : "secondary"}>{user.is_active ? "Active" : "Inactive"}</Badge></TableCell>
                 </TableRow>
               ))}

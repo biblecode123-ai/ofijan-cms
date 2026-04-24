@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Plus, BookOpen, FileQuestion } from "lucide-react";
 import { categoryApi, examApi, questionApi, fetchApi } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 
 interface ExamCategory {
   id: number;
@@ -231,7 +232,7 @@ export default function AdminCategoriesPage() {
       key: "name",
       header: "Name",
       render: (item: CategoryWithStats) => (
-        <span className="font-medium text-slate-900">{item.category_name || item.name}</span>
+        <span className="font-medium text-slate-900">{safeRender(item.category_name || item.name)}</span>
       ),
     },
     {
@@ -239,7 +240,7 @@ export default function AdminCategoriesPage() {
       header: "Description",
       render: (item: CategoryWithStats) => (
         <span className="text-slate-500 text-sm truncate max-w-[300px] inline-block">
-          {item.description || "-"}
+          {safeRender(item.description || "-")}
         </span>
       ),
     },
@@ -378,7 +379,7 @@ export default function AdminCategoriesPage() {
           <DialogHeader>
             <DialogTitle className="text-destructive">Delete Category</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete the category <strong>{selectedCategory?.category_name || selectedCategory?.name}</strong>?
+              Are you sure you want to delete the category <strong>{safeRender(selectedCategory?.category_name || selectedCategory?.name)}</strong>?
               This action cannot be undone. You will not be able to delete this category if there are exams associated with it.
             </DialogDescription>
           </DialogHeader>

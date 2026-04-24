@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -210,7 +211,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                         <TableCell key={column.key}>
                           {column.render
                             ? column.render(item)
-                            : (item as any)[column.key]}
+                            : safeRender((item as any)[column.key])}
                         </TableCell>
                       ))}
                       {(onView || onEdit || onDelete || actions) && (
