@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Plus, Loader2, Send, Edit, Trash2 } from "lucide-react";
+import { safeRender } from "@/lib/utils/safe-render";
 
 // Default form state
 const emptyForm = {
@@ -288,7 +289,7 @@ export default function AdminScholarshipsPage() {
       header: "Title",
       render: (s) => (
         <div className="max-w-[200px]">
-          <div className="font-medium truncate">{s.title}</div>
+          <div className="font-medium truncate">{safeRender(s.title)}</div>
           {s.country && (
             <div className="text-xs text-muted-foreground">{s.country}</div>
           )}
@@ -304,7 +305,7 @@ export default function AdminScholarshipsPage() {
           s.scholarship_type?.type_name ||
           scholarshipTypes.find((t) => t.id === s.scholarship_type_id)?.type_name ||
           "-";
-        return <Badge variant="outline">{typeName}</Badge>;
+        return <Badge variant="outline">{safeRender(typeName)}</Badge>;
       },
     },
     {
@@ -312,7 +313,7 @@ export default function AdminScholarshipsPage() {
       header: "Amount",
       render: (s) => (
         <span className="font-medium text-green-600">
-          {s.amount ? `${s.currency || "$"}${Number(s.amount).toLocaleString()}` : "-"}
+          {s.amount ? `${s.currency || "$"}${safeRender(Number(s.amount).toLocaleString())}` : "-"}
         </span>
       ),
     },
@@ -346,7 +347,7 @@ export default function AdminScholarshipsPage() {
         return (
           <div className="flex gap-1 flex-wrap">
             <Badge className={colorMap[statusLabel] || "bg-slate-100 text-slate-700"}>
-              {statusLabel.charAt(0).toUpperCase() + statusLabel.slice(1)}
+              {safeRender(statusLabel.charAt(0).toUpperCase() + statusLabel.slice(1))}
             </Badge>
             {s.is_fully_funded && (
               <Badge className="bg-blue-100 text-blue-700">Fully Funded</Badge>
@@ -674,7 +675,7 @@ export default function AdminScholarshipsPage() {
           <DialogHeader>
             <DialogTitle>Edit Scholarship</DialogTitle>
             <DialogDescription>
-              Update the details of &ldquo;{selectedScholarship?.title}&rdquo;.
+              Update the details of &ldquo;{safeRender(selectedScholarship?.title)}&rdquo;.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEdit}>
@@ -713,7 +714,7 @@ export default function AdminScholarshipsPage() {
             <DialogTitle className="text-destructive">Delete Scholarship</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete{" "}
-              <strong>&ldquo;{selectedScholarship?.title}&rdquo;</strong>? This action
+              <strong>&ldquo;{safeRender(selectedScholarship?.title)}&rdquo;</strong>? This action
               cannot be undone.
             </DialogDescription>
           </DialogHeader>
@@ -753,7 +754,7 @@ export default function AdminScholarshipsPage() {
             <DialogTitle>Broadcast Scholarship via Telegram</DialogTitle>
             <DialogDescription>
               This will send{" "}
-              <strong>&ldquo;{selectedScholarship?.title}&rdquo;</strong> to all students
+              <strong>&ldquo;{safeRender(selectedScholarship?.title)}&rdquo;</strong> to all students
               whose scholarship preferences match this scholarship&apos;s criteria
               (type, amount, education level).
             </DialogDescription>
@@ -762,9 +763,9 @@ export default function AdminScholarshipsPage() {
             <div className="flex justify-between">
               <span className="text-muted-foreground">Type:</span>
               <span className="font-medium">
-                {selectedScholarship?.type?.type_name ||
+                {safeRender(selectedScholarship?.type?.type_name ||
                   selectedScholarship?.scholarship_type?.type_name ||
-                  "-"}
+                  "-")}
               </span>
             </div>
             <div className="flex justify-between">

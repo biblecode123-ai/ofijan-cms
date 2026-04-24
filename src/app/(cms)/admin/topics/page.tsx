@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { examApi, categoryApi, topicApi, questionApi, type ExamCategory } from "@/lib/api";
+import { topicApi, questionApi, type ExamCategory, categoryApi, examApi } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -781,12 +782,12 @@ export default function AdminTopicsPage() {
           }}
         >
           <div className="font-medium text-[#594fb6] group-hover:underline flex items-center gap-1">
-            {topic.topic_name}
+            {safeRender(topic.topic_name)}
             <Eye className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
           </div>
           <div className="flex items-center gap-2 mt-1">
             <Badge variant="outline" className="text-[10px] h-4 uppercase font-bold tracking-wider bg-slate-50">
-              {topic.difficulty}
+              {safeRender(topic.difficulty)}
             </Badge>
           </div>
         </div>
@@ -807,7 +808,7 @@ export default function AdminTopicsPage() {
               }}
             >
               <Layers className="h-3 w-3 mr-1" />
-              {topic.category_name}
+              {safeRender(topic.category_name)}
             </Badge>
           ) : (
             <span className="text-xs text-slate-400 italic">Uncategorized</span>
@@ -821,7 +822,7 @@ export default function AdminTopicsPage() {
       render: (topic) => (
         <div className="space-y-1.5 min-w-[120px]">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-700 font-semibold">{topic.total_questions} total</span>
+            <span className="text-slate-700 font-semibold">{safeRender(topic.total_questions)} total</span>
           </div>
           <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
             <div 
@@ -859,7 +860,7 @@ export default function AdminTopicsPage() {
                 <div className="flex items-center justify-center h-6 w-6 rounded-full bg-blue-50 text-blue-600">
                   <FileText className="h-3.5 w-3.5" />
                 </div>
-                <span className="text-sm font-bold text-slate-800">{topic.total_exams}</span>
+                <span className="text-sm font-bold text-slate-800">{safeRender(topic.total_exams)}</span>
                 <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Exam{topic.total_exams !== 1 ? 's' : ''}</span>
               </div>
               
@@ -873,10 +874,10 @@ export default function AdminTopicsPage() {
                       className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
                       title={`Click to manage questions in "${exam.exam_title}"`}
                     >
-                      <span className="font-semibold text-blue-700 group-hover:text-blue-800">{exam.exam_title}</span>
+                      <span className="font-semibold text-blue-700 group-hover:text-blue-800">{safeRender(exam.exam_title)}</span>
                       {exam.category_name && (
                         <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
-                          {exam.category_name}
+                          {safeRender(exam.category_name)}
                         </span>
                       )}
                     </button>
@@ -1045,8 +1046,8 @@ export default function AdminTopicsPage() {
                                 #{index + 1}
                               </Badge>
                             </TableCell>
-                            <TableCell className="font-semibold text-slate-700">{topic.topic_name}</TableCell>
-                            <TableCell className="text-right font-medium">{topic.total_questions}</TableCell>
+                            <TableCell className="font-semibold text-slate-700">{safeRender(topic.topic_name)}</TableCell>
+                            <TableCell className="text-right font-medium">{safeRender(topic.total_questions)}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
@@ -1069,7 +1070,7 @@ export default function AdminTopicsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-purple-100 text-xs font-medium">Total Topics</p>
-                <p className="text-2xl font-bold">{topicStats.total}</p>
+                <p className="text-2xl font-bold">{safeRender(topicStats.total)}</p>
               </div>
               <BookOpen className="h-8 w-8 text-purple-200" />
             </div>
@@ -1080,7 +1081,7 @@ export default function AdminTopicsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-blue-100 text-xs font-medium">Total Questions</p>
-                <p className="text-2xl font-bold">{topicStats.totalQuestions}</p>
+                <p className="text-2xl font-bold">{safeRender(topicStats.totalQuestions)}</p>
               </div>
               <FileText className="h-8 w-8 text-blue-200" />
             </div>
@@ -1091,7 +1092,7 @@ export default function AdminTopicsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-green-100 text-xs font-medium">Active Topics</p>
-                <p className="text-2xl font-bold">{topicStats.activeTopics}</p>
+                <p className="text-2xl font-bold">{safeRender(topicStats.activeTopics)}</p>
               </div>
               <TrendingUp className="h-8 w-8 text-green-200" />
             </div>
@@ -1102,7 +1103,7 @@ export default function AdminTopicsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-orange-100 text-xs font-medium">Total Exams</p>
-                <p className="text-2xl font-bold">{topicStats.totalExams}</p>
+                <p className="text-2xl font-bold">{safeRender(topicStats.totalExams)}</p>
               </div>
               <BarChart className="h-8 w-8 text-orange-200" />
             </div>
@@ -1113,7 +1114,7 @@ export default function AdminTopicsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-purple-100 text-xs font-medium">Avg Popularity</p>
-                <p className="text-2xl font-bold">{topicStats.avgPopularity}</p>
+                <p className="text-2xl font-bold">{safeRender(topicStats.avgPopularity)}</p>
               </div>
               <Award className="h-8 w-8 text-purple-200" />
             </div>
@@ -1250,12 +1251,12 @@ export default function AdminTopicsPage() {
                   <TableBody>
                     {examAttempts.slice(0, 8).map((exam: any) => (
                       <TableRow key={exam.exam_id} className="hover:bg-slate-50">
-                        <TableCell className="font-medium text-slate-700">{exam.exam_title}</TableCell>
-                        <TableCell className="text-right font-semibold text-blue-600">{exam.attempts}</TableCell>
-                        <TableCell className="text-right text-slate-600">{exam.completed}</TableCell>
+                        <TableCell className="font-medium text-slate-700">{safeRender(exam.exam_title)}</TableCell>
+                        <TableCell className="text-right font-semibold text-blue-600">{safeRender(exam.attempts)}</TableCell>
+                        <TableCell className="text-right text-slate-600">{safeRender(exam.completed)}</TableCell>
                         <TableCell className="text-right">
                           <Badge variant={exam.avg_score >= 70 ? "default" : "destructive"} className="text-xs">
-                            {exam.avg_score}%
+                            {safeRender(exam.avg_score)}%
                           </Badge>
                         </TableCell>
                         <TableCell className="text-xs text-slate-500">
@@ -1359,7 +1360,7 @@ export default function AdminTopicsPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-blue-500" />
-              Questions for {selectedTopicForQuestions?.topic_name}
+              Questions for {safeRender(selectedTopicForQuestions?.topic_name)}
             </DialogTitle>
             <DialogDescription>
               View all questions associated with this topic, including exam details and metadata.
@@ -1401,19 +1402,19 @@ export default function AdminTopicsPage() {
                     <div className="flex items-start gap-3">
                       <span className="text-xs text-slate-400 font-mono mt-1">#{idx + 1}</span>
                       <div className="flex-1">
-                        <h4 className="font-medium text-slate-900 mb-2">{question.question_text}</h4>
+                        <h4 className="font-medium text-slate-900 mb-2">{safeRender(question.question_text)}</h4>
                         <div className="flex items-center gap-3 flex-wrap text-xs text-slate-600 mb-2">
                           <span className="flex items-center gap-1">
                             <Target className="h-3 w-3 text-blue-500" />
-                            Type: <strong className="capitalize">{question.question_type?.replace("_", " ")}</strong>
+                            Type: <strong className="capitalize">{safeRender(question.question_type?.replace("_", " "))}</strong>
                           </span>
                           <span className="flex items-center gap-1">
                             <Award className="h-3 w-3 text-orange-500" />
-                            Points: <strong>{question.points}</strong>
+                            Points: <strong>{safeRender(question.points)}</strong>
                           </span>
                           <span className="flex items-center gap-1">
                             <Users className="h-3 w-3 text-purple-500" />
-                            Attempts: <strong>{question.student_attempts}</strong>
+                            Attempts: <strong>{safeRender(question.student_attempts)}</strong>
                           </span>
                           <Badge
                             variant={question.approved ? "default" : "secondary"}
@@ -1435,10 +1436,10 @@ export default function AdminTopicsPage() {
                                 className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
                                 title={`Click to manage questions in "${exam.exam_title}"`}
                               >
-                                <span className="font-semibold text-blue-700 group-hover:text-blue-800">{exam.exam_title}</span>
+                                <span className="font-semibold text-blue-700 group-hover:text-blue-800">{safeRender(exam.exam_title)}</span>
                                 {exam.category && (
                                   <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
-                                    {exam.category.category_name}
+                                    {safeRender(exam.category.category_name)}
                                   </span>
                                 )}
                               </button>
@@ -1459,7 +1460,7 @@ export default function AdminTopicsPage() {
 
                         {question.explanation && (
                           <div className="mt-3 p-2 bg-slate-50 rounded text-sm text-slate-600 border-l-2 border-slate-300">
-                            <strong>Explanation:</strong> {question.explanation}
+                            <strong>Explanation:</strong> {safeRender(question.explanation)}
                           </div>
                         )}
 
@@ -1476,7 +1477,7 @@ export default function AdminTopicsPage() {
                                       : 'bg-slate-50 border-slate-200 text-slate-600'
                                   }`}
                                 >
-                                  <span className="font-medium">{String.fromCharCode(65 + idx)}.</span> {option.option_text}
+                                  <span className="font-medium">{String.fromCharCode(65 + idx)}.</span> {safeRender(option.option_text)}
                                   {option.is_correct && (
                                     <span className="ml-2 text-xs bg-green-500 text-white px-1 py-0.5 rounded">Correct</span>
                                   )}
@@ -1522,7 +1523,7 @@ export default function AdminTopicsPage() {
               Create Exam from Topic
             </DialogTitle>
             <DialogDescription>
-              Create a new exam using questions from &quot;{selectedTopicForQuestions?.topic_name}&quot;.
+              Create a new exam using questions from &quot;{safeRender(selectedTopicForQuestions?.topic_name)}&quot;.
             </DialogDescription>
           </DialogHeader>
 

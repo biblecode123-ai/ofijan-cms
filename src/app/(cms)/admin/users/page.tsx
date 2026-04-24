@@ -5,6 +5,7 @@ import React, { useEffect, useState, useCallback, useRef, useMemo } from "react"
 import { useRouter } from "next/navigation";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { useAdminUsersPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -223,7 +224,7 @@ export default function AdminUsersPage() {
       header: "Name",
       render: (user) => (
         <div className="flex items-center gap-2 font-medium text-slate-900">
-          {user.name}
+          {safeRender(user.name)}
           {user.is_premium && (
             <div className="flex items-center justify-center h-4 w-4 bg-amber-100 rounded-full" title="Premium User">
               <Plus className="h-3 w-3 text-amber-600 rotate-45" />
@@ -235,14 +236,14 @@ export default function AdminUsersPage() {
     {
       key: "email",
       header: "Email",
-      render: (user) => <div className="text-slate-600">{user.email}</div>,
+      render: (user) => <div className="text-slate-600">{safeRender(user.email)}</div>,
     },
     {
       key: "role",
       header: "Role",
       render: (user) => (
         <Badge variant="outline" className="capitalize">
-          {user.role}
+          {safeRender(user.role)}
         </Badge>
       ),
     },
@@ -263,7 +264,7 @@ export default function AdminUsersPage() {
         const plan = plans.find(p => p.id === user.subscription_plan_id);
         return (
           <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-            {plan?.name || "Premium"}
+            {safeRender(plan?.name || "Premium")}
           </Badge>
         );
       },
@@ -394,7 +395,7 @@ export default function AdminUsersPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-green-100 text-xs font-medium">Total Users</p>
-                <p className="text-2xl font-bold">{userStats.total}</p>
+                <p className="text-2xl font-bold">{safeRender(userStats.total)}</p>
               </div>
               <Users className="h-8 w-8 text-green-200" />
             </div>
@@ -405,7 +406,7 @@ export default function AdminUsersPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-blue-100 text-xs font-medium">Students</p>
-                <p className="text-2xl font-bold">{byRole.student}</p>
+                <p className="text-2xl font-bold">{safeRender(byRole.student)}</p>
               </div>
               <GraduationCap className="h-8 w-8 text-blue-200" />
             </div>
@@ -416,7 +417,7 @@ export default function AdminUsersPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-amber-100 text-xs font-medium">Premium</p>
-                <p className="text-2xl font-bold">{userStats.premium}</p>
+                <p className="text-2xl font-bold">{safeRender(userStats.premium)}</p>
               </div>
               <Shield className="h-8 w-8 text-amber-200" />
             </div>
@@ -427,7 +428,7 @@ export default function AdminUsersPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-purple-100 text-xs font-medium">Active</p>
-                <p className="text-2xl font-bold">{userStats.active}</p>
+                <p className="text-2xl font-bold">{safeRender(userStats.active)}</p>
               </div>
               <div className="text-right">
                 <p className="text-xs text-purple-200">{Math.round((userStats.active / userStats.total) * 100) || 0}%</p>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adApi, type Ad } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { 
   Table, 
@@ -241,8 +242,8 @@ export default function AdminAdsPage() {
                   <TableRow key={ad.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                     <TableCell className="pl-6 py-4">
                       <div>
-                        <p className="font-semibold text-slate-900 dark:text-slate-100">{ad.title}</p>
-                        <p className="text-xs text-muted-foreground line-clamp-1 mt-1">{ad.description}</p>
+                        <p className="font-semibold text-slate-900 dark:text-slate-100">{safeRender(ad.title)}</p>
+                        <p className="text-xs text-muted-foreground line-clamp-1 mt-1">{safeRender(ad.description)}</p>
                       </div>
                     </TableCell>
                     <TableCell>

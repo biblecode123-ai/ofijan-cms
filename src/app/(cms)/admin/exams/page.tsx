@@ -404,7 +404,7 @@ export default function AdminExamsPage() {
             </TabsTrigger>
             {Array.isArray(categories) ? categories.map((cat) => (
               <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
-                {cat.name || cat.category_name}
+                {safeRender(cat.name || cat.category_name)}
               </TabsTrigger>
             )) : null}
           </TabsList>
@@ -413,7 +413,7 @@ export default function AdminExamsPage() {
 
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
-          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.name || "Exams" : "Exams"}
+          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
         </h2>
         {(searchQuery || categoryFilter) && (
           <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
@@ -484,7 +484,7 @@ export default function AdminExamsPage() {
                     <option value={0}>Select a category</option>
                     {Array.isArray(categories) ? categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
-                        {cat.name || cat.category_name}
+                        {safeRender(cat.name || cat.category_name)}
                       </option>
                     )) : null}
                   </select>
@@ -609,7 +609,7 @@ export default function AdminExamsPage() {
                   <option value={0}>Select a category</option>
                   {Array.isArray(categories) ? categories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
-                      {cat.name || cat.category_name}
+                      {safeRender(cat.name || cat.category_name)}
                     </option>
                   )) : null}
                 </select>
