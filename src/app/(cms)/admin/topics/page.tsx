@@ -1175,7 +1175,7 @@ export default function AdminTopicsPage() {
                       color: "#F8FAFC",
                       fontSize: "12px",
                     }}
-                    formatter={(value: number, name: string) => [
+                    formatter={(value: any, name: any) => [
                       value,
                       name === "questions" ? "Questions" : name === "exams" ? "Exams" : "Score",
                     ]}
