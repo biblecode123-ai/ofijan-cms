@@ -41,9 +41,9 @@ export default function TeacherQuestionsPage() {
     try {
       setLoading(true);
       setError(null);
-      
+
       const data = await questionApi.getAll();
-      
+
       let filteredData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
       if (search) {
         filteredData = filteredData.filter(
@@ -109,7 +109,7 @@ export default function TeacherQuestionsPage() {
 
   const handleDelete = async (question: Question) => {
     if (!confirm(`Are you sure you want to delete this question?`)) return;
-    
+
     try {
       await questionApi.delete(question.id);
       toast.success("Question deleted");
@@ -204,7 +204,7 @@ export default function TeacherQuestionsPage() {
         onDelete={handleDelete}
         emptyMessage="No questions found"
       />
-      
+
       {/* Create Question Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
         setIsCreateDialogOpen(open);
@@ -228,9 +228,9 @@ export default function TeacherQuestionsPage() {
                   <Label className="text-slate-700 font-semibold flex items-center gap-2">
                     <Settings className="h-4 w-4" /> 1. Select Target Exam
                   </Label>
-                  <select 
-                    className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all" 
-                    value={selectedExamId} 
+                  <select
+                    className="flex h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+                    value={selectedExamId}
                     onChange={e => setSelectedExamId(Number(e.target.value))}
                     disabled={examsLoading}
                   >
@@ -244,7 +244,7 @@ export default function TeacherQuestionsPage() {
 
             {selectedExamId > 0 ? (
               <div className="animate-in slide-in-from-bottom-2 duration-300">
-                <QuestionEditor 
+                <QuestionEditor
                   examId={selectedExamId}
                   onSuccess={() => {
                     toast.success("Question created successfully!");
