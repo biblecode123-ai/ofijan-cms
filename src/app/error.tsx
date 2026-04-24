@@ -28,6 +28,12 @@ export default function Error({
         
         <div className="space-y-2">
           <h1 className="text-2xl font-bold text-slate-900">Application Error</h1>
+          <div className="bg-red-50 border border-red-100 rounded-lg p-4 my-4">
+            <p className="text-xs font-mono text-red-700 text-left break-all whitespace-pre-wrap">
+              {error.message || "Unknown Error"}
+              {error.stack && `\n\nStack:\n${error.stack.split('\n').slice(0, 3).join('\n')}`}
+            </p>
+          </div>
           <p className="text-slate-500">
             An unexpected error occurred. We have been notified and are working on it.
           </p>
