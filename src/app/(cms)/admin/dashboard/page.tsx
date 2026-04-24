@@ -659,7 +659,7 @@ function AdminDashboard() {
                       <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">{user.name?.[0]}</div>
                       <div>
                         <p className="text-sm font-medium">{safeRender(user.name)}</p>
-                        <p className="text-xs text-slate-500">{user.email}</p>
+                        <p className="text-xs text-slate-500">{safeRender(user.email)}</p>
                       </div>
                     </div>
                   </TableCell>
@@ -700,7 +700,7 @@ function AdminDashboard() {
                         {getUsersCountForPlan(plan)}
                       </span>
                     </TableCell>
-                    <TableCell className="text-xs text-slate-500">{plan.description}</TableCell>
+                    <TableCell className="text-xs text-slate-500">{safeRender(plan.description)}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -731,12 +731,12 @@ function AdminDashboard() {
                     {idx + 1}
                   </span>
                   <div className="flex-1">
-                    <p className="text-sm font-medium text-slate-800">{q.question_text}</p>
+                    <p className="text-sm font-medium text-slate-800">{safeRender(q.question_text)}</p>
                     {q.options && q.options.length > 0 && (
                       <div className="mt-2 space-y-1">
                         {q.options.map((opt: any, optIdx: number) => (
                           <div key={opt.id || optIdx} className={`text-xs px-2 py-1 rounded ${opt.is_correct ? 'bg-green-100 text-green-700' : 'bg-white text-slate-600'}`}>
-                            {String.fromCharCode(65 + optIdx)}. {opt.option_text}
+                            {String.fromCharCode(65 + optIdx)}. {safeRender(opt.option_text)}
                           </div>
                         ))}
                       </div>
