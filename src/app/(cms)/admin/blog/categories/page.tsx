@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Plus, Edit, Trash2, Send } from "lucide-react";
 import { blogApi, PostCategory } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 
 export default function BlogCategoriesPage() {
   const [categories, setCategories] = useState<PostCategory[]>([]);
