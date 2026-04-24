@@ -145,8 +145,8 @@ export default function AdminSettingsPage() {
     try {
       setIsLoadingPlans(true);
       const response = await planApi.getAdminAll();
-      if (response && response.plans) {
-        setPlans(response.plans);
+      if (response) {
+        setPlans(Array.isArray(response) ? response : (response as any).plans || []);
       }
     } catch (error) {
       console.error("Failed to fetch plans:", error);

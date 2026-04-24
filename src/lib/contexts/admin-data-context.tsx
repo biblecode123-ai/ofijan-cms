@@ -21,25 +21,32 @@ import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
 
 // ============== Context Types ==============
 
+interface AdminDataNode<T> {
+  data: T;
+  loading: LoadingState;
+  error: ErrorState;
+  refetch: () => void;
+}
+
 interface AdminDataContextValue {
   // Dashboard data
-  dashboard: { data: any; loading: LoadingState; error: ErrorState };
-  stats: { data: any; loading: LoadingState; error: ErrorState };
-  analytics: { data: any; loading: LoadingState; error: ErrorState };
+  dashboard: AdminDataNode<any>;
+  stats: AdminDataNode<any>;
+  analytics: AdminDataNode<any>;
   
   // Entity data
-  users: { data: any[]; loading: LoadingState; error: ErrorState };
-  exams: { data: any[]; loading: LoadingState; error: ErrorState };
-  categories: { data: any[]; loading: LoadingState; error: ErrorState };
-  questions: { data: any[]; loading: LoadingState; error: ErrorState };
-  topics: { data: any[]; loading: LoadingState; error: ErrorState };
+  users: AdminDataNode<any[]>;
+  exams: AdminDataNode<any[]>;
+  categories: AdminDataNode<any[]>;
+  questions: AdminDataNode<any[]>;
+  topics: AdminDataNode<any[]>;
   
   // Derived data
-  revenue: { data: any; loading: LoadingState; error: ErrorState };
-  premiumUsers: { data: any; loading: LoadingState; error: ErrorState };
-  subscriptionPlans: { data: any; loading: LoadingState; error: ErrorState };
-  activity: { data: any[]; loading: LoadingState; error: ErrorState };
-  categoryDistribution: { data: any[]; loading: LoadingState; error: ErrorState };
+  revenue: AdminDataNode<any>;
+  premiumUsers: AdminDataNode<any>;
+  subscriptionPlans: AdminDataNode<any>;
+  activity: AdminDataNode<any[]>;
+  categoryDistribution: AdminDataNode<any[]>;
   
   // Actions
   refetch: () => void;

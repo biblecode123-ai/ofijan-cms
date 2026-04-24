@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
       received: body,
       timestamp: new Date().toISOString()
     });
-  } catch (error) {
+  } catch (error: any) {
     return NextResponse.json({ 
       error: "Invalid JSON",
       message: error.message

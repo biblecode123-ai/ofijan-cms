@@ -73,7 +73,7 @@ export default function TemplateStatsPage() {
   const categoryData = useMemo(() => {
     const categoryMap = new Map<string, number>();
     templates.forEach((t) => {
-      const categoryName = t.category?.name || "Uncategorized";
+      const categoryName = (t.category as any)?.name || (typeof t.category === 'string' ? t.category : "Uncategorized");
       categoryMap.set(categoryName, (categoryMap.get(categoryName) || 0) + (t.downloads_count || 0));
     });
     return Array.from(categoryMap.entries()).map(([name, downloads]) => ({ name, downloads }));
@@ -277,7 +277,7 @@ export default function TemplateStatsPage() {
                   </TableCell>
                   <TableCell>
                     <Badge variant="outline">
-                      {template.category?.name || "Uncategorized"}
+                      {(template.category as any)?.name || (typeof template.category === 'string' ? template.category : "Uncategorized")}
                     </Badge>
                   </TableCell>
                   <TableCell>

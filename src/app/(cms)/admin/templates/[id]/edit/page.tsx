@@ -59,7 +59,7 @@ export default function EditTemplatePage() {
       // Populate form
       setTitle(templateData.title);
       setDescription(templateData.description || "");
-      setCategoryId(templateData.category_id.toString());
+      setCategoryId(templateData.category_id?.toString() || "");
       setIsPremium(templateData.is_premium);
       setPreviewUrls(templateData.preview_images || []);
     } catch (error) {

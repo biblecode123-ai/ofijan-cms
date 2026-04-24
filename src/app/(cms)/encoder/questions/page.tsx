@@ -154,8 +154,8 @@ export default function EncoderQuestionsPage() {
           hard: "bg-red-100 text-red-700",
         };
         return (
-          <Badge className={colors[q.difficulty] || "bg-slate-100"}>
-            {q.difficulty}
+          <Badge className={q.difficulty ? colors[q.difficulty] || "bg-slate-100" : "bg-slate-100"}>
+            {q.difficulty || "N/A"}
           </Badge>
         );
       },
@@ -170,8 +170,8 @@ export default function EncoderQuestionsPage() {
           rejected: "bg-red-100 text-red-700",
         };
         return (
-          <Badge className={colors[q.status] || "bg-slate-100"}>
-            {q.status}
+          <Badge className={q.status ? colors[q.status] || "bg-slate-100" : "bg-slate-100"}>
+            {q.status || "N/A"}
           </Badge>
         );
       },

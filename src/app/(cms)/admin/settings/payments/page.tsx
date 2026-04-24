@@ -167,7 +167,7 @@ export default function PaymentsPage() {
         plans = res;
       }
       
-      if (plans.length > 0 || (response && response.plans)) {
+      if (plans.length > 0 || (res && res.plans)) {
         // Map duration_days to duration if needed by the UI
         const mappedPlans = plans.map((p: any) => ({
           ...p,

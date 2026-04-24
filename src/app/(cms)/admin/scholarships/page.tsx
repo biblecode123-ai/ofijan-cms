@@ -80,7 +80,7 @@ export default function AdminScholarshipsPage() {
       if (search) {
         const q = search.toLowerCase();
         filtered = filtered.filter(
-          (s) =>
+          (s: Scholarship) =>
             (s.title || "").toLowerCase().includes(q) ||
             (s.description || "").toLowerCase().includes(q) ||
             s.id.toString().includes(q)

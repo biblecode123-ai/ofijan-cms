@@ -150,7 +150,7 @@ export default function AdminTelegramPage() {
           sent: "bg-green-100 text-green-700",
           failed: "bg-red-100 text-red-700",
         };
-        return <Badge className={colors[c.status]}>{c.status}</Badge>;
+        return <Badge className={c.status ? colors[c.status] || "bg-slate-100" : "bg-slate-100"}>{c.status || "N/A"}</Badge>;
       },
     },
     {
