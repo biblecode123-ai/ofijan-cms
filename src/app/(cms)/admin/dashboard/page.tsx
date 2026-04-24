@@ -66,6 +66,7 @@ import {
 import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { safeRender } from "@/lib/utils/safe-render";
 
 // CRITICAL FIX: Error handling components
 import { DashboardErrorBoundary } from "@/components/error-boundary";
@@ -84,15 +85,6 @@ const extractArray = (data: any): any[] => {
   if (data?.exams && Array.isArray(data.exams)) return data.exams;
   if (data?.categories && Array.isArray(data.categories)) return data.categories;
   return [];
-};
-
-// Helper to safely render values that might be objects
-const safeRender = (val: any): string => {
-  if (val === null || val === undefined) return "";
-  if (typeof val === "object") {
-    return val.name || val.topic_name || val.title || "Object Data";
-  }
-  return String(val);
 };
 
 // Types

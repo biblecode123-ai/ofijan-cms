@@ -48,6 +48,7 @@ import {
   categoryApi,
 } from "@/lib/api";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
+import { safeRender } from "@/lib/utils/safe-render";
 
 // ─── Types ────────────────────────────────────────────────
 interface AnalyticsData {
@@ -788,8 +789,8 @@ export default function AnalyticsPage() {
                     <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-900 truncate">
-                        <span className="font-semibold">{activity.user}</span>{" "}
-                        <span className="text-slate-600 font-normal">{activity.action}</span>
+                        <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
+                        <span className="text-slate-600 font-normal">{safeRender(activity.action)}</span>
                       </p>
                       <p className="text-xs text-slate-400">{activity.time}</p>
                     </div>

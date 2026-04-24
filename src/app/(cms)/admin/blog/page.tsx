@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { blogApi, type Post, type PostCategory } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -204,7 +205,7 @@ export default function AdminBlogPage() {
               }`}
             >
               <Tag className="h-3 w-3" />
-              {cat.name}
+              {safeRender(cat.name)}
             </button>
           ))}
         </div>
@@ -271,7 +272,7 @@ export default function AdminBlogPage() {
                           onClick={() => router.push(`/admin/blog/${post.id}`)}
                           className="font-medium text-slate-900 hover:text-primary transition-colors text-left"
                         >
-                          {post.title}
+                          {safeRender(post.title)}
                         </button>
                         {post.is_featured && (
                           <Badge className="ml-2 text-[10px] bg-amber-100 text-amber-700 border-amber-200">
@@ -284,7 +285,7 @@ export default function AdminBlogPage() {
                           {post.categories && post.categories.length > 0 ? (
                             post.categories.map((cat) => (
                               <Badge key={cat.id} variant="outline" className="text-xs">
-                                {cat.name}
+                                {safeRender(cat.name)}
                               </Badge>
                             ))
                           ) : (

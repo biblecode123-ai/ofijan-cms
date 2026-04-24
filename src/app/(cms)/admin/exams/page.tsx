@@ -3,6 +3,7 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { examApi, categoryApi, examAttemptApi, type Exam, type ExamCategory } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
@@ -334,7 +335,7 @@ export default function AdminExamsPage() {
           onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
           className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
         >
-          {e.exam_title}
+          {safeRender(e.exam_title)}
         </button>
       ),
     },
@@ -346,7 +347,7 @@ export default function AdminExamsPage() {
         const name = cat ? (cat.name || cat.category_name) : "Uncategorized";
         return (
           <Badge variant="outline" className="bg-purple-50 text-purple-600 border-purple-100 font-semibold px-2 py-0.5">
-            {name}
+            {safeRender(name)}
           </Badge>
         );
       },

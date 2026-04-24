@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { templateCategoryApi, type TemplateCategory } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -226,17 +227,17 @@ export default function TemplateCategoriesPage() {
                     <div className="p-2 bg-blue-100 rounded-lg">
                       <Folder className="h-5 w-5 text-blue-600" />
                     </div>
-                    <span className="font-medium">{category.name}</span>
+                    <span className="font-medium">{safeRender(category.name)}</span>
                   </div>
                 </TableCell>
                 <TableCell>
                   <code className="text-sm text-slate-500 bg-slate-100 px-2 py-1 rounded">
-                    {category.slug}
+                    {safeRender(category.slug)}
                   </code>
                 </TableCell>
                 <TableCell>
                   <span className="text-slate-500">
-                    {category.description || "—"}
+                    {safeRender(category.description || "—")}
                   </span>
                 </TableCell>
                 <TableCell>{category.templates_count || 0}</TableCell>
@@ -408,7 +409,7 @@ export default function TemplateCategoriesPage() {
           <DialogHeader>
             <DialogTitle>Delete Category</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete &quot;{deletingCategory?.name}&quot;? This
+              Are you sure you want to delete &quot;{safeRender(deletingCategory?.name)}&quot;? This
               action cannot be undone.
             </DialogDescription>
           </DialogHeader>
