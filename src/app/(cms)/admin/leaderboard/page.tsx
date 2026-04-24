@@ -74,6 +74,7 @@ export default function AdminLeaderboardPage() {
           data = await leaderboardApi.getLifetime();
       }
 
+      // Normalize data to Leaderboard array
       let safeData: Leaderboard[] = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
 
