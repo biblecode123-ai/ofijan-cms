@@ -28,12 +28,39 @@ const getToken = () => {
 };
 
 /**
+ * Build URL from key array, handling objects as query parameters
+ */
+function buildUrl(key: any[]): string {
+  const parts = key.filter(k => typeof k === 'string');
+  const objects = key.filter(k => typeof k === 'object' && k !== null);
+  
+  let url = parts.join("/");
+  
+  if (objects.length > 0) {
+    const params = new URLSearchParams();
+    objects.forEach(obj => {
+      Object.entries(obj).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) {
+          params.append(k, String(v));
+        }
+      });
+    });
+    const queryString = params.toString();
+    if (queryString) {
+      url += (url.includes("?") ? "&" : "?") + queryString;
+    }
+  }
+  
+  return url;
+}
+
+/**
  * Generic fetcher function for React Query
- * @param key - Array of strings representing the query key
+ * @param key - Array of strings or objects representing the query key
  * @returns Promise with the fetched data
  */
-export async function fetcher<T>(key: string[]): Promise<T> {
-  const endpoint = key.join("/");
+export async function fetcher<T>(key: any[]): Promise<T> {
+  const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
@@ -73,8 +100,8 @@ export async function fetcher<T>(key: string[]): Promise<T> {
  * @param data - Data to send in the request body
  * @returns Promise with the fetched data
  */
-export async function postFetcher<T>(key: string[], data: any): Promise<T> {
-  const endpoint = key.join("/");
+export async function postFetcher<T>(key: any[], data: any): Promise<T> {
+  const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
@@ -112,8 +139,8 @@ export async function postFetcher<T>(key: string[], data: any): Promise<T> {
  * @param data - Data to send in the request body
  * @returns Promise with the fetched data
  */
-export async function putFetcher<T>(key: string[], data: any): Promise<T> {
-  const endpoint = key.join("/");
+export async function putFetcher<T>(key: any[], data: any): Promise<T> {
+  const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
@@ -150,8 +177,8 @@ export async function putFetcher<T>(key: string[], data: any): Promise<T> {
  * @param key - Array of strings representing the query key
  * @returns Promise with the fetched data
  */
-export async function deleteFetcher<T>(key: string[]): Promise<T> {
-  const endpoint = key.join("/");
+export async function deleteFetcher<T>(key: any[]): Promise<T> {
+  const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
   const token = getToken();
 
@@ -181,3 +208,4 @@ export async function deleteFetcher<T>(key: string[]): Promise<T> {
   
   return responseData;
 }
+

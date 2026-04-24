@@ -87,11 +87,12 @@ export default function AdminLeaderboardPage() {
         : safeData;
 
       // Normalize: ensure rank is present
-      const sorted = filteredData
+      const sorted = [...filteredData]
         .sort((a: Leaderboard, b: Leaderboard) => (b.score ?? 0) - (a.score ?? 0))
         .map((entry: Leaderboard, idx: number) => ({ ...entry, rank: idx + 1 }));
 
       setLeaderboardData(sorted);
+
     } catch (err: any) {
       console.error("Failed to fetch leaderboard:", err);
       setError(err.message || "Failed to load leaderboard");

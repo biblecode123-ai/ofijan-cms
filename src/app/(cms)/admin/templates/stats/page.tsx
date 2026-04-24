@@ -16,19 +16,19 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, TrendingUp, Download, Crown, FileText, BarChart3 } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
+import { 
+  BarChart, 
+  PieChart, 
+  Pie, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  Legend, 
+  ResponsiveContainer, 
+  Cell 
+} from "@/lib/charts";
 
 export default function TemplateStatsPage() {
   const router = useRouter();
@@ -46,9 +46,11 @@ export default function TemplateStatsPage() {
     try {
       setLoading(true);
       const data = await templateApi.getAll();
-      setTemplates(data);
+      const rawData = (data as any)?.data || data;
+      setTemplates(Array.isArray(rawData) ? rawData : []);
     } catch (error: any) {
       console.error("[Stats] Error loading templates:", error);
+      setTemplates([]);
     } finally {
       setLoading(false);
     }
@@ -56,13 +58,14 @@ export default function TemplateStatsPage() {
 
   // Stats calculations
   const stats = useMemo(() => {
-    const total = templates.length;
-    const premium = templates.filter((t) => t.is_premium).length;
-    const free = templates.filter((t) => !t.is_premium).length;
-    const totalDownloads = templates.reduce((sum, t) => sum + (t.downloads_count || 0), 0);
+    const safeTemplates = Array.isArray(templates) ? templates : [];
+    const total = safeTemplates.length;
+    const premium = safeTemplates.filter((t) => t.is_premium).length;
+    const free = safeTemplates.filter((t) => !t.is_premium).length;
+    const totalDownloads = safeTemplates.reduce((sum, t) => sum + (t.downloads_count || 0), 0);
     
     // Top templates by downloads
-    const topTemplates = [...templates]
+    const topTemplates = [...safeTemplates]
       .sort((a, b) => (b.downloads_count || 0) - (a.downloads_count || 0))
       .slice(0, 10);
 
@@ -72,7 +75,8 @@ export default function TemplateStatsPage() {
   // Chart data - downloads by category
   const categoryData = useMemo(() => {
     const categoryMap = new Map<string, number>();
-    templates.forEach((t) => {
+    const safeTemplates = Array.isArray(templates) ? templates : [];
+    safeTemplates.forEach((t) => {
       const categoryName = (t.category as any)?.name || (typeof t.category === 'string' ? t.category : "Uncategorized");
       categoryMap.set(categoryName, (categoryMap.get(categoryName) || 0) + (t.downloads_count || 0));
     });

@@ -43,13 +43,15 @@ export default function TeacherQuestionsPage() {
       setError(null);
 
       const data = await questionApi.getAll();
-
-      let filteredData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
+      
+      const rawData = (data as any)?.data || data;
+      let filteredData = Array.isArray(rawData) ? rawData : [];
+      
       if (search) {
         filteredData = filteredData.filter(
           (q: Question) =>
-            q.question_text.toLowerCase().includes(search.toLowerCase()) ||
-            q.id.toString().includes(search)
+            (q.question_text || "").toLowerCase().includes(search.toLowerCase()) ||
+            (q.id || "").toString().includes(search)
         );
       }
 
@@ -74,9 +76,11 @@ export default function TeacherQuestionsPage() {
   const fetchTopics = async () => {
     try {
       const data = await topicApi.getAll();
-      setTopics(data);
+      const rawData = (data as any)?.data || data;
+      setTopics(Array.isArray(rawData) ? rawData : []);
     } catch (err) {
       console.error("Failed to fetch topics:", err);
+      setTopics([]);
     }
   };
 
@@ -84,9 +88,11 @@ export default function TeacherQuestionsPage() {
     try {
       setExamsLoading(true);
       const data = await examApi.getAll();
-      setExams(data || []);
+      const rawData = (data as any)?.data || data;
+      setExams(Array.isArray(rawData) ? rawData : []);
     } catch (err) {
       console.error("Failed to fetch exams:", err);
+      setExams([]);
     } finally {
       setExamsLoading(false);
     }
@@ -139,7 +145,7 @@ export default function TeacherQuestionsPage() {
       header: "Type",
       render: (q) => (
         <Badge variant="outline" className="capitalize">
-          {q.question_type.replace("_", " ")}
+          {(q.question_type || "N/A").replace("_", " ")}
         </Badge>
       ),
     },
@@ -153,7 +159,7 @@ export default function TeacherQuestionsPage() {
           hard: "bg-red-100 text-red-700",
         };
         return (
-          <Badge className={q.difficulty ? colors[q.difficulty] || "bg-slate-100" : "bg-slate-100"}>
+          <Badge className={q.difficulty ? (colors[q.difficulty] || "bg-slate-100") : "bg-slate-100"}>
             {q.difficulty || "N/A"}
           </Badge>
         );
@@ -169,7 +175,7 @@ export default function TeacherQuestionsPage() {
           rejected: "bg-red-100 text-red-700",
         };
         return (
-          <Badge className={q.status ? colors[q.status] || "bg-slate-100" : "bg-slate-100"}>
+          <Badge className={q.status ? (colors[q.status] || "bg-slate-100") : "bg-slate-100"}>
             {q.status || "N/A"}
           </Badge>
         );
