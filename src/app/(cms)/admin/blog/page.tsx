@@ -302,15 +302,15 @@ export default function AdminBlogPage() {
                         <div className="flex items-center gap-3 text-xs">
                           <div className="flex items-center gap-1 text-slate-600">
                             <Heart className="h-3.5 w-3.5 text-red-400" />
-                            <span className="font-medium">{post.likes_count || 0}</span>
+                            <span className="font-medium">{safeRender(post.likes_count || 0)}</span>
                           </div>
                           <div className="flex items-center gap-1 text-slate-600">
                             <MessageCircle className="h-3.5 w-3.5 text-blue-400" />
-                            <span className="font-medium">{post.comments_count || 0}</span>
+                            <span className="font-medium">{safeRender(post.comments_count || 0)}</span>
                           </div>
                           <div className="flex items-center gap-1 text-slate-600">
                             <Share2 className="h-3.5 w-3.5 text-green-400" />
-                            <span className="font-medium">{post.shares_count || 0}</span>
+                            <span className="font-medium">{safeRender(post.shares_count || 0)}</span>
                           </div>
                         </div>
                       </TableCell>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { blogApi, Post } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -133,7 +134,7 @@ export default function AdminBlogDetailPage() {
                 )}
               </div>
               <CardTitle className="text-3xl font-extrabold text-slate-900 leading-tight">
-                {post.title}
+                {safeRender(post.title)}
               </CardTitle>
             </CardHeader>
             
@@ -176,7 +177,7 @@ export default function AdminBlogDetailPage() {
                 <div>
                   <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Author</p>
                   <p className="text-sm text-slate-700 mt-1 font-medium">
-                    {typeof post.author === 'object' ? post.author.name : post.author_id || "System Administrator"}
+                    {safeRender(typeof post.author === 'object' ? post.author.name : post.author_id || "System Administrator")}
                   </p>
                 </div>
               </div>
@@ -189,7 +190,7 @@ export default function AdminBlogDetailPage() {
                     {post.categories && post.categories.length > 0 ? (
                       post.categories.map((cat: any) => (
                         <Badge key={cat.id} variant="secondary" className="text-xs font-normal">
-                          {cat.name}
+                          {safeRender(cat.name)}
                         </Badge>
                       ))
                     ) : (
@@ -207,7 +208,7 @@ export default function AdminBlogDetailPage() {
                     {post.tags && post.tags.length > 0 ? (
                       post.tags.map((tag: any) => (
                         <Badge key={tag.id} variant="outline" className="text-xs font-normal border-slate-200">
-                          #{tag.name}
+                          #{safeRender(tag.name)}
                         </Badge>
                       ))
                     ) : (
@@ -227,7 +228,7 @@ export default function AdminBlogDetailPage() {
               <div>
                 <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Slug</p>
                 <div className="mt-1 bg-slate-50 p-2 rounded border border-slate-100 truncate text-xs text-slate-600 font-mono">
-                  {post.slug}
+                  {safeRender(post.slug)}
                 </div>
               </div>
               
@@ -235,7 +236,7 @@ export default function AdminBlogDetailPage() {
                 <div>
                   <p className="text-xs font-medium text-slate-400 uppercase tracking-wider">Excerpt</p>
                   <p className="text-sm text-slate-600 mt-1 leading-relaxed">
-                    {post.excerpt}
+                    {safeRender(post.excerpt)}
                   </p>
                 </div>
               )}

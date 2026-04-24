@@ -156,21 +156,21 @@ export default function BlogCategoriesPage() {
     {
       key: "name",
       header: "Category Name",
-      render: (item) => <span className="font-medium text-slate-900">{item.name}</span>
+      render: (item) => <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
     },
     {
       key: "description",
       header: "Description",
       render: (item) => (
         <span className="text-slate-600 text-sm max-w-xs truncate">
-          {item.description || <span className="text-slate-400 italic">No description</span>}
+          {safeRender(item.description || "No description")}
         </span>
       )
     },
     {
       key: "slug",
       header: "Slug",
-      render: (item) => <span className="text-slate-500 text-sm italic">{item.slug}</span>
+      render: (item) => <span className="text-slate-500 text-sm italic">{safeRender(item.slug)}</span>
     },
     {
       key: "posts_count",
@@ -390,7 +390,7 @@ export default function BlogCategoriesPage() {
           <DialogHeader>
             <DialogTitle className="text-destructive">Delete Category</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete <strong>{selectedCategory?.name}</strong>?
+              Are you sure you want to delete <strong>{safeRender(selectedCategory?.name)}</strong>?
               Posts in this category will become uncategorized. This action is permanent.
             </DialogDescription>
           </DialogHeader>
