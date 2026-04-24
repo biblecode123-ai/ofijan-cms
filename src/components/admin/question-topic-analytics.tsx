@@ -23,7 +23,7 @@ import {
   Pie, 
   Cell,
   Legend
-} from "recharts";
+} from "@/lib/charts";
 import { 
   TrendingUp, 
   FileQuestion, 

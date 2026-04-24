@@ -48,7 +48,7 @@ import {
   Cell,
   LineChart,
   Line,
-} from "recharts";
+} from "@/lib/charts";
 import {
   Table,
   TableBody,

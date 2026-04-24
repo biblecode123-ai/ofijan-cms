@@ -41,7 +41,7 @@ import {
   Area,
   AreaChart,
   Legend
-} from "recharts";
+} from "@/lib/charts";
 
 export default function ScholarshipPreferencesPage() {
   const [loading, setLoading] = useState(true);

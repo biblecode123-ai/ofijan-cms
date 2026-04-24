@@ -50,7 +50,7 @@ import {
   LineChart,
   Line,
   Legend
-} from "recharts";
+} from "@/lib/charts";
 
 export function JobAnalytics() {
   const [loading, setLoading] = useState(true);

@@ -116,7 +116,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-} from "recharts";
+} from "@/lib/charts";
 
 export default function AdminQuestionsPage() {
   const router = useRouter();

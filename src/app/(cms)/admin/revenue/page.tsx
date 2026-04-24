@@ -29,7 +29,7 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer
-} from "recharts";
+} from "@/lib/charts";
 import { adminApi, planApi } from "@/lib/api";
 
 export default function RevenuePage() {

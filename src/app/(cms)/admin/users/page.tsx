@@ -36,7 +36,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-} from "recharts";
+} from "@/lib/charts";
 
 type UserRole = "admin" | "encoder" | "teacher" | "student";
 type UserTab = UserRole | "premium" | "all";

@@ -36,7 +36,7 @@ import {
   Cell,
   PieChart,
   Pie,
-} from "recharts";
+} from "@/lib/charts";
 
 // ─── Types ────────────────────────────────────────────────
 interface PerformanceData {
