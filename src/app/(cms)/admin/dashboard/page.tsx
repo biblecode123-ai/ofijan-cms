@@ -497,7 +497,7 @@ function AdminDashboard() {
       const topicId = topic.id || topic.topic_id;
       const allQuestionsData = extractArray(allQuestions);
       const filteredQuestions = allQuestionsData.filter((q: any) => 
-        (q.topic_id === topicId) || (q.topic?.id === topicId)
+        q && ((q.topic_id === topicId) || (q.topic?.id === topicId))
       );
       setTopicQuestions(filteredQuestions);
     } catch {

@@ -57,18 +57,18 @@ interface AdminDataContextValue {
 
 function extractHookState<T>(result: { data: T | undefined; isLoading: boolean; error: Error | null; refetch: () => void }) {
   return {
-    data: result.data ?? null,
+    data: result?.data ?? null,
     loading: {
-      isLoading: result.isLoading,
-      isRetrying: false,
+      isLoading: result?.isLoading ?? false,
+      isRetrying: false, // Not available on this type
       retryCount: 0,
     },
     error: {
-      hasError: !!result.error,
-      message: result.error?.message || "",
+      hasError: !!result?.error,
+      message: result?.error?.message || "",
       canRetry: true,
     },
-    refetch: result.refetch,
+    refetch: result?.refetch || (() => {}),
   };
 }
 
@@ -94,19 +94,19 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
   // Combine all refetch functions
   const refetchAll = () => {
-    dashboardQuery.refetch();
-    statsQuery.refetch();
-    analyticsQuery.refetch();
-    usersQuery.refetch();
-    examsQuery.refetch();
-    categoriesQuery.refetch();
-    questionsQuery.refetch();
-    topicsQuery.refetch();
-    revenueQuery.refetch();
-    premiumUsersQuery.refetch();
-    subscriptionPlansQuery.refetch();
-    activityQuery.refetch();
-    categoryDistributionQuery.refetch();
+    dashboardQuery?.refetch?.();
+    statsQuery?.refetch?.();
+    analyticsQuery?.refetch?.();
+    usersQuery?.refetch?.();
+    examsQuery?.refetch?.();
+    categoriesQuery?.refetch?.();
+    questionsQuery?.refetch?.();
+    topicsQuery?.refetch?.();
+    revenueQuery?.refetch?.();
+    premiumUsersQuery?.refetch?.();
+    subscriptionPlansQuery?.refetch?.();
+    activityQuery?.refetch?.();
+    categoryDistributionQuery?.refetch?.();
   };
 
   const value: AdminDataContextValue = {
@@ -185,31 +185,31 @@ export function useAdminKPIs() {
   const { users, exams, categories, questions, revenue } = useAdminData();
   
   const userKPIs = {
-    total: users.data.length,
-    students: users.data.filter((u: any) => u.role === "student").length,
-    teachers: users.data.filter((u: any) => u.role === "teacher").length,
-    encoders: users.data.filter((u: any) => u.role === "encoder").length,
-    admins: users.data.filter((u: any) => u.role === "admin").length,
-    active: users.data.filter((u: any) => u.is_active).length,
-    premium: users.data.filter((u: any) => u.is_premium).length,
+    total: Array.isArray(users?.data) ? users.data.length : 0,
+    students: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "student").length : 0,
+    teachers: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "teacher").length : 0,
+    encoders: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "encoder").length : 0,
+    admins: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "admin").length : 0,
+    active: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_active).length : 0,
+    premium: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_premium).length : 0,
   };
 
   const examKPIs = {
-    total: exams.data.length,
-    active: exams.data.filter((e: any) => e.is_active).length,
-    categories: categories.data.length,
-    questions: questions.data.length,
+    total: Array.isArray(exams?.data) ? exams.data.length : 0,
+    active: Array.isArray(exams?.data) ? exams.data.filter((e: any) => e && e.is_active).length : 0,
+    categories: Array.isArray(categories?.data) ? categories.data.length : 0,
+    questions: Array.isArray(questions?.data) ? questions.data.length : 0,
   };
 
   const categoryKPIs = {
-    total: categories.data.length,
-    active: categories.data.filter((c: any) => c.is_active).length,
+    total: Array.isArray(categories?.data) ? categories.data.length : 0,
+    active: Array.isArray(categories?.data) ? categories.data.filter((c: any) => c && c.is_active).length : 0,
   };
 
   const revenueKPIs = {
-    monthly: revenue.data?.monthly || 0,
-    yearly: revenue.data?.yearly || 0,
-    total: revenue.data?.total || 0,
+    monthly: revenue?.data?.monthly || 0,
+    yearly: revenue?.data?.yearly || 0,
+    total: revenue?.data?.total || 0,
   };
 
   const isLoading = users.loading.isLoading || exams.loading.isLoading || categories.loading.isLoading;

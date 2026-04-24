@@ -40,7 +40,7 @@ function ChartSkeleton() {
               <Skeleton 
                 key={i} 
                 className="w-full rounded-t" 
-                style={{ height: `${Math.random() * 60 + 20}%` }}
+                style={{ height: `${((i * 15) % 60) + 20}%` }}
               />
             ))}
           </div>

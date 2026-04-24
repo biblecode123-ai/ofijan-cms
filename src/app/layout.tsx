@@ -4,6 +4,7 @@ import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider } from "@/providers/query-provider";
 import { PolyfillProvider } from "@/components/providers/polyfill-provider";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const jetbrainsMono = JetBrains_Mono({
@@ -149,15 +150,23 @@ export default function RootLayout({
               // This prevents extension-induced crashes from triggering the Next.js error overlay
               var origError = console.error;
               console.error = function() {
-                var msg = arguments[0] ? String(arguments[0]) : '';
-                if (msg.includes('addListener') || msg.includes('extension') || msg.includes('chrome-extension')) {
+                var str = "";
+                try {
+                  for (var i = 0; i < arguments.length; i++) {
+                    var arg = arguments[i];
+                    str += (arg instanceof Error ? arg.message + arg.stack : String(arg)) + " ";
+                  }
+                } catch(e) {}
+                
+                if (str.includes('addListener') || str.includes('extension') || str.includes('chrome') || str.includes('grammarly')) {
                   return;
                 }
                 origError.apply(console, arguments);
               };
 
               window.addEventListener('error', function(e) {
-                if (e.message && (e.message.includes('addListener') || e.message.includes('chrome'))) {
+                var msg = e.message || "";
+                if (msg.includes('addListener') || msg.includes('chrome') || msg.includes('extension')) {
                   e.preventDefault();
                   e.stopPropagation();
                 }
@@ -230,12 +239,14 @@ export default function RootLayout({
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}
         suppressHydrationWarning
       >
-        <PolyfillProvider>
-          <QueryProvider>
-            {children}
-            <Toaster />
-          </QueryProvider>
-        </PolyfillProvider>
+        <DashboardErrorBoundary>
+          <PolyfillProvider>
+            <QueryProvider>
+              {children}
+              <Toaster />
+            </QueryProvider>
+          </PolyfillProvider>
+        </DashboardErrorBoundary>
       </body>
     </html>
   );
