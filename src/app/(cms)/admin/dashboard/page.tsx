@@ -86,6 +86,15 @@ const extractArray = (data: any): any[] => {
   return [];
 };
 
+// Helper to safely render values that might be objects
+const safeRender = (val: any): string => {
+  if (val === null || val === undefined) return "";
+  if (typeof val === "object") {
+    return val.name || val.topic_name || val.title || "Object Data";
+  }
+  return String(val);
+};
+
 // Types
 interface DashboardData {
   total_users: number;
@@ -608,7 +617,7 @@ function AdminDashboard() {
                       onClick={() => handleViewTopicDetails(topic)}
                       className="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer text-left"
                     >
-                      {topic.topic_name || topic.name}
+                      {safeRender(topic.topic_name || topic.name)}
                     </button>
                   </TableCell>
                   <TableCell className="text-center font-bold text-blue-600">{topic.questions_count || 0}</TableCell>
@@ -657,7 +666,7 @@ function AdminDashboard() {
                     <div className="flex items-center gap-3">
                       <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">{user.name?.[0]}</div>
                       <div>
-                        <p className="text-sm font-medium">{user.name}</p>
+                        <p className="text-sm font-medium">{safeRender(user.name)}</p>
                         <p className="text-xs text-slate-500">{user.email}</p>
                       </div>
                     </div>
@@ -691,7 +700,7 @@ function AdminDashboard() {
               <TableBody>
                 {subscriptionPlans.map(plan => (
                   <TableRow key={plan.id}>
-                    <TableCell className="font-bold">{plan.name}</TableCell>
+                    <TableCell className="font-bold">{safeRender(plan.name)}</TableCell>
                     <TableCell className="text-right font-bold text-[#594fb6]">{plan.price} ETB</TableCell>
                     <TableCell className="text-center">{plan.duration_days} days</TableCell>
                     <TableCell className="text-center">
@@ -712,7 +721,7 @@ function AdminDashboard() {
       <Dialog open={isTopicDetailOpen} onOpenChange={setIsTopicDetailOpen}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Topic: {selectedTopic?.topic_name || selectedTopic?.name}</DialogTitle>
+          <DialogTitle>Topic: {safeRender(selectedTopic?.topic_name || selectedTopic?.name)}</DialogTitle>
           <DialogDescription>
             Questions in this topic ({topicQuestions.length} questions)
           </DialogDescription>
