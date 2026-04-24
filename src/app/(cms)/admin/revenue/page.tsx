@@ -31,6 +31,7 @@ import {
   ResponsiveContainer
 } from "@/lib/charts";
 import { adminApi, planApi } from "@/lib/api";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 
 export default function RevenuePage() {
   const router = useRouter();
@@ -184,7 +185,8 @@ export default function RevenuePage() {
     }));
 
   return (
-    <div className="space-y-6">
+    <DashboardErrorBoundary onRetry={fetchRevenueData}>
+      <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
@@ -403,6 +405,7 @@ export default function RevenuePage() {
           </div>
         </>
       )}
-    </div>
+      </div>
+    </DashboardErrorBoundary>
   );
 }

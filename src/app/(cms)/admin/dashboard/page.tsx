@@ -79,6 +79,10 @@ const extractArray = (data: any): any[] => {
   if (Array.isArray(data)) return data;
   if (data?.data && Array.isArray(data.data)) return data.data;
   if (data?.users && Array.isArray(data.users)) return data.users;
+  if (data?.topics && Array.isArray(data.topics)) return data.topics;
+  if (data?.questions && Array.isArray(data.questions)) return data.questions;
+  if (data?.exams && Array.isArray(data.exams)) return data.exams;
+  if (data?.categories && Array.isArray(data.categories)) return data.categories;
   return [];
 };
 
@@ -232,7 +236,7 @@ function AdminDashboard() {
   const [revenueData, setRevenueData] = useState<{ monthly: number; yearly: number; total: number; by_month: any[] } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
-  const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<{status: number; message: string} | null>(null);
@@ -326,6 +330,7 @@ function AdminDashboard() {
       // Calculate question count per topic
       const topicQuestionCounts: Record<number, number> = {};
       for (const q of questionsArr) {
+        if (!q) continue;
         const tId = q.topic_id || q.topic?.id;
         if (tId) {
           topicQuestionCounts[tId] = (topicQuestionCounts[tId] || 0) + 1;
@@ -333,10 +338,13 @@ function AdminDashboard() {
       }
       
       // Add question counts to topics
-      const topicsWithCounts = topicsArr.map((topic: any) => ({
-        ...topic,
-        questions_count: topicQuestionCounts[topic.id] || 0
-      }));
+      const topicsWithCounts = topicsArr.map((topic: any) => {
+        if (!topic) return null;
+        return {
+          ...topic,
+          questions_count: topicQuestionCounts[topic.id] || 0
+        };
+      }).filter(Boolean);
       
       setAllTopics(topicsWithCounts);
       setAllQuestions(questionsArr);
@@ -375,8 +383,8 @@ function AdminDashboard() {
 
   // Derived Values
   const usersPerPlan = useMemo(() => {
-    const studentUsers = allUsers.filter(u => u.role === 'student');
-    const premiumCount = premiumUsers.length;
+    const studentUsers = allUsers.filter(u => u && u.role === 'student');
+    const premiumCount = premiumUsers.filter(Boolean).length;
     const freeCount = studentUsers.length - premiumCount;
     return {
       Free: freeCount > 0 ? freeCount : 0,
@@ -418,11 +426,11 @@ function AdminDashboard() {
   }, [totalStudents, totalTeachers, totalAdmins]);
 
   const filteredTopics = useMemo(() => {
-    let filtered = allTopics;
+    let filtered = [...allTopics];
     if (topicSearchQuery) {
-      filtered = filtered.filter(t => (t.topic_name || t.name || "").toLowerCase().includes(topicSearchQuery.toLowerCase()));
+      filtered = filtered.filter(t => t && (t.topic_name || t.name || "").toLowerCase().includes(topicSearchQuery.toLowerCase()));
     }
-    return filtered.sort((a, b) => (b.questions_count || 0) - (a.questions_count || 0));
+    return filtered.sort((a, b) => (b?.questions_count || 0) - (a?.questions_count || 0));
   }, [allTopics, topicSearchQuery]);
 
   const paginatedTopics = filteredTopics.slice((topicPage - 1) * topicsPerPage, topicPage * topicsPerPage);
@@ -432,7 +440,7 @@ function AdminDashboard() {
     let result = [...allUsers];
     if (userSearchQuery) {
       const q = userSearchQuery.toLowerCase();
-      result = result.filter(u => u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q));
+      result = result.filter(u => u && (u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)));
     }
     if (userRoleFilter !== "all") {
       result = result.filter(u => u.role === userRoleFilter);
@@ -457,7 +465,7 @@ function AdminDashboard() {
       const mIdx = (currentMonth - i + 12) % 12;
       result.push({ month: months[mIdx], students: 0, engagement: 0 });
     }
-    allUsers.filter(u => u.role === 'student').forEach(u => {
+    allUsers.filter(u => u && u.role === 'student' && u.created_at).forEach(u => {
       const d = new Date(u.created_at);
       const m = months[d.getMonth()];
       const res = result.find(r => r.month === m);
@@ -514,15 +522,18 @@ function AdminDashboard() {
   if (loading && !dashboardData) return <DashboardSkeleton />;
 
   return (
-    <div className="space-y-8 pb-12 animate-in fade-in duration-500">
+    <DashboardErrorBoundary onRetry={fetchDashboardData}>
+      <div className="space-y-8 pb-12 animate-in fade-in duration-500">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-3xl font-bold text-slate-900">Admin Overview</h1>
           <p className="text-slate-500 text-sm">Real-time metrics and platform analytics.</p>
         </div>
-        <div className="text-xs text-slate-400 bg-slate-50 px-3 py-1.5 rounded-full border">
-          Last updated: {lastUpdated.toLocaleTimeString()}
-        </div>
+        {lastUpdated && (
+          <div className="text-xs text-slate-400 bg-slate-50 px-3 py-1.5 rounded-full border">
+            Last updated: {lastUpdated.toLocaleTimeString()}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -744,7 +755,8 @@ function AdminDashboard() {
         </DialogFooter>
       </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </DashboardErrorBoundary>
   );
 }
 

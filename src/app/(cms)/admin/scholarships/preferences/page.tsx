@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { adminApi } from "@/lib/api";
 import { toast } from "sonner";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 import {
   BarChart,
   Bar,
@@ -232,7 +233,8 @@ class ErrorBoundary extends React.Component<
   const hasValidData = overview && stats && Array.isArray(educationLevelData) && educationLevelData.length > 0;
 
   return (
-    <div className="p-6 space-y-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
+    <DashboardErrorBoundary onRetry={fetchDashboardData}>
+      <div className="p-6 space-y-8 max-w-[1600px] mx-auto animate-in fade-in duration-500">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Scholarship Preferences</h1>
@@ -647,5 +649,6 @@ class ErrorBoundary extends React.Component<
         </CardContent>
       </Card>
     </div>
+    </DashboardErrorBoundary>
   );
 }

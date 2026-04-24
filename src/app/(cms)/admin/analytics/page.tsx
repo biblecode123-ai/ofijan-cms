@@ -47,6 +47,7 @@ import {
   userActivityLogApi,
   categoryApi,
 } from "@/lib/api";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 
 // ─── Types ────────────────────────────────────────────────
 interface AnalyticsData {
@@ -356,7 +357,9 @@ export default function AnalyticsPage() {
           : [];
       const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
       const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
-      const activityLogs = activityRes.status === "fulfilled" && Array.isArray(activityRes.value) ? activityRes.value : [];
+      const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null) 
+        ? activityRes.status === "fulfilled" ? activityRes.value : [] 
+        : [];
       const detailedAnalytics = detailedAnalyticsRes.status === "fulfilled" ? detailedAnalyticsRes.value : null;
       const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
       
@@ -515,7 +518,8 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <DashboardErrorBoundary onRetry={fetchAll}>
+      <div className="space-y-8">
       {/* Page Header */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -986,6 +990,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </DashboardErrorBoundary>
   );
 }
