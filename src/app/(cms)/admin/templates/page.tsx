@@ -583,7 +583,7 @@ export default function TemplatesManagementPage() {
       )}
 
       {/* Pagination */}
-      {pagination.totalPages > 1 && (
+      {pagination.totalPages > 0 && (
         <div className="flex items-center justify-between">
           <p className="text-sm text-slate-500">
             Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}

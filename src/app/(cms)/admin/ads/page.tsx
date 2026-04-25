@@ -38,7 +38,9 @@ import {
   Loader2,
   RefreshCw,
   BarChart3,
-  Info
+  Info,
+  ChevronLeft,
+  ChevronRight
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -54,6 +56,7 @@ export default function AdminAdsPage() {
   const [ads, setAds] = useState<Ad[]>([]);
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<any>(null);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10 });
 
   const fetchAds = async () => {
     try {
@@ -238,7 +241,7 @@ export default function AdminAdsPage() {
                   </TableCell>
                 </TableRow>
               ) : (
-                ads.map((ad) => (
+                ads.slice((pagination.page - 1) * pagination.limit, pagination.page * pagination.limit).map((ad) => (
                   <TableRow key={ad.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                     <TableCell className="pl-6 py-4">
                       <div>
@@ -318,6 +321,39 @@ export default function AdminAdsPage() {
           </Table>
         </CardContent>
       </Card>
+
+      {/* Pagination */}
+      {Math.ceil(ads.length / pagination.limit) > 0 && (
+        <div className="flex items-center justify-between px-2">
+          <p className="text-sm text-slate-500">
+            Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
+            {Math.min(pagination.page * pagination.limit, ads.length)} of{" "}
+            {ads.length} ads
+          </p>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setPagination((prev) => ({ ...prev, page: prev.page - 1 }))
+              }
+              disabled={pagination.page === 1}
+            >
+              <ChevronLeft className="h-4 w-4 mr-1" /> Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setPagination((prev) => ({ ...prev, page: prev.page + 1 }))
+              }
+              disabled={pagination.page === Math.ceil(ads.length / pagination.limit)}
+            >
+              Next <ChevronRight className="h-4 w-4 ml-1" />
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
