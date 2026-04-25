@@ -405,6 +405,13 @@ export default function ExamQuestionsViewPage() {
                         <p className="text-sm font-semibold text-slate-900 leading-relaxed">
                           {question.question_text}
                         </p>
+                        {/* Instruction — shown beneath question text if present */}
+                        {question.instruction && (
+                          <p className="mt-1 text-xs italic text-slate-500 bg-slate-50 border border-slate-100 rounded px-2 py-1">
+                            <span className="not-italic font-medium text-slate-400 mr-1">Instruction:</span>
+                            {question.instruction}
+                          </p>
+                        )}
                         <div className="flex flex-wrap items-center gap-2 mt-1.5">
                           {question.topic && (
                             <span className="inline-flex items-center gap-1 text-xs text-slate-500">
