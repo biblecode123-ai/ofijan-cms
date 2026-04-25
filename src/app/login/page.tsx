@@ -81,16 +81,17 @@ export default function LoginPage() {
       let response;
       
       // Make login API request through proxy
-    response = await fetch(`/api/login`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ 
-        email: sanitizedEmail, 
-        password: sanitizedPassword 
-      }),
-    });
+      response = await fetch(`${API_BASE_URL}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ 
+          email: sanitizedEmail, 
+          password: sanitizedPassword 
+        }),
+        credentials: "include" // Restored: Backend may need session cookies + Bearer token
+      });
 
       let data;
       
@@ -168,11 +169,14 @@ export default function LoginPage() {
         return;
       }
       
+      // Extract role slug safely
+      const userRole = typeof user.role === 'string' ? user.role : user.role?.slug || user.role?.name?.toLowerCase();
+      
       // Redirect based on role (use hard redirect to break any loops)
-      const redirectPath = user.role === "admin" ? "/admin/dashboard" : 
-                         user.role === "encoder" ? "/encoder/dashboard" : 
-                         user.role === "teacher" ? "/teacher/dashboard" : 
-                         user.role === "student" ? "/student/dashboard" : "/";
+      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
+                         userRole === "encoder" ? "/encoder/dashboard" : 
+                         userRole === "teacher" ? "/teacher/dashboard" : 
+                         userRole === "student" ? "/student/dashboard" : "/";
       
       window.location.href = redirectPath;
     } catch (error: any) {

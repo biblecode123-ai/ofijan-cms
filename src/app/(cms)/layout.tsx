@@ -43,6 +43,11 @@ export default function CMSLayout({
     setInitialized(true);
   }, [initializeAuth]);
 
+  // Extract role slug safely (handles both string and object formats)
+  const userRole = typeof user?.role === 'string' 
+    ? user.role 
+    : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+
   // Handle redirects after auth is initialized
   useEffect(() => {
     // Only proceed if initialized and not loading
@@ -50,11 +55,6 @@ export default function CMSLayout({
 
     const isAuthPath = isAuthPage(pathname);
     
-    // Extract role slug safely (handles both string and object formats)
-    const userRole = typeof user?.role === 'string' 
-      ? user.role 
-      : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
-
     // If not authenticated, redirect to login (only if not already on auth page)
     if (!isAuthenticated && !isAuthPath) {
       // Use replace instead of push to avoid history clutter during loops
@@ -84,7 +84,7 @@ export default function CMSLayout({
       router.push(redirectPath);
       return;
     }
-  }, [initialized, isLoading, isAuthenticated, user, pathname, router]);
+  }, [initialized, isLoading, isAuthenticated, user, pathname, router, userRole]);
 
   // Show loading while initializing
   if (!initialized || isLoading) {
@@ -105,7 +105,7 @@ export default function CMSLayout({
 
   return (
     <ReactQueryProvider>
-      <AIProvider defaultRole={user?.role as "admin" | "encoder" | "teacher" | "student"}>
+      <AIProvider defaultRole={userRole as "admin" | "encoder" | "teacher" | "student"}>
         <AdminDataProvider>
           <div className="min-h-screen bg-slate-50 flex">
             <Sidebar />
@@ -122,7 +122,7 @@ export default function CMSLayout({
                   pathname.includes('/admin/questions') ? 'question' :
                     pathname.includes('/admin/blog') ? 'blog' :
                       pathname.includes('/admin') ? 'admin' : 'general',
-                userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
+                userRole: userRole as "admin" | "encoder" | "teacher" | "student"
               }}
             />
 
@@ -136,7 +136,7 @@ export default function CMSLayout({
                     pathname.includes('/admin/questions') ? 'question' :
                       pathname.includes('/admin/blog') ? 'blog' :
                         pathname.includes('/admin') ? 'admin' : 'general',
-                  userRole: user?.role as "admin" | "encoder" | "teacher" | "student"
+                  userRole: userRole as "admin" | "encoder" | "teacher" | "student"
                 }}
               />
             )}

@@ -53,31 +53,39 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         <script
-          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `
             (function() {
               if (typeof window === 'undefined') return;
-              // Minimal polyfill to prevent extension crashes without layout interference
-              const safeLog = () => {};
-              const mockListener = { addListener: safeLog, removeListener: safeLog, hasListener: () => false };
-              const mock = { 
-                addListener: safeLog, 
-                removeListener: safeLog, 
-                hasListener: () => false, 
-                getURL: (p) => p, 
-                sendMessage: () => Promise.resolve(),
-                onMessage: mockListener,
-                onChanged: mockListener,
-                onConnect: mockListener,
-                connect: () => ({ onMessage: mockListener, onDisconnect: mockListener, postMessage: safeLog, disconnect: safeLog })
+              
+              // Recursive mock generator to handle deep property access
+              const createMock = (name) => {
+                const noop = function() {};
+                const proxy = new Proxy(noop, {
+                  get: (target, prop) => {
+                    if (prop === 'addListener' || prop === 'removeListener' || prop === 'hasListener') return noop;
+                    if (prop === 'onMessage' || prop === 'onConnect' || prop === 'onChanged') return createMock(prop);
+                    if (prop === 'then') return undefined; // Avoid proxying as a Promise
+                    return createMock(prop);
+                  },
+                  apply: () => Promise.resolve()
+                });
+                return proxy;
               };
-              window.chrome = window.chrome || {};
-              window.chrome.runtime = window.chrome.runtime || mock;
-              window.chrome.tabs = window.chrome.tabs || mock;
-              window.chrome.extension = window.chrome.extension || mock;
-              window.chrome.storage = window.chrome.storage || { local: mock, sync: mock, managed: mock, onChanged: mockListener };
-              window.browser = window.browser || window.chrome;
+
+              const mock = createMock('root');
+              
+              // Forcefully define browser APIs if missing or broken
+              try {
+                window.chrome = window.chrome || {};
+                window.chrome.runtime = window.chrome.runtime || mock;
+                window.chrome.extension = window.chrome.extension || mock;
+                window.chrome.tabs = window.chrome.tabs || mock;
+                window.chrome.storage = window.chrome.storage || { local: mock, sync: mock, managed: mock, onChanged: mock };
+                window.browser = window.browser || window.chrome;
+              } catch (e) {
+                console.warn('Polyfill injection failed:', e);
+              }
             })();
             `
           }}
@@ -85,6 +93,7 @@ export default function RootLayout({
       </head>
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}
+        suppressHydrationWarning
       >
         <DashboardErrorBoundary>
           <PolyfillProvider>

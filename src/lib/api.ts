@@ -1287,7 +1287,9 @@ export interface ExamMode {
 export interface Exam {
   id: number;
   exam_title: string;
+  academic_year?: string;
   description?: string;
+  instruction?: string;
   category_id: number;
   category?: ExamCategory;
   department_id?: number;
@@ -1301,7 +1303,8 @@ export interface Exam {
   is_daily_quiz?: boolean;
   quiz_date?: string;
   total_time: number;
-  passing_score?: number;
+  passing_percentage?: number;
+  points_per_question?: number;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
   total_questions?: number; // Dynamically returned from API

@@ -45,6 +45,11 @@ interface ExamFormData {
   total_time: number;
   shuffle_questions?: boolean;
   question_shuffle_seed?: string | number;
+  academic_year?: string;
+  instruction?: string;
+  passing_percentage?: number;
+  points_per_question?: number;
+  is_active?: boolean;
 }
 
 interface ExamEditorProps {
@@ -66,6 +71,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     total_time: initialData?.total_time || 60,
     shuffle_questions: initialData?.shuffle_questions || false,
     question_shuffle_seed: initialData?.question_shuffle_seed || "",
+    academic_year: initialData?.academic_year || "",
+    instruction: initialData?.instruction || "",
+    passing_percentage: initialData?.passing_percentage || 50,
+    points_per_question: initialData?.points_per_question || 1,
+    is_active: initialData?.is_active ?? true,
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -240,6 +250,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         department_id: formData.department_id || undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
+        academic_year: formData.academic_year || undefined,
+        instruction: formData.instruction || undefined,
+        passing_percentage: formData.passing_percentage,
+        points_per_question: formData.points_per_question,
+        is_active: formData.is_active,
         questions: questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -431,35 +446,64 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 </Select>
               </div>
 
-              {/* Category */}
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                {/* Academic Year */}
+                <div className="grid gap-3">
+                  <Label htmlFor="academic_year" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Academic Year / Batch</Label>
+                  <Input
+                    id="academic_year"
+                    placeholder="e.g. 2023/24 or Batch 2024"
+                    value={formData.academic_year}
+                    onChange={(e) => handleInputChange("academic_year", e.target.value)}
+                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all font-medium"
+                  />
+                </div>
+
+                {/* Category */}
+                <div className="grid gap-3">
+                  <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Exam Category (Level)</Label>
+                  <Select
+                    value={String(formData.category_id)}
+                    onValueChange={(val) => handleInputChange("category_id", Number(val))}
+                  >
+                    <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                      <SelectValue placeholder="Select a category" />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
+                      {categories.map((cat: ExamCategory) => (
+                        <SelectItem key={cat.id} value={String(cat.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                          {cat.name || cat.category_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              {/* Instructions */}
               <div className="grid gap-3">
-                <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Exam Category (Level)</Label>
-                <Select
-                  value={String(formData.category_id)}
-                  onValueChange={(val) => handleInputChange("category_id", Number(val))}
-                >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                    <SelectValue placeholder="Select a category" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    {categories.map((cat: ExamCategory) => (
-                      <SelectItem key={cat.id} value={String(cat.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {cat.name || cat.category_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="instruction" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Student Instructions</Label>
+                <Textarea
+                  id="instruction"
+                  placeholder="Enter instructions that students will see before starting the exam..."
+                  value={formData.instruction}
+                  onChange={(e) => handleInputChange("instruction", e.target.value)}
+                  rows={3}
+                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
+                />
               </div>
 
               {/* Description */}
               <div className="grid gap-3">
-                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Internal Description</Label>
+                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Internal Description / Notes</Label>
                 <Textarea
                   id="description"
-                  placeholder="Enter context or internal notes for this exam..."
+                  placeholder="Enter context or internal notes for other staff..."
                   value={formData.description}
                   onChange={(e) => handleInputChange("description", e.target.value)}
-                  rows={4}
+                  rows={3}
                   className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
                 />
               </div>
@@ -479,21 +523,34 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
-              {/* Duration */}
-              <div className="grid gap-3">
-                <Label htmlFor="total_time" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Duration (Minutes)</Label>
-                <div className="relative">
+                </div>
+              </div>
+
+              {/* Scoring Settings */}
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                <div className="grid gap-3">
+                  <Label htmlFor="points_per_question" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Points/Question</Label>
                   <Input
-                    id="total_time"
+                    id="points_per_question"
                     type="number"
-                    min={1}
-                    max={300}
-                    value={formData.total_time}
-                    onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
-                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500 transition-all font-mono"
-                    required
+                    min={0.5}
+                    step={0.5}
+                    value={formData.points_per_question}
+                    onChange={(e) => handleInputChange("points_per_question", Number(e.target.value))}
+                    className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-center font-mono"
                   />
-                  <Clock className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                </div>
+                <div className="grid gap-3">
+                  <Label htmlFor="passing_percentage" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Pass %</Label>
+                  <Input
+                    id="passing_percentage"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={formData.passing_percentage}
+                    onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
+                    className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-center font-mono"
+                  />
                 </div>
               </div>
 
@@ -529,6 +586,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     id="shuffle_questions"
                     checked={!!formData.shuffle_questions}
                     onCheckedChange={(checked) => handleInputChange("shuffle_questions", checked)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                    <Label htmlFor="is_active" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Active Status
+                    </Label>
+                  </div>
+                  <Switch
+                    id="is_active"
+                    checked={!!formData.is_active}
+                    onCheckedChange={(checked) => handleInputChange("is_active", checked)}
                   />
                 </div>
                 {formData.shuffle_questions && (

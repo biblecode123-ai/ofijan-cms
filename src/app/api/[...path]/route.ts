@@ -472,7 +472,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
          method: request.method,
          headers,
          body: body,
-         // credentials: "include" - Removed: We use Bearer token auth, not cookies
+         credentials: "include"
        });
        backendUsed = 'primary';
      }
