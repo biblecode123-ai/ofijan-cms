@@ -788,10 +788,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
                 const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                 if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
-                    const result = await adminApi.addQuestionsToExam(examId, {
-                        questions: [{ ...questionData }]
-                    });
-                    savedQuestion = Array.isArray(result) ? result[0] : result;
+                    savedQuestion = await questionApi.create(questionData);
                 } else {
                     const result = await teacherApi.addQuestionsToExam(examId, {
                         questions: [{ ...questionData }]
@@ -1054,11 +1051,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
                     const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                     if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
-                        // Admin and encoder use admin API
-                        const result = await adminApi.addQuestionsToExam(examId, {
-                            questions: [{ ...questionData }]
-                        });
-                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                        // Admin and encoder use the standard API which internally handles the exam attachment
+                        savedQuestion = await questionApi.create(questionData);
                     } else {
                         // Teachers use teacher API
                         const examQuestionData = {
