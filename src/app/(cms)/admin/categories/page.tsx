@@ -41,6 +41,7 @@ interface CategoryWithStats extends ExamCategory {
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryWithStats[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -61,6 +62,7 @@ export default function AdminCategoriesPage() {
   const fetchCategories = async (page = 1, query = "") => {
     try {
       setLoading(true);
+      setError(null);
 
       const response = await categoryApi.getAll();
       
@@ -84,6 +86,9 @@ export default function AdminCategoriesPage() {
 
       const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => ({
         ...category,
+        name: category.name || category.category_name || "Unnamed",
+        description: category.description || "",
+        slug: category.slug || "",
         exam_count: category.exam_count ?? 0,
         question_count: category.question_count ?? 0,
         active_exams: category.active_exams ?? 0,
@@ -91,8 +96,9 @@ export default function AdminCategoriesPage() {
       }));
 
       setCategories(categoriesWithStats);
-    } catch (error) {
-      console.error("Failed to fetch categories:", error);
+    } catch (err: any) {
+      console.error("Failed to fetch categories:", err);
+      setError("Failed to load categories. Please check your connection or try again.");
       toast.error("Failed to load categories.");
     } finally {
       setLoading(false);
@@ -270,6 +276,8 @@ export default function AdminCategoriesPage() {
         data={categories}
         columns={columns}
         loading={loading}
+        error={error}
+        onRetry={() => fetchCategories(1, searchQuery)}
         onSearch={handleSearch}
         onAdd={openCreateDialog}
         onEdit={openEditDialog}

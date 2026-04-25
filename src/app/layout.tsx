@@ -90,7 +90,17 @@ export default function RootLayout({
                 
                 window.chrome.extension = window.chrome.extension || mock;
                 window.chrome.tabs = window.chrome.tabs || mock;
-                window.chrome.storage = window.chrome.storage || { local: mock, sync: mock, managed: mock, onChanged: mock };
+                
+                // Exhaustive storage polyfill
+                if (!window.chrome.storage) {
+                  window.chrome.storage = { local: mock, sync: mock, managed: mock, onChanged: mock };
+                } else {
+                  window.chrome.storage.local = window.chrome.storage.local || mock;
+                  window.chrome.storage.sync = window.chrome.storage.sync || mock;
+                  window.chrome.storage.managed = window.chrome.storage.managed || mock;
+                  window.chrome.storage.onChanged = window.chrome.storage.onChanged || mock;
+                }
+                
                 window.browser = window.browser || window.chrome;
               } catch (e) {
                 console.warn('Polyfill injection failed:', e);
