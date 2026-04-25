@@ -444,13 +444,23 @@ function AdminDashboard() {
     return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map(m => ({ month: m, revenue: 0 }));
   }, [revenueData]);
 
+  const totalEncoders = allUsers.filter(u => {
+    const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
+    return r === 'encoder';
+  }).length;
+
   const userDistributionData = useMemo(() => {
-    return [
+    const data = [
       { name: 'Students', value: totalStudents, color: '#4F46E5' },
       { name: 'Teachers', value: totalTeachers, color: '#8B5CF6' },
+      { name: 'Encoders', value: totalEncoders, color: '#F59E0B' },
       { name: 'Admins', value: totalAdmins, color: '#06B6D4' }
-    ].filter(d => d.value > 0);
-  }, [totalStudents, totalTeachers, totalAdmins]);
+    ];
+    // If all zeros (data not loaded), return placeholder so chart always renders
+    const total = data.reduce((sum, d) => sum + d.value, 0);
+    if (total === 0) return [{ name: 'No Users Yet', value: 1, color: '#E2E8F0' }];
+    return data.filter(d => d.value > 0);
+  }, [totalStudents, totalTeachers, totalEncoders, totalAdmins]);
 
   const filteredTopics = useMemo(() => {
     let filtered = [...allTopics];
@@ -594,23 +604,44 @@ function AdminDashboard() {
         <Card className="lg:col-span-8 bg-white border-0 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base font-bold">Student Acquisition</CardTitle>
+            <p className="text-xs text-slate-400">New student registrations per month (last 6 months)</p>
           </CardHeader>
           <CardContent className="h-80">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={calculateUserGrowthData()}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
-                <YAxis stroke="#94a3b8" fontSize={11} />
-                <Tooltip />
-                <Area type="monotone" dataKey="students" stroke="#4F46E5" fill="#4F46E5" fillOpacity={0.1} strokeWidth={3} />
-              </AreaChart>
-            </ResponsiveContainer>
+            {(() => {
+              const growthData = calculateUserGrowthData();
+              const hasData = growthData.some(d => d.students > 0);
+              if (!hasData) {
+                return (
+                  <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-400">
+                    <Users className="h-12 w-12 text-slate-200" />
+                    <p className="text-sm font-medium">No student registrations in the last 6 months</p>
+                    <p className="text-xs">{allUsers.length > 0 ? `${totalStudents} student(s) total on record` : 'No users loaded yet'}</p>
+                  </div>
+                );
+              }
+              return (
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={growthData}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
+                    <YAxis stroke="#94a3b8" fontSize={11} />
+                    <Tooltip />
+                    <Area type="monotone" dataKey="students" stroke="#4F46E5" fill="#4F46E5" fillOpacity={0.1} strokeWidth={3} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              );
+            })()}
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-4 bg-white border-0 shadow-sm">
           <CardHeader>
             <CardTitle className="text-base font-bold">User Distribution</CardTitle>
+            <p className="text-xs text-slate-400">
+              {totalStudents + totalTeachers + totalEncoders + totalAdmins > 0
+                ? `${totalStudents + totalTeachers + totalEncoders + totalAdmins} users total`
+                : 'Loading user data...'}
+            </p>
           </CardHeader>
           <CardContent className="h-80">
             <ResponsiveContainer width="100%" height="100%">

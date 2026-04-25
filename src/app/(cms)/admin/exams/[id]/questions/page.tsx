@@ -100,23 +100,14 @@ export default function ExamQuestionsViewPage() {
         throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
       
-      // Try to get exam questions - try multiple approaches
+      // Determine if we're on admin path
+      const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+
+      // Try to get exam with questions using the correct endpoint for this role
       let examWithQuestions;
-      
-      // Approach 1: Try the teacher endpoint (supports questions with full data)
-      try {
-        const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
-        if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
-          const qs = teacherRes.exam_questions || teacherRes.questions;
-          examWithQuestions = { ...teacherRes, exam_questions: qs };
-          console.log(`✅ Exam questions loaded via teacher endpoint:`, examWithQuestions);
-        }
-      } catch (contentErr) {
-        console.warn(`⚠️ Teacher API failed:`, contentErr);
-      }
-      
-      // Approach 2: Try main exam questions endpoint
-      if (!examWithQuestions) {
+
+      if (isAdminPath) {
+        // Approach 1 for admins: Use the public /exams/{id}/questions endpoint
         try {
           const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
           if (mainRes) {
@@ -124,15 +115,30 @@ export default function ExamQuestionsViewPage() {
             console.log(`✅ Exam questions loaded via main endpoint:`, examWithQuestions);
           }
         } catch (questionsError) {
-          console.warn(`⚠️ Main exam questions endpoint failed:`, questionsError);
-          
-          // Approach 3: Use basic exam data with empty questions
+          console.warn(`⚠️ Main exam questions endpoint failed, using basic data:`, questionsError);
           examWithQuestions = { ...examData, exam_questions: [] };
-          console.log(`ℹ️ Using empty questions array as fallback`);
+        }
+      } else {
+        // For teachers: try teacher endpoint
+        try {
+          const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
+          if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
+            const qs = teacherRes.exam_questions || teacherRes.questions;
+            examWithQuestions = { ...teacherRes, exam_questions: qs };
+            console.log(`✅ Exam questions loaded via teacher endpoint`);
+          }
+        } catch (contentErr) {
+          console.warn(`⚠️ Teacher API failed, falling back:`, contentErr);
+          try {
+            const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
+            examWithQuestions = mainRes || { ...examData, exam_questions: [] };
+          } catch {
+            examWithQuestions = { ...examData, exam_questions: [] };
+          }
         }
       }
       
-      // If still no questions, use exam data
+      // Final safety net
       if (!examWithQuestions) {
         examWithQuestions = { ...examData, exam_questions: [] };
       }

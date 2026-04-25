@@ -897,15 +897,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             questionsPayload.push(questionData);
         }
 
-        // Use the new bulk creation endpoint
-        let savedQuestions;
+        // Create each question individually (bulk endpoint not available on backend)
+        let savedQuestions: any[];
         if (isEditMode && questionId) {
-            // For edit mode, update the single question as before
             savedQuestions = [await questionApi.update(questionId, questionsPayload[0])];
         } else {
-            // For create mode, use the new bulk endpoint
-            const result = await questionApi.createMultiple({ questions: questionsPayload });
-            savedQuestions = result.data?.questions || [];
+            savedQuestions = await Promise.all(
+                questionsPayload.map((qData) => questionApi.create(qData))
+            );
         }
         
         if (!savedQuestions || savedQuestions.length === 0) {
