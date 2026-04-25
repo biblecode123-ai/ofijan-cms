@@ -45,20 +45,24 @@ export default function CMSLayout({
 
   // Handle redirects after auth is initialized
   useEffect(() => {
+    // Only proceed if initialized and not loading
     if (!initialized || isLoading) return;
 
+    const isAuthPath = isAuthPage(pathname);
+
     // If not authenticated, redirect to login (only if not already on auth page)
-    if (!isAuthenticated && !isAuthPage(pathname)) {
-      console.log(`[Auth] Redirecting to login from ${pathname}`);
-      router.push("/login");
+    if (!isAuthenticated && !isAuthPath) {
+      // Use replace instead of push to avoid history clutter during loops
+      console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
+      router.replace("/login");
       return;
     }
 
     // If authenticated and on auth page, redirect to appropriate dashboard
-    if (isAuthenticated && isAuthPage(pathname)) {
+    if (isAuthenticated && isAuthPath) {
       const redirectPath = getRedirectPath(user?.role);
-      console.log(`[Auth] Redirecting authenticated user from ${pathname} to ${redirectPath}`);
-      router.push(redirectPath);
+      console.log(`[Auth] Already authenticated, redirecting from ${pathname} to ${redirectPath}`);
+      router.replace(redirectPath);
       return;
     }
 
