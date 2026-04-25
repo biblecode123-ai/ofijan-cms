@@ -973,7 +973,18 @@ export interface ExamCategory {
 }
 
 export const categoryApi = {
-  getAll: () => fetchApi<ExamCategory[]>("/exam-categories"),
+  getAll: async (): Promise<ExamCategory[]> => {
+    try {
+      const response = await fetchApi<any>("/exam-categories");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] categoryApi.getAll error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<ExamCategory>(`/exam-categories/${id}`),
   create: (data: Partial<ExamCategory>) =>
     fetchApi<ExamCategory>("/exam-categories", { method: "POST", body: JSON.stringify(data) }),
@@ -1063,7 +1074,18 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: () => fetchApi<Topic[]>("/topics"),
+  getAll: async (): Promise<Topic[]> => {
+    try {
+      const response = await fetchApi<any>("/topics");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] topicApi.getAll error:", error);
+      return [];
+    }
+  },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
       const response = await fetchApi<any>("/topics?per_page=500");
@@ -1186,7 +1208,18 @@ export interface QuestionOption {
 
 export const questionApi = {
   // Admin endpoints
-  getAll: () => fetchApi<Question[]>("/questions"),
+  getAll: async (): Promise<Question[]> => {
+    try {
+      const response = await fetchApi<any>("/questions");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
+    } catch (error) {
+      console.error("[API] questionApi.getAll error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),

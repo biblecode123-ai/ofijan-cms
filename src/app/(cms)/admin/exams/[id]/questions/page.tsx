@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   ChevronLeft, 
+  ChevronRight,
   Loader2, 
   FileQuestion, 
   CheckCircle2, 
@@ -70,6 +71,10 @@ export default function ExamQuestionsViewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage] = useState(10);
 
   // Topic selector state
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -293,25 +298,38 @@ export default function ExamQuestionsViewPage() {
     );
   }
 
-   // Normalize exam questions into a consistent shape with order_number
-   const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
-   // Determine if questionsRaw is a plain Question array (no pivot metadata)
-   const firstRaw = (questionsRaw as any[])[0];
-   const isPlainQuestionArray = questionsRaw.length > 0 &&
-     firstRaw && 
-     firstRaw.question_id === undefined && 
-     firstRaw.id !== undefined && 
-     firstRaw.question_text !== undefined;
-   // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
-   const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
-     ? (questionsRaw as any[]).map((q: any) => ({
-         question: q,
-         question_id: q.id,
-         id: q.pivot?.id || q.id,
-         order_number: q.pivot?.order_number ?? 0,
-         points: q.pivot?.points ?? 0,
-       }))
-     : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
+  // Normalize exam questions into a consistent shape with order_number
+  const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
+  // Determine if questionsRaw is a plain Question array (no pivot metadata)
+  const firstRaw = (questionsRaw as any[])[0];
+  const isPlainQuestionArray = questionsRaw.length > 0 &&
+    firstRaw && 
+    firstRaw.question_id === undefined && 
+    firstRaw.id !== undefined && 
+    firstRaw.question_text !== undefined;
+  // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
+  const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
+    ? (questionsRaw as any[]).map((q: any) => ({
+        question: q,
+        question_id: q.id,
+        id: q.pivot?.id || q.id,
+        order_number: q.pivot?.order_number ?? 0,
+        points: q.pivot?.points ?? 0,
+      }))
+    : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
+
+  // Sorting and Pagination logic
+  const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
+  const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
+  const paginatedQuestions = sortedQuestions.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const handlePageChange = (newPage: number) => {
+    setCurrentPage(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="space-y-6">
@@ -346,10 +364,9 @@ export default function ExamQuestionsViewPage() {
 
       {/* Question List */}
       <div className="space-y-4">
-        {questions.length > 0 ? (
-          questions
-            .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
-            .map((eq, index) => {
+        {paginatedQuestions.length > 0 ? (
+          <>
+            {paginatedQuestions.map((eq, index) => {
               const question = eq.question;
               if (!question) return null;
 
@@ -359,6 +376,9 @@ export default function ExamQuestionsViewPage() {
               const correctRate = a && a.total_attempts > 0
                 ? Math.round((a.correct_answers / a.total_attempts) * 100) : null;
               const isDeleting = deletingId === eq.id;
+              
+              // Calculate global index
+              const globalIndex = (currentPage - 1) * itemsPerPage + index + 1;
 
               return (
                 <div 
@@ -373,7 +393,7 @@ export default function ExamQuestionsViewPage() {
                     <div className="flex items-start gap-3 flex-1 min-w-0">
                       {/* Question Number */}
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">
-                        {index + 1}
+                        {globalIndex}
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-slate-900 leading-relaxed">
@@ -522,7 +542,70 @@ export default function ExamQuestionsViewPage() {
                   )}
                 </div>
               );
-            })
+            })}
+
+            {/* Pagination Controls */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="text-sm text-slate-500 font-medium">
+                  Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to{" "}
+                  <span className="text-slate-900">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span>{" "}
+                  of <span className="text-slate-900">{sortedQuestions.length}</span> questions
+                </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage - 1)}
+                    disabled={currentPage === 1}
+                    className="h-9 px-3"
+                  >
+                    <ChevronLeft className="h-4 w-4 mr-1" />
+                    Previous
+                  </Button>
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                      // Simple logic to show a window of pages
+                      let pageNum = currentPage;
+                      if (currentPage <= 3) pageNum = i + 1;
+                      else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
+                      else pageNum = currentPage - 2 + i;
+                      
+                      if (pageNum < 1 || pageNum > totalPages) return null;
+
+                      return (
+                        <Button
+                          key={pageNum}
+                          variant={currentPage === pageNum ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => handlePageChange(pageNum)}
+                          className={cn(
+                            "h-9 w-9 p-0 font-medium",
+                            currentPage === pageNum ? "bg-primary text-white" : "text-slate-600 hover:text-primary hover:border-primary"
+                          )}
+                        >
+                          {pageNum}
+                        </Button>
+                      );
+                    })}
+                    {totalPages > 5 && currentPage < totalPages - 2 && (
+                       <span className="px-1 text-slate-400 text-sm">...</span>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handlePageChange(currentPage + 1)}
+                    disabled={currentPage === totalPages}
+                    className="h-9 px-3"
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4 ml-1" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         ) : (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-10">
