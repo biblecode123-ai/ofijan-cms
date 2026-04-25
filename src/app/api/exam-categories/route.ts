@@ -1,127 +1,72 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const LARAVEL_API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-  'https://ofijan.barakaagroplc.com';
+const LARAVEL_API_URL = (
+  process.env.APP_URL ||
+  process.env.API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://ofijan.barakaagroplc.com"
+).replace(/\/api\/?$/, "");
 
-const mockCategories = [
-  { id: 1, name: "Real Exam", category_name: "real-exam", description: "Main exam category for certification tests", is_active: true, created_at: "2024-01-01" },
-  { id: 2, name: "Daily Quiz", category_name: "daily-quiz", description: "Daily quiz category for practice", is_active: true, created_at: "2024-01-02" },
-  { id: 3, name: "Science", category_name: "science", description: "Science subjects and topics", is_active: true, created_at: "2024-01-03" },
-  { id: 4, name: "Mathematics", category_name: "mathematics", description: "Math topics and problem solving", is_active: true, created_at: "2024-01-04" },
-  { id: 5, name: "Grade8 Exam", category_name: "grade8-exam", description: "Grade 8 national exam preparation", is_active: true, created_at: "2024-01-05" },
-  { id: 6, name: "Grade10 Exam", category_name: "grade10-exam", description: "Grade 10 national exam preparation", is_active: true, created_at: "2024-01-06" },
-  { id: 7, name: "Grade12 Exam", category_name: "grade12-exam", description: "Grade 12 national exam preparation", is_active: true, created_at: "2024-01-07" },
-  { id: 8, name: "Exit Exam", category_name: "exit-exam", description: "Exit exam for course completion", is_active: true, created_at: "2024-01-08" },
-  { id: 9, name: "English", category_name: "english", description: "English language and literature", is_active: true, created_at: "2024-01-09" },
-  { id: 10, name: "General Knowledge", category_name: "general-knowledge", description: "General knowledge and current affairs", is_active: false, created_at: "2024-01-10" }
-];
-
-let examCategories = [...mockCategories];
-
-async function fetchFromLocalBackend(endpoint: string, authHeader?: string | null) {
+async function proxyToBackend(
+  endpoint: string,
+  method: string,
+  authHeader: string | null,
+  body?: string
+) {
   const url = `${LARAVEL_API_URL}/api${endpoint}`;
   const headers: Record<string, string> = {
-    "Accept": "application/json",
+    Accept: "application/json",
+    "Content-Type": "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
-  
-  if (authHeader) {
-    headers["Authorization"] = authHeader;
-  }
-  
-  const response = await fetch(url, {
+  if (authHeader) headers["Authorization"] = authHeader;
+
+  const res = await fetch(url, {
+    method,
     headers,
-    credentials: "include",
+    ...(body ? { body } : {}),
   });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${endpoint}: ${response.status}`);
-  }
-  return response.json();
+
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, data };
 }
 
 export async function GET(request: NextRequest) {
-  // Try local backend first
   try {
-    const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-    const data = await fetchFromLocalBackend('/exam-categories', authHeader);
-    const categories = data.data || data;
-    return NextResponse.json({
-      success: true,
-      data: categories
-    });
-  } catch (error) {
-    // Local backend unavailable, use mock data silently
-    return NextResponse.json({
-      success: true,
-      data: examCategories
-    });
+    const auth = request.headers.get("authorization");
+    const { status, data } = await proxyToBackend(
+      "/exam-categories",
+      "GET",
+      auth
+    );
+    const categories = Array.isArray(data) ? data : data.data ?? [];
+    return NextResponse.json({ success: true, data: categories }, { status });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, message: "Backend unreachable", data: [] },
+      { status: 503 }
+    );
   }
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    
-    if (!body.name && !body.category_name) {
-      return NextResponse.json(
-        { error: "Category name is required" },
-        { status: 400 }
-      );
-    }
-
-    // Try local backend first
-    try {
-      const authHeader = request.headers.get("authorization") || request.headers.get("Authorization");
-      const url = `${LARAVEL_API_URL}/api/exam-categories`;
-      
-      const headers: Record<string, string> = {
-        "Accept": "application/json",
-        "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest",
-      };
-      
-      if (authHeader) {
-        headers["Authorization"] = authHeader;
-      }
-      
-      const response = await fetch(url, {
-        method: 'POST',
-        headers,
-        credentials: "include",
-        body: JSON.stringify(body)
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return NextResponse.json({
-          success: true,
-          data: data.data || data
-        }, { status: 201 });
-      }
-    } catch (e) {
-      // Local backend unavailable, use mock
-    }
-
-    const maxId = Math.max(...examCategories.map(c => c.id), 0);
-    const newCategory = {
-      id: maxId + 1,
-      name: body.name || body.category_name,
-      category_name: body.category_name || body.name,
-      description: body.description || "",
-      is_active: body.is_active ?? true,
-      created_at: new Date().toISOString().split('T')[0]
-    };
-
-    examCategories.push(newCategory);
-
-    return NextResponse.json({
-      success: true,
-      data: newCategory
-    }, { status: 201 });
-  } catch (error) {
+    const auth = request.headers.get("authorization");
+    const body = await request.text();
+    const { status, data } = await proxyToBackend(
+      "/exam-categories",
+      "POST",
+      auth,
+      body
+    );
     return NextResponse.json(
-      { error: "Failed to create exam category" },
-      { status: 500 }
+      { success: status < 300, data: data.data ?? data },
+      { status }
+    );
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, message: "Backend unreachable" },
+      { status: 503 }
     );
   }
 }
