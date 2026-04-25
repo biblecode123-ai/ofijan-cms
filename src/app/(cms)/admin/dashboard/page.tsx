@@ -240,6 +240,7 @@ function AdminDashboard() {
     total: number; 
     by_month: any[];
     paid_premium_subscribers?: number;
+    active_paid_subscribers?: number;
     total_premium_subscribers?: number;
   } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
@@ -345,12 +346,17 @@ function AdminDashboard() {
         }
       }
       
-      // Add question counts to topics
+      // Add question counts to topics - Prioritize backend provided counts
       const topicsWithCounts = topicsArr.map((topic: any) => {
         if (!topic) return null;
+        
+        // Get count from backend with_counts or direct property, fallback to client-side calc only if needed
+        const backendCount = topic.questions_count ?? topic.with_counts?.questions_count;
+        const clientCount = topicQuestionCounts[topic.id] || 0;
+        
         return {
           ...topic,
-          questions_count: topicQuestionCounts[topic.id] || 0
+          questions_count: backendCount !== undefined ? backendCount : clientCount
         };
       }).filter(Boolean);
       
@@ -736,11 +742,11 @@ function AdminDashboard() {
                       <TableCell className="text-center">
                         <div className="flex flex-col items-center">
                           <span className={`font-bold ${isPaidPlan ? 'text-green-600' : 'text-slate-600'}`}>
-                            {isPaidPlan ? (revenueData?.paid_premium_subscribers || 0) : usersPerPlan.Free}
+                            {isPaidPlan ? (revenueData?.active_paid_subscribers || revenueData?.paid_premium_subscribers || 0) : usersPerPlan.Free}
                           </span>
                           {isPaidPlan && (revenueData?.total_premium_subscribers || 0) > (revenueData?.paid_premium_subscribers || 0) && (
                             <span className="text-[10px] text-slate-400">
-                              ({revenueData?.total_premium_subscribers} total)
+                              ({revenueData?.total_premium_subscribers} incl. free)
                             </span>
                           )}
                         </div>
