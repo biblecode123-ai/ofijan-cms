@@ -637,27 +637,27 @@ export default function AdminUsersPage() {
         <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="all" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
-            All Users ({allUsers.length})
+            All Users ({stats.total || 0})
           </TabsTrigger>
           <TabsTrigger value="admin" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
-            Admins ({allUsers.filter(u => u.role === "admin").length})
+            Admins ({byRole.admin || 0})
           </TabsTrigger>
           <TabsTrigger value="teacher" className="flex items-center gap-2">
             <GraduationCap className="h-4 w-4" />
-            Teachers ({allUsers.filter(u => u.role === "teacher").length})
+            Teachers ({byRole.teacher || 0})
           </TabsTrigger>
           <TabsTrigger value="encoder" className="flex items-center gap-2">
             <Edit3 className="h-4 w-4" />
-            Encoders ({allUsers.filter(u => u.role === "encoder").length})
+            Encoders ({byRole.encoder || 0})
           </TabsTrigger>
           <TabsTrigger value="student" className="flex items-center gap-2">
             <GraduationCap className="h-4 w-4" />
-            Students ({allUsers.filter(u => u.role === "student").length})
+            Students ({byRole.student || 0})
           </TabsTrigger>
           <TabsTrigger value="premium" className="flex items-center gap-2">
             <Plus className="h-4 w-4 text-amber-500 rotate-45" />
-            Premium ({allUsers.filter(u => u.is_premium).length})
+            Premium ({stats.premium || 0})
           </TabsTrigger>
         </TabsList>
 

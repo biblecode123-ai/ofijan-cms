@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -277,6 +277,35 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  const handleDeleteOption = async (groupItems: any[], optionText: string) => {
+    if (!confirm(`Are you sure you want to delete the option "${optionText}" from all items in this matching block?`)) return;
+    try {
+      setLoading(true);
+      const optionIdsToDelete: number[] = [];
+      for (const eq of groupItems) {
+        if (eq.question && eq.question.options) {
+          const opt = eq.question.options.find((o: any) => o.option_text === optionText);
+          if (opt && opt.id) {
+            optionIdsToDelete.push(opt.id);
+          }
+        }
+      }
+      
+      if (optionIdsToDelete.length > 0) {
+        // Bulk delete via multiple calls or bulk endpoint
+        await Promise.all(optionIdsToDelete.map(id => questionOptionApi.delete(id)));
+        toast.success(`Option deleted successfully`);
+        fetchData();
+      } else {
+        setLoading(false);
+      }
+    } catch (err: any) {
+      console.error("Failed to delete option:", err);
+      toast.error(err?.message || "Failed to delete option");
+      setLoading(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -436,10 +465,13 @@ export default function ExamQuestionsViewPage() {
                         <h4 className="text-sm font-bold text-slate-700 border-b pb-2">Column B (Options)</h4>
                         <div className="space-y-2">
                           {Array.from(new Map(group.items.flatMap(eq => eq.question?.options || []).map(opt => [opt.option_text, opt])).values()).map((opt: any, optIdx: number) => (
-                            <div key={optIdx} className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-100 bg-white shadow-sm">
-                              <span className="flex h-5 w-5 items-center justify-center shrink-0 rounded text-[11px] font-bold bg-slate-100 text-slate-600">{String.fromCharCode(65 + optIdx)}</span>
-                              <span className="text-sm text-slate-700">{opt.option_text}</span>
-                            </div>
+                              <div key={optIdx} className="flex items-start justify-between gap-2.5 p-2.5 rounded-lg border border-slate-100 bg-white shadow-sm hover:border-slate-300 transition-colors">
+                                <div className="flex items-start gap-2.5">
+                                  <span className="flex h-5 w-5 items-center justify-center shrink-0 rounded text-[11px] font-bold bg-slate-100 text-slate-600">{String.fromCharCode(65 + optIdx)}</span>
+                                  <span className="text-sm text-slate-700">{opt.option_text}</span>
+                                </div>
+                                <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50 shrink-0" onClick={() => handleDeleteOption(group.items, opt.option_text)}><Trash2 className="h-3 w-3" /></Button>
+                              </div>
                           ))}
                         </div>
                       </div>
