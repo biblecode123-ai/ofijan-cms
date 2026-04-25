@@ -49,6 +49,11 @@ export default function CMSLayout({
     if (!initialized || isLoading) return;
 
     const isAuthPath = isAuthPage(pathname);
+    
+    // Extract role slug safely (handles both string and object formats)
+    const userRole = typeof user?.role === 'string' 
+      ? user.role 
+      : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
 
     // If not authenticated, redirect to login (only if not already on auth page)
     if (!isAuthenticated && !isAuthPath) {
@@ -60,8 +65,8 @@ export default function CMSLayout({
 
     // If authenticated and on auth page, redirect to appropriate dashboard
     if (isAuthenticated && isAuthPath) {
-      const redirectPath = getRedirectPath(user?.role);
-      console.log(`[Auth] Already authenticated, redirecting from ${pathname} to ${redirectPath}`);
+      const redirectPath = getRedirectPath(userRole);
+      console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
       router.replace(redirectPath);
       return;
     }
@@ -73,9 +78,9 @@ export default function CMSLayout({
     }
 
     // Check route access permissions
-    if (isAuthenticated && user?.role && !hasAccessToRoute(user.role, pathname)) {
-      const redirectPath = getRedirectPath(user.role);
-      console.log(`[Auth] User ${user.role} denied access to ${pathname}, redirecting to ${redirectPath}`);
+    if (isAuthenticated && userRole && !hasAccessToRoute(userRole, pathname)) {
+      const redirectPath = getRedirectPath(userRole);
+      console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
       router.push(redirectPath);
       return;
     }

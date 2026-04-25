@@ -60,8 +60,23 @@ export default function RootLayout({
               if (typeof window === 'undefined') return;
               // Minimal polyfill to prevent extension crashes without layout interference
               const safeLog = () => {};
-              const mock = { addListener: safeLog, removeListener: safeLog, hasListener: safeLog, getURL: (p) => p, sendMessage: () => Promise.resolve() };
-              window.chrome = window.chrome || { runtime: mock, tabs: mock, extension: mock };
+              const mockListener = { addListener: safeLog, removeListener: safeLog, hasListener: () => false };
+              const mock = { 
+                addListener: safeLog, 
+                removeListener: safeLog, 
+                hasListener: () => false, 
+                getURL: (p) => p, 
+                sendMessage: () => Promise.resolve(),
+                onMessage: mockListener,
+                onChanged: mockListener,
+                onConnect: mockListener,
+                connect: () => ({ onMessage: mockListener, onDisconnect: mockListener, postMessage: safeLog, disconnect: safeLog })
+              };
+              window.chrome = window.chrome || {};
+              window.chrome.runtime = window.chrome.runtime || mock;
+              window.chrome.tabs = window.chrome.tabs || mock;
+              window.chrome.extension = window.chrome.extension || mock;
+              window.chrome.storage = window.chrome.storage || { local: mock, sync: mock, managed: mock, onChanged: mockListener };
               window.browser = window.browser || window.chrome;
             })();
             `

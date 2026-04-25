@@ -28,9 +28,13 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
 
-  const menuConfig = user?.role === "admin"
+  const userRole = typeof user?.role === 'string' 
+    ? user.role 
+    : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+
+  const menuConfig = userRole === "admin"
     ? adminSidebarConfig
-    : user?.role === "teacher"
+    : userRole === "teacher"
       ? teacherSidebarConfig
       : encoderSidebarConfig;
 
@@ -107,7 +111,11 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
                 </div>
                 <div className="flex-1 overflow-hidden">
                   <p className="truncate text-sm font-semibold">{safeRender(user.name)}</p>
-                  <p className="truncate text-[10px] text-white/40 uppercase tracking-widest font-bold font-mono">{safeRender(user.role)}</p>
+                  <p className="truncate text-[10px] text-white/40 uppercase tracking-widest font-bold font-mono">
+                    {typeof user.role === "string" 
+                      ? user.role 
+                      : (user.role as any)?.name || (user.role as any)?.slug || "User"}
+                  </p>
                 </div>
                 <Button
                   variant="ghost"

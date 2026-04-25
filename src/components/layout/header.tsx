@@ -233,8 +233,14 @@ export function Header({ className }: HeaderProps) {
         </DropdownMenu>
 
         {/* Role Badge Display */}
-        <Badge variant={user?.role === "admin" ? "default" : "secondary"}>
-          {user?.role === "admin" ? "Admin" : "Encoder"}
+        <Badge variant={
+          (user?.role === "admin" || (user?.role as any)?.slug === "admin") 
+            ? "default" 
+            : "secondary"
+        }>
+          {typeof user?.role === "string" 
+            ? user.role.charAt(0).toUpperCase() + user.role.slice(1) 
+            : (user?.role as any)?.name || (user?.role as any)?.slug || "User"}
         </Badge>
 
         {/* User Menu */}
