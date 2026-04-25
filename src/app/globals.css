@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+    font-synthesis: none;
+  }
+
   :root {
     /* Brand Colors - Change these to update brand theme */
     /* Main Trade Color: #594fb6 (Purple/Violet) */

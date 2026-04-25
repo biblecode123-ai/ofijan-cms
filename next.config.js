@@ -119,6 +119,9 @@ const nextConfig = {
     // Remove console logs in production for security
     removeConsole: process.env.NODE_ENV === 'production',
   },
+  
+  // Disable font optimization to prevent network fetch errors in restricted environments
+  optimizeFonts: false,
 };
 
 module.exports = nextConfig;
