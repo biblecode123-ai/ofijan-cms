@@ -58,52 +58,45 @@ export default function RootLayout({
             (function() {
               if (typeof window === 'undefined') return;
               
-              // Recursive mock generator to handle deep property access
+              // Recursive mock generator that returns itself for any property access
               const createMock = (name) => {
                 const noop = function() {};
+                // The mock is both a function (for calls) and an object (for property access)
                 const proxy = new Proxy(noop, {
                   get: (target, prop) => {
+                    if (prop === 'then') return undefined; // Don't behave like a Promise
                     if (prop === 'addListener' || prop === 'removeListener' || prop === 'hasListener') return noop;
-                    if (prop === 'onMessage' || prop === 'onConnect' || prop === 'onChanged') return createMock(prop);
-                    if (prop === 'then') return undefined; // Avoid proxying as a Promise
                     return createMock(prop);
                   },
-                  apply: () => Promise.resolve()
+                  apply: () => Promise.resolve() // Methods return a resolved promise by default
                 });
                 return proxy;
               };
 
-              const mock = createMock('root');
-              
-              // Forcefully define browser APIs if missing or broken
+              const universalMock = createMock('universal');
+
+              // Aggressively wrap or define the chrome object
               try {
-                window.chrome = window.chrome || {};
-                
-                // Ensure runtime and its listeners exist
-                if (!window.chrome.runtime) {
-                  window.chrome.runtime = mock;
+                if (!window.chrome) {
+                  window.chrome = universalMock;
                 } else {
-                  window.chrome.runtime.onMessage = window.chrome.runtime.onMessage || mock;
-                  window.chrome.runtime.onConnect = window.chrome.runtime.onConnect || mock;
-                  window.chrome.runtime.sendMessage = window.chrome.runtime.sendMessage || noop;
+                  // If it exists, wrap it in a Proxy to catch any missing sub-properties
+                  const originalChrome = window.chrome;
+                  window.chrome = new Proxy(originalChrome, {
+                    get: (target, prop) => {
+                      if (prop in target && target[prop] !== undefined && target[prop] !== null) {
+                        return target[prop];
+                      }
+                      return createMock(prop);
+                    }
+                  });
                 }
                 
-                window.chrome.extension = window.chrome.extension || mock;
-                window.chrome.tabs = window.chrome.tabs || mock;
-                
-                // Exhaustive storage polyfill
-                if (!window.chrome.storage) {
-                  window.chrome.storage = { local: mock, sync: mock, managed: mock, onChanged: mock };
-                } else {
-                  window.chrome.storage.local = window.chrome.storage.local || mock;
-                  window.chrome.storage.sync = window.chrome.storage.sync || mock;
-                  window.chrome.storage.managed = window.chrome.storage.managed || mock;
-                  window.chrome.storage.onChanged = window.chrome.storage.onChanged || mock;
-                }
-                
+                // Ensure browser object also exists
                 window.browser = window.browser || window.chrome;
               } catch (e) {
-                console.warn('Polyfill injection failed:', e);
+                // Last resort bare minimum if Proxy fails
+                window.chrome = window.chrome || { storage: { sync: {}, local: {}, managed: {} }, runtime: {} };
               }
             })();
             `
