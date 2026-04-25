@@ -4,8 +4,23 @@
 
 @layer base {
   html {
-    scrollbar-gutter: stable;
-    font-synthesis: none;
+    scrollbar-gutter: stable !important;
+    scroll-behavior: smooth;
+    /* Force scrollbar to prevent layout jump loop */
+    overflow-y: scroll;
+    height: 100%;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    height: 100%;
+    width: 100%;
+    overflow-x: hidden;
+    position: relative;
+    /* Remove any default margin that could cause shifts */
+    margin: 0;
+    padding: 0;
   }
 
   :root {
