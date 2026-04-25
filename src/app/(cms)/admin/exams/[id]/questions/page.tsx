@@ -88,15 +88,15 @@ export default function ExamQuestionsViewPage() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      console.log(`🔄 Fetching exam questions for exam ID: ${examId}`);
+      console.log(`ðŸ”„ Fetching exam questions for exam ID: ${examId}`);
       
       // First try to get basic exam info
       let examData;
       try {
         examData = await examApi.getById(examId);
-        console.log(`✅ Basic exam data loaded:`, examData);
+        console.log(`âœ… Basic exam data loaded:`, examData);
       } catch (basicError) {
-        console.error(`❌ Failed to load basic exam data:`, basicError);
+        console.error(`âŒ Failed to load basic exam data:`, basicError);
         throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
       
@@ -112,10 +112,10 @@ export default function ExamQuestionsViewPage() {
           const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
           if (mainRes) {
             examWithQuestions = mainRes;
-            console.log(`✅ Exam questions loaded via main endpoint:`, examWithQuestions);
+            console.log(`âœ… Exam questions loaded via main endpoint:`, examWithQuestions);
           }
         } catch (questionsError) {
-          console.warn(`⚠️ Main exam questions endpoint failed, using basic data:`, questionsError);
+          console.warn(`âš ï¸ Main exam questions endpoint failed, using basic data:`, questionsError);
           examWithQuestions = { ...examData, exam_questions: [] };
         }
       } else {
@@ -125,10 +125,10 @@ export default function ExamQuestionsViewPage() {
           if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
             const qs = teacherRes.exam_questions || teacherRes.questions;
             examWithQuestions = { ...teacherRes, exam_questions: qs };
-            console.log(`✅ Exam questions loaded via teacher endpoint`);
+            console.log(`âœ… Exam questions loaded via teacher endpoint`);
           }
         } catch (contentErr) {
-          console.warn(`⚠️ Teacher API failed, falling back:`, contentErr);
+          console.warn(`âš ï¸ Teacher API failed, falling back:`, contentErr);
           try {
             const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
             examWithQuestions = mainRes || { ...examData, exam_questions: [] };
@@ -147,9 +147,9 @@ export default function ExamQuestionsViewPage() {
       let analyticsData;
       try {
         analyticsData = await examApi.getQuestionAnalytics(examId);
-        console.log(`✅ Question analytics loaded:`, analyticsData);
+        console.log(`âœ… Question analytics loaded:`, analyticsData);
       } catch (analyticsError) {
-        console.warn(`⚠️ Failed to load question analytics:`, analyticsError);
+        console.warn(`âš ï¸ Failed to load question analytics:`, analyticsError);
         analyticsData = null;
       }
 
@@ -368,253 +368,107 @@ export default function ExamQuestionsViewPage() {
         </div>
       </div>
 
+
       {/* Question List */}
-      <div className="space-y-4">
+      <div className="space-y-6">
         {paginatedQuestions.length > 0 ? (
           <>
-            {paginatedQuestions.map((eq, index) => {
-              const question = eq.question;
-              if (!question) return null;
-
-              const qId = eq.question_id || question.id || 0;
-              const a = analytics[qId];
-              const diffConfig = a ? getDifficultyConfig(a.difficulty_classification) : null;
-              const correctRate = a && a.total_attempts > 0
-                ? Math.round((a.correct_answers / a.total_attempts) * 100) : null;
-              const isDeleting = deletingId === eq.id;
-              
-              // Calculate global index
-              const globalIndex = (currentPage - 1) * itemsPerPage + index + 1;
-
-              return (
-                <div 
-                  key={eq.id} 
-                  className={cn(
-                    "rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md",
-                    isDeleting && "opacity-50 pointer-events-none"
-                  )}
-                >
-                  {/* Question Header */}
-                  <div className="flex items-start justify-between gap-4 p-4 pb-3">
-                    <div className="flex items-start gap-3 flex-1 min-w-0">
-                      {/* Question Number */}
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">
-                        {globalIndex}
+            {(() => {
+              const groups: { type: string; instruction: string; items: typeof paginatedQuestions }[] = [];
+              for (const eq of paginatedQuestions) {
+                const qType = eq.question?.question_type || 'unknown';
+                const lastGroup = groups[groups.length - 1];
+                if (lastGroup && lastGroup.type === qType) {
+                  lastGroup.items.push(eq);
+                } else {
+                  groups.push({ type: qType, instruction: eq.question?.instruction || '', items: [eq] });
+                }
+              }
+              return groups.map((group) => (
+                <div key={group.type + group.items[0]?.id} className="space-y-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                        {group.type.replace(/_/g, ' ')}
                       </span>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 leading-relaxed">
-                          {question.question_text}
-                        </p>
-                        {/* Instruction — shown beneath question text if present */}
-                        {question.instruction && (
-                          <p className="mt-1 text-xs italic text-slate-500 bg-slate-50 border border-slate-100 rounded px-2 py-1">
-                            <span className="not-italic font-medium text-slate-400 mr-1">Instruction:</span>
-                            {question.instruction}
-                          </p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                          {question.topic && (
-                            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                              <BookOpen className="h-3 w-3" />
-                              {question.topic.topic_name}
-                            </span>
-                          )}
-                          <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">
-                            {(question.question_type || "").replace("_", " ")}
-                          </Badge>
-                          {diffConfig && (
-                            <Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}>
-                              <BarChart3 className="h-2.5 w-2.5 mr-0.5" />
-                              {diffConfig.label}
-                              {correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}
-                            </Badge>
-                          )}
-                        </div>
+                      <div className="flex-1 h-px bg-slate-200" />
+                      <span className="text-xs text-slate-400">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
+                    </div>
+                    {group.instruction && (
+                      <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-800">
+                        <HelpCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-500" />
+                        <span><span className="font-semibold">Instruction:</span> {group.instruction}</span>
                       </div>
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200"
-                        onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}
-                      >
-                        <Pencil className="h-3.5 w-3.5 mr-1" />
-                        Edit
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200"
-                        onClick={() => handleDeleteQuestion(eq.id, qId)}
-                        disabled={isDeleting}
-                      >
-                        {isDeleting ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <>
-                            <Trash2 className="h-3.5 w-3.5 mr-1" />
-                            Delete
-                          </>
-                        )}
-                      </Button>
-                    </div>
+                    )}
                   </div>
-
-                  {/* Question Image */}
-                  {question.question_image && (
-                    <div className="px-4 pb-2">
-                      <div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200">
-                        <img src={question.question_image} alt="Question" className="h-full w-full object-contain" />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Options List */}
-                  {question.options && question.options.length > 0 && (
-                    <div className="px-4 pb-3">
-                      <div className="space-y-1.5">
-                        {question.options.map((opt: QuestionOption, optIdx: number) => (
-                          <div 
-                            key={opt.id} 
-                            className={cn(
-                              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
-                              opt.is_correct 
-                                ? "bg-green-50 border border-green-200" 
-                                : "bg-slate-50 border border-transparent"
-                            )}
-                          >
-                            {opt.is_correct ? (
-                              <CheckCircle2 className="h-4.5 w-4.5 shrink-0 text-green-600" />
-                            ) : (
-                              <span className="flex h-4.5 w-4.5 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">
-                                {String.fromCharCode(65 + optIdx)}
-                              </span>
-                            )}
-                            <span className={cn(
-                              opt.is_correct ? "text-green-800 font-medium" : "text-slate-600"
-                            )}>
-                              {opt.option_text}
-                            </span>
-                            {opt.is_correct && (
-                              <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">
-                                ✓ Correct
-                              </span>
-                            )}
+                  <div className="space-y-3">
+                    {group.items.map((eq) => {
+                      const question = eq.question;
+                      if (!question) return null;
+                      const qId = eq.question_id || question.id || 0;
+                      const a = analytics[qId];
+                      const diffConfig = a ? getDifficultyConfig(a.difficulty_classification) : null;
+                      const correctRate = a && a.total_attempts > 0 ? Math.round((a.correct_answers / a.total_attempts) * 100) : null;
+                      const isDeleting = deletingId === eq.id;
+                      const globalIndex = sortedQuestions.findIndex(q => (q.question_id || q.question?.id) === (eq.question_id || question.id)) + 1;
+                      return (
+                        <div key={eq.id} className={cn("rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md", isDeleting && "opacity-50 pointer-events-none")}>
+                          <div className="flex items-start justify-between gap-4 p-4 pb-3">
+                            <div className="flex items-start gap-3 flex-1 min-w-0">
+                              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">{globalIndex}</span>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 leading-relaxed">{question.question_text}</p>
+                                <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                                  {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-slate-500"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
+                                  <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">{(question.question_type || "").replace("_", " ")}</Badge>
+                                  {diffConfig && (<Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}><BarChart3 className="h-2.5 w-2.5 mr-0.5" />{diffConfig.label}{correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}</Badge>)}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1 flex-shrink-0">
+                              <Button variant="outline" size="sm" className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
+                              <Button variant="outline" size="sm" className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Trash2 className="h-3.5 w-3.5 mr-1" />Delete</>}</Button>
+                            </div>
                           </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Simple Answer (for non-MCQ) */}
-                  {(!question.options || question.options.length === 0) && question.answer && (
-                    <div className="px-4 pb-3">
-                      <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
-                        <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
-                        <span className="text-green-800 font-medium">Answer: {question.answer}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Explanation */}
-                  {question.explanation && (
-                    <div className="px-4 pb-3">
-                      <div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600">
-                        <HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" />
-                        <span>{question.explanation}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Analytics Bar */}
-                  {a && a.total_attempts > 0 && (
-                    <div className="px-4 pb-3">
-                      <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                        <Users className="h-3 w-3" />
-                        <span>{a.total_attempts} attempts</span>
-                        <span>•</span>
-                        <span className="text-green-600">{a.correct_answers} correct</span>
-                        <span>•</span>
-                        <span className="text-red-500">{a.wrong_answers} wrong</span>
-                        {a.skipped_answers > 0 && (
-                          <>
-                            <span>•</span>
-                            <span>{a.skipped_answers} skipped</span>
-                          </>
-                        )}
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1">
-                          <div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} />
-                          <div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} />
-                          <div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} />
+                          {question.question_image && (<div className="px-4 pb-2"><div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200"><img src={question.question_image} alt="Question" className="h-full w-full object-contain" /></div></div>)}
+                          {question.options && question.options.length > 0 && (
+                            <div className="px-4 pb-3"><div className="space-y-1.5">
+                              {question.options.map((opt: QuestionOption, optIdx: number) => (
+                                <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-slate-50 border border-transparent")}>
+                                  {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">{String.fromCharCode(65 + optIdx)}</span>}
+                                  <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-slate-600")}>{opt.option_text}</span>
+                                  {opt.is_correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
+                                </div>
+                              ))}
+                            </div></div>
+                          )}
+                          {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
+                          {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
+                          {a && a.total_attempts > 0 && (<div className="px-4 pb-3"><div className="flex items-center gap-3 text-[11px] text-slate-400"><Users className="h-3 w-3" /><span>{a.total_attempts} attempts</span><span>&#8226;</span><span className="text-green-600">{a.correct_answers} correct</span><span>&#8226;</span><span className="text-red-500">{a.wrong_answers} wrong</span>{a.skipped_answers > 0 && (<><span>&#8226;</span><span>{a.skipped_answers} skipped</span></>)}<div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1"><div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} /></div></div></div>)}
                         </div>
-                      </div>
-                    </div>
-                  )}
+                      );
+                    })}
+                  </div>
                 </div>
-              );
-            })}
-
-            {/* Pagination Controls */}
+              ));
+            })()}
             {totalPages > 1 && (
               <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="text-sm text-slate-500 font-medium">
-                  Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to{" "}
-                  <span className="text-slate-900">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span>{" "}
-                  of <span className="text-slate-900">{sortedQuestions.length}</span> questions
-                </div>
+                <div className="text-sm text-slate-500 font-medium">Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-slate-900">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span> of <span className="text-slate-900">{sortedQuestions.length}</span> questions</div>
                 <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handlePageChange(currentPage - 1)}
-                    disabled={currentPage === 1}
-                    className="h-9 px-3"
-                  >
-                    <ChevronLeft className="h-4 w-4 mr-1" />
-                    Previous
-                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1} className="h-9 px-3"><ChevronLeft className="h-4 w-4 mr-1" />Previous</Button>
                   <div className="flex items-center gap-1">
                     {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                      // Simple logic to show a window of pages
                       let pageNum = currentPage;
                       if (currentPage <= 3) pageNum = i + 1;
                       else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
                       else pageNum = currentPage - 2 + i;
-                      
                       if (pageNum < 1 || pageNum > totalPages) return null;
-
-                      return (
-                        <Button
-                          key={pageNum}
-                          variant={currentPage === pageNum ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => handlePageChange(pageNum)}
-                          className={cn(
-                            "h-9 w-9 p-0 font-medium",
-                            currentPage === pageNum ? "bg-primary text-white" : "text-slate-600 hover:text-primary hover:border-primary"
-                          )}
-                        >
-                          {pageNum}
-                        </Button>
-                      );
+                      return (<Button key={pageNum} variant={currentPage === pageNum ? "default" : "outline"} size="sm" onClick={() => handlePageChange(pageNum)} className={cn("h-9 w-9 p-0 font-medium", currentPage === pageNum ? "bg-primary text-white" : "text-slate-600 hover:text-primary hover:border-primary")}>{pageNum}</Button>);
                     })}
-                    {totalPages > 5 && currentPage < totalPages - 2 && (
-                       <span className="px-1 text-slate-400 text-sm">...</span>
-                    )}
+                    {totalPages > 5 && currentPage < totalPages - 2 && <span className="px-1 text-slate-400 text-sm">...</span>}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handlePageChange(currentPage + 1)}
-                    disabled={currentPage === totalPages}
-                    className="h-9 px-3"
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4 ml-1" />
-                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage === totalPages} className="h-9 px-3">Next<ChevronRight className="h-4 w-4 ml-1" /></Button>
                 </div>
               </div>
             )}
@@ -624,9 +478,7 @@ export default function ExamQuestionsViewPage() {
             <CardContent className="flex flex-col items-center justify-center py-10">
               <FileQuestion className="h-10 w-10 text-slate-300 mb-4" />
               <p className="text-slate-500 mb-4">No questions found for this exam.</p>
-              <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
-                <Plus className="mr-2 h-4 w-4" /> Add Your First Question
-              </Button>
+              <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}><Plus className="mr-2 h-4 w-4" /> Add Your First Question</Button>
             </CardContent>
           </Card>
         )}
