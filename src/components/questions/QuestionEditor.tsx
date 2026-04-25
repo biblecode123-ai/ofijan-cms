@@ -192,6 +192,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     if (questionData) {
                         setQuestionText(questionData.question_text);
                         setExplanation(questionData.explanation || "");
+                        setInstruction(questionData.instruction || "");
                         setQuestionType(questionData.question_type as any);
                         setPoints(questionData.points || 1);
                         setImagePreview(questionData.question_image || null);
@@ -1017,6 +1018,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 }
                 
                 // 1. Create/Update Question
+                const optionsPayload = options
+                    .filter((o) => o.option_text && o.option_text.trim())
+                    .map((o) => ({
+                        option_text: o.option_text,
+                        is_correct: o.is_correct
+                    }));
+
                 const questionData: any = {
                     question_text: questionText,
                     instruction: instruction || undefined,
@@ -1027,6 +1035,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     points: points || 1,
                     explanation: explanation || undefined,
                     approved: true,
+                    options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined
                 };
 
                 // Use compressed image from preview (already base64)
@@ -1069,60 +1078,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 
                 if (!savedQuestionId) {
                     throw new Error(isEditMode ? "Failed to update the question record" : "Failed to create the question record");
-                }
-
-                // 2. Create/Update Options (delete existing and create new for edit mode)
-                if (isEditMode && questionId) {
-                    // Delete existing options before creating new ones
-                    try {
-                        const existingOptions = await questionOptionApi.getByQuestion(questionId);
-                        if (existingOptions && existingOptions.length > 0) {
-                            // Use individual deletes instead of bulk (bulk endpoint returns 405)
-                            for (const opt of existingOptions) {
-                                try {
-                                    await questionOptionApi.delete(opt.id);
-                                } catch (delErr) {
-                                    console.warn("Could not delete option:", opt.id, delErr);
-                                }
-                            }
-                        }
-                    } catch (optErr) {
-                        console.warn("Could not fetch existing options:", optErr);
-                    }
-                }
-
-                if (questionType === "multiple_choice" || questionType === "true_false") {
-                    const optionsPayload = options
-                        .filter((o) => o.option_text && o.option_text.trim())
-                        .map((o) => ({
-                            option_text: o.option_text,
-                            is_correct: o.is_correct
-                        }));
-
-                    if (optionsPayload.length > 0) {
-                        for (const opt of optionsPayload) {
-                            await questionOptionApi.create({
-                                ...opt,
-                                question_id: savedQuestionId
-                            } as Partial<QuestionOption>);
-                        }
-                    }
-                } else if (questionType === "blank") {
-                    const blankOptions = options
-                        .filter((o) => o.option_text && o.option_text.trim())
-                        .map((o) => ({
-                            option_text: o.option_text,
-                            is_correct: true
-                        }));
-
-                    if (blankOptions.length > 0) {
-                        for (const opt of blankOptions) {
-                            await questionOptionApi.create({
-                                ...opt,
-                                question_id: savedQuestionId
-                            } as Partial<QuestionOption>);
-                        }
-                    }
                 }
 
                 toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");

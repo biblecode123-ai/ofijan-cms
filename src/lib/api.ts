@@ -1149,10 +1149,12 @@ export interface Question {
   exam?: Exam;
   topic?: Topic;
   creator_id: number;
-  status: "pending" | "approved" | "rejected";
+  status?: "pending" | "approved" | "rejected";
+  approved?: boolean;
   points?: number;
   question_image?: string;
   explanation?: string;
+  instruction?: string;
   answer?: string;
   options?: QuestionOption[];
   matching_pairs?: MatchingPair[];
