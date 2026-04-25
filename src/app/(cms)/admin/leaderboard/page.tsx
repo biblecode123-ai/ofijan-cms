@@ -19,6 +19,8 @@ import {
   Target,
   Clock,
   ShieldCheck,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +34,7 @@ export default function AdminLeaderboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState<any>(null);
   const [premiumUserIds, setPremiumUserIds] = useState<Set<number>>(new Set());
+  const [pagination, setPagination] = useState({ page: 1, limit: 10 });
 
   const fetchPremiumUsers = async () => {
     try {
@@ -117,6 +120,7 @@ export default function AdminLeaderboardPage() {
   }, []);
 
   useEffect(() => {
+    setPagination(prev => ({ ...prev, page: 1 }));
     fetchLeaderboard(activePeriod);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activePeriod, premiumUserIds]);
@@ -389,7 +393,9 @@ export default function AdminLeaderboardPage() {
                           </tr>
                         </thead>
                         <tbody>
-                          {leaderboardData.map((entry: Leaderboard, idx: number) => (
+                          {leaderboardData
+                            .slice((pagination.page - 1) * pagination.limit, pagination.page * pagination.limit)
+                            .map((entry: Leaderboard, idx: number) => (
                             <tr
                               key={entry.id || idx}
                               className={cn(
@@ -469,6 +475,39 @@ export default function AdminLeaderboardPage() {
                         </tbody>
                       </table>
                     </div>
+
+                    {/* Pagination */}
+                    {Math.ceil(leaderboardData.length / pagination.limit) > 0 && (
+                      <div className="flex items-center justify-between mt-4 px-2">
+                        <p className="text-sm text-muted-foreground">
+                          Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
+                          {Math.min(pagination.page * pagination.limit, leaderboardData.length)} of{" "}
+                          {leaderboardData.length} entries
+                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setPagination((prev) => ({ ...prev, page: prev.page - 1 }))
+                            }
+                            disabled={pagination.page === 1}
+                          >
+                            <ChevronLeft className="h-4 w-4 mr-1" /> Previous
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setPagination((prev) => ({ ...prev, page: prev.page + 1 }))
+                            }
+                            disabled={pagination.page === Math.ceil(leaderboardData.length / pagination.limit)}
+                          >
+                            Next <ChevronRight className="h-4 w-4 ml-1" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
               </CardContent>
