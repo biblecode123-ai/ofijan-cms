@@ -261,13 +261,9 @@ export default function ExamQuestionsViewPage() {
     try {
       setDeletingId(examQuestionId);
       
-      // Try bulk removal API to support many-to-many architecture
-      try {
-        await examQuestionApi.batchRemoveQuestions(Number(examId), [questionId]);
-      } catch (teacherErr) {
-        console.warn("Batch remove failed, trying raw fetch:", teacherErr);
-        await fetchApi(`/teacher/exams/${examId}/questions/${questionId}`, { method: 'DELETE' });
-      }
+      // The backend directly links questions to exams, and TeacherExamController just deletes the question.
+      // We can use the global question endpoint to delete it without role-based route issues.
+      await questionApi.delete(questionId);
       
       // We purposefully DO NOT delete the question from the database because it might be used by other exams
       // Only removing it from THIS exam.

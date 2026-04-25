@@ -873,7 +873,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             let questionData: any = {
                 question_text: matchingQuestion.question_text,
                 instruction: instruction || undefined,
-                question_type: "multiple_choice",
+                question_type: "matching",
                 exam_id: examId,
                 topic_id: resolvedTopicId,
                 created_by: user?.id,
