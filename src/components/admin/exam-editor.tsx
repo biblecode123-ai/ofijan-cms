@@ -39,7 +39,7 @@ interface ExamFormData {
   exam_title: string;
   description?: string;
   category_id: number;
-  college_id?: number;
+
   department_id?: number;
   password?: string;
   total_time: number;
@@ -65,7 +65,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     exam_title: initialData?.exam_title || "",
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
-    college_id: initialData?.department?.college_id || 0,
+
     department_id: initialData?.department_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
@@ -79,7 +79,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
-  const [colleges, setColleges] = useState<College[]>([]);
+
   const [departments, setDepartments] = useState<Department[]>([]);
   
   // Topics for creating exam from topic
@@ -105,44 +105,22 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
       setCategories(allCategories || []);
 
-      // Fetch Colleges
-      const collegesData = await collegeApi.getAll();
-      setColleges(Array.isArray(collegesData) ? collegesData : []);
-
-      // If editing and has department, fetch departments for that college
-      if (initialData?.department?.college_id) {
-        const depts = await departmentApi.getByCollege(initialData.department.college_id);
-        setDepartments(Array.isArray(depts) ? depts : []);
-      }
+      // Fetch Departments directly since we don't use college filtering anymore
+      const departmentsData = await departmentApi.getAll();
+      setDepartments(Array.isArray(departmentsData) ? departmentsData : []);
     } catch (err) {
       console.error("Failed to fetch categories:", err);
       toast.error("Failed to load categories");
     }
   };
 
-  const fetchDepartments = async (collegeId: number) => {
-    try {
-      const depts = await departmentApi.getByCollege(collegeId);
-      setDepartments(Array.isArray(depts) ? depts : []);
-    } catch (err) {
-      console.error("Failed to fetch departments:", err);
-      toast.error("Failed to load departments");
-    }
-  };
+
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData(prev => {
       const newData = { ...prev, [field]: value };
       
-      // If college changes, reset and fetch departments
-      if (field === 'college_id') {
-        newData.department_id = 0;
-        if (value && value !== 0) {
-          fetchDepartments(value as number);
-        } else {
-          setDepartments([]);
-        }
-      }
+
       return newData;
     });
   };
@@ -400,40 +378,15 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 />
               </div>
 
-              {/* College Selection */}
-              <div className="grid gap-3">
-                <Label htmlFor="college" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">College</Label>
-                <Select
-                  value={String(formData.college_id)}
-                  onValueChange={(val) => handleInputChange("college_id", Number(val))}
-                >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                    <SelectValue placeholder="Select a college" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    <SelectItem value="0" className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">None / General</SelectItem>
-                    {colleges.map((college: College) => (
-                      <SelectItem key={college.id} value={String(college.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {college.name} {college.abbreviation ? `(${college.abbreviation})` : ''}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
               {/* Department Selection */}
               <div className="grid gap-3">
                 <Label htmlFor="department" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Department</Label>
                 <Select
                   value={String(formData.department_id)}
                   onValueChange={(val) => handleInputChange("department_id", Number(val))}
-                  disabled={!formData.college_id}
                 >
-                  <SelectTrigger className={cn(
-                    "rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500",
-                    !formData.college_id && "opacity-50 cursor-not-allowed"
-                  )}>
-                    <SelectValue placeholder={formData.college_id ? "Select a department" : "Select a college first"} />
+                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                    <SelectValue placeholder="Select a department" />
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
                     <SelectItem value="0" className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">None</SelectItem>
@@ -447,18 +400,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {/* Academic Year */}
-                <div className="grid gap-3">
-                  <Label htmlFor="academic_year" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Academic Year / Batch</Label>
-                  <Input
-                    id="academic_year"
-                    placeholder="e.g. 2023/24 or Batch 2024"
-                    value={formData.academic_year}
-                    onChange={(e) => handleInputChange("academic_year", e.target.value)}
-                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all font-medium"
-                  />
-                </div>
-
                 {/* Category */}
                 <div className="grid gap-3">
                   <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Exam Category (Level)</Label>
@@ -478,19 +419,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     </SelectContent>
                   </Select>
                 </div>
-              </div>
-
-              {/* Instructions */}
-              <div className="grid gap-3">
-                <Label htmlFor="instruction" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Student Instructions</Label>
-                <Textarea
-                  id="instruction"
-                  placeholder="Enter instructions that students will see before starting the exam..."
-                  value={formData.instruction}
-                  onChange={(e) => handleInputChange("instruction", e.target.value)}
-                  rows={3}
-                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
-                />
               </div>
 
               {/* Description */}
@@ -521,34 +449,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
-
-              {/* Scoring Settings */}
-              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                <div className="grid gap-3">
-                  <Label htmlFor="points_per_question" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Points/Question</Label>
-                  <Input
-                    id="points_per_question"
-                    type="number"
-                    min={0.5}
-                    step={0.5}
-                    value={formData.points_per_question}
-                    onChange={(e) => handleInputChange("points_per_question", Number(e.target.value))}
-                    className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-center font-mono"
-                  />
-                </div>
-                <div className="grid gap-3">
-                  <Label htmlFor="passing_percentage" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Pass %</Label>
-                  <Input
-                    id="passing_percentage"
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={formData.passing_percentage}
-                    onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
-                    className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-center font-mono"
-                  />
-                </div>
-              </div>
 
               {/* Password */}
               {isRealExamCategory(formData.category_id) && (
