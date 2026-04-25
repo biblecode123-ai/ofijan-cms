@@ -24,6 +24,7 @@ import { safeRender } from "@/lib/utils/safe-render";
 interface ExamCategory {
   id: number;
   name: string;
+  slug?: string;
   category_name?: string;
   description?: string;
   is_active?: boolean;
@@ -61,55 +62,33 @@ export default function AdminCategoriesPage() {
     try {
       setLoading(true);
 
-      const [categoriesData, examsData, questionsData] = await Promise.all([
-        categoryApi.getAll().catch(() => []),
-        examApi.getAll().catch(() => [] as any),
-        questionApi.getAll().catch(() => [] as any),
-      ]);
-
+      const response = await categoryApi.getAll();
+      
       const extractArray = (res: any) => {
         if (!res) return [];
         if (Array.isArray(res)) return res;
         if (res.data && Array.isArray(res.data)) return res.data;
         if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        // Sometimes Laravel returns a paginated object where the top level is the paginator
-        if(typeof res === 'object') return Object.values(res).find(Array.isArray) || [];
         return [];
       };
 
-      let filtered = extractArray(categoriesData);
-      let examsArr = extractArray(examsData);
-      let questionsArr = extractArray(questionsData);
+      let filtered = extractArray(response);
 
       if (query) {
         filtered = filtered.filter((c: any) =>
-          (c.name || c.category_name || "").toLowerCase().includes(query.toLowerCase()) ||
+          (c.name || "").toLowerCase().includes(query.toLowerCase()) ||
+          (c.slug || "").toLowerCase().includes(query.toLowerCase()) ||
           (c.description || "").toLowerCase().includes(query.toLowerCase())
         );
       }
 
-      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => {
-        const categoryId = String(category.id);
-
-        const categoryExams = examsArr.filter((e: any) => String(e.category_id) === categoryId);
-        const examCount = categoryExams.length;
-        const activeExams = categoryExams.filter((e: any) => e.is_active).length;
-
-        const examIds = categoryExams.map((e: any) => String(e.id));
-        const questionCount = questionsArr.filter((q: any) => {
-          const qExamId = String(q.exam_id ?? '');
-          const qCategoryId = String(q.category_id ?? '');
-          return examIds.includes(qExamId) || qCategoryId === categoryId;
-        }).length;
-
-        return {
-          ...category,
-          exam_count: category.exam_count ?? 0,
-          question_count: category.question_count ?? 0,
-          active_exams: category.active_exams ?? 0,
-          total_questions: category.question_count ?? 0,
-        };
-      });
+      const categoriesWithStats: CategoryWithStats[] = filtered.map((category: any) => ({
+        ...category,
+        exam_count: category.exam_count ?? 0,
+        question_count: category.question_count ?? 0,
+        active_exams: category.active_exams ?? 0,
+        total_questions: category.question_count ?? 0,
+      }));
 
       setCategories(categoriesWithStats);
     } catch (error) {
@@ -232,7 +211,10 @@ export default function AdminCategoriesPage() {
       key: "name",
       header: "Name",
       render: (item: CategoryWithStats) => (
-        <span className="font-medium text-slate-900">{safeRender(item.category_name || item.name)}</span>
+        <div className="flex flex-col">
+          <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
+          <span className="text-xs text-slate-400 font-mono">{safeRender(item.slug || item.category_name || "")}</span>
+        </div>
       ),
     },
     {

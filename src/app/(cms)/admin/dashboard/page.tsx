@@ -234,7 +234,14 @@ function AdminDashboard() {
   const [allCategories, setAllCategories] = useState<any[]>([]);
   const [allQuestions, setAllQuestions] = useState<any[]>([]);
   const [allTopics, setAllTopics] = useState<any[]>([]);
-  const [revenueData, setRevenueData] = useState<{ monthly: number; yearly: number; total: number; by_month: any[] } | null>(null);
+  const [revenueData, setRevenueData] = useState<{ 
+    monthly: number; 
+    yearly: number; 
+    total: number; 
+    by_month: any[];
+    paid_premium_subscribers?: number;
+    total_premium_subscribers?: number;
+  } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -713,19 +720,29 @@ function AdminDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {subscriptionPlans.map(plan => (
-                  <TableRow key={plan.id}>
-                    <TableCell className="font-bold">{safeRender(plan.name)}</TableCell>
-                    <TableCell className="text-right font-bold text-[#594fb6]">{plan.price} ETB</TableCell>
-                    <TableCell className="text-center">{plan.duration_days} days</TableCell>
-                    <TableCell className="text-center">
-                      <span className={`font-bold ${(plan.price === 0 || !plan.is_premium) ? 'text-slate-600' : 'text-green-600'}`}>
-                        {getUsersCountForPlan(plan)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-xs text-slate-500">{safeRender(plan.description)}</TableCell>
-                  </TableRow>
-                ))}
+                {subscriptionPlans.map(plan => {
+                  const isPaidPlan = plan.price > 0;
+                  return (
+                    <TableRow key={plan.id}>
+                      <TableCell className="font-bold">{safeRender(plan.name)}</TableCell>
+                      <TableCell className="text-right font-bold text-[#594fb6]">{plan.price} ETB</TableCell>
+                      <TableCell className="text-center">{plan.duration_days} days</TableCell>
+                      <TableCell className="text-center">
+                        <div className="flex flex-col items-center">
+                          <span className={`font-bold ${isPaidPlan ? 'text-green-600' : 'text-slate-600'}`}>
+                            {isPaidPlan ? (revenueData?.paid_premium_subscribers || 0) : usersPerPlan.Free}
+                          </span>
+                          {isPaidPlan && (revenueData?.total_premium_subscribers || 0) > (revenueData?.paid_premium_subscribers || 0) && (
+                            <span className="text-[10px] text-slate-400">
+                              ({revenueData?.total_premium_subscribers} total)
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-slate-500">{safeRender(plan.description)}</TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </CardContent>
