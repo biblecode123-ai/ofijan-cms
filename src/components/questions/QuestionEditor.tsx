@@ -784,7 +784,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             if (isEditMode && questionId) {
                 savedQuestion = await questionApi.update(questionId, questionData);
             } else {
-                const rawRole = user?.role?.slug || user?.role || "";
+                const rawRole = (user?.role as any)?.slug || user?.role || "";
                 const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
                 const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                 if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
@@ -1050,7 +1050,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
                     // Use role-based API for creating questions
-                    const rawRole = user?.role?.slug || user?.role || "";
+                    const rawRole = (user?.role as any)?.slug || user?.role || "";
                     const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
                     const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                     if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {

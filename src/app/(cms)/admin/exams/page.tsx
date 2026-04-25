@@ -433,7 +433,7 @@ export default function AdminExamsPage() {
         onPageChange={handlePageChange}
         onSearch={handleSearch}
         searchPlaceholder="Search exams..."
-        onAdd={() => setIsCreateDialogOpen(true)}
+        onAdd={() => router.push('/admin/exams/create')}
         addLabel="Create Exam"
         onEdit={handleEdit}
         onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
@@ -558,120 +558,6 @@ export default function AdminExamsPage() {
               </DialogFooter>
             </form>
           )}
-        </DialogContent>
-      </Dialog>
-      
-      {/* Create Exam Dialog */}
-      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogTrigger asChild>
-          <Button className="ml-auto">
-            <Plus className="mr-2 h-4 w-4" />
-            Create Exam
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create New Exam</DialogTitle>
-            <DialogDescription>
-              Create a new exam with title, category, and duration.
-            </DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreateExam}>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="exam_title">Exam Title</Label>
-                <Input
-                  id="exam_title"
-                  placeholder="Enter exam title"
-                  value={newExam.exam_title}
-                  onChange={(e) => setNewExam({ ...newExam, exam_title: e.target.value })}
-                  required
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="description">Description (Optional)</Label>
-                <Input
-                  id="description"
-                  placeholder="Enter exam description"
-                  value={newExam.description}
-                  onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="category">Category</Label>
-                <select
-                  id="category"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                  value={newExam.category_id}
-                  onChange={(e) => setNewExam({ ...newExam, category_id: Number(e.target.value) })}
-                  required
-                >
-                  <option value={0}>Select a category</option>
-                  {Array.isArray(categories) ? categories.map((cat) => (
-                    <option key={cat.id} value={cat.id}>
-                      {safeRender(cat.name || cat.category_name)}
-                    </option>
-                  )) : null}
-                </select>
-              </div>
-              {(() => {
-                const cat = categories.find((c: ExamCategory) => c.id === newExam.category_id);
-                const name = cat ? (cat.name || cat.category_name || '').toLowerCase() : '';
-                if (name === "real exam") {
-                  return (
-                    <div className="grid gap-2">
-                      <Label htmlFor="password">
-                        Password <span className="text-red-500"> *</span>
-                      </Label>
-                      <Input
-                        id="password"
-                        type="password"
-                        placeholder="Required for real exams"
-                        value={newExam.password}
-                        onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
-                        required
-                      />
-                      <p className="text-xs text-slate-500">
-                        Required for Real Exam category.
-                      </p>
-                    </div>
-                  );
-                }
-                return null;
-              })()}
-
-
-              <div className="grid gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="total_time">Total Time (min)</Label>
-                  <Input
-                    id="total_time"
-                    type="number"
-                    min={1}
-                    value={newExam.total_time}
-                    onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
-                    required
-                  />
-                </div>
-
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isCreating}>
-                {isCreating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Exam"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
         </DialogContent>
       </Dialog>
     </>
