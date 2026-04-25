@@ -829,14 +829,21 @@ export const userApi = {
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
-      const response = await fetchApi<any>("/users?per_page=500");
-      if (!response) return [];
-      if (Array.isArray(response)) return response;
-      if (response.data && Array.isArray(response.data)) return response.data;
-      return [];
+      // Use the dedicated fetchAllPages helper to get ALL records across all pages
+      return await fetchAllPages<User>("/users");
     } catch (error) {
       console.error("[API] getAllNoPagination error:", error);
-      return [];
+      
+      // Fallback
+      try {
+        const response = await fetchApi<any>("/users?per_page=500");
+        if (!response) return [];
+        if (Array.isArray(response)) return response;
+        if (response.data && Array.isArray(response.data)) return response.data;
+        return [];
+      } catch (innerError) {
+        return [];
+      }
     }
   },
   getById: (id: string) => fetchApi<User>(`/users/${id}`),

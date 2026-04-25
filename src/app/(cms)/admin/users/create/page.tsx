@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2, ArrowLeft, UserPlus, Shield, FileKey, ChevronRight, User } from "lucide-react";
+import { Loader2, ArrowLeft, UserPlus, Shield, FileKey, ChevronRight, User, GraduationCap } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export default function CreateUserPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "encoder" as "admin" | "encoder",
+    role: "encoder" as "admin" | "encoder" | "teacher",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -129,7 +129,7 @@ export default function CreateUserPage() {
 
               <div className="grid gap-3 pt-4">
                 <Label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">System Role</Label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <label className={cn(
                     "relative flex items-center gap-4 p-6 rounded-3xl border-2 transition-all cursor-pointer hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10",
                     formData.role === "admin" ? "border-indigo-500 bg-indigo-50/50 dark:bg-indigo-900/20" : "border-slate-100 dark:border-slate-800"
@@ -140,7 +140,21 @@ export default function CreateUserPage() {
                     </div>
                     <div>
                       <p className="font-bold text-slate-900 dark:text-slate-50">Administrator</p>
-                      <p className="text-[10px] text-slate-500">Full control over internal systems</p>
+                      <p className="text-[10px] text-slate-500">Full system control</p>
+                    </div>
+                  </label>
+
+                  <label className={cn(
+                    "relative flex items-center gap-4 p-6 rounded-3xl border-2 transition-all cursor-pointer hover:bg-emerald-50/50 dark:hover:bg-emerald-900/10",
+                    formData.role === "teacher" ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-900/20" : "border-slate-100 dark:border-slate-800"
+                  )}>
+                    <input type="radio" name="role" value="teacher" checked={formData.role === "teacher"} onChange={(e) => handleInputChange("role", e.target.value)} className="sr-only" />
+                    <div className={cn("p-3 rounded-2xl", formData.role === "teacher" ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/30" : "bg-slate-100 dark:bg-slate-800 text-slate-400")}>
+                      <GraduationCap className="h-6 w-6" />
+                    </div>
+                    <div>
+                      <p className="font-bold text-slate-900 dark:text-slate-50">Teacher</p>
+                      <p className="text-[10px] text-slate-500">Manage courses/students</p>
                     </div>
                   </label>
 
@@ -154,7 +168,7 @@ export default function CreateUserPage() {
                     </div>
                     <div>
                       <p className="font-bold text-slate-900 dark:text-slate-50">Encoder</p>
-                      <p className="text-[10px] text-slate-500">Focus on content entry & exams</p>
+                      <p className="text-[10px] text-slate-500">Data & content entry</p>
                     </div>
                   </label>
                 </div>
