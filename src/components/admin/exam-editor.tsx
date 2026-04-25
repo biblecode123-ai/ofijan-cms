@@ -445,8 +445,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   </SelectContent>
                 </Select>
               </div>
-
-              </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                 {/* Academic Year */}
@@ -523,8 +521,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
-                </div>
-              </div>
 
               {/* Scoring Settings */}
               <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
