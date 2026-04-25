@@ -26,23 +26,22 @@ export default function LoginPage() {
   }, [initializeAuth]);
 
   // Fix hydration mismatch - suppress the bis_skin_checked warning
+  // Fix hydration mismatch
   const [mounted, setMounted] = useState(false);
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Redirect if already authenticated
+  // Use a separate effect for redirects that only runs on the client
   useEffect(() => {
-    if (!authLoading && isAuthenticated) {
-      // Redirect based on user role
+    if (mounted && !authLoading && isAuthenticated) {
       const userRole = useAuthStore.getState()?.user?.role;
-      if (userRole === "encoder") {
-        router.push("/encoder/dashboard");
-      } else {
-        router.push("/admin/dashboard");
-      }
+      const redirectPath = userRole === "encoder" ? "/encoder/dashboard" : "/admin/dashboard";
+      console.log("[Login] Redirecting to:", redirectPath);
+      window.location.href = redirectPath;
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [mounted, authLoading, isAuthenticated]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -190,7 +189,7 @@ export default function LoginPage() {
     toast.error("Please use your real credentials to log in.");
   };
 
-  if (authLoading) {
+  if (!mounted || authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
