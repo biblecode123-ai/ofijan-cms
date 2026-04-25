@@ -573,8 +573,14 @@ function AdminDashboard() {
         <KPICard title="Exam Categories" value={totalCategories} icon={Tag} gradient="bg-amber-600" />
         <KPICard title="Total Topics" value={totalTopics} icon={Layers} gradient="bg-cyan-600" />
         <KPICard title="Monthly Revenue" value={`${(revenueData?.monthly || 0).toLocaleString()} ETB`} icon={TrendingUp} gradient="bg-emerald-600" />
-        <KPICard title="Yearly Revenue" value={`${(revenueData?.yearly || 0).toLocaleString()} ETB`} icon={Award} gradient="bg-green-600" />
-        <KPICard title="Total Users (S+A)" value={totalUsersMetric} subtitle="Students + Admins" icon={Shield} gradient="bg-rose-600" />
+        <KPICard title="Total Revenue" value={`${(revenueData?.total || 0).toLocaleString()} ETB`} icon={Award} gradient="bg-green-600" />
+        <KPICard 
+          title="Premium Subscribers" 
+          value={revenueData?.paid_premium_subscribers || 0} 
+          subtitle={revenueData?.total_premium_subscribers && revenueData.total_premium_subscribers > (revenueData?.paid_premium_subscribers || 0) ? `(${revenueData.total_premium_subscribers} incl. free)` : undefined}
+          icon={Crown} 
+          gradient="bg-indigo-600" 
+        />
         <KPICard title="Exam Attempts" value={currentAttempts} icon={Target} gradient="bg-blue-600" />
       </div>
 
