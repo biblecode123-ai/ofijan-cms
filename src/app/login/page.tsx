@@ -169,18 +169,13 @@ export default function LoginPage() {
         return;
       }
       
-      // Redirect based on role (use replace to avoid back button issues)
-      if (user.role === "admin") {
-        router.replace("/admin/dashboard");
-      } else if (user.role === "encoder") {
-        router.replace("/encoder/dashboard");
-      } else if (user.role === "teacher") {
-        router.replace("/teacher/dashboard");
-      } else if (user.role === "student") {
-        router.replace("/student/dashboard");
-      } else {
-        router.replace("/");
-      }
+      // Redirect based on role (use hard redirect to break any loops)
+      const redirectPath = user.role === "admin" ? "/admin/dashboard" : 
+                         user.role === "encoder" ? "/encoder/dashboard" : 
+                         user.role === "teacher" ? "/teacher/dashboard" : 
+                         user.role === "student" ? "/student/dashboard" : "/";
+      
+      window.location.href = redirectPath;
     } catch (error: any) {
       console.error("Login error:", error);
       toast.error(error.message || "Login failed. Please check your credentials.");

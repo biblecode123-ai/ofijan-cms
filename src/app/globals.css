@@ -21,6 +21,15 @@
     /* Remove any default margin that could cause shifts */
     margin: 0;
     padding: 0;
+    /* Kill all transitions/animations to stop vibration loop */
+    transition: none !important;
+    animation: none !important;
+  }
+
+  * {
+    /* Kill all transitions/animations to stop vibration loop */
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
   }
 
   :root {

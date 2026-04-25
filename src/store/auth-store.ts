@@ -30,10 +30,29 @@ interface AuthState {
 // Integrates with Laravel Sanctum backend
 // =====================================================
 
+// Helper to get initial state from localStorage safely
+const getInitialState = () => {
+  if (typeof window === "undefined") {
+    return { user: null, isAuthenticated: false, isLoading: true };
+  }
+  try {
+    const storedUser = localStorage.getItem("user");
+    const token = localStorage.getItem("token");
+    if (storedUser && token) {
+      return { 
+        user: JSON.parse(storedUser), 
+        isAuthenticated: true, 
+        isLoading: false 
+      };
+    }
+  } catch (error) {
+    console.error("[AuthStore] Error parsing stored user:", error);
+  }
+  return { user: null, isAuthenticated: false, isLoading: false };
+};
+
 export const useAuthStore = create<AuthState>((set, get) => ({
-  user: null,
-  isAuthenticated: false,
-  isLoading: true,
+  ...getInitialState(),
 
   setUser: (user) => set({ user, isAuthenticated: !!user }),
 
