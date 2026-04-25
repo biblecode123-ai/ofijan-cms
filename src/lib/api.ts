@@ -1355,17 +1355,21 @@ export const examApi = {
   getAll: () => fetchApi<Exam[]>("/exams"),
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
-      // Try content/exams first (admin endpoint)
-      const response = await fetchApi<any>("/content/exams?per_page=1000");
-      if (!response) return [];
-      if (Array.isArray(response)) return response;
-      if (response.data && Array.isArray(response.data)) return response.data;
-      if (response.data?.data && Array.isArray(response.data.data)) return response.data.data;
-      if (response.data && response.total !== undefined) return response.data;
-      return [];
+      // Use the dedicated fetchAllPages helper to get ALL records across all pages
+      // This is much safer than assuming per_page=1000 will work (most backends cap it at 100-200)
+      return await fetchAllPages<Exam>("/content/exams");
     } catch (error) {
       console.error("[API] getAllNoPagination error:", error);
-      return [];
+      
+      // Fallback: try one more time with a high per_page just in case
+      try {
+        const response = await fetchApi<any>("/content/exams?per_page=500");
+        if (Array.isArray(response)) return response;
+        if (response?.data && Array.isArray(response.data)) return response.data;
+        return [];
+      } catch (innerError) {
+        return [];
+      }
     }
   },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),

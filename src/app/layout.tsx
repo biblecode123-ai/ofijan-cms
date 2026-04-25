@@ -78,7 +78,16 @@ export default function RootLayout({
               // Forcefully define browser APIs if missing or broken
               try {
                 window.chrome = window.chrome || {};
-                window.chrome.runtime = window.chrome.runtime || mock;
+                
+                // Ensure runtime and its listeners exist
+                if (!window.chrome.runtime) {
+                  window.chrome.runtime = mock;
+                } else {
+                  window.chrome.runtime.onMessage = window.chrome.runtime.onMessage || mock;
+                  window.chrome.runtime.onConnect = window.chrome.runtime.onConnect || mock;
+                  window.chrome.runtime.sendMessage = window.chrome.runtime.sendMessage || noop;
+                }
+                
                 window.chrome.extension = window.chrome.extension || mock;
                 window.chrome.tabs = window.chrome.tabs || mock;
                 window.chrome.storage = window.chrome.storage || { local: mock, sync: mock, managed: mock, onChanged: mock };
