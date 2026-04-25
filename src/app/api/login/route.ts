@@ -103,7 +103,14 @@ export async function POST(request: NextRequest) {
     let backendUsed: string;
     
     const url = `${LARAVEL_API_URL}/api/login`;
-    response = await fetchWithTimeout(url, options, 5000);
+    console.log(`[Login API] Requesting: ${url}`);
+    
+    try {
+      response = await fetchWithTimeout(url, options, 5000);
+    } catch (fetchErr: any) {
+      console.error(`[Login API] Fetch failed to ${url}:`, fetchErr.message);
+      throw fetchErr;
+    }
     backendUsed = 'primary';
 
     console.log(`[Login API] Using ${backendUsed} backend for login`);
