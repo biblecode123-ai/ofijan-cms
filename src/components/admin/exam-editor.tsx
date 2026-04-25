@@ -498,24 +498,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                     onCheckedChange={(checked) => handleInputChange("is_active", checked)}
                   />
                 </div>
-                {formData.shuffle_questions && (
-                  <div className="grid gap-3">
-                    <Label htmlFor="question_shuffle_seed" className="text-xs font-bold text-slate-500 ml-1">
-                      Shuffle Seed (Optional)
-                    </Label>
-                    <Input
-                      id="question_shuffle_seed"
-                      type="number"
-                      placeholder="e.g. 12345"
-                      value={formData.question_shuffle_seed || ""}
-                      onChange={(e) => handleInputChange("question_shuffle_seed", e.target.value)}
-                      className="rounded-xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800"
-                    />
-                    <p className="text-xs text-slate-400 ml-1">
-                      Provide a seed number for deterministic shuffling, or leave blank to randomly shuffle.
-                    </p>
-                  </div>
-                )}
+
               </div>
             </CardContent>
             <CardFooter className="p-8 bg-slate-50/50 dark:bg-slate-800/20 border-t border-slate-100/50 dark:border-slate-800">
