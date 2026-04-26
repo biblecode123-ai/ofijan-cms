@@ -1,20 +1,22 @@
 "use client";
 
-import "react-quill-new/dist/quill.snow.css";
-import "katex/dist/katex.min.css";
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
+import "katex/dist/katex.min.css";
 
+// Dynamically import ReactQuill with katex preloaded
 const ReactQuill = dynamic(
   async () => {
-    const { default: RQ } = await import("react-quill-new");
-    const { default: Katex } = await import("katex");
-    // @ts-ignore
-    window.katex = Katex;
+    // Load katex first and attach to window for Quill formula support
+    const katex = await import("katex");
+    // @ts-ignore - katex attaches to window for Quill
+    window.katex = katex.default || katex;
+    // Then load ReactQuill
+    const { default: RQ } = await import("react-quill");
     return RQ;
   },
-  { 
-    ssr: false, 
+  {
+    ssr: false,
     loading: () => (
       <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
         <span className="text-slate-400">Loading editor...</span>
@@ -23,6 +25,9 @@ const ReactQuill = dynamic(
   }
 );
 
+// Import Quill styles (works with client-side bundle)
+import "react-quill/dist/quill.snow.css";
+
 interface RichTextEditorProps {
   value: string;
   onChange: (value: string) => void;
@@ -30,27 +35,30 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-export const RichTextEditor: React.FC<RichTextEditorProps> = ({
+export const RichTextEditor = ({
   value,
   onChange,
   placeholder = "Write something amazing...",
   className = "",
-}) => {
-  const [isClient, setIsClient] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
+}: RichTextEditorProps) => {
   const modules = useMemo(() => ({
     toolbar: [
       [{ header: [1, 2, 3, false] }],
       ["bold", "italic", "underline", "strike"],
       [{ list: "ordered" }, { list: "bullet" }],
       [{ script: "sub" }, { script: "super" }],
-      ["link", "image", "formula"], // formula button added
+      ["link", "image", "formula"],
       ["clean"],
     ],
-    // Math support via Katex is handled by window.katex being set in the dynamic import
+    clipboard: {
+      // Enable paste from Word/Excel with basic formatting
+      matchVisual: false,
+    },
+    history: {
+      delay: 2000,
+      maxStack: 500,
+      userOnly: true
+    }
   }), []);
 
   const formats = [
@@ -59,8 +67,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     "italic",
     "underline",
     "strike",
-    "list",
-    "bullet",
+    "list",      // covers both ordered and bullet lists
     "script",
     "link",
     "image",
