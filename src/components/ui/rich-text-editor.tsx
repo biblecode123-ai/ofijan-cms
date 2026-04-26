@@ -3,12 +3,12 @@
 import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 import "katex/dist/katex.min.css";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 
-// Dynamically import ReactQuill with proper typing using 'any' to bypass complex type issues
+// Dynamically import react-quill-new which is compatible with Next.js 15 / React 19
 const ReactQuill = dynamic(
   async () => {
-    const { default: RQ } = await import("react-quill");
+    const { default: RQ } = await import("react-quill-new");
     return RQ;
   },
   {
@@ -19,7 +19,7 @@ const ReactQuill = dynamic(
       </div>
     ),
   }
-) as any;
+);
 
 interface RichTextEditorProps {
   value: string;
