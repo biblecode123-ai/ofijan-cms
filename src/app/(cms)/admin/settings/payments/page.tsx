@@ -393,10 +393,12 @@ export default function PaymentsPage() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2">
+        <div className="w-full overflow-x-auto pb-1">
+        <TabsList className="inline-flex w-max min-w-full sm:min-w-0 gap-1">
           <TabsTrigger value="payments">Payment Requests</TabsTrigger>
           <TabsTrigger value="plans">Payment Plans</TabsTrigger>
         </TabsList>
+        </div>
 
         <TabsContent value="payments" className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -432,9 +434,9 @@ export default function PaymentsPage() {
             </Card>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
             <Select value={statusFilter} onValueChange={handleStatusFilter}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
@@ -543,8 +545,8 @@ export default function PaymentsPage() {
         </TabsContent>
 
         <TabsContent value="plans" className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold">Manage Subscription Tiers</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <h2 className="text-lg sm:text-xl font-bold">Manage Subscription Tiers</h2>
             <Button className="gap-2" onClick={() => setIsPlanCreateOpen(true)}>
               <Plus className="h-4 w-4" />
               Create New Plan

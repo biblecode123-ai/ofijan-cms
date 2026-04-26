@@ -346,7 +346,7 @@ export default function CreateScholarshipPage() {
               </div>
 
               {previews.length > 0 && (
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-6 mt-8">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mt-8">
                   {previews.map((preview, index) => (
                     <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-slate-800 shadow-xl">
                       <img src={preview} alt="Preview" className="w-full h-full object-cover" />

@@ -113,14 +113,14 @@ export function AdminDataTable<T extends { id: string | number }>({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">{title}</h1>
+          <h1 className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-slate-900 tracking-tight">{title}</h1>
           {description && (
-            <p className="text-slate-500 mt-1">{description}</p>
+            <p className="text-slate-500 mt-1 2xl:text-base">{description}</p>
           )}
         </div>
-        <div className="flex gap-2 mt-4 sm:mt-0">
+        <div className="flex flex-col sm:flex-row gap-2 mt-2 sm:mt-0">
           {customAdd && (
             <Button onClick={onCustomAdd} variant="outline">
               {customAdd}
@@ -136,9 +136,9 @@ export function AdminDataTable<T extends { id: string | number }>({
       </div>
 
       {/* Search & Filters */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {onSearch && (
-          <div className="relative flex-1 max-w-md">
+          <div className="relative flex-1 w-full sm:max-w-md">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <Input
               type="search"
@@ -151,7 +151,7 @@ export function AdminDataTable<T extends { id: string | number }>({
           </div>
         )}
         {filters && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {filters}
           </div>
         )}
@@ -185,13 +185,13 @@ export function AdminDataTable<T extends { id: string | number }>({
         ) : (
           <>
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="min-w-[760px] 2xl:min-w-[900px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50/50">
                     {columns.map((column) => (
                       <TableHead
                         key={column.key}
-                        className="font-semibold text-slate-700"
+                        className="font-semibold text-slate-700 2xl:text-base"
                       >
                         {column.header}
                       </TableHead>
@@ -208,7 +208,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                       className="hover:bg-slate-50/50 transition-colors"
                     >
                       {columns.map((column) => (
-                        <TableCell key={column.key}>
+                        <TableCell key={column.key} className="2xl:text-[15px]">
                           {column.render
                             ? column.render(item)
                             : safeRender((item as any)[column.key])}
@@ -271,13 +271,13 @@ export function AdminDataTable<T extends { id: string | number }>({
 
             {/* Pagination */}
             {pagination && pagination.totalPages > 0 && (
-              <div className="flex items-center justify-between px-6 py-4 border-t border-slate-200">
-                <div className="text-sm text-slate-500">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-6 py-4 border-t border-slate-200">
+                <div className="text-xs sm:text-sm text-slate-500">
                   Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
                   {Math.min(pagination.page * pagination.limit, pagination.total)}{" "}
                   of {pagination.total} results
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 self-end sm:self-auto">
                   <Button
                     variant="outline"
                     size="sm"
@@ -286,7 +286,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <span className="text-sm text-slate-600">
+                  <span className="text-sm 2xl:text-base text-slate-600">
                     Page {pagination.page} of {pagination.totalPages}
                   </span>
                   <Button

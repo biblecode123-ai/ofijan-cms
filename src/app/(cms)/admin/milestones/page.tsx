@@ -404,7 +404,7 @@ export default function AdminMilestonesPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>
           <p className="text-slate-500">Set and track performance goals for encoders</p>
@@ -737,30 +737,32 @@ export default function AdminMilestonesPage() {
           placeholder="Search milestones..."
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
-          className="max-w-md"
+          className="w-full sm:max-w-md"
         />
       </div>
 
       {/* Status Tabs */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as MilestoneStatus | "all")}>
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="all" className="flex items-center gap-2">
+        <div className="w-full overflow-x-auto pb-1">
+        <TabsList className="inline-flex w-max min-w-full sm:min-w-0 gap-1">
+          <TabsTrigger value="all" className="flex items-center gap-2 whitespace-nowrap">
             <Target className="h-4 w-4" />
             All ({milestones.length})
           </TabsTrigger>
-          <TabsTrigger value="active" className="flex items-center gap-2">
+          <TabsTrigger value="active" className="flex items-center gap-2 whitespace-nowrap">
             <Clock className="h-4 w-4" />
             Active ({stats.active})
           </TabsTrigger>
-          <TabsTrigger value="completed" className="flex items-center gap-2">
+          <TabsTrigger value="completed" className="flex items-center gap-2 whitespace-nowrap">
             <CheckCircle className="h-4 w-4" />
             Completed ({stats.completed})
           </TabsTrigger>
-          <TabsTrigger value="failed" className="flex items-center gap-2">
+          <TabsTrigger value="failed" className="flex items-center gap-2 whitespace-nowrap">
             <XCircle className="h-4 w-4" />
             Failed ({stats.failed})
           </TabsTrigger>
         </TabsList>
+        </div>
 
         <TabsContent value="all" className="mt-6">
           <AdminDataTable

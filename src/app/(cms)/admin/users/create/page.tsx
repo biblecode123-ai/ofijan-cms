@@ -21,6 +21,7 @@ export default function CreateUserPage() {
     password: "",
     password_confirmation: "",
     role: "encoder" as "admin" | "encoder" | "teacher",
+    must_change_password: true,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
@@ -47,7 +48,14 @@ export default function CreateUserPage() {
 
     try {
       setLoading(true);
-      await userApi.create(formData);
+      const payload = {
+        ...formData,
+        // Always require first-login password reset for teacher/encoder accounts
+        must_change_password: formData.role === "teacher" || formData.role === "encoder"
+          ? true
+          : formData.must_change_password,
+      };
+      await userApi.create(payload);
       toast.success("Account created successfully!");
       router.push("/admin/users");
     } catch (err: any) {
@@ -172,6 +180,19 @@ export default function CreateUserPage() {
                     </div>
                   </label>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-3 pt-2">
+                <input
+                  id="must_change_password"
+                  type="checkbox"
+                  checked={formData.must_change_password}
+                  onChange={(e) => setFormData((prev) => ({ ...prev, must_change_password: e.target.checked }))}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                <Label htmlFor="must_change_password" className="text-sm font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                  User must change password on first login
+                </Label>
               </div>
             </CardContent>
           </Card>

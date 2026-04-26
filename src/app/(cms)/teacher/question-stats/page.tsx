@@ -358,7 +358,7 @@ export default function TeacherQuestionStatsPage() {
                                                             </div>
 
                                                             {/* Performance Metrics */}
-                                                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mt-4">
                                                                 <div className="bg-blue-50 rounded-lg p-3">
                                                                     <div className="flex items-center gap-2 text-blue-700">
                                                                         <Users className="h-4 w-4" />

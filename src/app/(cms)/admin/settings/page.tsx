@@ -317,7 +317,7 @@ export default function AdminSettingsPage() {
       )}
 
       {/* Modern Tabs Navigation */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 inline-flex shadow-sm mb-8">
+      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 inline-flex shadow-sm mb-8 w-full overflow-x-auto">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -688,7 +688,7 @@ export default function AdminSettingsPage() {
                       <div className="flex items-center justify-between p-7 bg-primary/[0.03] rounded-[1.5rem] border border-primary/10">
                         <div className="space-y-1">
                           <Label htmlFor="plan_active" className="text-lg font-black text-slate-800 font-inter tracking-tight">Active Deployment</Label>
-                          <p className="text-[11px] text-slate-400 font-bold font-inter uppercase tracking-widest leading-normal max-w-[180px]">Enable for immediate public registration</p>
+                      <p className="text-[11px] text-slate-400 font-bold font-inter uppercase tracking-widest leading-normal max-w-full sm:max-w-[180px]">Enable for immediate public registration</p>
                         </div>
                         <Switch 
                           id="plan_active" 
@@ -700,7 +700,7 @@ export default function AdminSettingsPage() {
                     </CardContent>
                     <div className="px-10 py-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-5">
                       <Button type="button" variant="ghost" onClick={() => setIsPlanDialogOpen(false)} className="text-slate-400 font-black font-inter hover:bg-slate-200/50 px-8 h-14 rounded-2xl transition-all uppercase tracking-widest text-[10px]">Abandon</Button>
-                      <Button type="submit" className="bg-primary hover:bg-primary/90 text-white font-black px-10 h-14 rounded-2xl min-w-[180px] font-inter text-lg shadow-[0_15px_30px_-10px_rgba(var(--primary-rgb),0.5)] transition-all hover:scale-[1.02] active:scale-95 flex items-center gap-3">
+                      <Button type="submit" className="bg-primary hover:bg-primary/90 text-white font-black px-6 sm:px-10 h-14 rounded-2xl min-w-0 sm:min-w-[180px] font-inter text-lg shadow-[0_15px_30px_-10px_rgba(var(--primary-rgb),0.5)] transition-all hover:scale-[1.02] active:scale-95 flex items-center gap-3">
                         <CheckCircle className="h-5 w-5" />
                         {editingPlan.id ? 'Push Updates' : 'Deploy Plan'}
                       </Button>

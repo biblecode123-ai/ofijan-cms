@@ -215,7 +215,7 @@ export default function EditAdPage() {
 
   return (
     <div className="container max-w-5xl py-8 space-y-8 animate-in fade-in duration-500">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <Button 
             variant="ghost" 
@@ -345,13 +345,13 @@ export default function EditAdPage() {
               {formData.is_slideshow && (
                 <div className="grid gap-2 animate-in slide-in-from-top-2">
                   <Label htmlFor="timer" className="text-sm font-semibold">Transition Timer (ms)</Label>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                     <Input
                       id="timer"
                       type="number"
                       step={1000}
                       min={1000}
-                      className="max-w-[150px] bg-white/80 dark:bg-slate-950/80"
+                      className="w-full sm:max-w-[150px] bg-white/80 dark:bg-slate-950/80"
                       value={formData.slideshow_timer}
                       onChange={(e) => setFormData({ ...formData, slideshow_timer: Number(e.target.value) })}
                     />

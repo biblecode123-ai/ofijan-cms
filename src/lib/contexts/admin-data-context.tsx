@@ -28,6 +28,13 @@ interface AdminDataNode<T> {
   refetch: () => void;
 }
 
+function normalizeUserRole(role: any): string {
+  if (typeof role === "string") return role.toLowerCase();
+  if (role?.slug) return String(role.slug).toLowerCase();
+  if (role?.name) return String(role.name).toLowerCase();
+  return "";
+}
+
 interface AdminDataContextValue {
   // Dashboard data
   dashboard: AdminDataNode<any>;
@@ -229,23 +236,27 @@ export function useAdminKPIs() {
 
 export function useAdminUsersPage() {
   const { users, categories } = useAdminData();
+  const normalizedUsers = users.data.map((u: any) => ({
+    ...u,
+    role: normalizeUserRole(u?.role),
+  }));
   
   const stats = {
-    total: users.data.length,
-    active: users.data.filter((u: any) => u.is_active).length,
-    inactive: users.data.filter((u: any) => !u.is_active).length,
-    premium: users.data.filter((u: any) => u.is_premium).length,
+    total: normalizedUsers.length,
+    active: normalizedUsers.filter((u: any) => u.is_active).length,
+    inactive: normalizedUsers.filter((u: any) => !u.is_active).length,
+    premium: normalizedUsers.filter((u: any) => u.is_premium).length,
   };
 
   const byRole = {
-    admin: users.data.filter((u: any) => u.role === "admin").length,
-    encoder: users.data.filter((u: any) => u.role === "encoder").length,
-    teacher: users.data.filter((u: any) => u.role === "teacher").length,
-    student: users.data.filter((u: any) => u.role === "student").length,
+    admin: normalizedUsers.filter((u: any) => u.role === "admin").length,
+    encoder: normalizedUsers.filter((u: any) => u.role === "encoder").length,
+    teacher: normalizedUsers.filter((u: any) => u.role === "teacher").length,
+    student: normalizedUsers.filter((u: any) => u.role === "student").length,
   };
 
   return {
-    users: users.data,
+    users: normalizedUsers,
     stats,
     byRole,
     categories: categories.data,

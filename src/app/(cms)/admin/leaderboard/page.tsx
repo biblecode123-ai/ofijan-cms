@@ -279,7 +279,7 @@ export default function AdminLeaderboardPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4">
         {statsCards.map((s, i) => (
           <Card key={i} className={cn("border", s.bg)}>
             <CardContent className="flex items-center gap-3 p-4">
@@ -300,7 +300,8 @@ export default function AdminLeaderboardPage() {
         onValueChange={(value: string) => setActivePeriod(value as LeaderboardPeriod)}
         className="w-full"
       >
-        <TabsList className="grid w-full grid-cols-5 lg:w-[600px]">
+        <div className="w-full overflow-x-auto pb-1">
+        <TabsList className="inline-flex w-max min-w-full sm:min-w-0 gap-1">
           <TabsTrigger value="daily" className="flex items-center gap-2">
             <Zap className="h-4 w-4" />
             <span className="hidden sm:inline">Daily</span>
@@ -322,6 +323,7 @@ export default function AdminLeaderboardPage() {
             <span className="hidden sm:inline">Lifetime</span>
           </TabsTrigger>
         </TabsList>
+        </div>
 
         {(["daily", "weekly", "monthly", "yearly", "lifetime"] as LeaderboardPeriod[]).map((period) => (
           <TabsContent key={period} value={period} className="mt-6">
@@ -354,7 +356,8 @@ export default function AdminLeaderboardPage() {
                   <>
                     {/* Top 3 Podium */}
                     {leaderboardData.length >= 3 && (
-                      <div className="flex justify-center items-end gap-3 sm:gap-6 mb-8 pt-4">
+                    <div className="overflow-x-auto pb-2">
+                    <div className="flex justify-center items-end gap-3 sm:gap-6 mb-8 pt-4 min-w-[360px]">
                         {/* 2nd Place */}
                         <PodiumCard
                           entry={leaderboardData[1]}
@@ -378,10 +381,11 @@ export default function AdminLeaderboardPage() {
                         />
                       </div>
                     )}
+                    </div>
 
                     {/* Full Table */}
                     <div className="border rounded-lg overflow-hidden">
-                      <table className="w-full text-sm">
+                      <table className="w-full text-sm min-w-[760px]">
                         <thead className="bg-muted/50">
                           <tr>
                             <th className="text-left p-3 font-medium">Rank</th>
@@ -478,13 +482,13 @@ export default function AdminLeaderboardPage() {
 
                     {/* Pagination */}
                     {Math.ceil(leaderboardData.length / pagination.limit) > 0 && (
-                      <div className="flex items-center justify-between mt-4 px-2">
-                        <p className="text-sm text-muted-foreground">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4 px-2">
+                        <p className="text-xs sm:text-sm text-muted-foreground">
                           Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
                           {Math.min(pagination.page * pagination.limit, leaderboardData.length)} of{" "}
                           {leaderboardData.length} entries
                         </p>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 self-end sm:self-auto">
                           <Button
                             variant="outline"
                             size="sm"

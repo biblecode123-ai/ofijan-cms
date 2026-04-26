@@ -159,12 +159,12 @@ function AdminDataTableInner<T extends { id: string | number }>({
     };
 
     return (
-      <div className="flex items-center justify-between px-2">
-        <div className="text-sm text-slate-500">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-2">
+        <div className="text-xs sm:text-sm text-slate-500">
           Page {displayPagination.page} of {displayPagination.totalPages}
           <span className="ml-2">({displayPagination.total} total)</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 self-end sm:self-auto">
           <Button
             variant="outline"
             size="sm"
@@ -214,14 +214,14 @@ function AdminDataTableInner<T extends { id: string | number }>({
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+      <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between space-y-0 pb-4">
         <div>
           <CardTitle>{title}</CardTitle>
           {description && (
             <p className="text-sm text-slate-500 mt-1">{description}</p>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
           {customAdd && (
             <Button variant="outline" size="sm" onClick={onCustomAdd}>
               {customAdd}
@@ -236,8 +236,8 @@ function AdminDataTableInner<T extends { id: string | number }>({
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <div className="relative flex-1 max-w-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
+          <div className="relative flex-1 w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
               placeholder={searchPlaceholder}
@@ -247,7 +247,7 @@ function AdminDataTableInner<T extends { id: string | number }>({
               className="pl-10"
             />
           </div>
-          {filters}
+          <div className="flex flex-wrap gap-2">{filters}</div>
         </div>
 
         {error && (
@@ -262,8 +262,8 @@ function AdminDataTableInner<T extends { id: string | number }>({
           </div>
         ) : (
           <>
-            <div className="rounded-md border">
-              <Table>
+            <div className="rounded-md border overflow-x-auto">
+              <Table className="min-w-[760px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50">
                     {columns.map((column) => (

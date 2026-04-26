@@ -136,18 +136,18 @@ export function Header({ className }: HeaderProps) {
 
   return (
     <header
-      className={`sticky top-0 z-30 flex h-14 sm:h-16 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4 lg:px-6 ${className}`}
+      className={`sticky top-0 z-30 flex h-14 sm:h-16 2xl:h-20 items-center justify-between border-b border-slate-200 bg-white px-3 sm:px-4 lg:px-6 2xl:px-8 ${className}`}
     >
       <div className="flex-1" />
 
       {/* Right Section */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 2xl:gap-4">
         {/* Theme Toggle */}
         <Button
           variant="ghost"
           size="icon"
           onClick={toggleTheme}
-          className="text-slate-500 hover:text-slate-900"
+          className="text-slate-500 hover:text-slate-900 2xl:h-11 2xl:w-11"
         >
           {theme === "light" ? (
             <Moon className="h-5 w-5" />
@@ -162,7 +162,7 @@ export function Header({ className }: HeaderProps) {
             <Button
               variant="ghost"
               size="icon"
-              className="relative text-slate-500 hover:text-slate-900"
+              className="relative text-slate-500 hover:text-slate-900 2xl:h-11 2xl:w-11"
             >
               <Bell className="h-5 w-5" />
               {unreadCount > 0 && (
@@ -233,7 +233,7 @@ export function Header({ className }: HeaderProps) {
         </DropdownMenu>
 
         {/* Role Badge Display */}
-        <Badge variant={
+        <Badge className="2xl:text-sm 2xl:px-3 2xl:py-1" variant={
           (user?.role === "admin" || (user?.role as any)?.slug === "admin") 
             ? "default" 
             : "secondary"
@@ -248,9 +248,9 @@ export function Header({ className }: HeaderProps) {
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              className="relative h-10 w-10 rounded-full"
+              className="relative h-10 w-10 2xl:h-12 2xl:w-12 rounded-full"
             >
-              <Avatar className="h-10 w-10">
+              <Avatar className="h-10 w-10 2xl:h-12 2xl:w-12">
                 <AvatarFallback className="bg-primary text-white">
                   {user ? getInitials(safeRender(user.name)) : "U"}
                 </AvatarFallback>

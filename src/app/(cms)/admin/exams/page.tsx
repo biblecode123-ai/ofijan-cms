@@ -397,8 +397,8 @@ export default function AdminExamsPage() {
 
       {/* Category Tabs */}
       <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
-        <div className="flex items-center justify-between">
-          <TabsList className="bg-slate-100 p-1 flex-wrap h-auto">
+        <div className="w-full overflow-x-auto pb-1">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
             <TabsTrigger value="all" className="px-4 py-2">
               All Categories
             </TabsTrigger>
@@ -411,7 +411,7 @@ export default function AdminExamsPage() {
         </div>
       </Tabs>
 
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
           {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
         </h2>

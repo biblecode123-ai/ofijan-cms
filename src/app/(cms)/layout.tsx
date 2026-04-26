@@ -111,7 +111,11 @@ export default function CMSLayout({
             <Sidebar />
             <div className="flex-1 lg:pl-64 xl:pl-60 flex flex-col min-h-screen">
               <Header />
-              <main className="flex-1 p-4 sm:p-6">{children}</main>
+              <main className="flex-1 p-3 sm:p-4 lg:p-6 2xl:p-8">
+                <div className="w-full max-w-[1800px] mx-auto">
+                  {children}
+                </div>
+              </main>
               <Footer />
             </div>
 

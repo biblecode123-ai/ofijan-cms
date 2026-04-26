@@ -1,9 +1,7 @@
 
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import React, { useEffect, useState } from "react";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAdminUsersPage } from "@/lib/contexts/admin-data-context";
@@ -43,9 +41,8 @@ type UserRole = "admin" | "encoder" | "teacher" | "student";
 type UserTab = UserRole | "premium" | "all";
 
 export default function AdminUsersPage() {
-  const router = useRouter();
   // Use centralized admin data context for consistent data
-  const { users, stats, byRole, loading, error, refetch, categories } = useAdminUsersPage();
+  const { users, stats, byRole, loading, error, refetch } = useAdminUsersPage();
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -68,25 +65,6 @@ export default function AdminUsersPage() {
     role: "encoder" as UserRole,
     must_change_password: true,
   });
-
-  // Filter users by role or premium status
-  // Return already filtered/paginated users from fetchUsers
-  const getUsersByRole = (tab: UserTab) => {
-    return allUsers;
-  };
-
-  const fetchPlans = async () => {
-    try {
-      const response = await planApi.getAdminAll() as any;
-      if (response && response.plans && Array.isArray(response.plans)) {
-        setPlans(response.plans);
-      } else if (Array.isArray(response)) {
-        setPlans(response);
-      }
-    } catch (err) {
-      console.error("Failed to fetch subscription plans:", err);
-    }
-  };
 
   // Fetch subscription plans
   useEffect(() => {
@@ -158,7 +136,7 @@ export default function AdminUsersPage() {
     try {
       await userApi.delete(user.id);
       toast.success("User deleted successfully");
-      refetch();
+      await refetch();
     } catch (err) {
       toast.error("Failed to delete user");
     }
@@ -173,7 +151,7 @@ export default function AdminUsersPage() {
         await userApi.activate(user.id);
         toast.success("User activated successfully");
       }
-      refetch();
+      await refetch();
     } catch (err) {
       toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
     }
@@ -199,7 +177,14 @@ export default function AdminUsersPage() {
 
     try {
       setIsCreating(true);
-      await userApi.create(newUser);
+      const payload = {
+        ...newUser,
+        // Always require first-login password reset for teacher/encoder accounts
+        must_change_password: newUser.role === "teacher" || newUser.role === "encoder"
+          ? true
+          : newUser.must_change_password,
+      };
+      await userApi.create(payload);
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);
       setNewUser({
@@ -210,7 +195,7 @@ export default function AdminUsersPage() {
         role: "encoder",
         must_change_password: true,
       });
-      refetch();
+      await refetch();
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
     } finally {
@@ -389,7 +374,7 @@ export default function AdminUsersPage() {
   return (
     <>
       {/* User Statistics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-4 gap-4 mb-6">
         <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
@@ -439,7 +424,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Charts Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <Card className="border-0 shadow-sm">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold text-slate-700">User Distribution by Role</CardTitle>
@@ -495,9 +480,9 @@ export default function AdminUsersPage() {
         </Card>
       </div>
 
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Users</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">Users</h1>
           <p className="text-slate-500">Manage system users and their roles</p>
         </div>
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
@@ -608,18 +593,18 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Search */}
-      <div className="mb-6 flex items-center gap-4">
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
         <Input
           placeholder="Search users by name or email..."
           value={searchQuery}
           onChange={(e) => handleSearch(e.target.value)}
-          className="max-w-md"
+          className="w-full sm:max-w-md"
         />
         {pagination.total > pagination.limit && (
           <Button
             variant="outline"
             onClick={handleViewAll}
-            className="text-sm"
+            className="text-sm w-full sm:w-auto"
           >
             View All {pagination.total} Users
           </Button>
@@ -634,32 +619,34 @@ export default function AdminUsersPage() {
           setPagination(prev => ({ ...prev, page: 1, limit: 10 })); // Reset to first page and 10 limit on tab change
         }}
       >
-        <TabsList className="grid w-full grid-cols-6">
-          <TabsTrigger value="all" className="flex items-center gap-2">
+        <div className="w-full overflow-x-auto pb-1">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 gap-1">
+          <TabsTrigger value="all" className="flex items-center gap-2 whitespace-nowrap">
             <Users className="h-4 w-4" />
             All Users ({stats.total || 0})
           </TabsTrigger>
-          <TabsTrigger value="admin" className="flex items-center gap-2">
+          <TabsTrigger value="admin" className="flex items-center gap-2 whitespace-nowrap">
             <Shield className="h-4 w-4" />
             Admins ({byRole.admin || 0})
           </TabsTrigger>
-          <TabsTrigger value="teacher" className="flex items-center gap-2">
+          <TabsTrigger value="teacher" className="flex items-center gap-2 whitespace-nowrap">
             <GraduationCap className="h-4 w-4" />
             Teachers ({byRole.teacher || 0})
           </TabsTrigger>
-          <TabsTrigger value="encoder" className="flex items-center gap-2">
+          <TabsTrigger value="encoder" className="flex items-center gap-2 whitespace-nowrap">
             <Edit3 className="h-4 w-4" />
             Encoders ({byRole.encoder || 0})
           </TabsTrigger>
-          <TabsTrigger value="student" className="flex items-center gap-2">
+          <TabsTrigger value="student" className="flex items-center gap-2 whitespace-nowrap">
             <GraduationCap className="h-4 w-4" />
             Students ({byRole.student || 0})
           </TabsTrigger>
-          <TabsTrigger value="premium" className="flex items-center gap-2">
+          <TabsTrigger value="premium" className="flex items-center gap-2 whitespace-nowrap">
             <Plus className="h-4 w-4 text-amber-500 rotate-45" />
             Premium ({stats.premium || 0})
           </TabsTrigger>
         </TabsList>
+        </div>
 
         {(Object.keys(roleConfig) as UserTab[]).map((tab) => (
           <TabsContent key={tab} value={tab} className="mt-6">

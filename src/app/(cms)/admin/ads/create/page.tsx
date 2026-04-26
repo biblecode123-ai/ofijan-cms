@@ -225,7 +225,7 @@ export default function CreateAdPage() {
                 </div>
 
                 {previews.length > 0 && (
-                  <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mt-8">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 mt-8">
                     {previews.map((preview, index) => (
                       <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-slate-800 shadow-xl bg-slate-100">
                         {preview.type === 'video' ? (

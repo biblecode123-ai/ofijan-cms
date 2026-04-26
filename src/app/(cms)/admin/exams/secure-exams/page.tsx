@@ -139,7 +139,7 @@ export default function CreateSecureExam() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto p-6">
+    <div className="max-w-4xl mx-auto p-3 sm:p-6">
       <div className="mb-6">
         <h1 className="text-3xl font-bold text-gray-900 mb-2">🔐 Create Secure Exam</h1>
         <p className="text-gray-600 mb-6">
@@ -189,7 +189,7 @@ export default function CreateSecureExam() {
                       }
                     }
                   }}>
-                    <SelectTrigger>
+                  <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select Category" />
                     </SelectTrigger>
                     <SelectContent>
@@ -235,7 +235,7 @@ export default function CreateSecureExam() {
                       }
                     }
                   }}>
-                    <SelectTrigger>
+                  <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select status" />
                     </SelectTrigger>
                     <SelectContent>
@@ -301,12 +301,14 @@ export default function CreateSecureExam() {
         </CardHeader>
         <CardContent>
           <Tabs value={activeTab} onValueChange={setActiveTab}>
-            <TabsList className="grid w-full grid-cols-4">
+            <div className="w-full overflow-x-auto pb-1">
+            <TabsList className="inline-flex w-max min-w-full sm:min-w-0 gap-1">
               <TabsTrigger value="basic">Basic</TabsTrigger>
               <TabsTrigger value="encryption">Encryption</TabsTrigger>
               <TabsTrigger value="access">Access Control</TabsTrigger>
               <TabsTrigger value="integrity">Integrity</TabsTrigger>
             </TabsList>
+            </div>
             
             <TabsContent value="basic" className="mt-4">
               <h4 className="font-semibold mb-2">Basic Security</h4>

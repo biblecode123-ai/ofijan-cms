@@ -233,16 +233,16 @@ export default function TeacherResultsPage() {
 
                     {/* Results Table */}
                     <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
-                        <CardHeader className="bg-white border-b border-slate-50 flex flex-row items-center justify-between space-y-0">
+                        <CardHeader className="bg-white border-b border-slate-50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between space-y-0">
                             <CardTitle className="text-lg font-bold text-slate-900">
                                 {examResults.exam?.exam_title ?? "Exam Results"} - Rankings
                             </CardTitle>
-                            <div className="flex items-center gap-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full sm:w-auto">
                                 <div className="relative">
                                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
                                     <Input
                                         placeholder="Search student..."
-                                        className="pl-9 h-9 w-[200px] lg:w-[300px] bg-slate-50 border-slate-100 rounded-xl"
+                                        className="pl-9 h-9 w-full sm:w-[260px] lg:w-[300px] bg-slate-50 border-slate-100 rounded-xl"
                                         value={searchQuery}
                                         onChange={(e) => setSearchQuery(e.target.value)}
                                     />
