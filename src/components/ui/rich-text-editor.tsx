@@ -2,17 +2,11 @@
 
 import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
-import "katex/dist/katex.min.css";
 
-// Dynamically import ReactQuill with katex preloaded
+// Dynamically import react-quill-new which is compatible with Next.js 15 / React 19
 const ReactQuill = dynamic(
   async () => {
-    // Load katex first and attach to window for Quill formula support
-    const katex = await import("katex");
-    // @ts-ignore - katex attaches to window for Quill
-    window.katex = katex.default || katex;
-    // Then load ReactQuill
-    const { default: RQ } = await import("react-quill");
+    const { default: RQ } = await import("react-quill-new");
     return RQ;
   },
   {
@@ -21,12 +15,12 @@ const ReactQuill = dynamic(
       <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
         <span className="text-slate-400">Loading editor...</span>
       </div>
-    )
+    ),
   }
 );
 
 // Import Quill styles (works with client-side bundle)
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 
 interface RichTextEditorProps {
   value: string;
@@ -47,7 +41,7 @@ export const RichTextEditor = ({
       ["bold", "italic", "underline", "strike"],
       [{ list: "ordered" }, { list: "bullet" }],
       [{ script: "sub" }, { script: "super" }],
-      ["link", "image", "formula"],
+      ["link", "image"],
       ["clean"],
     ],
     clipboard: {
@@ -71,7 +65,7 @@ export const RichTextEditor = ({
     "script",
     "link",
     "image",
-    "formula",
+    // "formula", // removed to avoid findDOMNode usage
   ];
 
   return (
