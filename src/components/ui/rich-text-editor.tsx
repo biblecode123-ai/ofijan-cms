@@ -60,7 +60,6 @@ export const RichTextEditor = ({
     "underline",
     "strike",
     "list",
-    "bullet",
     "script",
     "link",
     "image",
