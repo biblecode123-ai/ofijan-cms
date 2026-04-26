@@ -490,6 +490,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
          // Try to parse the text as JSON
          errorData = JSON.parse(responseText);
        } catch (e) {
+         // If JSON parsing fails, use status text
          errorData = { message: response.statusText };
        }
 
@@ -507,7 +508,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
          error: "Backend server error",
          status: response.status,
          statusText: response.statusText,
-         message: errorData.message || errorData.error || response.statusText || "Request failed"
+         message: errorData.message || errorData.error || response.statusText || "Request failed",
+         errors: errorData.errors || null
        };
 
        return NextResponse.json(sanitizedError, { status: response.status });

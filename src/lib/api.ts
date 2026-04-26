@@ -452,19 +452,23 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
     const lastPage = Math.min(firstData.meta?.last_page || firstData.last_page || 1, maxPages);
     
-    // Fetch remaining pages with error handling
+    // Fetch remaining pages in parallel for performance
+    const pagePromises = [];
     for (let page = 2; page <= lastPage; page++) {
-      try {
-        const pageData = await fetchPage(page);
-        const items = pageData.data || pageData;
-        if (Array.isArray(items)) {
-          allItems.push(...items);
-        }
-      } catch (e) {
-        console.warn(`[API] Failed to fetch page ${page}, continuing...`);
-        // Continue with other pages instead of failing entirely
-      }
+      pagePromises.push(fetchPage(page));
     }
+
+    const results = await Promise.all(pagePromises.map(p => p.catch(e => {
+      console.warn(`[API] Failed to fetch a page, continuing...`, e);
+      return { data: [] };
+    })));
+
+    results.forEach((pageData) => {
+      const items = pageData.data || pageData;
+      if (Array.isArray(items)) {
+        allItems.push(...items);
+      }
+    });
 
     return allItems;
   } catch (error) {
@@ -801,6 +805,8 @@ export interface User {
   name: string;
   email: string;
   role: "student" | "encoder" | "admin" | "teacher";
+  user_type?: "student" | "encoder" | "admin" | "teacher";
+  type?: "student" | "encoder" | "admin" | "teacher";
   is_active: boolean;
   is_premium: boolean;
   premium_expires_at?: string;

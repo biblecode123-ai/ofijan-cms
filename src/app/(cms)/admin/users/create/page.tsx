@@ -41,16 +41,29 @@ export default function CreateUserPage() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const roleMap: Record<string, number> = { admin: 1, teacher: 2, encoder: 3 };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validateForm()) return;
 
     try {
       setLoading(true);
-      await userApi.create(formData);
+      // Prepare payload matching backend expectations
+      const payload: any = {
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        password_confirmation: formData.password_confirmation,
+        role: formData.role,
+        // Some backends expect a numeric role_id; include it as fallback
+        role_id: roleMap[formData.role] ?? undefined,
+      };
+      await userApi.create(payload);
       toast.success("Account created successfully!");
       router.push("/admin/users");
     } catch (err: any) {
+      // Show detailed validation errors when status 422 is returned
       toast.error(err.message || "Failed to create user");
     } finally {
       setLoading(false);
@@ -63,23 +76,23 @@ export default function CreateUserPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
+    <div suppressHydrationWarning className="max-w-4xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       {/* Premium Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
         <div className="flex items-center gap-4">
-          <Button 
-            variant="ghost" 
+          <Button
+            variant="ghost"
             size="icon"
             onClick={() => router.push("/admin/users")}
             className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
           >
-            <ArrowLeft className="h-5 w-5" />
+            {typeof window !== "undefined" && <ArrowLeft className="h-5 w-5" />}
           </Button>
           <div>
             <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-              <Shield className="h-3 w-3" />
+              {typeof window !== "undefined" && <Shield className="h-3 w-3" />}
               User Management
-              <ChevronRight className="h-3 w-3" />
+              {typeof window !== "undefined" && <ChevronRight className="h-3 w-3" />}
               Accounts
             </div>
             <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">

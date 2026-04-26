@@ -395,13 +395,17 @@ function AdminDashboard() {
     return () => clearInterval(pollInterval);
   }, [apiStatus, fetchDashboardData]);
 
+  const getRoleSlug = (u: any) => {
+    if (!u) return "";
+    const r = u.role || u.user_type || u.type;
+    if (!r) return "";
+    if (typeof r === 'string') return r.toLowerCase();
+    return (r.slug || r.name || "").toLowerCase();
+  };
+
   // Derived Values
   const usersPerPlan = useMemo(() => {
-    const studentUsers = allUsers.filter(u => {
-      if (!u) return false;
-      const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-      return r === 'student';
-    });
+    const studentUsers = allUsers.filter(u => getRoleSlug(u) === 'student');
     const premiumCount = premiumUsers.filter(Boolean).length;
     const freeCount = studentUsers.length - premiumCount;
     return {
@@ -416,19 +420,10 @@ function AdminDashboard() {
     }
     return usersPerPlan.Premium;
   };
-  const totalStudents = allUsers.filter(u => {
-    const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-    return r === 'student';
-  }).length;
-  const totalAdmins = allUsers.filter(u => {
-    const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-    return r === 'admin';
-  }).length;
+  const totalStudents = allUsers.filter(u => getRoleSlug(u) === 'student').length;
+  const totalAdmins = allUsers.filter(u => getRoleSlug(u) === 'admin').length;
   const totalUsersMetric = totalStudents + totalAdmins;
-  const totalTeachers = allUsers.filter(u => {
-    const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-    return r === 'teacher';
-  }).length;
+  const totalTeachers = allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
   const totalExams = allExams.length;
   const totalCategories = allCategories.length;
   const totalTopics = allTopics.length;
@@ -444,10 +439,7 @@ function AdminDashboard() {
     return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map(m => ({ month: m, revenue: 0 }));
   }, [revenueData]);
 
-  const totalEncoders = allUsers.filter(u => {
-    const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-    return r === 'encoder';
-  }).length;
+  const totalEncoders = allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
 
   const userDistributionData = useMemo(() => {
     const data = [
@@ -480,10 +472,7 @@ function AdminDashboard() {
       result = result.filter(u => u && (u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)));
     }
     if (userRoleFilter !== "all") {
-      result = result.filter(u => {
-        const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-        return r === userRoleFilter;
-      });
+      result = result.filter(u => getRoleSlug(u) === userRoleFilter);
     }
     result.sort((a, b) => {
       let aV = a[userSortBy];
@@ -505,11 +494,7 @@ function AdminDashboard() {
       const mIdx = (currentMonth - i + 12) % 12;
       result.push({ month: months[mIdx], students: 0, engagement: 0 });
     }
-    allUsers.filter(u => {
-      if (!u || !u.created_at) return false;
-      const r = typeof u.role === 'string' ? u.role : u.role?.slug || u.role?.name?.toLowerCase();
-      return r === 'student';
-    }).forEach(u => {
+    allUsers.filter(u => getRoleSlug(u) === 'student').forEach(u => {
       const d = new Date(u.created_at);
       const m = months[d.getMonth()];
       const res = result.find(r => r.month === m);
@@ -552,7 +537,7 @@ function AdminDashboard() {
   };
 
   const getRoleBadge = (role: any) => {
-    const roleSlug = typeof role === 'string' ? role : role?.slug || role?.name?.toLowerCase() || "user";
+    const roleSlug = typeof role === 'string' ? role.toLowerCase() : role?.slug || role?.name?.toLowerCase() || "user";
     const roleName = typeof role === 'string' ? role : role?.name || role?.slug || "User";
 
     const config: any = {

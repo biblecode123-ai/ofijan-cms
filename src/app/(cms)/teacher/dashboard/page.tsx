@@ -303,6 +303,9 @@ export default function TeacherDashboard() {
                 }
             }
 
+            // Ensure topicId is at least 1
+            const finalTopicId = (topicId && topicId > 0) ? topicId : 1;
+
             const questionData: any = {
                 question_text: questionForm.question_text,
                 question_type: questionForm.question_type,
@@ -310,12 +313,8 @@ export default function TeacherDashboard() {
                 answer: questionForm.answer,
                 points: questionForm.points,
                 exam_id: Number(questionForm.exam_id),
+                topic_id: finalTopicId,
             };
-
-            // Include topic_id if it's a valid value (> 0)
-            if (topicId && topicId > 0) {
-                questionData.topic_id = topicId;
-            }
 
             console.log("[Teacher Dashboard] Creating question with data:", questionData);
             console.log("[Teacher Dashboard] Validation check:", {

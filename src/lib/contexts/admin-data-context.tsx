@@ -17,6 +17,7 @@ import {
   useSubscriptionPlans,
   useCategoryDistribution,
 } from "@/lib/hooks/use-admin-data";
+import { getUserRoleSlug } from "@/lib/utils";
 import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
 
 // ============== Context Types ==============
@@ -184,12 +185,21 @@ export function useAdminData() {
 export function useAdminKPIs() {
   const { users, exams, categories, questions, revenue } = useAdminData();
   
+  const getRole = (u: any) => {
+    if (!u) return "";
+    const r = u.role || u.user_type || u.type;
+    if (!r) return "";
+    if (typeof r === 'string') return r.toLowerCase();
+    if (typeof r === 'object') return (r.slug || r.name || "").toLowerCase();
+    return "";
+  };
+
   const userKPIs = {
     total: Array.isArray(users?.data) ? users.data.length : 0,
-    students: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "student").length : 0,
-    teachers: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "teacher").length : 0,
-    encoders: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "encoder").length : 0,
-    admins: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.role === "admin").length : 0,
+    students: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "student").length : 0,
+    teachers: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "teacher").length : 0,
+    encoders: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "encoder").length : 0,
+    admins: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "admin").length : 0,
     active: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_active).length : 0,
     premium: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_premium).length : 0,
   };
@@ -230,22 +240,25 @@ export function useAdminKPIs() {
 export function useAdminUsersPage() {
   const { users, categories } = useAdminData();
   
+  // Ensure users.data is an array
+  const userData = Array.isArray(users.data) ? users.data : [];
+  
   const stats = {
-    total: users.data.length,
-    active: users.data.filter((u: any) => u.is_active).length,
-    inactive: users.data.filter((u: any) => !u.is_active).length,
-    premium: users.data.filter((u: any) => u.is_premium).length,
+    total: userData.length,
+    active: userData.filter((u: any) => u.is_active).length,
+    inactive: userData.filter((u: any) => !u.is_active).length,
+    premium: userData.filter((u: any) => u.is_premium).length,
   };
 
   const byRole = {
-    admin: users.data.filter((u: any) => u.role === "admin").length,
-    encoder: users.data.filter((u: any) => u.role === "encoder").length,
-    teacher: users.data.filter((u: any) => u.role === "teacher").length,
-    student: users.data.filter((u: any) => u.role === "student").length,
+    admin: userData.filter((u: any) => getUserRoleSlug(u) === "admin").length,
+    encoder: userData.filter((u: any) => getUserRoleSlug(u) === "encoder").length,
+    teacher: userData.filter((u: any) => getUserRoleSlug(u) === "teacher").length,
+    student: userData.filter((u: any) => getUserRoleSlug(u) === "student").length,
   };
 
   return {
-    users: users.data,
+    users: userData,
     stats,
     byRole,
     categories: categories.data,

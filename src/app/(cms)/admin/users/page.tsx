@@ -24,7 +24,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Plus, Loader2, Power, PowerOff, Users, Shield, Edit3, GraduationCap } from "lucide-react";
+import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, MoreHorizontal, Power, PowerOff } from "lucide-react";
+import { getUserRoleSlug } from "@/lib/utils";
 import {
   PieChart,
   Pie,
@@ -46,6 +47,7 @@ export default function AdminUsersPage() {
   const router = useRouter();
   // Use centralized admin data context for consistent data
   const { users, stats, byRole, loading, error, refetch, categories } = useAdminUsersPage();
+  
   const [allUsers, setAllUsers] = useState<User[]>([]);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -114,7 +116,7 @@ export default function AdminUsersPage() {
       if (activeTab === "premium") {
         filteredUsers = filteredUsers.filter(user => user.is_premium);
       } else {
-        filteredUsers = filteredUsers.filter(user => user.role === activeTab);
+        filteredUsers = filteredUsers.filter(user => getUserRoleSlug(user) === activeTab);
       }
     }
     
@@ -199,7 +201,13 @@ export default function AdminUsersPage() {
 
     try {
       setIsCreating(true);
-      await userApi.create(newUser);
+      // Map role to numeric ID as fallback for backend
+      const roleMap: Record<string, number> = { admin: 1, teacher: 2, encoder: 3 };
+      const payload = {
+        ...newUser,
+        role_id: roleMap[newUser.role] || undefined
+      };
+      await userApi.create(payload);
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);
       setNewUser({
@@ -243,7 +251,7 @@ export default function AdminUsersPage() {
       header: "Role",
       render: (user) => (
         <Badge variant="outline" className="capitalize">
-          {safeRender(user.role)}
+          {safeRender(user.role || user.user_type || user.type || 'unknown')}
         </Badge>
       ),
     },
@@ -667,7 +675,7 @@ export default function AdminUsersPage() {
               title={roleConfig[tab].label}
               description={roleConfig[tab].description}
               columns={columns}
-              data={tab === activeTab ? paginatedData : []}
+              data={tab === activeTab ? allUsers : []}
               loading={loading.isLoading}
               error={error.hasError ? error.message : undefined}
               pagination={{
