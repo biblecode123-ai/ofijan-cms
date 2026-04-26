@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
+import "katex/dist/katex.min.css";
+import "react-quill/dist/quill.snow.css";
 
-// Dynamically import react-quill-new which is compatible with Next.js 15 / React 19
+// Dynamically import ReactQuill with proper typing using 'any' to bypass complex type issues
 const ReactQuill = dynamic(
   async () => {
-    const { default: RQ } = await import("react-quill-new");
+    const { default: RQ } = await import("react-quill");
     return RQ;
   },
   {
@@ -17,10 +19,7 @@ const ReactQuill = dynamic(
       </div>
     ),
   }
-);
-
-// Import Quill styles (works with client-side bundle)
-import "react-quill-new/dist/quill.snow.css";
+) as any;
 
 interface RichTextEditorProps {
   value: string;
@@ -45,7 +44,6 @@ export const RichTextEditor = ({
       ["clean"],
     ],
     clipboard: {
-      // Enable paste from Word/Excel with basic formatting
       matchVisual: false,
     },
     history: {
@@ -61,11 +59,11 @@ export const RichTextEditor = ({
     "italic",
     "underline",
     "strike",
-    "list",      // covers both ordered and bullet lists
+    "list",
+    "bullet",
     "script",
     "link",
     "image",
-    // "formula", // removed to avoid findDOMNode usage
   ];
 
   return (
