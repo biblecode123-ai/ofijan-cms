@@ -1,13 +1,13 @@
 "use client";
 
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 import "katex/dist/katex.min.css";
 import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
 const ReactQuill = dynamic(
   async () => {
-    const { default: RQ } = await import("react-quill");
+    const { default: RQ } = await import("react-quill-new");
     const { default: Katex } = await import("katex");
     // @ts-ignore
     window.katex = Katex;
