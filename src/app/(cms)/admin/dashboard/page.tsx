@@ -274,6 +274,7 @@ function AdminDashboard() {
     password: "",
     total_time: 30,
     category_id: 0,
+    exam_type: "practice" as "practice" | "test" | "gaming" | "study",
   });
 
   const fetchDashboardData = useCallback(async (isPoll = false) => {
@@ -488,19 +489,64 @@ function AdminDashboard() {
 
   const calculateUserGrowthData = () => {
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const currentMonth = new Date().getMonth();
+    const now = new Date();
     const result: { month: string; students: number; engagement: number }[] = [];
+    
+    // Initialize last 6 months
     for (let i = 5; i >= 0; i--) {
-      const mIdx = (currentMonth - i + 12) % 12;
-      result.push({ month: months[mIdx], students: 0, engagement: 0 });
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      result.push({ month: months[d.getMonth()], students: 0, engagement: 0 });
     }
-    allUsers.filter(u => getRoleSlug(u) === 'student').forEach(u => {
-      const d = new Date(u.created_at);
-      const m = months[d.getMonth()];
-      const res = result.find(r => r.month === m);
-      if (res) res.students++;
-    });
+    
+    if (allUsers && allUsers.length > 0) {
+      allUsers.forEach(u => {
+        if (!u || !u.created_at) return;
+        const role = getRoleSlug(u);
+        if (role !== 'student') return;
+        
+        const d = new Date(u.created_at);
+        const m = months[d.getMonth()];
+        const res = result.find(r => r.month === m);
+        if (res) res.students++;
+      });
+    }
+    
     return result;
+  };
+
+  const handleCreateExam = async () => {
+    if (!selectedTopic || !newExam.exam_title || !newExam.category_id) {
+      toast.error("Please fill in all required fields");
+      return;
+    }
+
+    setIsCreatingExam(true);
+    try {
+      await questionApi.createExamFromTopic(selectedTopic.id || selectedTopic.topic_id, {
+        exam_title: newExam.exam_title,
+        category_id: Number(newExam.category_id),
+        exam_type: newExam.exam_type,
+        total_time: newExam.total_time,
+        use_all_questions: true,
+        is_active: true
+      });
+      
+      toast.success("Exam created successfully!");
+      setIsCreateExamDialogOpen(false);
+      setNewExam({
+        exam_title: "",
+        description: "",
+        password: "",
+        total_time: 30,
+        category_id: 0,
+        exam_type: "practice",
+      });
+      fetchDashboardData(true);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create exam");
+    } finally {
+      setIsCreatingExam(false);
+    }
   };
 
   const handleCreateExamFromTopic = async (topic: any) => {
@@ -591,27 +637,48 @@ function AdminDashboard() {
             <CardTitle className="text-base font-bold">Student Acquisition</CardTitle>
             <p className="text-xs text-slate-400">New student registrations per month (last 6 months)</p>
           </CardHeader>
-          <CardContent className="h-80">
+          <CardContent className="h-80 min-h-[320px]">
             {(() => {
               const growthData = calculateUserGrowthData();
               const hasData = growthData.some(d => d.students > 0);
-              if (!hasData) {
-                return (
-                  <div className="h-full flex flex-col items-center justify-center gap-3 text-slate-400">
-                    <Users className="h-12 w-12 text-slate-200" />
-                    <p className="text-sm font-medium">No student registrations in the last 6 months</p>
-                    <p className="text-xs">{allUsers.length > 0 ? `${totalStudents} student(s) total on record` : 'No users loaded yet'}</p>
-                  </div>
-                );
-              }
+              
               return (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={growthData}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="month" stroke="#94a3b8" fontSize={11} />
-                    <YAxis stroke="#94a3b8" fontSize={11} />
-                    <Tooltip />
-                    <Area type="monotone" dataKey="students" stroke="#4F46E5" fill="#4F46E5" fillOpacity={0.1} strokeWidth={3} />
+                    <defs>
+                      <linearGradient id="colorStudents" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.3}/>
+                        <stop offset="95%" stopColor="#4F46E5" stopOpacity={0}/>
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                    <XAxis 
+                      dataKey="month" 
+                      stroke="#94a3b8" 
+                      fontSize={12} 
+                      tickLine={false} 
+                      axisLine={false}
+                      tick={{ dy: 10 }}
+                    />
+                    <YAxis 
+                      stroke="#94a3b8" 
+                      fontSize={12} 
+                      tickLine={false} 
+                      axisLine={false}
+                      tickFormatter={(value) => value.toLocaleString()}
+                    />
+                    <Tooltip 
+                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="students" 
+                      name="New Students"
+                      stroke="#4F46E5" 
+                      fillOpacity={1} 
+                      fill="url(#colorStudents)" 
+                      strokeWidth={3} 
+                    />
                   </AreaChart>
                 </ResponsiveContainer>
               );
@@ -628,14 +695,31 @@ function AdminDashboard() {
                 : 'Loading user data...'}
             </p>
           </CardHeader>
-          <CardContent className="h-80">
+          <CardContent className="h-80 min-h-[320px]">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
-                <Pie data={userDistributionData} cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">
+                <Pie 
+                  data={userDistributionData} 
+                  cx="50%" 
+                  cy="50%" 
+                  innerRadius={70} 
+                  outerRadius={100} 
+                  paddingAngle={5} 
+                  dataKey="value"
+                  animationBegin={0}
+                  animationDuration={1500}
+                >
                   {userDistributionData.map((entry, index) => <Cell key={index} fill={entry.color} />)}
                 </Pie>
-                <Tooltip />
-                <Legend />
+                <Tooltip 
+                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
+                />
+                <Legend 
+                  verticalAlign="bottom" 
+                  height={36}
+                  iconType="circle"
+                  formatter={(value) => <span className="text-xs font-medium text-slate-600">{value}</span>}
+                />
               </PieChart>
             </ResponsiveContainer>
           </CardContent>
@@ -776,6 +860,87 @@ function AdminDashboard() {
           </CardContent>
         </Card>
       )}
+
+      {/* Create Exam Dialog */}
+      <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Create Exam from Topic</DialogTitle>
+            <DialogDescription>
+              Create a new exam using questions from <strong>{selectedTopic?.topic_name || selectedTopic?.name}</strong>.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Exam Title</label>
+              <Input 
+                placeholder="e.g. Midterm Practice Exam" 
+                value={newExam.exam_title}
+                onChange={e => setNewExam({...newExam, exam_title: e.target.value})}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Category</label>
+                <Select 
+                  value={newExam.category_id.toString()} 
+                  onValueChange={v => setNewExam({...newExam, category_id: Number(v)})}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select Category" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allCategories.map(cat => (
+                      <SelectItem key={cat.id} value={cat.id.toString()}>{cat.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Time (minutes)</label>
+                <Input 
+                  type="number" 
+                  value={newExam.total_time}
+                  onChange={e => setNewExam({...newExam, total_time: Number(e.target.value)})}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Exam Type</label>
+              <Select 
+                value={newExam.exam_type} 
+                onValueChange={(v: any) => setNewExam({...newExam, exam_type: v})}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select Type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="practice">Practice</SelectItem>
+                  <SelectItem value="test">Test</SelectItem>
+                  <SelectItem value="gaming">Gaming</SelectItem>
+                  <SelectItem value="study">Study</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="rounded-md bg-blue-50 p-3 text-xs text-blue-700">
+              <p className="font-semibold mb-1">Topic info:</p>
+              <p>{topicQuestions.length} questions will be added to this exam.</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateExamDialogOpen(false)}>Cancel</Button>
+            <Button 
+              onClick={handleCreateExam} 
+              disabled={isCreatingExam || !newExam.exam_title || !newExam.category_id}
+              className="bg-[#594fb6] hover:bg-[#594fb6]/90"
+            >
+              {isCreatingExam ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
+              ) : "Create Exam"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Topic Detail Dialog */}
       <Dialog open={isTopicDetailOpen} onOpenChange={setIsTopicDetailOpen}>

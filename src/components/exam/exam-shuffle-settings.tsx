@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { examApi } from "@/lib/api";
+import { examApi, examShuffleApi } from "@/lib/api";
 import { toast } from "sonner";
 import { Shuffle, Settings2, Trash2, Save, RefreshCw, Eye, BarChart3 } from "lucide-react";
 
@@ -46,7 +46,7 @@ export function ExamShuffleSettings({ examId, examTitle }: ExamShuffleSettingsPr
   const fetchSettings = async () => {
     try {
       setLoading(true);
-      const data = await examApi.getShuffleSettings(examId);
+      const data = await examShuffleApi.getSettings(examId);
       setSettings(data);
       if (data.shuffle_specific_questions) {
         setSpecificQuestions(data.shuffle_specific_questions);
@@ -61,7 +61,7 @@ export function ExamShuffleSettings({ examId, examTitle }: ExamShuffleSettingsPr
 
   const fetchStatistics = async () => {
     try {
-      const data = await examApi.getShuffleStatistics(examId);
+      const data = await examShuffleApi.getStatistics(examId);
       setStatistics(data);
       setShowStatistics(true);
     } catch (error: any) {
@@ -83,7 +83,7 @@ export function ExamShuffleSettings({ examId, examTitle }: ExamShuffleSettingsPr
         enabled: settings.enabled,
       };
 
-      const result = await examApi.saveShuffleSettings(examId, data);
+      const result = await examShuffleApi.saveSettings(examId, data);
       setSettings(result);
       toast.success("Shuffle settings saved successfully");
       fetchSettings();
@@ -101,7 +101,7 @@ export function ExamShuffleSettings({ examId, examTitle }: ExamShuffleSettingsPr
     }
 
     try {
-      await examApi.deleteShuffleSettings(examId);
+      await examShuffleApi.deleteSettings(examId);
       setSettings(null);
       setSpecificQuestions([]);
       toast.success("Shuffle settings deleted successfully");
