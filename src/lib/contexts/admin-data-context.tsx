@@ -17,7 +17,7 @@ import {
   useSubscriptionPlans,
   useCategoryDistribution,
 } from "@/lib/hooks/use-admin-data";
-import { getUserRoleSlug } from "@/lib/utils";
+import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
 import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
 
 // ============== Context Types ==============
@@ -196,10 +196,10 @@ export function useAdminKPIs() {
 
   const userKPIs = {
     total: Array.isArray(users?.data) ? users.data.length : 0,
-    students: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "student").length : 0,
-    teachers: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "teacher").length : 0,
-    encoders: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "encoder").length : 0,
-    admins: Array.isArray(users?.data) ? users.data.filter((u: any) => getRole(u) === "admin").length : 0,
+    students: Array.isArray(users?.data) ? users.data.filter((u: any) => getRobustRoleSlug(u) === "student").length : 0,
+    teachers: Array.isArray(users?.data) ? users.data.filter((u: any) => getRobustRoleSlug(u) === "teacher").length : 0,
+    encoders: Array.isArray(users?.data) ? users.data.filter((u: any) => getRobustRoleSlug(u) === "encoder").length : 0,
+    admins: Array.isArray(users?.data) ? users.data.filter((u: any) => getRobustRoleSlug(u) === "admin").length : 0,
     active: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_active).length : 0,
     premium: Array.isArray(users?.data) ? users.data.filter((u: any) => u && u.is_premium).length : 0,
   };
@@ -251,10 +251,10 @@ export function useAdminUsersPage() {
   };
 
   const byRole = {
-    admin: userData.filter((u: any) => getUserRoleSlug(u) === "admin").length,
-    encoder: userData.filter((u: any) => getUserRoleSlug(u) === "encoder").length,
-    teacher: userData.filter((u: any) => getUserRoleSlug(u) === "teacher").length,
-    student: userData.filter((u: any) => getUserRoleSlug(u) === "student").length,
+    admin: userData.filter((u: any) => getRobustRoleSlug(u) === "admin").length,
+    encoder: userData.filter((u: any) => getRobustRoleSlug(u) === "encoder").length,
+    teacher: userData.filter((u: any) => getRobustRoleSlug(u) === "teacher").length,
+    student: userData.filter((u: any) => getRobustRoleSlug(u) === "student").length,
   };
 
   return {

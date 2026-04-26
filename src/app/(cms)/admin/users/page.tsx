@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, MoreHorizontal, Power, PowerOff } from "lucide-react";
-import { getUserRoleSlug } from "@/lib/utils";
+import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
 import {
   PieChart,
   Pie,
@@ -44,6 +44,7 @@ type UserRole = "admin" | "encoder" | "teacher" | "student";
 type UserTab = UserRole | "premium" | "all";
 
 export default function AdminUsersPage() {
+  const queryClient = useQueryClient();
   const router = useRouter();
   // Use centralized admin data context for consistent data
   const { users, stats, byRole, loading, error, refetch, categories } = useAdminUsersPage();
@@ -116,7 +117,7 @@ export default function AdminUsersPage() {
       if (activeTab === "premium") {
         filteredUsers = filteredUsers.filter(user => user.is_premium);
       } else {
-        filteredUsers = filteredUsers.filter(user => getUserRoleSlug(user) === activeTab);
+        filteredUsers = filteredUsers.filter(user => getRobustRoleSlug(user) === activeTab);
       }
     }
     
@@ -160,6 +161,9 @@ export default function AdminUsersPage() {
     try {
       await userApi.delete(user.id);
       toast.success("User deleted successfully");
+      // Force refresh data in cache
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
       refetch();
     } catch (err) {
       toast.error("Failed to delete user");
@@ -175,6 +179,9 @@ export default function AdminUsersPage() {
         await userApi.activate(user.id);
         toast.success("User activated successfully");
       }
+      // Force refresh data in cache
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
       refetch();
     } catch (err) {
       toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
@@ -218,6 +225,9 @@ export default function AdminUsersPage() {
         role: "encoder",
         must_change_password: true,
       });
+      // Force refresh data in cache
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: ["admin"] });
       refetch();
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
