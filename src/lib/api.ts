@@ -405,6 +405,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     try {
       const response = await fetch(pageUrl, { 
         headers,
+        cache: 'no-store', // Ensure we always get fresh data for admin pages
         // Using proxy - no need for CORS or credentials
       });
 
@@ -437,9 +438,10 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
   try {
     const firstData = await fetchPage(1);
     
-    // Check if response is paginated
+    // Check if response is paginated (Laravel common formats)
     const isPaginated = (firstData.meta && firstData.meta.last_page) || 
-                        (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined');
+                        (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
+                        (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
     
     if (!isPaginated) {
       // Not paginated - return data directly
@@ -450,7 +452,13 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
 
     // Paginated response - collect first page items
     const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
-    const lastPage = Math.min(firstData.meta?.last_page || firstData.last_page || 1, maxPages);
+    const lastPage = Math.min(
+      firstData.meta?.last_page || 
+      firstData.last_page || 
+      firstData.pagination?.total_pages || 
+      1, 
+      maxPages
+    );
     
     // Fetch remaining pages in parallel for performance
     const pagePromises = [];
@@ -1554,12 +1562,13 @@ export const examApi = {
   // Batch add questions to exam
   batchAddQuestionsToExam: (examId: number, questionIds: number[]) =>
     fetchApi<any>("/exam-questions/batch", { method: "POST", body: JSON.stringify({ exam_id: examId, question_ids: questionIds }) }),
+};
 
-  // ============ EXAM SHUFFLE SYSTEM ============
+export const examShuffleApi = {
   // Shuffle Settings
-  getShuffleSettings: (examId: number) =>
+  getSettings: (examId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/shuffle-settings`),
-  saveShuffleSettings: (examId: number, data: {
+  saveSettings: (examId: number, data: {
     shuffle_questions?: boolean;
     shuffle_options?: boolean;
     shuffle_type?: 'all' | 'specific' | 'none';
@@ -1569,20 +1578,20 @@ export const examApi = {
     method: "POST",
     body: JSON.stringify(data)
   }),
-  deleteShuffleSettings: (examId: number) =>
+  deleteSettings: (examId: number) =>
     fetchApi<void>(`/admin/exams/${examId}/shuffle-settings`, { method: "DELETE" }),
 
   // Question Shuffle Rules
-  getQuestionShuffleRules: (examId: number) =>
+  getQuestionRules: (examId: number) =>
     fetchApi<any[]>(`/admin/exams/${examId}/shuffle-question-rules`),
-  saveQuestionShuffleRule: (examId: number, questionId: number, data: any) =>
+  saveQuestionRule: (examId: number, questionId: number, data: any) =>
     fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-rule`, {
       method: "POST",
       body: JSON.stringify(data)
     }),
-  deleteQuestionShuffleRule: (examId: number, questionId: number) =>
+  deleteQuestionRule: (examId: number, questionId: number) =>
     fetchApi<void>(`/admin/exams/${examId}/questions/${questionId}/shuffle-rule`, { method: "DELETE" }),
-  bulkUpdateQuestionShuffleRules: (examId: number, rules: any[]) =>
+  bulkUpdateQuestionRules: (examId: number, rules: any[]) =>
     fetchApi<any>(`/admin/exams/${examId}/shuffle-question-rules/bulk`, {
       method: "POST",
       body: JSON.stringify({ rules })
@@ -1591,20 +1600,20 @@ export const examApi = {
   // Shuffle Preview & Statistics
   previewShuffledExam: (examId: number, studentId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/shuffle-preview?student_id=${studentId}`),
-  getShuffleStatistics: (examId: number) =>
+  getStatistics: (examId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/shuffle-statistics`),
 
   // Advanced MCQ Shuffle Features
-  getShuffleStrategies: () =>
+  getStrategies: () =>
     fetchApi<any>("/admin/shuffle/strategies"),
-  getSuggestedShuffleStrategy: (examId: number, questionId: number) =>
+  getSuggestedStrategy: (examId: number, questionId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-suggested-strategy`),
-  generateAdvancedShufflePreview: (examId: number, questionId: number, studentId: number) =>
+  generateAdvancedPreview: (examId: number, questionId: number, studentId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-advanced-preview`, {
       method: "POST",
       body: JSON.stringify({ student_id: studentId })
     }),
-  validateAdvancedShuffleConfig: (examId: number, questionId: number) =>
+  validateAdvancedConfig: (examId: number, questionId: number) =>
     fetchApi<any>(`/admin/exams/${examId}/questions/${questionId}/shuffle-validate`),
 };
 

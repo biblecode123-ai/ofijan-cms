@@ -1040,46 +1040,67 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
           </Card>
 
           {/* Tags Card */}
-          {Array.isArray(tags) && tags.length > 0 && (
-            <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
-              <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
-                <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80 flex items-center gap-2">
-                  <Tag className="h-4 w-4" /> Tags
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-6">
-                <div className="flex flex-wrap gap-2">
-                  {tags.map((tag: any) => {
-                    const tagId = typeof tag === 'object' ? tag.id : tag;
-                    const tagName = typeof tag === 'object' ? tag.name : tag;
-                    const selected = formData.tag_ids.includes(tagId);
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80 flex items-center gap-2">
+                <Tag className="h-4 w-4" /> Tags
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {formData.tag_ids.map(tagId => {
+                    const tag = tags.find(t => t.id === tagId);
+                    if (!tag) return null;
                     return (
                       <Badge
                         key={tagId}
-                        variant={selected ? "secondary" : "outline"}
-                        className={cn(
-                          "cursor-pointer py-1.5 px-3 rounded-xl transition-all text-xs font-semibold",
-                          selected
-                            ? "bg-violet-500 text-white border-none shadow-md shadow-violet-500/20"
-                            : "bg-white/50 border-slate-200 hover:bg-slate-50"
-                        )}
-                        onClick={() => {
-                          setFormData(prev => ({
-                            ...prev,
-                            tag_ids: selected
-                              ? prev.tag_ids.filter(id => id !== tagId)
-                              : [...prev.tag_ids, tagId],
-                          }));
-                        }}
+                        variant="secondary"
+                        className="bg-violet-500 text-white py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-md shadow-violet-500/20"
                       >
-                        # {tagName}
+                        # {tag.name}
+                        <X 
+                          className="h-3 w-3 cursor-pointer hover:text-red-300 transition-colors" 
+                          onClick={() => setFormData(prev => ({ ...prev, tag_ids: prev.tag_ids.filter(id => id !== tagId) }))}
+                        />
                       </Badge>
                     );
                   })}
                 </div>
-              </CardContent>
-            </Card>
-          )}
+                <Input
+                  placeholder="Type a tag and press Enter..."
+                  className="rounded-xl h-11 bg-white/50 dark:bg-slate-950/50 border-slate-200"
+                  onKeyDown={async (e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      const val = e.currentTarget.value.trim();
+                      if (!val) return;
+                      
+                      // Check if tag already exists
+                      const existingTag = tags.find(t => t.name.toLowerCase() === val.toLowerCase());
+                      if (existingTag) {
+                        if (!formData.tag_ids.includes(existingTag.id)) {
+                          setFormData(prev => ({ ...prev, tag_ids: [...prev.tag_ids, existingTag.id] }));
+                        }
+                      } else {
+                        // Create new tag via API
+                        try {
+                          const slug = val.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-');
+                          const newTag = await blogApi.createTag({ name: val, slug });
+                          setTags(prev => [...prev, newTag]);
+                          setFormData(prev => ({ ...prev, tag_ids: [...prev.tag_ids, newTag.id] }));
+                        } catch (err: any) {
+                          toast.error(err.message || "Failed to create new tag");
+                        }
+                      }
+                      e.currentTarget.value = "";
+                    }
+                  }}
+                />
+                <p className="text-[10px] text-slate-400">Press Enter or comma to add a tag.</p>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* SEO Card */}
           <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
@@ -1176,100 +1197,116 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       )}
 
       {/* AI Sidebar Toggle */}
-      <Button
-        onClick={() => setShowAISidebar(!showAISidebar)}
-        className="fixed bottom-6 right-6 z-40 rounded-full w-14 h-14 shadow-lg bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 border-2 border-white"
-        size="lg"
-      >
-        <Sparkles className="h-6 w-6 text-white" />
-      </Button>
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-8 duration-500">
+        {!showAISidebar && (
+          <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur text-xs font-bold px-3 py-1.5 rounded-full shadow-lg border border-indigo-100 dark:border-indigo-900/50 text-indigo-600 dark:text-indigo-400 animate-bounce">
+            Need help writing? ✨
+          </div>
+        )}
+        <Button
+          onClick={() => setShowAISidebar(!showAISidebar)}
+          className={cn(
+            "rounded-full w-14 h-14 shadow-2xl transition-all duration-300 border-2 border-white dark:border-slate-800",
+            showAISidebar 
+              ? "bg-slate-800 hover:bg-slate-700 text-white rotate-12" 
+              : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 hover:scale-105"
+          )}
+          size="lg"
+        >
+          {showAISidebar ? <X className="h-6 w-6 text-white" /> : <Sparkles className="h-6 w-6 text-white" />}
+        </Button>
+      </div>
 
       {/* AI Sidebar */}
       {showAISidebar && (
-        <Card className="fixed right-6 top-20 bottom-20 w-80 z-30 shadow-2xl border-0 bg-white">
-          <CardHeader className="bg-gradient-to-r from-purple-600 to-blue-600 text-white">
+        <Card className="fixed right-6 top-24 bottom-24 w-80 z-30 shadow-2xl border border-white/20 dark:border-slate-800/50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl rounded-[2rem] overflow-hidden animate-in slide-in-from-right-8 duration-500 flex flex-col">
+          <CardHeader className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-6 shrink-0">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">AI Writing Assistant</CardTitle>
+              <CardTitle className="text-lg font-extrabold flex items-center gap-2">
+                <Sparkles className="h-5 w-5" />
+                AI Assistant
+              </CardTitle>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setShowAISidebar(false)}
-                className="h-8 w-8 p-0 text-white hover:bg-white/20"
+                className="h-8 w-8 p-0 text-white/80 hover:text-white hover:bg-white/20 rounded-full transition-colors"
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </CardHeader>
-          <CardContent className="p-4 space-y-4">
-            <div className="space-y-3">
+          <CardContent className="p-6 space-y-6 overflow-y-auto flex-1 custom-scrollbar">
+            <div className="grid gap-3">
               <Button
                 onClick={handleEnhanceContent}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Sparkles className="h-4 w-4 mr-2" />
+                <Sparkles className="h-4 w-4 mr-3 text-indigo-500" />
                 Enhance Content
               </Button>
               
               <Button
                 onClick={handleOptimizeTitle}
                 disabled={aiLoading || !formData.title}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Type className="h-4 w-4 mr-2" />
+                <Type className="h-4 w-4 mr-3 text-violet-500" />
                 Optimize Title
               </Button>
               
               <Button
                 onClick={handleFixGrammar}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Check className="h-4 w-4 mr-2" />
+                <Check className="h-4 w-4 mr-3 text-emerald-500" />
                 Fix Grammar
               </Button>
               
               <Button
                 onClick={handleValidateContent}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <FileText className="h-4 w-4 mr-2" />
+                <FileText className="h-4 w-4 mr-3 text-blue-500" />
                 Validate Content
               </Button>
             </div>
 
             {aiInsights && (
-              <div className="space-y-2 pt-4 border-t">
-                <h4 className="font-medium text-sm">Content Insights</h4>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span>Originality:</span>
-                    <span>{aiInsights.originality || 'N/A'}/100</span>
+              <div className="space-y-4 pt-6 border-t border-slate-100 dark:border-slate-800">
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400">Content Insights</h4>
+                <div className="grid gap-3">
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Originality</span>
+                    <Badge variant="secondary" className="bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">{aiInsights.originality || 'N/A'}/100</Badge>
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span>Value:</span>
-                    <span>{aiInsights.value || 'N/A'}/100</span>
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Value</span>
+                    <Badge variant="secondary" className="bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">{aiInsights.value || 'N/A'}/100</Badge>
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span>Engagement:</span>
-                    <span>{aiInsights.engagement || 'N/A'}/100</span>
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Engagement</span>
+                    <Badge variant="secondary" className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">{aiInsights.engagement || 'N/A'}/100</Badge>
                   </div>
                 </div>
               </div>
             )}
 
             {aiSuggestions.length > 0 && (
-              <div className="space-y-2 pt-4 border-t">
-                <h4 className="font-medium text-sm">AI Suggestions</h4>
-                <div className="space-y-1">
+              <div className="space-y-4 pt-6 border-t border-slate-100 dark:border-slate-800">
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400">Suggestions</h4>
+                <div className="space-y-2">
                   {aiSuggestions.map((suggestion, index) => (
-                    <div key={index} className="text-xs text-gray-600 p-2 bg-gray-50 rounded">
-                      {suggestion}
+                    <div key={index} className="text-xs text-slate-700 dark:text-slate-300 p-3 bg-white/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-xl leading-relaxed shadow-sm flex gap-3">
+                      <Sparkles className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                      <span>{suggestion}</span>
                     </div>
                   ))}
                 </div>

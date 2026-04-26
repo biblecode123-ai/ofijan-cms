@@ -164,7 +164,9 @@ export default function AdminUsersPage() {
       // Force refresh data in cache
       queryClient.invalidateQueries({ queryKey: ["users"] });
       queryClient.invalidateQueries({ queryKey: ["admin"] });
-      refetch();
+      await refetch();
+      // Reset to first page to see changes
+      setPagination(prev => ({ ...prev, page: 1 }));
     } catch (err) {
       toast.error("Failed to delete user");
     }
@@ -182,7 +184,7 @@ export default function AdminUsersPage() {
       // Force refresh data in cache
       queryClient.invalidateQueries({ queryKey: ["users"] });
       queryClient.invalidateQueries({ queryKey: ["admin"] });
-      refetch();
+      await refetch();
     } catch (err) {
       toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
     }
@@ -228,7 +230,9 @@ export default function AdminUsersPage() {
       // Force refresh data in cache
       queryClient.invalidateQueries({ queryKey: ["users"] });
       queryClient.invalidateQueries({ queryKey: ["admin"] });
-      refetch();
+      await refetch();
+      // Reset to first page to see the new user
+      setPagination(prev => ({ ...prev, page: 1 }));
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
     } finally {
