@@ -2265,26 +2265,62 @@ export interface ImageUploadResponse {
 async function uploadImageFile(file: File): Promise<ImageUploadResponse> {
   const token = getToken();
   const formData = new FormData();
+  // Try both 'image' and 'file' field names (different backends may use different names)
   formData.append('image', file);
+  formData.append('file', file);
 
-  const response = await fetch(`${API_URL}/upload/image`, {
-    method: 'POST',
-    headers: {
-      'Accept': 'application/json',
-      'Authorization': token ? `Bearer ${token}` : '',
-    },
-    body: formData,
-    credentials: 'include',
-  });
+  const headers: HeadersInit = {
+    'Accept': 'application/json',
+  };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
 
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.message || error.error || 'Failed to upload image');
+  // Try the primary endpoint first, then fallback endpoints
+  const endpoints = [
+    `${API_URL}/posts/upload-image`,
+    `${API_URL}/upload/image`,
+    `${API_URL}/media/upload`,
+    `${API_URL}/images/upload`,
+  ];
+
+  let lastError: string = 'Failed to upload image';
+
+  for (const endpoint of endpoints) {
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      fd.append('file', file);
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers,
+        body: fd,
+        credentials: 'include',
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        // Handle response that wraps data in a 'data' property
+        const result = data.data || data;
+        // Normalize the URL field (some backends return 'url', others 'path' or 'src')
+        if (!result.url && result.path) result.url = result.path;
+        if (!result.url && result.src) result.url = result.src;
+        if (!result.url && result.image_url) result.url = result.image_url;
+        return result;
+      }
+
+      const error = await response.json().catch(() => ({}));
+      lastError = error.message || error.error || `Upload failed (${response.status})`;
+      console.warn(`[Upload] Endpoint ${endpoint} failed: ${lastError}`);
+
+      // If we get 404, try next endpoint. For other errors (422, 500), stop.
+      if (response.status !== 404) break;
+    } catch (e: any) {
+      lastError = e.message || 'Network error during upload';
+      console.warn(`[Upload] Endpoint ${endpoint} threw error:`, lastError);
+    }
   }
 
-  const data = await response.json();
-  // Handle response that wraps data in a 'data' property
-  return data.data || data;
+  throw new Error(lastError);
 }
 
 

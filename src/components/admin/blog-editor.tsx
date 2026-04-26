@@ -658,8 +658,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                               }));
                               toast.success('Image uploaded successfully');
                             }
-                          } catch (error) {
-                            toast.error('Failed to upload image');
+                          } catch (error: any) {
+                            console.error('[Blog] Image upload error:', error);
+                            toast.error(error.message || 'Failed to upload image. Please check your backend /posts/upload-image endpoint.');
                           }
                         }
                       };
