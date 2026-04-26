@@ -64,3 +64,4 @@ tsconfig.tsbuildinfo
 
 # Windows device file created by bash redirect
 nul
+.codebuddy
