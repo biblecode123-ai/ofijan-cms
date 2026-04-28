@@ -380,23 +380,25 @@ export default function AnalyticsPage() {
       const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
 
       // Count paid/premium users
-      const paidUsers = users.filter((u: any) => u.is_premium === true).length;
+      const paidUsers = newAnalyticsUsers?.paid_users ?? newAnalyticsUsers?.premium_users ?? users.filter((u: any) => u.is_premium === true).length;
 
       // Build analytics
       const analyticsData: AnalyticsData = {
         stats: {
           totalUsers: (dashboard as any)?.total_users ?? newAnalyticsUsers?.total_users ?? newAnalyticsUsers?.count ?? users.length,
           paidUsers,
-          totalQuestions: (dashboard as any)?.total_questions ?? questions.length,
-          activeExams: (dashboard as any)?.total_exams ?? exams.length,
-          totalScholarships: scholarships.length,
-          totalQuizzes: quizzes.length,
+          totalQuestions: (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count ?? questions.length,
+          activeExams: (dashboard as any)?.total_exams ?? newAnalyticsExams?.total_exams ?? newAnalyticsExams?.count ?? exams.filter((e: any) => e.is_active !== false).length,
+          totalScholarships: (dashboard as any)?.total_scholarships ?? newAnalyticsDashboard?.total_scholarships ?? scholarships.length,
+          totalQuizzes: (dashboard as any)?.total_quizzes ?? newAnalyticsDashboard?.total_quizzes ?? quizzes.length,
           userGrowth,
           questionGrowth,
           examGrowth,
           scholarshipGrowth,
         },
-        userGrowthData: groupByMonth(users, "created_at", "users", 6),
+        userGrowthData: newAnalyticsUsers?.growth?.length > 0
+          ? newAnalyticsUsers.growth.map((g: any) => ({ month: g.month || g.label || '', users: g.count ?? g.users ?? 0 }))
+          : groupByMonth(users, "created_at", "users", 6),
         examAttemptsData: attemptsByDay
           ? DAY_NAMES.map((day) => {
               const match = attemptsByDay.find((d: any) => d.day === day);
@@ -404,9 +406,13 @@ export default function AnalyticsPage() {
             })
           : groupByDayOfWeek(attempts, "started_at"),
         questionDifficultyData: computeDifficulty(questions),
-        examByCategoryData: computeExamsByCategory(exams, categories),
-        questionsPerExamData: computeQuestionsPerExam(exams),
-        questionsPerCategoryData: computeQuestionsPerCategory(categories),
+        examByCategoryData: newAnalyticsExams?.by_category?.length > 0
+          ? newAnalyticsExams.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', count: c.count ?? c.exams_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
+          : computeExamsByCategory(exams, categories),
+        questionsPerExamData: newAnalyticsExams?.exams?.length > 0 ? computeQuestionsPerExam(newAnalyticsExams.exams) : computeQuestionsPerExam(exams),
+        questionsPerCategoryData: newAnalyticsQuestions?.by_category?.length > 0 
+          ? newAnalyticsQuestions.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', questions: c.count ?? c.questions_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
+          : computeQuestionsPerCategory(categories),
         quizParticipationData: computeQuizParticipation(quizzes),
         monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
         recentActivity: activityLogs.map((log: any, i: number) => ({
@@ -429,6 +435,15 @@ export default function AnalyticsPage() {
       setAnalyticsTopics(newAnalyticsTopics);
       setAnalyticsUsers(newAnalyticsUsers);
       setAnalyticsRevenue(newAnalyticsRevenue);
+      
+      // Debug logging
+      console.log("[Analytics] Data sources:", {
+        dashboard: { total_users: (dashboard as any)?.total_users, total_questions: (dashboard as any)?.total_questions, total_exams: (dashboard as any)?.total_exams },
+        newAnalyticsUsers: { total_users: newAnalyticsUsers?.total_users, count: newAnalyticsUsers?.count, growth: newAnalyticsUsers?.growth?.length },
+        newAnalyticsQuestions: { total_questions: newAnalyticsQuestions?.total_questions, count: newAnalyticsQuestions?.count, by_category: newAnalyticsQuestions?.by_category?.length },
+        newAnalyticsExams: { total_exams: newAnalyticsExams?.total_exams, count: newAnalyticsExams?.count, exams: newAnalyticsExams?.exams?.length, by_category: newAnalyticsExams?.by_category?.length },
+        rawCounts: { users: users.length, questions: questions.length, exams: exams.length }
+      });
     } catch (err: any) {
       console.error("Analytics fetch error:", err);
       setError(err?.message || "Failed to load analytics data.");
