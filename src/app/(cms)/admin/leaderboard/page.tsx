@@ -380,8 +380,8 @@ export default function AdminLeaderboardPage() {
                           color="amber"
                         />
                       </div>
-                    )}
                     </div>
+                    )}
 
                     {/* Full Table */}
                     <div className="border rounded-lg overflow-hidden">
