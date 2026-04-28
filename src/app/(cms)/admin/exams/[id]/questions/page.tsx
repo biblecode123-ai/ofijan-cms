@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -30,6 +30,7 @@ import {
   Users,
   FolderOpen,
   Check,
+  Shuffle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -84,6 +85,16 @@ export default function ExamQuestionsViewPage() {
   const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
   const [addingQuestions, setAddingQuestions] = useState(false);
+  
+  // Shuffle rule state
+  const [isShuffleDialogOpen, setIsShuffleDialogOpen] = useState(false);
+  const [selectedShuffleQuestion, setSelectedShuffleQuestion] = useState<{id: number, text: string} | null>(null);
+  const [shuffleRule, setShuffleRule] = useState({
+    shuffle_options: true,
+    shuffle_strategy: "random" as "random" | "weighted" | "pattern" | "fixed",
+    shuffle_notes: ""
+  });
+  const [isSavingShuffle, setIsSavingShuffle] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -253,6 +264,47 @@ export default function ExamQuestionsViewPage() {
       toast.error(err.message || "Failed to add questions to exam");
     } finally {
       setAddingQuestions(false);
+    }
+  };
+
+  const handleShuffleClick = async (questionId: number, questionText: string) => {
+    setSelectedShuffleQuestion({ id: questionId, text: questionText });
+    setIsShuffleDialogOpen(true);
+    
+    try {
+      const allRules = await examShuffleApi.getQuestionRules(examId);
+      const existingRule = allRules.find((r: any) => r.question_id === questionId);
+      
+      if (existingRule) {
+        setShuffleRule({
+          shuffle_options: existingRule.shuffle_options ?? true,
+          shuffle_strategy: existingRule.shuffle_strategy ?? "random",
+          shuffle_notes: existingRule.shuffle_notes ?? ""
+        });
+      } else {
+        setShuffleRule({
+          shuffle_options: true,
+          shuffle_strategy: "random",
+          shuffle_notes: ""
+        });
+      }
+    } catch (err) {
+      console.warn("Failed to fetch shuffle rule, using defaults");
+    }
+  };
+
+  const handleSaveShuffleRule = async () => {
+    if (!selectedShuffleQuestion) return;
+    
+    try {
+      setIsSavingShuffle(true);
+      await examShuffleApi.saveQuestionRule(examId, selectedShuffleQuestion.id, shuffleRule);
+      toast.success("Shuffle rule saved successfully");
+      setIsShuffleDialogOpen(false);
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save shuffle rule");
+    } finally {
+      setIsSavingShuffle(false);
     }
   };
 
@@ -448,6 +500,7 @@ export default function ExamQuestionsViewPage() {
                                   <p className="text-sm text-slate-800">{question.question_text}</p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
+                                  <Button variant="ghost" size="icon" className="h-6 w-6 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => handleShuffleClick(qId, question.question_text)}><Shuffle className="h-3 w-3" /></Button>
                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3 w-3" /></Button>
                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}</Button>
                                 </div>
@@ -502,6 +555,7 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 flex-shrink-0">
+                                <Button variant="outline" size="sm" className="h-8 px-2.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={() => handleShuffleClick(qId, question.question_text)}><Shuffle className="h-3.5 w-3.5 mr-1" />Shuffle</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Trash2 className="h-3.5 w-3.5 mr-1" />Delete</>}</Button>
                               </div>
@@ -676,6 +730,83 @@ export default function ExamQuestionsViewPage() {
                 )}
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Shuffle Rule Dialog */}
+      <Dialog open={isShuffleDialogOpen} onOpenChange={setIsShuffleDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Question Shuffle Rules</DialogTitle>
+            <DialogDescription>
+              Configure how this question and its options should behave during an exam.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="py-4 space-y-4">
+            <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+              <p className="text-sm font-medium text-slate-700 line-clamp-2">
+                {selectedShuffleQuestion?.text}
+              </p>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="space-y-0.5">
+                <label className="text-sm font-medium text-slate-700">Shuffle Options</label>
+                <p className="text-xs text-slate-500">Randomize the order of choices</p>
+              </div>
+              <input
+                type="checkbox"
+                className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary"
+                checked={shuffleRule.shuffle_options}
+                onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_options: e.target.checked })}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700">Shuffle Strategy</label>
+              <select
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                value={shuffleRule.shuffle_strategy}
+                onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_strategy: e.target.value as any })}
+              >
+                <option value="random">Random (Default)</option>
+                <option value="weighted">Weighted (Difficulty Based)</option>
+                <option value="pattern">Pattern Based</option>
+                <option value="fixed">Fixed (Never Shuffled)</option>
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700">Admin Notes</label>
+              <textarea
+                className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                placeholder="Optional notes about this shuffle rule..."
+                value={shuffleRule.shuffle_notes}
+                onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_notes: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsShuffleDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={handleSaveShuffleRule}
+              disabled={isSavingShuffle}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {isSavingShuffle ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Shuffle Rule"
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

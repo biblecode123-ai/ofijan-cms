@@ -1,27 +1,25 @@
 "use client";
 
-import "react-quill/dist/quill.snow.css";
-import "katex/dist/katex.min.css";
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
+import "katex/dist/katex.min.css";
+import "react-quill/dist/quill.snow.css";
 
+// Dynamically import ReactQuill to avoid SSR issues
 const ReactQuill = dynamic(
   async () => {
     const { default: RQ } = await import("react-quill");
-    const { default: Katex } = await import("katex");
-    // @ts-ignore
-    window.katex = Katex;
     return RQ;
   },
-  { 
-    ssr: false, 
+  {
+    ssr: false,
     loading: () => (
       <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
         <span className="text-slate-400">Loading editor...</span>
       </div>
-    )
+    ),
   }
-);
+) as any;
 
 interface RichTextEditorProps {
   value: string;
@@ -30,27 +28,29 @@ interface RichTextEditorProps {
   className?: string;
 }
 
-export const RichTextEditor: React.FC<RichTextEditorProps> = ({
+export const RichTextEditor = ({
   value,
   onChange,
   placeholder = "Write something amazing...",
   className = "",
-}) => {
-  const [isClient, setIsClient] = useState(false);
-
-  useEffect(() => {
-    setIsClient(true);
-  }, []);
+}: RichTextEditorProps) => {
   const modules = useMemo(() => ({
     toolbar: [
       [{ header: [1, 2, 3, false] }],
       ["bold", "italic", "underline", "strike"],
       [{ list: "ordered" }, { list: "bullet" }],
       [{ script: "sub" }, { script: "super" }],
-      ["link", "image", "formula"], // formula button added
+      ["link", "image"],
       ["clean"],
     ],
-    // Math support via Katex is handled by window.katex being set in the dynamic import
+    clipboard: {
+      matchVisual: false,
+    },
+    history: {
+      delay: 2000,
+      maxStack: 500,
+      userOnly: true
+    }
   }), []);
 
   const formats = [
@@ -60,11 +60,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     "underline",
     "strike",
     "list",
-    "bullet",
     "script",
     "link",
     "image",
-    "formula",
   ];
 
   return (

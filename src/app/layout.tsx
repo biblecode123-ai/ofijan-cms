@@ -52,53 +52,37 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        {/* Global script to suppress hydration warnings and mock extension APIs to prevent crashes */}
         <script
+          id="hydration-guard"
+          suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `
-            (function() {
-              if (typeof window === 'undefined') return;
-              
-              // Recursive mock generator that returns itself for any property access
-              const createMock = (name) => {
-                const noop = function() {};
-                // The mock is both a function (for calls) and an object (for property access)
-                const proxy = new Proxy(noop, {
-                  get: (target, prop) => {
-                    if (prop === 'then') return undefined; // Don't behave like a Promise
-                    if (prop === 'addListener' || prop === 'removeListener' || prop === 'hasListener') return noop;
-                    return createMock(prop);
-                  },
-                  apply: () => Promise.resolve() // Methods return a resolved promise by default
-                });
-                return proxy;
-              };
-
-              const universalMock = createMock('universal');
-
-              // Aggressively wrap or define the chrome object
-              try {
-                if (!window.chrome) {
-                  window.chrome = universalMock;
-                } else {
-                  // If it exists, wrap it in a Proxy to catch any missing sub-properties
-                  const originalChrome = window.chrome;
-                  window.chrome = new Proxy(originalChrome, {
-                    get: (target, prop) => {
-                      if (prop in target && target[prop] !== undefined && target[prop] !== null) {
-                        return target[prop];
-                      }
-                      return createMock(prop);
+              (function() {
+                if (typeof window === 'undefined') return;
+                
+                // 1. Mock extension APIs to prevent "addListener" type errors
+                window.chrome = window.chrome || {};
+                window.chrome.runtime = window.chrome.runtime || {
+                  onMessage: { addListener: function(){}, removeListener: function(){} },
+                  sendMessage: function(){},
+                  connect: function(){ return { onMessage: { addListener: function(){} }, postMessage: function(){} }; }
+                };
+                
+                // 2. Suppress hydration warnings from extension-injected attributes
+                const observer = new MutationObserver((mutations) => {
+                  mutations.forEach((mutation) => {
+                    if (mutation.type === 'attributes' && (
+                      mutation.attributeName === 'bis_skin_checked' || 
+                      mutation.attributeName === 'bis_use' ||
+                      mutation.attributeName?.startsWith('data-bis-')
+                    )) {
+                      // Extension attribute detected
                     }
                   });
-                }
-                
-                // Ensure browser object also exists
-                window.browser = window.browser || window.chrome;
-              } catch (e) {
-                // Last resort bare minimum if Proxy fails
-                window.chrome = window.chrome || { storage: { sync: {}, local: {}, managed: {} }, runtime: {} };
-              }
-            })();
+                });
+                observer.observe(document.documentElement, { attributes: true, subtree: true });
+              })();
             `
           }}
         />

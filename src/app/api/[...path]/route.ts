@@ -405,30 +405,43 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
   const queryString = request.nextUrl.search; // includes '?' prefix
   const url = `${backendUrl}/api/${pathString}${queryString}`;
-  
+   
   // Get the request body for POST/PUT/DELETE
-  let body = null;
+  // Handle multipart/form-data separately (file uploads)
+  const contentType = request.headers.get("content-type") || "";
+  const isFormData = contentType.includes("multipart/form-data");
+  
+  let body: any = null;
   if (request.method !== "GET") {
-    try {
-      const rawBody = await request.text();
-      if (rawBody) {
-        // SECURITY: Sanitize request data
-        const parsedBody = JSON.parse(rawBody);
-        const sanitizedBody = sanitizeRequestData(parsedBody);
-        body = JSON.stringify(sanitizedBody);
+    if (isFormData) {
+      // For file uploads, get FormData directly and pass through
+      body = await request.formData();
+    } else {
+      try {
+        const rawBody = await request.text();
+        if (rawBody) {
+          // SECURITY: Sanitize request data
+          const parsedBody = JSON.parse(rawBody);
+          const sanitizedBody = sanitizeRequestData(parsedBody);
+          body = JSON.stringify(sanitizedBody);
+        }
+      } catch (e) {
+        // Invalid JSON, pass through as-is
+        body = await request.text();
       }
-    } catch (e) {
-      // Invalid JSON, pass through as-is
-      body = await request.text();
     }
   }
 
   // Create headers with security
   const headers: HeadersInit = {
-    "Content-Type": "application/json",
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
   };
+
+  // Only set Content-Type for non-FormData requests (FormData sets its own with boundary)
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
 
   // Add authorization header (already validated)
   if (authHeader) {
@@ -438,84 +451,90 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Note: Cookies are not forwarded to cross-origin backend
   // We rely on Bearer token authentication instead
 
-   try {
-     // Debug: Log outgoing request in development
-     if (process.env.NODE_ENV === 'development') {
-       console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
+  try {
+    // Debug: Log outgoing request in development
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
 
-       if (body) {
-         try {
-           const bodyPreview = JSON.parse(body);
-           console.log(`[API Proxy] Request body:`, { ...bodyPreview, password: '***REDACTED***' });
-         } catch {
-           console.log(`[API Proxy] Request body (raw):`, body.substring(0, 200));
-         }
-       }
-     }
+      if (body) {
+        if (body instanceof FormData) {
+          console.log(`[API Proxy] Request body: FormData (file upload)`);
+        } else {
+          try {
+            const bodyPreview = JSON.parse(body as string);
+            console.log(`[API Proxy] Request body:`, { ...bodyPreview, password: '***REDACTED***' });
+          } catch {
+            console.log(`[API Proxy] Request body (raw):`, (body as string).substring(0, 200));
+          }
+        }
+      }
+    }
 
-     // Use fallback logic for development environment
-     let response: Response;
-     let backendUsed: string;
-     
-     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
-       // In development, try local backend first, then fallback to production
-       const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL}/api/${pathString}${queryString}`, {
-         method: request.method,
-         headers,
-         body: body,
-       }, fullPath);
-       response = fallbackResult.response;
-       backendUsed = fallbackResult.backend;
-     } else {
-       // Production or same URLs - use single backend
-       response = await fetch(url, {
-         method: request.method,
-         headers,
-         body: body,
-         credentials: "include"
-       });
-       backendUsed = 'primary';
-     }
+    // Use fallback logic for development environment
+    let response: Response;
+    let backendUsed: string;
+    
+    if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
+      // In development, try local backend first, then fallback to production
+      const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL}/api/${pathString}${queryString}`, {
+        method: request.method,
+        headers,
+        body: body,
+      }, fullPath);
+      response = fallbackResult.response;
+      backendUsed = fallbackResult.backend;
+    } else {
+      // Production or same URLs - use single backend
+      response = await fetch(url, {
+        method: request.method,
+        headers,
+        body: body,
+        credentials: "include"
+      });
+      backendUsed = 'primary';
+    }
 
-     // Log which backend was used
-     if (process.env.NODE_ENV === 'development') {
-       console.log(`[API Proxy] Using ${backendUsed} backend for ${fullPath}`);
-     }
+    // Log which backend was used
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`[API Proxy] Using ${backendUsed} backend for ${fullPath}`);
+    }
 
-     // Handle non-success responses
-     if (!response.ok) {
-       const responseText = await response.text().catch(() => "Unable to read response");
-       let errorData: any = {};
-       try {
-         // Try to parse the text as JSON
-         errorData = JSON.parse(responseText);
-       } catch (e) {
-         errorData = { message: response.statusText };
-       }
+    // Handle non-success responses
+    if (!response.ok) {
+      const responseText = await response.text().catch(() => "Unable to read response");
+      let errorData: any = {};
+      try {
+        // Try to parse the text as JSON
+        errorData = JSON.parse(responseText);
+      } catch (e) {
+        // If JSON parsing fails, use status text
+        errorData = { message: response.statusText };
+      }
 
-       // Log detailed backend error for debugging
-       console.error(`[API Proxy] Backend returned ${response.status}:`, {
-         url,
-         status: response.status,
-         statusText: response.statusText,
-         body: responseText.substring(0, 200),
-         parsed: errorData
-       });
+      // Log detailed backend error for debugging
+      console.error(`[API Proxy] Backend returned ${response.status}:`, {
+        url,
+        status: response.status,
+        statusText: response.statusText,
+        body: responseText.substring(0, 200),
+        parsed: errorData
+      });
 
-       // SECURITY: Don't expose internal errors
-       const sanitizedError = {
-         error: "Backend server error",
-         status: response.status,
-         statusText: response.statusText,
-         message: errorData.message || errorData.error || response.statusText || "Request failed"
-       };
+      // SECURITY: Don't expose internal errors
+      const sanitizedError = {
+        error: "Backend server error",
+        status: response.status,
+        statusText: response.statusText,
+        message: errorData.message || errorData.error || response.statusText || "Request failed",
+        errors: errorData.errors || null
+      };
 
-       return NextResponse.json(sanitizedError, { status: response.status });
-     }
+      return NextResponse.json(sanitizedError, { status: response.status });
+    }
     
     // Check if response is JSON
-    const contentType = response.headers.get("content-type");
-    if (contentType && contentType.includes("application/json")) {
+    const responseContentType = response.headers.get("content-type");
+    if (responseContentType && responseContentType.includes("application/json")) {
       const data = await response.json();
       
       // SECURITY: Sanitize response data if it contains user content

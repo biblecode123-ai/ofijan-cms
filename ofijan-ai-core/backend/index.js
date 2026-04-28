@@ -712,6 +712,21 @@ app.get('/api/tags/:id', (req, res) => {
     }
 });
 
+// GET /api/users - Get all users
+app.get('/api/users', (req, res) => {
+  try {
+    // Return mock users with proper structure
+    const usersWithPremium = mockAllUsers.map(user => ({
+      ...user,
+      is_premium: Math.random() > 0.8, // Add premium flag to some users
+    }));
+    return res.json(usersWithPremium);
+  } catch (error) {
+    console.error('Users API error:', error);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
 // GET /api/admin/settings - Proxy to Laravel
 app.get('/api/admin/settings', (req, res) => proxyToLaravel(req, res, '/admin/settings'));
 

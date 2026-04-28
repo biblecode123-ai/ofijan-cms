@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
-import { examApi } from "@/lib/api";
+import { examApi, examShuffleApi } from "@/lib/api";
 import { toast } from "sonner";
 import { Shuffle, Settings2, Trash2, Save, RefreshCw, Eye, Lightbulb, CheckCircle2 } from "lucide-react";
 
@@ -67,7 +67,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
   const fetchRules = async () => {
     try {
       setLoading(true);
-      const data = await examApi.getQuestionShuffleRules(examId);
+      const data = await examShuffleApi.getQuestionRules(examId);
       setRules(data);
     } catch (error: any) {
       console.error("Error fetching question shuffle rules:", error);
@@ -96,7 +96,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
         adaptive_rules: rule.adaptive_rules,
       };
 
-      await examApi.saveQuestionShuffleRule(examId, rule.question_id, data);
+      await examShuffleApi.saveQuestionRule(examId, rule.question_id, data);
       toast.success("Question shuffle rule saved successfully");
       fetchRules();
     } catch (error: any) {
@@ -113,7 +113,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
     }
 
     try {
-      await examApi.deleteQuestionShuffleRule(examId, questionId);
+      await examShuffleApi.deleteQuestionRule(examId, questionId);
       toast.success("Question shuffle rule deleted successfully");
       fetchRules();
     } catch (error: any) {
@@ -124,7 +124,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
 
   const handleGetSuggestedStrategy = async (questionId: number) => {
     try {
-      const data = await examApi.getSuggestedShuffleStrategy(examId, questionId);
+      const data = await examShuffleApi.getSuggestedStrategy(examId, questionId);
       toast.success(`Suggested strategy: ${data.suggested_strategy}. ${data.reason}`);
     } catch (error: any) {
       console.error("Error getting suggested strategy:", error);
@@ -139,7 +139,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
     }
 
     try {
-      const data = await examApi.generateAdvancedShufflePreview(examId, questionId, studentId);
+      const data = await examShuffleApi.generateAdvancedPreview(examId, questionId, studentId);
       setPreviewData(data);
       setShowPreview(true);
       toast.success("Preview generated successfully");
@@ -151,7 +151,7 @@ export function QuestionShuffleRules({ examId, examTitle }: QuestionShuffleRules
 
   const handleValidateConfig = async (questionId: number) => {
     try {
-      const data = await examApi.validateAdvancedShuffleConfig(examId, questionId);
+      const data = await examShuffleApi.validateAdvancedConfig(examId, questionId);
       if (data.valid) {
         toast.success("Configuration is valid");
       } else {

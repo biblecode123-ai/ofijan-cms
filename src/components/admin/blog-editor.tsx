@@ -32,7 +32,14 @@ import {
   FileText,
   X,
   RefreshCw,
-  ChevronRight
+  ChevronRight,
+  Upload,
+  Tag,
+  AlignLeft,
+  Hash,
+  Link2,
+  BarChart2,
+  Loader2,
 } from "lucide-react";
 import { blogApi, type ImageUploadResponse } from "@/lib/api";
 import { PostCategory } from "@/lib/api";
@@ -51,12 +58,15 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<PostCategory[]>([]);
-  const [tags, setTags] = useState<string[]>([]);
+  const [tags, setTags] = useState<any[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [showAISidebar, setShowAISidebar] = useState(false);
   const [aiInsights, setAiInsights] = useState<any>(null);
   const [aiSuggestions, setAiSuggestions] = useState<string[]>([]);
-  
+  const [featuredImageUploading, setFeaturedImageUploading] = useState(false);
+  const [featuredImageDragOver, setFeaturedImageDragOver] = useState(false);
+  const [wordCount, setWordCount] = useState(0);
+
   // Text selection for AI toolbar
   const textSelection = useTextSelection();
   const [showToolbar, setShowToolbar] = useState(false);
@@ -532,9 +542,10 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="p-8 space-y-8">
+            <CardContent className="p-8 space-y-6">
+              {/* Title */}
               <div className="grid gap-3">
-                <Label htmlFor="title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Title</Label>
+                <Label htmlFor="title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Title <span className="text-red-500">*</span></Label>
                 <Input
                   id="title"
                   name="title"
@@ -546,10 +557,65 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 />
               </div>
 
-              <div className="grid gap-3 pt-4">
+              {/* Slug */}
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="slug" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
+                    <Hash className="h-3.5 w-3.5 text-indigo-400" /> URL Slug
+                  </Label>
+                  {!isEditing && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const auto = formData.title.toLowerCase().replace(/[^\w\s-]/g,'').replace(/[\s_-]+/g,'-').replace(/^-+|-+$/g,'');
+                        setFormData(prev => ({ ...prev, slug: auto }));
+                      }}
+                      className="text-xs text-indigo-500 hover:underline font-semibold"
+                    >
+                      Auto-generate
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm">/blog/</span>
+                  <Input
+                    id="slug"
+                    name="slug"
+                    placeholder="my-article-slug"
+                    value={formData.slug}
+                    onChange={handleChange}
+                    className="rounded-2xl pl-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 font-mono text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Excerpt */}
+              <div className="grid gap-2">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="excerpt" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
+                    <AlignLeft className="h-3.5 w-3.5 text-indigo-400" /> Excerpt
+                  </Label>
+                  <span className="text-xs text-slate-400">{formData.excerpt.length}/300 chars</span>
+                </div>
+                <Textarea
+                  id="excerpt"
+                  name="excerpt"
+                  placeholder="A short, engaging summary of your story (shown in previews and SEO)..."
+                  value={formData.excerpt}
+                  onChange={handleChange}
+                  maxLength={300}
+                  rows={3}
+                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 resize-none text-sm leading-relaxed"
+                />
+              </div>
+
+              <div className="grid gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
                 <div className="flex items-center justify-between mb-1">
-                  <Label htmlFor="content" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Content</Label>
-                  <div className="flex gap-2">
+                  <Label htmlFor="content" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
+                    <FileText className="h-3.5 w-3.5 text-indigo-400" /> Content <span className="text-red-500">*</span>
+                  </Label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400 mr-1">{wordCount} words</span>
                     <Button
                       type="button"
                       variant="outline"
@@ -575,7 +641,11 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                 <div className="rounded-[2rem] overflow-hidden border border-slate-200 dark:border-slate-800 shadow-inner">
                   <RichTextEditor
                     value={formData.content}
-                    onChange={(val) => setFormData(prev => ({ ...prev, content: val }))}
+                    onChange={(val) => {
+                      setFormData(prev => ({ ...prev, content: val }));
+                      const text = val.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                      setWordCount(text ? text.split(' ').filter(Boolean).length : 0);
+                    }}
                     placeholder="Focus on your message..."
                   />
                 </div>
@@ -658,8 +728,9 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                               }));
                               toast.success('Image uploaded successfully');
                             }
-                          } catch (error) {
-                            toast.error('Failed to upload image');
+                          } catch (error: any) {
+                            console.error('[Blog] Image upload error:', error);
+                            toast.error(error.message || 'Failed to upload image. Please check your backend /posts/upload-image endpoint.');
                           }
                         }
                       };
@@ -852,13 +923,99 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
             </CardContent>
           </Card>
 
+          {/* Featured Image Card */}
           <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80 flex items-center gap-2">
+                <ImageIcon className="h-4 w-4" /> Featured Image
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6 space-y-4">
+              {/* Upload drop zone */}
+              <div
+                className={cn(
+                  "relative border-2 border-dashed rounded-2xl transition-all cursor-pointer",
+                  featuredImageDragOver
+                    ? "border-indigo-500 bg-indigo-50/50"
+                    : "border-slate-200 dark:border-slate-700 hover:border-indigo-300"
+                )}
+                onDragOver={(e) => { e.preventDefault(); setFeaturedImageDragOver(true); }}
+                onDragLeave={() => setFeaturedImageDragOver(false)}
+                onDrop={async (e) => {
+                  e.preventDefault();
+                  setFeaturedImageDragOver(false);
+                  const file = e.dataTransfer.files?.[0];
+                  if (!file || !file.type.startsWith('image/')) return;
+                  try {
+                    setFeaturedImageUploading(true);
+                    const res = await blogApi.uploadImage(file);
+                    if (res.url) setFormData(prev => ({ ...prev, featured_image: res.url }));
+                    toast.success('Featured image uploaded!');
+                  } catch (err: any) {
+                    toast.error(err.message || 'Upload failed');
+                  } finally { setFeaturedImageUploading(false); }
+                }}
+                onClick={() => {
+                  const input = document.createElement('input');
+                  input.type = 'file'; input.accept = 'image/*';
+                  input.onchange = async (e) => {
+                    const file = (e.target as HTMLInputElement).files?.[0];
+                    if (!file) return;
+                    try {
+                      setFeaturedImageUploading(true);
+                      const res = await blogApi.uploadImage(file);
+                      if (res.url) setFormData(prev => ({ ...prev, featured_image: res.url }));
+                      toast.success('Featured image uploaded!');
+                    } catch (err: any) {
+                      toast.error(err.message || 'Upload failed');
+                    } finally { setFeaturedImageUploading(false); }
+                  };
+                  input.click();
+                }}
+              >
+                {formData.featured_image ? (
+                  <div className="relative">
+                    <img src={formData.featured_image} alt="Featured" className="w-full h-36 object-cover rounded-2xl" />
+                    <button
+                      type="button"
+                      onClick={(e) => { e.stopPropagation(); setFormData(prev => ({ ...prev, featured_image: '' })); }}
+                      className="absolute top-2 right-2 bg-white/90 rounded-full p-1 shadow hover:bg-red-50"
+                    >
+                      <X className="h-4 w-4 text-red-500" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center py-8 gap-2">
+                    {featuredImageUploading
+                      ? <Loader2 className="h-8 w-8 animate-spin text-indigo-400" />
+                      : <Upload className="h-8 w-8 text-slate-300" />}
+                    <p className="text-xs text-slate-400 font-medium">
+                      {featuredImageUploading ? 'Uploading...' : 'Drop image here or click to upload'}
+                    </p>
+                  </div>
+                )}
+              </div>
+              {/* Or paste URL */}
+              <div className="relative">
+                <Link2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Input
+                  placeholder="Or paste image URL..."
+                  value={formData.featured_image}
+                  onChange={(e) => setFormData(prev => ({ ...prev, featured_image: e.target.value }))}
+                  className="rounded-xl pl-9 text-sm bg-white/50 dark:bg-slate-950/50 border-slate-200"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Category Card */}
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
               <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80">
                 Category <span className="text-red-500">*</span>
               </CardTitle>
             </CardHeader>
-            <CardContent className="p-8">
+            <CardContent className="p-6">
               <div className="flex flex-wrap gap-2">
                 {Array.isArray(categories) ? categories.map((cat) => (
                   <Badge
@@ -866,8 +1023,8 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
                     variant={formData.category_ids.includes(cat.id) ? "secondary" : "outline"}
                     className={cn(
                         "cursor-pointer py-2 px-4 rounded-xl transition-all border-slate-200 text-xs font-bold",
-                        formData.category_ids.includes(cat.id) 
-                            ? "bg-indigo-500 text-white border-none shadow-lg shadow-indigo-500/20" 
+                        formData.category_ids.includes(cat.id)
+                            ? "bg-indigo-500 text-white border-none shadow-lg shadow-indigo-500/20"
                             : "bg-white/50 hover:bg-slate-50"
                     )}
                     onClick={() => handleCategoryToggle(cat.id)}
@@ -878,6 +1035,142 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
               </div>
               {formData.category_ids.length === 0 && (
                 <p className="text-xs text-red-500 mt-2">Please select at least one category</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Tags Card */}
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80 flex items-center gap-2">
+                <Tag className="h-4 w-4" /> Tags
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6">
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2 mb-2">
+                  {formData.tag_ids.map(tagId => {
+                    const tag = tags.find(t => t.id === tagId);
+                    if (!tag) return null;
+                    return (
+                      <Badge
+                        key={tagId}
+                        variant="secondary"
+                        className="bg-violet-500 text-white py-1.5 px-3 rounded-xl text-xs font-semibold flex items-center gap-2 shadow-md shadow-violet-500/20"
+                      >
+                        # {tag.name}
+                        <X 
+                          className="h-3 w-3 cursor-pointer hover:text-red-300 transition-colors" 
+                          onClick={() => setFormData(prev => ({ ...prev, tag_ids: prev.tag_ids.filter(id => id !== tagId) }))}
+                        />
+                      </Badge>
+                    );
+                  })}
+                </div>
+                <Input
+                  placeholder="Type a tag and press Enter..."
+                  className="rounded-xl h-11 bg-white/50 dark:bg-slate-950/50 border-slate-200"
+                  onKeyDown={async (e) => {
+                    if (e.key === 'Enter' || e.key === ',') {
+                      e.preventDefault();
+                      const val = e.currentTarget.value.trim();
+                      if (!val) return;
+                      
+                      // Check if tag already exists
+                      const existingTag = tags.find(t => t.name.toLowerCase() === val.toLowerCase());
+                      if (existingTag) {
+                        if (!formData.tag_ids.includes(existingTag.id)) {
+                          setFormData(prev => ({ ...prev, tag_ids: [...prev.tag_ids, existingTag.id] }));
+                        }
+                      } else {
+                        // Create new tag via API
+                        try {
+                          const slug = val.toLowerCase().replace(/[^\w\s-]/g, '').replace(/[\s_-]+/g, '-');
+                          const newTag = await blogApi.createTag({ name: val, slug });
+                          setTags(prev => [...prev, newTag]);
+                          setFormData(prev => ({ ...prev, tag_ids: [...prev.tag_ids, newTag.id] }));
+                        } catch (err: any) {
+                          toast.error(err.message || "Failed to create new tag");
+                        }
+                      }
+                      e.currentTarget.value = "";
+                    }
+                  }}
+                />
+                <p className="text-[10px] text-slate-400">Press Enter or comma to add a tag.</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* SEO Card */}
+          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
+              <CardTitle className="text-sm font-extrabold uppercase tracking-[0.2em] text-indigo-500/80 flex items-center gap-2">
+                <Globe className="h-4 w-4" /> SEO
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-6 space-y-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-slate-600 dark:text-slate-400">SEO Title</Label>
+                <Input
+                  name="seo_title"
+                  placeholder={formData.title || "Page title for search engines"}
+                  value={formData.seo_title}
+                  onChange={handleChange}
+                  maxLength={70}
+                  className="rounded-xl text-sm bg-white/50 dark:bg-slate-950/50 border-slate-200"
+                />
+                <div className="flex justify-between">
+                  <span className="text-[10px] text-slate-400">Recommended: 50–70 chars</span>
+                  <span className={cn(
+                    "text-[10px] font-semibold",
+                    formData.seo_title.length > 70 ? "text-red-500" : formData.seo_title.length > 50 ? "text-emerald-500" : "text-slate-400"
+                  )}>{formData.seo_title.length}/70</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-slate-600 dark:text-slate-400">Meta Description</Label>
+                <Textarea
+                  name="seo_description"
+                  placeholder={formData.excerpt || "Brief description for search results..."}
+                  value={formData.seo_description}
+                  onChange={handleChange}
+                  maxLength={160}
+                  rows={3}
+                  className="rounded-xl text-sm bg-white/50 dark:bg-slate-950/50 border-slate-200 resize-none"
+                />
+                <div className="flex justify-between">
+                  <span className="text-[10px] text-slate-400">Recommended: 120–160 chars</span>
+                  <span className={cn(
+                    "text-[10px] font-semibold",
+                    formData.seo_description.length > 160 ? "text-red-500" : formData.seo_description.length > 120 ? "text-emerald-500" : "text-slate-400"
+                  )}>{formData.seo_description.length}/160</span>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold text-slate-600 dark:text-slate-400">Keywords</Label>
+                <Input
+                  name="seo_keywords"
+                  placeholder="keyword1, keyword2, keyword3"
+                  value={formData.seo_keywords}
+                  onChange={handleChange}
+                  className="rounded-xl text-sm bg-white/50 dark:bg-slate-950/50 border-slate-200"
+                />
+              </div>
+              {/* SEO preview */}
+              {(formData.seo_title || formData.title) && (
+                <div className="mt-2 p-4 bg-white rounded-2xl border border-slate-100 shadow-sm">
+                  <p className="text-[10px] font-bold uppercase text-slate-400 mb-2">Search Preview</p>
+                  <p className="text-indigo-600 text-sm font-semibold leading-tight line-clamp-1">
+                    {formData.seo_title || formData.title}
+                  </p>
+                  <p className="text-emerald-600 text-[10px] mt-0.5">
+                    yoursite.com/blog/{formData.slug || 'article-slug'}
+                  </p>
+                  <p className="text-slate-500 text-xs mt-1 line-clamp-2 leading-relaxed">
+                    {formData.seo_description || formData.excerpt || 'No description provided.'}
+                  </p>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -904,100 +1197,116 @@ export function BlogEditor({ post, isEditing = false }: BlogEditorProps) {
       )}
 
       {/* AI Sidebar Toggle */}
-      <Button
-        onClick={() => setShowAISidebar(!showAISidebar)}
-        className="fixed bottom-6 right-6 z-40 rounded-full w-14 h-14 shadow-lg bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 border-2 border-white"
-        size="lg"
-      >
-        <Sparkles className="h-6 w-6 text-white" />
-      </Button>
+      <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-8 duration-500">
+        {!showAISidebar && (
+          <div className="bg-white/90 dark:bg-slate-900/90 backdrop-blur text-xs font-bold px-3 py-1.5 rounded-full shadow-lg border border-indigo-100 dark:border-indigo-900/50 text-indigo-600 dark:text-indigo-400 animate-bounce">
+            Need help writing? ✨
+          </div>
+        )}
+        <Button
+          onClick={() => setShowAISidebar(!showAISidebar)}
+          className={cn(
+            "rounded-full w-14 h-14 shadow-2xl transition-all duration-300 border-2 border-white dark:border-slate-800",
+            showAISidebar 
+              ? "bg-slate-800 hover:bg-slate-700 text-white rotate-12" 
+              : "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 hover:scale-105"
+          )}
+          size="lg"
+        >
+          {showAISidebar ? <X className="h-6 w-6 text-white" /> : <Sparkles className="h-6 w-6 text-white" />}
+        </Button>
+      </div>
 
       {/* AI Sidebar */}
       {showAISidebar && (
-        <Card className="fixed right-6 top-20 bottom-20 w-80 z-30 shadow-2xl border-0 bg-white">
-          <CardHeader className="bg-gradient-to-r from-purple-600 to-blue-600 text-white">
+        <Card className="fixed right-6 top-24 bottom-24 w-80 z-30 shadow-2xl border border-white/20 dark:border-slate-800/50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-2xl rounded-[2rem] overflow-hidden animate-in slide-in-from-right-8 duration-500 flex flex-col">
+          <CardHeader className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white p-6 shrink-0">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">AI Writing Assistant</CardTitle>
+              <CardTitle className="text-lg font-extrabold flex items-center gap-2">
+                <Sparkles className="h-5 w-5" />
+                AI Assistant
+              </CardTitle>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setShowAISidebar(false)}
-                className="h-8 w-8 p-0 text-white hover:bg-white/20"
+                className="h-8 w-8 p-0 text-white/80 hover:text-white hover:bg-white/20 rounded-full transition-colors"
               >
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </CardHeader>
-          <CardContent className="p-4 space-y-4">
-            <div className="space-y-3">
+          <CardContent className="p-6 space-y-6 overflow-y-auto flex-1 custom-scrollbar">
+            <div className="grid gap-3">
               <Button
                 onClick={handleEnhanceContent}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Sparkles className="h-4 w-4 mr-2" />
+                <Sparkles className="h-4 w-4 mr-3 text-indigo-500" />
                 Enhance Content
               </Button>
               
               <Button
                 onClick={handleOptimizeTitle}
                 disabled={aiLoading || !formData.title}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Type className="h-4 w-4 mr-2" />
+                <Type className="h-4 w-4 mr-3 text-violet-500" />
                 Optimize Title
               </Button>
               
               <Button
                 onClick={handleFixGrammar}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <Check className="h-4 w-4 mr-2" />
+                <Check className="h-4 w-4 mr-3 text-emerald-500" />
                 Fix Grammar
               </Button>
               
               <Button
                 onClick={handleValidateContent}
                 disabled={aiLoading || !formData.content}
-                className="w-full justify-start"
+                className="w-full justify-start h-12 rounded-xl bg-white/50 dark:bg-slate-950/50 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold transition-all shadow-sm"
                 variant="outline"
               >
-                <FileText className="h-4 w-4 mr-2" />
+                <FileText className="h-4 w-4 mr-3 text-blue-500" />
                 Validate Content
               </Button>
             </div>
 
             {aiInsights && (
-              <div className="space-y-2 pt-4 border-t">
-                <h4 className="font-medium text-sm">Content Insights</h4>
-                <div className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span>Originality:</span>
-                    <span>{aiInsights.originality || 'N/A'}/100</span>
+              <div className="space-y-4 pt-6 border-t border-slate-100 dark:border-slate-800">
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400">Content Insights</h4>
+                <div className="grid gap-3">
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Originality</span>
+                    <Badge variant="secondary" className="bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400">{aiInsights.originality || 'N/A'}/100</Badge>
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span>Value:</span>
-                    <span>{aiInsights.value || 'N/A'}/100</span>
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Value</span>
+                    <Badge variant="secondary" className="bg-violet-100 text-violet-700 dark:bg-violet-900/30 dark:text-violet-400">{aiInsights.value || 'N/A'}/100</Badge>
                   </div>
-                  <div className="flex justify-between text-xs">
-                    <span>Engagement:</span>
-                    <span>{aiInsights.engagement || 'N/A'}/100</span>
+                  <div className="p-3 rounded-xl bg-white/50 dark:bg-slate-950/50 border border-slate-100 dark:border-slate-800 flex justify-between items-center shadow-sm">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Engagement</span>
+                    <Badge variant="secondary" className="bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400">{aiInsights.engagement || 'N/A'}/100</Badge>
                   </div>
                 </div>
               </div>
             )}
 
             {aiSuggestions.length > 0 && (
-              <div className="space-y-2 pt-4 border-t">
-                <h4 className="font-medium text-sm">AI Suggestions</h4>
-                <div className="space-y-1">
+              <div className="space-y-4 pt-6 border-t border-slate-100 dark:border-slate-800">
+                <h4 className="font-extrabold text-sm uppercase tracking-wider text-slate-500 dark:text-slate-400">Suggestions</h4>
+                <div className="space-y-2">
                   {aiSuggestions.map((suggestion, index) => (
-                    <div key={index} className="text-xs text-gray-600 p-2 bg-gray-50 rounded">
-                      {suggestion}
+                    <div key={index} className="text-xs text-slate-700 dark:text-slate-300 p-3 bg-white/50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 rounded-xl leading-relaxed shadow-sm flex gap-3">
+                      <Sparkles className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                      <span>{suggestion}</span>
                     </div>
                   ))}
                 </div>

@@ -279,6 +279,7 @@ export const teacherSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/teacher/exams", icon: List },
               { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
+              { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
             ],
           },
         ],
