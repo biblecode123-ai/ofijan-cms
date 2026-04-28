@@ -52,7 +52,7 @@ export const adsData: AdItem[] = [
     placement: "content",
     start_date: "2026-03-15",
     expiration_date: "2026-04-15",
-    is_active: true,
+    is_active: false,
     is_slideshow: false,
     slideshow_timer: 5000,
     media: [{ id: 2, ad_id: 2, url: "/images/ads/premium-popup.jpg", media_type: "image", sort_order: 0 }],

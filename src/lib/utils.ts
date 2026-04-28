@@ -35,10 +35,47 @@ export function getInitials(name: string): string {
 
 export function getUserRoleSlug(user: any): string {
   if (!user) return "";
-  const role = user.role || user.user_type || user.type;
-  if (!role) return "";
-  if (typeof role === 'string') return role.toLowerCase();
-  if (typeof role === 'object') return (role.slug || role.name || "").toLowerCase();
+
+  // Helper to map numeric/string IDs to role slugs
+  const mapId = (id: any): string => {
+    if (id == null) return "";
+    const num = typeof id === "string" ? parseInt(id, 10) : id;
+    if (isNaN(num)) return "";
+    const idMap: Record<number, string> = {
+      1: "admin",
+      2: "teacher",
+      3: "encoder",
+      4: "student",
+    };
+    return idMap[num] || "";
+  };
+
+  // Check standard role fields first
+  let role = user.role || user.user_type || user.type;
+  if (role) {
+    if (typeof role === "string") return role.toLowerCase();
+    if (typeof role === "object") {
+      if (role.slug) return role.slug.toLowerCase();
+      if (role.name) return role.name.toLowerCase();
+      if (role.id !== undefined) {
+        const mapped = mapId(role.id);
+        if (mapped) return mapped;
+      }
+    }
+  }
+
+  // Fallback: check numeric role_id directly on user
+  if (user.role_id !== undefined) {
+    const mapped = mapId(user.role_id);
+    if (mapped) return mapped;
+  }
+
+  // Check for camelCase roleId
+  if (user.roleId !== undefined) {
+    const mapped = mapId(user.roleId);
+    if (mapped) return mapped;
+  }
+
   return "";
 }
 

@@ -9,7 +9,7 @@ import "react-quill-new/dist/quill.snow.css";
 const ReactQuill = dynamic(
   async () => {
     const { default: RQ } = await import("react-quill-new");
-    return RQ;
+    return RQ as any;
   },
   {
     ssr: false,

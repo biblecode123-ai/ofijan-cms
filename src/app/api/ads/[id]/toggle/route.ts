@@ -1,26 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { adsData } from "../../data";
+
+// Backend API configuration
+const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const resolvedParams = await params;
-    const id = parseInt(resolvedParams.id);
-    const adIndex = adsData.findIndex((ad) => ad.id === id);
-
-    if (adIndex === -1) {
-      return NextResponse.json({ error: "Ad not found" }, { status: 404 });
+    const { id } = await params;
+    const url = `${LARAVEL_API_URL}/api/ads/${id}/toggle`;
+    
+    // Get headers from original request
+    const headers: HeadersInit = {
+      'Accept': 'application/json',
+      'Content-Type': 'application/json',
+    };
+    
+    // Forward authorization if present
+    const authHeader = request.headers.get('authorization');
+    if (authHeader) {
+      headers['Authorization'] = authHeader;
     }
 
-    adsData[adIndex].is_active = !adsData[adIndex].is_active;
-    adsData[adIndex].updated_at = new Date().toISOString();
-
-    return NextResponse.json({
-      success: true,
-      data: adsData[adIndex],
+    console.log(`[Ads Proxy] POST ${url}`);
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers,
+      credentials: 'include',
     });
+    
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
+      return NextResponse.json(
+        { error: data?.message || `Backend error: ${response.status}` },
+        { status: response.status }
+      );
+    }
+
+    return NextResponse.json(data);
   } catch (error) {
     console.error("[Toggle Ad] Error:", error);
     return NextResponse.json(

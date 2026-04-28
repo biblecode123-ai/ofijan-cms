@@ -1,10 +1,42 @@
-import { NextResponse } from "next/server";
-import { getAdsStats } from "../data";
+import { NextRequest, NextResponse } from "next/server";
 
-export async function GET() {
+// Backend API configuration
+const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
+
+export async function GET(request: NextRequest) {
   try {
-    const stats = getAdsStats();
-    return NextResponse.json(stats);
+    const url = `${LARAVEL_API_URL}/api/ads/statistics`;
+    
+    // Get headers from original request
+    const headers: HeadersInit = {
+      'Accept': 'application/json',
+    };
+    
+    // Forward authorization if present
+    const authHeader = request.headers.get('authorization');
+    if (authHeader) {
+      headers['Authorization'] = authHeader;
+    }
+
+    console.log(`[Ads Proxy] GET ${url}`);
+    
+    const response = await fetch(url, {
+      method: 'GET',
+      headers,
+      credentials: 'include',
+    });
+    
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
+      return NextResponse.json(
+        { error: data?.message || `Backend error: ${response.status}` },
+        { status: response.status }
+      );
+    }
+
+    return NextResponse.json(data);
   } catch (error) {
     console.error("[GET Ads Stats] Error:", error);
     return NextResponse.json(
