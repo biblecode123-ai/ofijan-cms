@@ -458,16 +458,17 @@ function AdminDashboard() {
     return usersPerPlan.Premium;
   };
   // Use API values directly (no fallback to client-side counts)
-  const totalStudents = analyticsUsers?.total_students ?? analyticsUsers?.total_users ?? 0;
-  const totalTeachers = analyticsUsers?.total_teachers ?? 0;
-  const totalAdmins = analyticsUsers?.total_admins ?? 0;
-  const totalEncoders = analyticsUsers?.total_encoders ?? 0;
-  const totalUsersMetric = analyticsUsers?.total_users ?? 0;
+  // Use API values with robust fallbacks to client-side data
+  const totalStudents = analyticsUsers?.total_students ?? analyticsUsers?.total_users ?? allUsers.filter(u => getRoleSlug(u) === 'student').length;
+  const totalTeachers = analyticsUsers?.total_teachers ?? allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
+  const totalAdmins = analyticsUsers?.total_admins ?? allUsers.filter(u => getRoleSlug(u) === 'admin').length;
+  const totalEncoders = analyticsUsers?.total_encoders ?? allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
+  const totalUsersMetric = analyticsUsers?.total_users ?? allUsers.length;
   
-  const totalExams = analyticsExams?.total_exams ?? analyticsExams?.count ?? 0;
-  const totalQuestions = analyticsQuestions?.total_questions ?? analyticsQuestions?.count ?? 0;
-  const totalCategories = analyticsDashboard?.total_categories ?? 0;
-  const totalTopics = analyticsTopics?.total_topics ?? analyticsTopics?.count ?? 0;
+  const totalExams = analyticsExams?.total_exams ?? analyticsExams?.count ?? allExams.length;
+  const totalQuestions = analyticsQuestions?.total_questions ?? analyticsQuestions?.count ?? allQuestions.length;
+  const totalCategories = analyticsDashboard?.total_categories ?? allCategories.length;
+  const totalTopics = analyticsTopics?.total_topics ?? analyticsTopics?.count ?? allTopics.length;
   const currentAttempts = analyticsDashboard?.total_exam_attempts ?? detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
 
   const revenueChartData = useMemo(() => {
@@ -663,19 +664,19 @@ function AdminDashboard() {
 
       {/* User Role KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <KPICard title="Total Students" value={totalStudents} icon={Users} gradient="bg-indigo-600" />
-        <KPICard title="Total Teachers" value={totalTeachers} icon={BookOpen} gradient="bg-purple-600" />
-        <KPICard title="Total Encoders" value={totalEncoders} icon={Layers} gradient="bg-amber-600" />
-        <KPICard title="Total Admins" value={totalAdmins} icon={Shield} gradient="bg-red-600" />
-        <KPICard title="Total Users" value={totalUsersMetric} icon={Users} gradient="bg-slate-600" />
+        <KPICard title="Total Students" value={totalStudents.toLocaleString()} icon={GraduationCap} gradient="bg-indigo-600" />
+        <KPICard title="Total Teachers" value={totalTeachers.toLocaleString()} icon={BookOpen} gradient="bg-purple-600" />
+        <KPICard title="Total Encoders" value={totalEncoders.toLocaleString()} icon={Edit3} gradient="bg-amber-600" />
+        <KPICard title="Total Admins" value={totalAdmins.toLocaleString()} icon={Shield} gradient="bg-red-600" />
+        <KPICard title="Total Users" value={totalUsersMetric.toLocaleString()} icon={Users} gradient="bg-slate-600" />
       </div>
 
       {/* Platform KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <KPICard title="Total Questions" value={totalQuestions.toLocaleString()} icon={FileQuestion} gradient="bg-violet-600" />
         <KPICard title="Active Exams" value={totalExams.toLocaleString()} icon={FileText} gradient="bg-amber-600" />
-        <KPICard title="Exam Categories" value={totalCategories} icon={Tag} gradient="bg-cyan-600" />
-        <KPICard title="Total Topics" value={totalTopics} icon={Layers} gradient="bg-blue-600" />
+        <KPICard title="Exam Categories" value={totalCategories.toLocaleString()} icon={Tag} gradient="bg-cyan-600" />
+        <KPICard title="Total Topics" value={totalTopics.toLocaleString()} icon={Layers} gradient="bg-blue-600" />
         <KPICard title="Monthly Revenue" value={`${(revenueData?.monthly || 0).toLocaleString()} ETB`} icon={TrendingUp} gradient="bg-emerald-600" />
         <KPICard title="Total Revenue" value={`${(revenueData?.total || 0).toLocaleString()} ETB`} icon={Award} gradient="bg-green-600" />
         <KPICard 
