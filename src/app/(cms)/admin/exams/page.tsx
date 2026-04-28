@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, examAttemptApi, type Exam, type ExamCategory } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, type Exam, type ExamCategory } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
@@ -53,6 +53,7 @@ export default function AdminExamsPage() {
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
   const [examStats, setExamStats] = useState({ total: 0, active: 0 });
   const [allExamsCount, setAllExamsCount] = useState(0);
+  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -145,6 +146,17 @@ export default function AdminExamsPage() {
     }
   };
 
+  const fetchAllQuestionsCount = async () => {
+    try {
+      const allQuestions = await questionApi.getAll();
+      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
+      setAllQuestionsCount(count);
+    } catch (err) {
+      console.error("Failed to fetch all questions count:", err);
+      setAllQuestionsCount(0);
+    }
+  };
+
   const fetchExamAttempts = async (examList: Exam[]) => {
     try {
       const attemptsMap: Record<number, number> = {};
@@ -173,8 +185,8 @@ export default function AdminExamsPage() {
   };
 
   useEffect(() => {
-    // First fetch count, then stats (since stats depends on count)
-    fetchAllExamsCount().then(() => {
+    // First fetch counts, then stats (since stats depends on count)
+    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
       fetchExamStats();
     });
     // Data comes from context via useAdminExamsPage()
@@ -314,6 +326,7 @@ export default function AdminExamsPage() {
       });
       refetch(); // Refresh context data after creation
       fetchExamStats(); // Refresh local stats
+      fetchAllQuestionsCount(); // Refresh questions count
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
     } finally {
@@ -383,11 +396,19 @@ export default function AdminExamsPage() {
 
   return (
     <>
-      {/* Stats Cards - use centralized context data */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 mb-6">
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">{stats.total}</div>
+          <div className="text-2xl font-bold text-slate-900">{allExamsCount.toLocaleString()}</div>
+        </div>
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <div className="text-sm text-slate-500">Total Questions</div>
+          <div className="text-2xl font-bold text-violet-600">{allQuestionsCount.toLocaleString()}</div>
+        </div>
+        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
+          <div className="text-sm text-slate-500">Active Exams</div>
+          <div className="text-2xl font-bold text-emerald-600">{stats.active}</div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>

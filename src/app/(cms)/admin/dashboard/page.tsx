@@ -45,6 +45,7 @@ import {
   Presentation,
   Crown,
   Download,
+  FileQuestion,
 } from "lucide-react";
 import {
   XAxis,
@@ -479,6 +480,7 @@ function AdminDashboard() {
   const totalUsersMetric = getAnalyticsValue(analyticsUsers, 'total_users') || (totalStudents + totalTeachers + totalAdmins + totalEncoders) || allUsers.length || 0;
   
   const totalExams = getAnalyticsValue(analyticsExams, 'total_exams', 'count') || allExams.length || 0;
+  const totalQuestions = getAnalyticsValue(analyticsQuestions, 'total_questions', 'count') || allQuestions.length || 0;
   const totalCategories = getAnalyticsValue(analyticsDashboard, 'total_categories') || allCategories.length || 0;
   const totalTopics = getAnalyticsValue(analyticsTopics, 'total_topics', 'count') || allTopics.length || 0;
   const currentAttempts = analyticsDashboard?.total_exam_attempts ?? detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
@@ -685,6 +687,8 @@ function AdminDashboard() {
 
       {/* Platform KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <KPICard title="Total Questions" value={totalQuestions.toLocaleString()} icon={FileQuestion} gradient="bg-violet-600" />
+        <KPICard title="Active Exams" value={totalExams.toLocaleString()} icon={FileText} gradient="bg-amber-600" />
         <KPICard title="Exam Categories" value={totalCategories} icon={Tag} gradient="bg-cyan-600" />
         <KPICard title="Total Topics" value={totalTopics} icon={Layers} gradient="bg-blue-600" />
         <KPICard title="Monthly Revenue" value={`${(revenueData?.monthly || 0).toLocaleString()} ETB`} icon={TrendingUp} gradient="bg-emerald-600" />
