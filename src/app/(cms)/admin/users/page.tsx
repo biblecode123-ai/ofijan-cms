@@ -1,18 +1,16 @@
 
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
 import { useRouter } from "next/navigation";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { useAdminUsersPage } from "@/lib/contexts/admin-data-context";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
@@ -24,8 +22,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, MoreHorizontal, Power, PowerOff } from "lucide-react";
-import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
+import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, Power, PowerOff, RefreshCw } from "lucide-react";
+import { getRobustRoleSlug } from "@/lib/utils";
+import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
+import { apiCache, debounce } from "@/lib/cache";
 import {
   PieChart,
   Pie,
@@ -43,22 +43,117 @@ import {
 type UserRole = "admin" | "encoder" | "teacher" | "student";
 type UserTab = UserRole | "premium" | "all";
 
-export default function AdminUsersPage() {
-  const queryClient = useQueryClient();
-  const router = useRouter();
-  // Use centralized admin data context for consistent data
-  const { users, stats, byRole, loading, error, refetch, categories } = useAdminUsersPage();
+interface UserStats {
+  total: number;
+  byRole: Record<string, number>;
+  premium: number;
+}
+
+// Memoized user row component for better performance
+const UserRow = memo(({ user, onToggleStatus }: { user: User; onToggleStatus: (id: string | number, active: boolean) => void }) => {
+  const role = getRobustRoleSlug(user);
+  const isActive = user.is_active !== false;
   
-  const [allUsers, setAllUsers] = useState<User[]>([]);
-  const [plans, setPlans] = useState<Plan[]>([]);
+  return (
+    <tr className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold">
+            {user.name?.charAt(0).toUpperCase() || "?"}
+          </div>
+          <div>
+            <p className="font-medium text-slate-900">{safeRender(user.name)}</p>
+            <p className="text-sm text-slate-500">{safeRender(user.email)}</p>
+          </div>
+        </div>
+      </td>
+      <td className="px-4 py-3">
+        <Badge className={`
+          ${role === 'admin' ? 'bg-red-100 text-red-700' : ''}
+          ${role === 'teacher' ? 'bg-purple-100 text-purple-700' : ''}
+          ${role === 'encoder' ? 'bg-blue-100 text-blue-700' : ''}
+          ${role === 'student' ? 'bg-green-100 text-green-700' : ''}
+        `}>
+          {role.charAt(0).toUpperCase() + role.slice(1)}
+        </Badge>
+      </td>
+      <td className="px-4 py-3">
+        <Badge variant={user.is_premium ? "default" : "secondary"} className={user.is_premium ? "bg-amber-100 text-amber-700 hover:bg-amber-100" : ""}>
+          {user.is_premium ? "Premium" : "Free"}
+        </Badge>
+      </td>
+      <td className="px-4 py-3">
+        <span className={`inline-flex items-center gap-1 text-sm ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+          {isActive ? <Power className="w-4 h-4" /> : <PowerOff className="w-4 h-4" />}
+          {isActive ? "Active" : "Inactive"}
+        </span>
+      </td>
+      <td className="px-4 py-3 text-right">
+        <div className="flex items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => onToggleStatus(user.id, !isActive)}
+            className={isActive ? "text-slate-400 hover:text-red-600" : "text-slate-400 hover:text-emerald-600"}
+          >
+            {isActive ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
+          </Button>
+          <Button variant="ghost" size="sm" className="text-slate-400 hover:text-blue-600">
+            <Edit3 className="w-4 h-4" />
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+});
+UserRow.displayName = "UserRow";
+
+// Skeleton loader for table rows
+const TableSkeleton = memo(({ rows = 5 }: { rows?: number }) => (
+  <>
+    {Array.from({ length: rows }).map((_, i) => (
+      <tr key={i} className="border-b border-slate-100">
+        <td className="px-4 py-3">
+          <div className="flex items-center gap-3">
+            <Skeleton className="w-10 h-10 rounded-full" />
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-3 w-48" />
+            </div>
+          </div>
+        </td>
+        <td className="px-4 py-3"><Skeleton className="h-6 w-20" /></td>
+        <td className="px-4 py-3"><Skeleton className="h-6 w-16" /></td>
+        <td className="px-4 py-3"><Skeleton className="h-4 w-16" /></td>
+        <td className="px-4 py-3 text-right"><Skeleton className="h-8 w-20 ml-auto" /></td>
+      </tr>
+    ))}
+  </>
+));
+TableSkeleton.displayName = "TableSkeleton";
+
+export default function AdminUsersPage() {
+  const router = useRouter();
+  
+  // Server-side pagination state
+  const [users, setUsers] = useState<User[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalItems, setTotalItems] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeTab, setActiveTab] = useState<UserTab>("all");
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 0,
-  });
+  const [sortBy, setSortBy] = useState<string>("created_at");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [stats, setStats] = useState<UserStats>({ total: 0, byRole: {}, premium: 0 });
   
   // Create user dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -72,121 +167,184 @@ export default function AdminUsersPage() {
     must_change_password: true,
   });
 
-  // Filter users by role or premium status
-  // Return already filtered/paginated users from fetchUsers
-  const getUsersByRole = (tab: UserTab) => {
-    return allUsers;
-  };
+  // Abort controller for cancelling requests
+  const abortControllerRef = useRef<AbortController | null>(null);
 
-  const fetchPlans = async () => {
+  // Debounced search
+  const debouncedSetSearch = useMemo(
+    () => debounce((value: string) => {
+      setDebouncedSearch(value);
+      setCurrentPage(1); // Reset to first page on search
+    }, 300),
+    []
+  );
+
+  // Handle search input change
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchQuery(value);
+    debouncedSetSearch(value);
+  }, [debouncedSetSearch]);
+
+  // Fetch users with server-side pagination
+  const fetchUsers = useCallback(async () => {
+    // Cancel previous request
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    abortControllerRef.current = new AbortController();
+
+    setIsFetching(true);
+    if (users.length === 0) setIsLoading(true);
+    setError(null);
+
     try {
-      const response = await planApi.getAdminAll() as any;
-      if (response && response.plans && Array.isArray(response.plans)) {
-        setPlans(response.plans);
-      } else if (Array.isArray(response)) {
-        setPlans(response);
-      }
-    } catch (err) {
-      console.error("Failed to fetch subscription plans:", err);
-    }
-  };
+      const roleFilter = activeTab !== "all" && activeTab !== "premium" ? activeTab : undefined;
+      const isPremium = activeTab === "premium" ? true : undefined;
 
-  // Fetch subscription plans
-  useEffect(() => {
-    async function loadPlans() {
-      try {
-        const response = await planApi.getAdminAll() as any;
-        if (response && response.plans && Array.isArray(response.plans)) {
-          setPlans(response.plans);
-        } else if (Array.isArray(response)) {
-          setPlans(response);
-        }
-      } catch (err) {
-        console.error("Failed to fetch subscription plans:", err);
+      // Check cache first
+      const cacheKey = `users_${currentPage}_${pageSize}_${debouncedSearch}_${roleFilter}_${sortBy}_${sortOrder}`;
+      const cached = apiCache.get<any>("users", { page: currentPage, limit: pageSize, search: debouncedSearch, role: roleFilter });
+      
+      if (cached && !isFetching) {
+        setUsers(cached.data || []);
+        setTotalItems(cached.meta?.total || cached.total || 0);
+        setTotalPages(cached.meta?.last_page || Math.ceil((cached.total || 0) / pageSize) || 1);
+        setIsLoading(false);
+        setIsFetching(false);
+        return;
       }
+
+      const response = await userApi.getAll({
+        page: currentPage,
+        limit: pageSize,
+        ...(debouncedSearch && { q: debouncedSearch }),
+        ...(roleFilter && { role: roleFilter }),
+      });
+
+      const responseData = response?.data || response;
+      const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
+      const meta = responseData?.meta || response?.meta || {};
+
+      setUsers(userList);
+      setTotalItems(meta.total || userList.length);
+      setTotalPages(meta.last_page || Math.ceil((meta.total || userList.length) / pageSize) || 1);
+
+      // Cache the response
+      apiCache.set("users", responseData, { page: currentPage, limit: pageSize, search: debouncedSearch, role: roleFilter }, 30000);
+    } catch (err: any) {
+      if (err.name !== "AbortError") {
+        setError(err.message || "Failed to fetch users");
+        console.error("[Users] Fetch error:", err);
+      }
+    } finally {
+      setIsLoading(false);
+      setIsFetching(false);
     }
+  }, [currentPage, pageSize, debouncedSearch, activeTab, sortBy, sortOrder]);
+
+  // Fetch stats (lightweight endpoint)
+  const fetchStats = useCallback(async () => {
+    try {
+      const cachedStats = apiCache.get<UserStats>("userStats", {});
+      if (cachedStats) {
+        setStats(cachedStats);
+        return;
+      }
+
+      // Fetch a single page with large limit to get totals
+      const response = await userApi.getAll({ page: 1, limit: 1 });
+      const meta = response?.meta || response?.data?.meta || {};
+      
+      const newStats: UserStats = {
+        total: meta.total || 0,
+        byRole: meta.roles || {},
+        premium: meta.premium_count || 0,
+      };
+      
+      setStats(newStats);
+      apiCache.set("userStats", newStats, {}, 60000);
+    } catch (err) {
+      console.error("[Users] Stats fetch error:", err);
+    }
+  }, []);
+
+  // Fetch plans once
+  useEffect(() => {
+    const loadPlans = async () => {
+      try {
+        const cached = apiCache.get<Plan[]>("plans", {});
+        if (cached) {
+          setPlans(cached);
+          return;
+        }
+
+        const response = await planApi.getAdminAll() as any;
+        const planList = response?.plans || (Array.isArray(response) ? response : []);
+        setPlans(planList);
+        apiCache.set("plans", planList, {}, 300000); // Cache for 5 minutes
+      } catch (err) {
+        console.error("[Users] Plans fetch error:", err);
+      }
+    };
     loadPlans();
   }, []);
 
-  // Sync context users with local state for pagination
+  // Fetch users when dependencies change
   useEffect(() => {
-    // Apply role and search filters to the centralized data
-    let filteredUsers = [...users];
-    
-    if (activeTab !== "all") {
-      if (activeTab === "premium") {
-        filteredUsers = filteredUsers.filter(user => user.is_premium);
-      } else {
-        filteredUsers = filteredUsers.filter(user => getRobustRoleSlug(user) === activeTab);
+    fetchUsers();
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
       }
-    }
-    
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filteredUsers = filteredUsers.filter(
-        (user) =>
-          user.name.toLowerCase().includes(query) ||
-          user.email.toLowerCase().includes(query)
-      );
-    }
-    
-    // Calculate pagination
-    const total = filteredUsers.length;
-    const totalPages = Math.ceil(total / pagination.limit) || 1;
-    const start = (pagination.page - 1) * pagination.limit;
-    const end = start + pagination.limit;
-    const paginatedUsers = filteredUsers.slice(start, end);
-    
-    setAllUsers(paginatedUsers);
-    setPagination(prev => ({
-      ...prev,
-      total,
-      totalPages,
-    }));
-  }, [users, activeTab, searchQuery, pagination.page, pagination.limit]);
+    };
+  }, [fetchUsers]);
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    setPagination(prev => ({ ...prev, page: 1 })); // Reset to first page on search
-  };
+  // Fetch stats on mount
+  useEffect(() => {
+    fetchStats();
+  }, [fetchStats]);
 
-  const handleViewAll = () => {
-    setPagination(prev => ({ ...prev, limit: 1000 })); // Load all users
-    refetch();
-  };
+  // Handle tab change
+  const handleTabChange = useCallback((tab: UserTab) => {
+    setActiveTab(tab);
+    setCurrentPage(1);
+    // Clear cache when filter changes
+    apiCache.invalidatePattern("users");
+  }, []);
 
+  // Handler functions
   const handleDeleteUser = async (user: User) => {
     if (!confirm(`Are you sure you want to delete ${user.name}?`)) return;
     
     try {
       await userApi.delete(user.id);
       toast.success("User deleted successfully");
-      // Force refresh data in cache
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-      queryClient.invalidateQueries({ queryKey: ["admin"] });
-      await refetch();
-      // Reset to first page to see changes
-      setPagination(prev => ({ ...prev, page: 1 }));
+      // Clear cache and refresh
+      apiCache.invalidatePattern("users");
+      apiCache.invalidate("userStats", {});
+      await fetchUsers();
+      await fetchStats();
     } catch (err) {
       toast.error("Failed to delete user");
     }
   };
 
-  const handleToggleUserStatus = async (user: User) => {
+  const handleToggleUserStatus = async (userId: string | number, newStatus: boolean) => {
     try {
-      if (user.is_active) {
-        await userApi.deactivate(user.id);
-        toast.success("User deactivated successfully");
-      } else {
-        await userApi.activate(user.id);
+      if (newStatus) {
+        await userApi.activate(String(userId));
         toast.success("User activated successfully");
+      } else {
+        await userApi.deactivate(String(userId));
+        toast.success("User deactivated successfully");
       }
-      // Force refresh data in cache
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-      queryClient.invalidateQueries({ queryKey: ["admin"] });
-      await refetch();
+      // Clear cache and refresh
+      apiCache.invalidatePattern("users");
+      apiCache.invalidate("userStats", {});
+      await fetchUsers();
+      await fetchStats();
     } catch (err) {
-      toast.error(`Failed to ${user.is_active ? "deactivate" : "activate"} user`);
+      toast.error(`Failed to ${newStatus ? "activate" : "deactivate"} user`);
     }
   };
 
@@ -227,12 +385,12 @@ export default function AdminUsersPage() {
         role: "encoder",
         must_change_password: true,
       });
-      // Force refresh data in cache
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-      queryClient.invalidateQueries({ queryKey: ["admin"] });
-      await refetch();
-      // Reset to first page to see the new user
-      setPagination(prev => ({ ...prev, page: 1 }));
+      // Clear cache and refresh
+      apiCache.invalidatePattern("users");
+      apiCache.invalidate("userStats", {});
+      setCurrentPage(1);
+      await fetchUsers();
+      await fetchStats();
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
     } finally {
@@ -240,87 +398,20 @@ export default function AdminUsersPage() {
     }
   };
 
-  const columns: Column<User>[] = [
-    {
-      key: "name",
-      header: "Name",
-      render: (user) => (
-        <div className="flex items-center gap-2 font-medium text-slate-900">
-          {safeRender(user.name)}
-          {user.is_premium && (
-            <div className="flex items-center justify-center h-4 w-4 bg-amber-100 rounded-full" title="Premium User">
-              <Plus className="h-3 w-3 text-amber-600 rotate-45" />
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "email",
-      header: "Email",
-      render: (user) => <div className="text-slate-600">{safeRender(user.email)}</div>,
-    },
-    {
-      key: "role",
-      header: "Role",
-      render: (user) => (
-        <Badge variant="outline" className="capitalize">
-          {safeRender(user.role || user.user_type || user.type || 'unknown')}
-        </Badge>
-      ),
-    },
-    {
-      key: "is_active",
-      header: "Status",
-      render: (user) => (
-        <Badge variant={user.is_active ? "default" : "secondary"}>
-          {user.is_active ? "Active" : "Inactive"}
-        </Badge>
-      ),
-    },
-    {
-      key: "subscription_plan",
-      header: "Premium",
-      render: (user) => {
-        if (!user.is_premium) return <div className="text-slate-400">-</div>;
-        const plan = plans.find(p => p.id === user.subscription_plan_id);
-        return (
-          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">
-            {safeRender(plan?.name || "Premium")}
-          </Badge>
-        );
-      },
-    },
-    {
-      key: "created_at",
-      header: "Joined",
-      render: (user) => (
-        <div className="text-slate-600">
-          {user.created_at ? new Date(user.created_at).toLocaleDateString() : "-"}
-        </div>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      render: (user) => (
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleToggleUserStatus(user)}
-            title={user.is_active ? "Deactivate user" : "Activate user"}
-          >
-            {user.is_active ? (
-              <PowerOff className="h-4 w-4 text-orange-500" />
-            ) : (
-              <Power className="h-4 w-4 text-green-500" />
-            )}
-          </Button>
-        </div>
-      ),
-    },
-  ];
+  const handleRefresh = useCallback(async () => {
+    apiCache.invalidatePattern("users");
+    apiCache.invalidate("userStats", {});
+    await fetchUsers();
+    await fetchStats();
+  }, [fetchUsers, fetchStats]);
+
+  // Memoized stats cards data
+  const statsCards = useMemo(() => [
+    { label: "Total Users", value: stats.total, color: "bg-blue-500", icon: Users },
+    { label: "Students", value: stats.byRole?.student || 0, color: "bg-green-500", icon: GraduationCap },
+    { label: "Teachers", value: stats.byRole?.teacher || 0, color: "bg-purple-500", icon: Shield },
+    { label: "Premium", value: stats.premium, color: "bg-amber-500", icon: Users },
+  ], [stats]);
 
   const roleConfig = {
     all: {
@@ -361,49 +452,38 @@ export default function AdminUsersPage() {
     },
   };
 
-  const paginatedData = allUsers;
-  const total = pagination.total;
-  const totalPages = pagination.totalPages;
+  // Chart data
+  const rolePieData = useMemo(() => [
+    { name: 'Students', value: stats.byRole?.student || 0, color: '#10B981' },
+    { name: 'Teachers', value: stats.byRole?.teacher || 0, color: '#8B5CF6' },
+    { name: 'Encoders', value: stats.byRole?.encoder || 0, color: '#3B82F6' },
+    { name: 'Admins', value: stats.byRole?.admin || 0, color: '#EF4444' },
+  ].filter(d => d.value > 0), [stats.byRole]);
 
-  // Use centralized stats from context for accurate KPI counts (consistent with dashboard)
-  const userStats = stats;
+  const statusBarData = useMemo(() => [
+    { name: 'Active', value: totalItems - (stats.byRole?.inactive || 0), fill: '#10B981' },
+    { name: 'Inactive', value: stats.byRole?.inactive || 0, fill: '#94A3B8' },
+  ], [totalItems, stats.byRole]);
 
-  // Chart data - use byRole from context
-  const rolePieData = [
-    { name: 'Students', value: byRole.student, color: '#10B981' },
-    { name: 'Teachers', value: byRole.teacher, color: '#8B5CF6' },
-    { name: 'Encoders', value: byRole.encoder, color: '#3B82F6' },
-    { name: 'Admins', value: byRole.admin, color: '#EF4444' },
-  ].filter(d => d.value > 0);
-
-  const statusBarData = [
-    { name: 'Active', value: stats.active, fill: '#10B981' },
-    { name: 'Inactive', value: stats.inactive, fill: '#94A3B8' },
-  ];
-
-  // Show loading state - check loading.isLoading first
-  if (loading.isLoading) {
+  // Loading state
+  if (isLoading && users.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-slate-500">Loading users...</p>
+      <div className="space-y-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Card key={i} className="h-24">
+              <CardContent className="p-4">
+                <Skeleton className="h-8 w-20 mb-2" />
+                <Skeleton className="h-4 w-16" />
+              </CardContent>
+            </Card>
+          ))}
         </div>
-      </div>
-    );
-  }
-
-  // Show error state
-  if (error.hasError) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
-        <div className="text-center">
-          <p className="text-red-500 mb-2">{error.message || "Failed to load users"}</p>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            <Loader2 className="h-4 w-4 mr-2" />
-            Retry
-          </Button>
-        </div>
+        <Card>
+          <CardContent className="p-6">
+            <TableSkeleton rows={10} />
+          </CardContent>
+        </Card>
       </div>
     );
   }
@@ -412,52 +492,19 @@ export default function AdminUsersPage() {
     <>
       {/* User Statistics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-green-100 text-xs font-medium">Total Users</p>
-                <p className="text-2xl font-bold">{safeRender(userStats.total)}</p>
+        {statsCards.map((stat, i) => (
+          <Card key={i} className={`${stat.color} text-white border-0`}>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-white/80 text-xs font-medium">{stat.label}</p>
+                  <p className="text-2xl font-bold">{stat.value.toLocaleString()}</p>
+                </div>
+                <stat.icon className="h-8 w-8 text-white/60" />
               </div>
-              <Users className="h-8 w-8 text-green-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-blue-100 text-xs font-medium">Students</p>
-                <p className="text-2xl font-bold">{safeRender(byRole.student)}</p>
-              </div>
-              <GraduationCap className="h-8 w-8 text-blue-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-amber-500 to-amber-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-amber-100 text-xs font-medium">Premium</p>
-                <p className="text-2xl font-bold">{safeRender(userStats.premium)}</p>
-              </div>
-              <Shield className="h-8 w-8 text-amber-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-xs font-medium">Active</p>
-                <p className="text-2xl font-bold">{safeRender(userStats.active)}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-purple-200">{Math.round((userStats.active / userStats.total) * 100) || 0}%</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ))}
       </div>
 
       {/* Charts Section */}
@@ -629,84 +676,128 @@ export default function AdminUsersPage() {
         </Dialog>
       </div>
 
-      {/* Search */}
-      <div className="mb-6 flex items-center gap-4">
-        <Input
-          placeholder="Search users by name or email..."
-          value={searchQuery}
-          onChange={(e) => handleSearch(e.target.value)}
-          className="max-w-md"
-        />
-        {pagination.total > pagination.limit && (
+      {/* Search and Controls */}
+      <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+        <div className="relative flex-1 max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search users by name or email..."
+            value={searchQuery}
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="pl-10"
+          />
+        </div>
+        <div className="flex items-center gap-2">
           <Button
             variant="outline"
-            onClick={handleViewAll}
-            className="text-sm"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={isFetching}
           >
-            View All {pagination.total} Users
+            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+            Refresh
           </Button>
-        )}
+          <PageSizeSelector value={pageSize} onChange={setPageSize} />
+        </div>
       </div>
 
       {/* Role Tabs */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => {
-          setActiveTab(value as UserTab);
-          setPagination(prev => ({ ...prev, page: 1, limit: 10 })); // Reset to first page and 10 limit on tab change
-        }}
-      >
+      <Tabs value={activeTab} onValueChange={(value) => handleTabChange(value as UserTab)}>
         <TabsList className="grid w-full grid-cols-6">
           <TabsTrigger value="all" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
-            All Users ({stats.total || 0})
+            All ({stats.total.toLocaleString()})
           </TabsTrigger>
           <TabsTrigger value="admin" className="flex items-center gap-2">
             <Shield className="h-4 w-4" />
-            Admins ({byRole.admin || 0})
+            Admins ({(stats.byRole?.admin || 0).toLocaleString()})
           </TabsTrigger>
           <TabsTrigger value="teacher" className="flex items-center gap-2">
             <GraduationCap className="h-4 w-4" />
-            Teachers ({byRole.teacher || 0})
+            Teachers ({(stats.byRole?.teacher || 0).toLocaleString()})
           </TabsTrigger>
           <TabsTrigger value="encoder" className="flex items-center gap-2">
             <Edit3 className="h-4 w-4" />
-            Encoders ({byRole.encoder || 0})
+            Encoders ({(stats.byRole?.encoder || 0).toLocaleString()})
           </TabsTrigger>
           <TabsTrigger value="student" className="flex items-center gap-2">
             <GraduationCap className="h-4 w-4" />
-            Students ({byRole.student || 0})
+            Students ({(stats.byRole?.student || 0).toLocaleString()})
           </TabsTrigger>
           <TabsTrigger value="premium" className="flex items-center gap-2">
-            <Plus className="h-4 w-4 text-amber-500 rotate-45" />
-            Premium ({stats.premium || 0})
+            <Users className="h-4 w-4" />
+            Premium ({stats.premium.toLocaleString()})
           </TabsTrigger>
         </TabsList>
 
-        {(Object.keys(roleConfig) as UserTab[]).map((tab) => (
-          <TabsContent key={tab} value={tab} className="mt-6">
-            <AdminDataTable
-              title={roleConfig[tab].label}
-              description={roleConfig[tab].description}
-              columns={columns}
-              data={tab === activeTab ? allUsers : []}
-              loading={loading.isLoading}
-              error={error.hasError ? error.message : undefined}
-              pagination={{
-                ...pagination,
-                total,
-                totalPages,
-              }}
-              onPageChange={(page) => setPagination({ ...pagination, page })}
-              onSearch={handleSearch}
-              searchPlaceholder={`Search ${roleConfig[tab].label.toLowerCase()}...`}
-              onAdd={undefined}
-              addLabel=""
-              onDelete={handleDeleteUser}
-              emptyMessage={`No ${roleConfig[tab].label.toLowerCase()} found`}
-            />
-          </TabsContent>
-        ))}
+        <TabsContent value={activeTab} className="mt-6 space-y-4">
+          <Card className="border-0 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between">
+              <div>
+                <CardTitle className="text-lg">{roleConfig[activeTab].label}</CardTitle>
+                <CardDescription>{roleConfig[activeTab].description}</CardDescription>
+              </div>
+              <Button onClick={() => setIsCreateDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Create User
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0">
+              {error && (
+                <div className="p-4 text-center">
+                  <p className="text-red-500 mb-2">{error}</p>
+                  <Button variant="outline" size="sm" onClick={handleRefresh}>
+                    Retry
+                  </Button>
+                </div>
+              )}
+              
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">User</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Role</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Plan</th>
+                      <th className="px-4 py-3 text-left text-sm font-semibold text-slate-700">Status</th>
+                      <th className="px-4 py-3 text-right text-sm font-semibold text-slate-700">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {isLoading ? (
+                      <TableSkeleton rows={pageSize} />
+                    ) : users.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-slate-500">
+                          No users found
+                        </td>
+                      </tr>
+                    ) : (
+                      users.map((user) => (
+                        <UserRow 
+                          key={user.id} 
+                          user={user} 
+                          onToggleStatus={handleToggleUserStatus}
+                        />
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              <div className="p-4 border-t border-slate-100">
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                  totalItems={totalItems}
+                  pageSize={pageSize}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
       </Tabs>
     </>
   );
