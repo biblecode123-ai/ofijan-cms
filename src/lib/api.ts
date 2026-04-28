@@ -952,12 +952,22 @@ export interface Department {
 export const collegeApi = {
   getAll: () => fetchApi<College[]>("/colleges"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
+  create: (data: Partial<College>) =>
+    fetchApi<College>("/colleges", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<College>) =>
+    fetchApi<College>(`/colleges/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/colleges/${id}`, { method: "DELETE" }),
 };
 
 export const departmentApi = {
   getAll: () => fetchApi<Department[]>("/departments"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
+  create: (data: Partial<Department>) =>
+    fetchApi<Department>("/departments", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Department>) =>
+    fetchApi<Department>(`/departments/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
 };
 
 export const milestoneApi = {
