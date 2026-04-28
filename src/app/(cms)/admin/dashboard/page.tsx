@@ -475,7 +475,7 @@ function AdminDashboard() {
     return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map(m => ({ month: m, revenue: 0 }));
   }, [revenueData]);
 
-  const totalEncoders = allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
+  const totalEncoders = analyticsUsers?.total_encoders ?? allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
 
   const userDistributionData = useMemo(() => {
     const data = [
@@ -523,6 +523,15 @@ function AdminDashboard() {
   }, [allUsers, userSearchQuery, userRoleFilter, userSortBy, userSortOrder]);
 
   const calculateUserGrowthData = () => {
+    // Use analytics API data if available
+    if (analyticsUsers?.growth?.length > 0) {
+      return analyticsUsers.growth.map((g: any) => ({ 
+        month: g.month || g.label || '', 
+        students: g.count ?? g.users ?? 0,
+        engagement: 0 
+      }));
+    }
+    
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const now = new Date();
     const result: { month: string; students: number; engagement: number }[] = [];
@@ -675,7 +684,7 @@ function AdminDashboard() {
           <CardContent className="h-80 min-h-[320px]">
             {(() => {
               const growthData = calculateUserGrowthData();
-              const hasData = growthData.some(d => d.students > 0);
+              const hasData = growthData.some((d: {students: number}) => d.students > 0);
               
               return (
                 <ResponsiveContainer width="100%" height="100%">
