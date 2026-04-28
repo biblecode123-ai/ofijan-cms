@@ -3,12 +3,12 @@
 import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
 import "katex/dist/katex.min.css";
-import "react-quill/dist/quill.snow.css";
+import "react-quill-new/dist/quill.snow.css";
 
 // Dynamically import ReactQuill to avoid SSR issues
 const ReactQuill = dynamic(
   async () => {
-    const { default: RQ } = await import("react-quill");
+    const { default: RQ } = await import("react-quill-new");
     return RQ;
   },
   {
