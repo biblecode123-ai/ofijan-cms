@@ -24,7 +24,7 @@ export interface AdItem {
   updated_at?: string;
 }
 
-let nextId = 6;
+let nextId = 7;
 
 export const adsData: AdItem[] = [
   {
@@ -108,6 +108,22 @@ export const adsData: AdItem[] = [
     media: [{ id: 5, ad_id: 5, url: "/images/ads/tutorial-video.mp4", media_type: "video", sort_order: 0 }],
     created_at: "2026-03-20T16:00:00Z",
     updated_at: "2026-03-20T16:00:00Z",
+  },
+  {
+    id: 6,
+    title: "Summer Learning Camp 2026",
+    description: "Join our intensive summer learning camp for exam preparation. Expert tutors and comprehensive study materials included.",
+    ad_type: "banner",
+    media_url: "/images/ads/summer-camp.jpg",
+    placement: "header",
+    start_date: "2026-04-01",
+    expiration_date: "2026-08-31",
+    is_active: true,
+    is_slideshow: false,
+    slideshow_timer: 5000,
+    media: [{ id: 6, ad_id: 6, url: "/images/ads/summer-camp.jpg", media_type: "image", sort_order: 0 }],
+    created_at: "2026-04-01T10:00:00Z",
+    updated_at: "2026-04-01T10:00:00Z",
   },
 ];
 
