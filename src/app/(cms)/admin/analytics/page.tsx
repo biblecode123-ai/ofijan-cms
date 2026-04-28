@@ -294,6 +294,12 @@ export default function AnalyticsPage() {
   const [analyticsTopics, setAnalyticsTopics] = useState<any>(null);
   const [analyticsUsers, setAnalyticsUsers] = useState<any>(null);
   const [analyticsRevenue, setAnalyticsRevenue] = useState<any>(null);
+  
+  // Raw data for fallback calculations
+  const [rawUsers, setRawUsers] = useState<any[]>([]);
+  const [rawQuestions, setRawQuestions] = useState<any[]>([]);
+  const [rawExams, setRawExams] = useState<any[]>([]);
+  const [rawCategories, setRawCategories] = useState<any[]>([]);
 
   const fetchAll = async () => {
     try {
@@ -324,9 +330,9 @@ export default function AnalyticsPage() {
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
-        userApi.getAll(),
+        userApi.getAllNoPagination(),
         questionApi.getAll(),
-        examApi.getAll(),
+        examApi.getAllNoPagination(),
         categoryApi.getAll(),
         examAttemptApi.getAll(),
         scholarshipApi.getAll(),
@@ -350,6 +356,12 @@ export default function AnalyticsPage() {
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
       const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
       const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
+      
+      // Store raw data for use in JSX
+      setRawUsers(users);
+      setRawQuestions(questions);
+      setRawExams(exams);
+      setRawCategories(categories);
       const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
       const attempts = Array.isArray(rawAttempts)
         ? rawAttempts
@@ -379,18 +391,42 @@ export default function AnalyticsPage() {
       const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
       const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
 
-      // Count paid/premium users
-      const paidUsers = newAnalyticsUsers?.paid_users ?? newAnalyticsUsers?.premium_users ?? users.filter((u: any) => u.is_premium === true).length;
+      // Helper to get valid count (treat 0 as invalid and use fallback)
+      const getValidCount = (analyticsVal: any, fallback: number) => {
+        const num = Number(analyticsVal);
+        return (num > 0) ? num : fallback;
+      };
 
-      // Build analytics
+      // Count paid/premium users - check multiple possible field names
+      const paidUsers = getValidCount(
+        newAnalyticsUsers?.paid_users ?? newAnalyticsUsers?.premium_users ?? newAnalyticsUsers?.total_premium_users,
+        users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
+      );
+
+      // Build analytics with proper fallback handling
       const analyticsData: AnalyticsData = {
         stats: {
-          totalUsers: (dashboard as any)?.total_users ?? newAnalyticsUsers?.total_users ?? newAnalyticsUsers?.count ?? users.length,
+          totalUsers: getValidCount(
+            (dashboard as any)?.total_users ?? newAnalyticsUsers?.total_users ?? newAnalyticsUsers?.count,
+            users.length
+          ),
           paidUsers,
-          totalQuestions: (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count ?? questions.length,
-          activeExams: (dashboard as any)?.total_exams ?? newAnalyticsExams?.total_exams ?? newAnalyticsExams?.count ?? exams.filter((e: any) => e.is_active !== false).length,
-          totalScholarships: (dashboard as any)?.total_scholarships ?? newAnalyticsDashboard?.total_scholarships ?? scholarships.length,
-          totalQuizzes: (dashboard as any)?.total_quizzes ?? newAnalyticsDashboard?.total_quizzes ?? quizzes.length,
+          totalQuestions: getValidCount(
+            (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count,
+            questions.length
+          ),
+          activeExams: getValidCount(
+            (dashboard as any)?.total_exams ?? newAnalyticsExams?.total_exams ?? newAnalyticsExams?.count ?? newAnalyticsExams?.active_exams,
+            exams.filter((e: any) => e.is_active !== false).length
+          ),
+          totalScholarships: getValidCount(
+            (dashboard as any)?.total_scholarships ?? newAnalyticsDashboard?.total_scholarships ?? newAnalyticsDashboard?.scholarships_count,
+            scholarships.length
+          ),
+          totalQuizzes: getValidCount(
+            (dashboard as any)?.total_quizzes ?? newAnalyticsDashboard?.total_quizzes,
+            quizzes.length
+          ),
           userGrowth,
           questionGrowth,
           examGrowth,
@@ -961,7 +997,7 @@ export default function AnalyticsPage() {
             )}
             
             {/* User Analytics */}
-            {analyticsUsers && (
+            {(analyticsUsers || rawUsers.length > 0) && (
               <Card className="shadow-sm border-slate-200/60">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-lg font-semibold text-slate-900">User Analytics</CardTitle>
@@ -969,14 +1005,33 @@ export default function AnalyticsPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
-                    {Object.entries(analyticsUsers).slice(0, 6).map(([key, value]: [string, any]) => (
-                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                        <span className="text-sm font-semibold text-slate-900">
-                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
-                        </span>
-                      </div>
-                    ))}
+                    {/* Use computed stats instead of raw API data */}
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Total Students</span>
+                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.totalUsers?.toLocaleString() || rawUsers.length.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Premium Users</span>
+                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.paidUsers?.toLocaleString() || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Free Users</span>
+                      <span className="text-sm font-semibold text-slate-900">
+                        {((data?.stats?.totalUsers || rawUsers.length) - (data?.stats?.paidUsers || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length)).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Premium %</span>
+                      <span className="text-sm font-semibold text-slate-900">
+                        {(data?.stats?.totalUsers || 0) > 0 ? Math.round(((data?.stats?.paidUsers || 0) / (data?.stats?.totalUsers || 1)) * 100) : rawUsers.length > 0 ? Math.round((rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length / rawUsers.length) * 100) : 0}%
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                      <span className="text-sm text-slate-600">User Growth</span>
+                      <span className={`text-sm font-semibold ${(data?.stats?.userGrowth || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        {(data?.stats?.userGrowth || 0) > 0 ? '+' : ''}{data?.stats?.userGrowth || 0}%
+                      </span>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

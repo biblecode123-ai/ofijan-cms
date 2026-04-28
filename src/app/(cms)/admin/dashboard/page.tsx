@@ -674,11 +674,19 @@ function AdminDashboard() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      {/* User Role KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
         <KPICard title="Total Students" value={totalStudents} icon={Users} gradient="bg-indigo-600" />
         <KPICard title="Total Teachers" value={totalTeachers} icon={BookOpen} gradient="bg-purple-600" />
-        <KPICard title="Exam Categories" value={totalCategories} icon={Tag} gradient="bg-amber-600" />
-        <KPICard title="Total Topics" value={totalTopics} icon={Layers} gradient="bg-cyan-600" />
+        <KPICard title="Total Encoders" value={totalEncoders} icon={Layers} gradient="bg-amber-600" />
+        <KPICard title="Total Admins" value={totalAdmins} icon={Shield} gradient="bg-red-600" />
+        <KPICard title="Total Users" value={totalUsersMetric} icon={Users} gradient="bg-slate-600" />
+      </div>
+
+      {/* Platform KPI Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <KPICard title="Exam Categories" value={totalCategories} icon={Tag} gradient="bg-cyan-600" />
+        <KPICard title="Total Topics" value={totalTopics} icon={Layers} gradient="bg-blue-600" />
         <KPICard title="Monthly Revenue" value={`${(revenueData?.monthly || 0).toLocaleString()} ETB`} icon={TrendingUp} gradient="bg-emerald-600" />
         <KPICard title="Total Revenue" value={`${(revenueData?.total || 0).toLocaleString()} ETB`} icon={Award} gradient="bg-green-600" />
         <KPICard 
