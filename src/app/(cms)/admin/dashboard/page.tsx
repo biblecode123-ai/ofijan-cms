@@ -35,6 +35,9 @@ import {
   Cell,
   AreaChart,
   Area,
+  PieChart,
+  Pie,
+  Legend,
 } from "@/lib/charts";
 import {
   adminApi,
@@ -896,169 +899,218 @@ export default function AnalyticsPage() {
             <span className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded-full">New APIs</span>
           </div>
           
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Analytics Dashboard Summary */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Dashboard Analytics Summary */}
             {analyticsDashboard && (
               <Card className="shadow-sm border-slate-200/60">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-lg font-semibold text-slate-900">Dashboard Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">Overview from new analytics API</p>
+                  <CardTitle className="text-lg font-semibold text-slate-900">Dashboard Overview</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Quick summary of platform content</p>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {Object.entries(analyticsDashboard).slice(0, 6).map(([key, value]: [string, any]) => (
-                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                        <span className="text-sm font-semibold text-slate-900">
+                  <div className="grid grid-cols-2 gap-4">
+                    {Object.entries(analyticsDashboard.overview || analyticsDashboard).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="p-4 rounded-xl bg-slate-50 border border-slate-100">
+                        <p className="text-xs text-slate-500 capitalize mb-1">{key.replace(/_/g, ' ')}</p>
+                        <p className="text-xl font-bold text-slate-900">
                           {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
-                        </span>
+                        </p>
                       </div>
                     ))}
                   </div>
                 </CardContent>
               </Card>
             )}
-            
-            {/* Exam Analytics */}
-            {analyticsExams && (
-              <Card className="shadow-sm border-slate-200/60">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-lg font-semibold text-slate-900">Exam Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">Performance metrics</p>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {Object.entries(analyticsExams).slice(0, 6).map(([key, value]: [string, any]) => (
-                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                        <span className="text-sm font-semibold text-slate-900">
-                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-            
-            {/* Question Analytics */}
-            {analyticsQuestions && (
-              <Card className="shadow-sm border-slate-200/60">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-lg font-semibold text-slate-900">Question Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">Question insights</p>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {Object.entries(analyticsQuestions).slice(0, 6).map(([key, value]: [string, any]) => (
-                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                        <span className="text-sm font-semibold text-slate-900">
-                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-            
-            {/* Topic Analytics */}
-            {analyticsTopics && (
-              <Card className="shadow-sm border-slate-200/60">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-lg font-semibold text-slate-900">Topic Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">Topic performance</p>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-3">
-                    {Array.isArray(analyticsTopics) ? (
-                      analyticsTopics.slice(0, 5).map((topic: any, idx: number) => (
-                        <div key={idx} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                          <span className="text-sm text-slate-600">{topic.name || topic.topic_name || `Topic ${idx + 1}`}</span>
-                          <span className="text-sm font-semibold text-slate-900">
-                            {topic.question_count ?? topic.questions_count ?? topic.count ?? '-'}
-                          </span>
-                        </div>
-                      ))
-                    ) : (
-                      Object.entries(analyticsTopics).slice(0, 6).map(([key, value]: [string, any]) => (
-                        <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                          <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                          <span className="text-sm font-semibold text-slate-900">
-                            {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-            
-            {/* User Analytics */}
+
+            {/* User Distribution - Pie Chart */}
             {(analyticsUsers || rawUsers.length > 0) && (
               <Card className="shadow-sm border-slate-200/60">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-lg font-semibold text-slate-900">User Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">User insights by role</p>
+                  <p className="text-sm text-slate-500 mt-1">User distribution by premium status</p>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {/* Use computed stats instead of raw API data */}
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                      <span className="text-sm text-slate-600">Total Students</span>
-                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.totalUsers?.toLocaleString() || rawUsers.length.toLocaleString()}</span>
+                  <div className="h-[240px] flex items-center justify-center">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={[
+                            { name: 'Premium', value: data?.stats?.paidUsers || 0, color: '#F59E0B' },
+                            { name: 'Free', value: (data?.stats?.totalUsers || 0) - (data?.stats?.paidUsers || 0), color: '#3B82F6' },
+                          ]}
+                          innerRadius={60}
+                          outerRadius={80}
+                          paddingAngle={5}
+                          dataKey="value"
+                        >
+                          <Cell fill="#F59E0B" />
+                          <Cell fill="#3B82F6" />
+                        </Pie>
+                        <Tooltip />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-2">
+                    <div className="text-center">
+                      <p className="text-xs text-slate-500">Premium %</p>
+                      <p className="text-lg font-semibold text-amber-600">
+                        {data?.stats?.totalUsers ? Math.round((data.stats.paidUsers / data.stats.totalUsers) * 100) : 0}%
+                      </p>
                     </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                      <span className="text-sm text-slate-600">Premium Users</span>
-                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.paidUsers?.toLocaleString() || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                      <span className="text-sm text-slate-600">Free Users</span>
-                      <span className="text-sm font-semibold text-slate-900">
-                        {((data?.stats?.totalUsers || rawUsers.length) - (data?.stats?.paidUsers || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length)).toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                      <span className="text-sm text-slate-600">Premium %</span>
-                      <span className="text-sm font-semibold text-slate-900">
-                        {(data?.stats?.totalUsers || 0) > 0 ? Math.round(((data?.stats?.paidUsers || 0) / (data?.stats?.totalUsers || 1)) * 100) : rawUsers.length > 0 ? Math.round((rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length / rawUsers.length) * 100) : 0}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                      <span className="text-sm text-slate-600">User Growth</span>
-                      <span className={`text-sm font-semibold ${(data?.stats?.userGrowth || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
-                        {(data?.stats?.userGrowth || 0) > 0 ? '+' : ''}{data?.stats?.userGrowth || 0}%
-                      </span>
+                    <div className="text-center">
+                      <p className="text-xs text-slate-500">User Growth</p>
+                      <p className={`text-lg font-semibold ${(data?.stats?.userGrowth ?? 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        {(data?.stats?.userGrowth ?? 0) > 0 ? '+' : ''}{data?.stats?.userGrowth ?? 0}%
+                      </p>
                     </div>
                   </div>
                 </CardContent>
               </Card>
             )}
-            
-            {/* Revenue Analytics */}
-            {analyticsRevenue && (
-              <Card className="shadow-sm border-slate-200/60">
+
+            {/* Exam Analytics - Categories */}
+            {analyticsExams && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-1">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-lg font-semibold text-slate-900">Revenue Analytics</CardTitle>
-                  <p className="text-sm text-slate-500 mt-1">Financial metrics</p>
+                  <CardTitle className="text-lg font-semibold text-slate-900">Category Popularity</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Attempts per category</p>
                 </CardHeader>
                 <CardContent>
-                  <div className="space-y-3">
-                    {Object.entries(analyticsRevenue).slice(0, 6).map(([key, value]: [string, any]) => (
-                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
-                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
-                        <span className="text-sm font-semibold text-slate-900">
-                          {typeof value === 'number' ? `$${value.toLocaleString()}` : typeof value === 'string' ? value : '-'}
-                        </span>
-                      </div>
-                    ))}
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={analyticsExams.categories?.slice(0, 8) || []}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="name" fontSize={11} tickFormatter={(v) => v.substring(0, 10)} />
+                        <YAxis fontSize={11} />
+                        <Tooltip />
+                        <Bar dataKey="total_attempts" fill="#6366F1" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
                   </div>
                 </CardContent>
               </Card>
             )}
-          </div>
+
+            {/* Revenue Analytics - Revenue per Plan */}
+            {analyticsRevenue && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-1">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Revenue per Plan</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Financial performance by subscription tier</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={analyticsRevenue.revenue_per_plan || []}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="plan_name" fontSize={11} />
+                        <YAxis fontSize={11} tickFormatter={(v) => `$${v}`} />
+                        <Tooltip formatter={(v) => [`$${v}`, 'Revenue']} />
+                        <Bar dataKey="total" fill="#10B981" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Topic Analytics - Weak vs Strong */}
+            {analyticsTopics && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-2">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Topic Performance</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Success rates for top performing topics</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={analyticsTopics.strong_topics?.slice(0, 10) || []}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="name" fontSize={11} />
+                        <YAxis fontSize={11} tickFormatter={(v) => `${v}%`} />
+                        <Tooltip />
+                        <Bar dataKey="success_rate" fill="#10B981" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Growth and Submissions Section */}
+            {analyticsDashboard?.growth && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-1">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">User Growth</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">New registrations (last 6 months)</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={analyticsDashboard.growth}>
+                        <defs>
+                          <linearGradient id="colorGrowth" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.1}/>
+                            <stop offset="95%" stopColor="#3B82F6" stopOpacity={0}/>
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="month" fontSize={11} />
+                        <YAxis fontSize={11} />
+                        <Tooltip />
+                        <Area type="monotone" dataKey="count" stroke="#3B82F6" fillOpacity={1} fill="url(#colorGrowth)" />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {analyticsDashboard?.submissions && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-1">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Monthly Submissions</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Question submissions (last 12 months)</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={analyticsDashboard.submissions}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="month" fontSize={11} />
+                        <YAxis fontSize={11} />
+                        <Tooltip />
+                        <Bar dataKey="count" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Question Analytics - Performance */}
+            {analyticsQuestions && (
+              <Card className="shadow-sm border-slate-200/60 lg:col-span-2">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Hardest Topics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Topics with highest failure rates</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="h-72">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={analyticsTopics?.weak_topics?.slice(0, 10) || []}>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                        <XAxis dataKey="name" fontSize={11} />
+                        <YAxis fontSize={11} tickFormatter={(v) => `${v}%`} />
+                        <Tooltip />
+                        <Bar dataKey="failure_rate" fill="#EF4444" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
         </div>
       )}
       </div>
