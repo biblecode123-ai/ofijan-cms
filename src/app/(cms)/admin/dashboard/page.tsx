@@ -1,251 +1,292 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState, useMemo } from "react";
+import { StatsCard } from "@/components/dashboard/stats-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { toast } from "sonner";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { 
-  BookOpen, 
-  FileText, 
-  Eye,
-  TrendingUp,
-  BarChart as BarChartIcon,
-  Plus,
-  Loader2,
-  Clock,
-  Target,
   Users,
-  Award,
-  Tag,
-  Layers,
-  TrendingDown,
-  CheckCircle,
-  Activity,
-  AlertCircle,
-  Search,
-  ChevronDown,
-  ChevronUp,
-  Shield,
-  GraduationCap,
-  Edit3,
-  WifiOff,
-  RefreshCw,
-  Presentation,
-  Crown,
-  Download,
   FileQuestion,
+  FileText,
+  GraduationCap,
+  BookOpen,
+  Clock,
+  CheckCircle,
+  XCircle,
+  Loader2,
+  TrendingUp,
+  TrendingDown,
+  ArrowRight,
+  BarChart3,
+  Activity,
+  RefreshCw,
+  Calendar,
+  Crown,
 } from "lucide-react";
 import {
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  Cell,
   AreaChart,
   Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  LineChart,
-  Line,
-  Legend,
 } from "@/lib/charts";
-import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi, templateApi, type Template, User, Exam } from "@/lib/api";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  adminApi,
+  userApi,
+  questionApi,
+  examApi,
+  scholarshipApi,
+  dailyQuizApi,
+  examAttemptApi,
+  userActivityLogApi,
+  categoryApi,
+} from "@/lib/api";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 import { safeRender } from "@/lib/utils/safe-render";
 
-// CRITICAL FIX: Error handling components
-import { DashboardErrorBoundary } from "@/components/error-boundary";
-import { DashboardSkeleton } from "@/components/dashboard-skeleton";
-import { BackendDownError, InlineBackendError } from "@/components/backend-down-error";
-import { checkAPIHealth, waitForAPI, fetchWithRetry } from "@/lib/api-health";
+// ─── Types ────────────────────────────────────────────────
+interface AnalyticsData {
+  stats: {
+    totalUsers: number;
+    paidUsers: number;
+    totalQuestions: number;
+    activeExams: number;
+    totalScholarships: number;
+    totalQuizzes: number;
+    userGrowth: number;
+    questionGrowth: number;
+    examGrowth: number;
+    scholarshipGrowth: number;
+  };
+  userGrowthData: { month: string; users: number }[];
+  examAttemptsData: { day: string; attempts: number }[];
+  questionDifficultyData: { difficulty: string; count: number; color: string }[];
+  examByCategoryData: { category: string; count: number; color: string }[];
+  questionsPerExamData: { exam: string; questions: number; color: string }[];
+  questionsPerCategoryData: { category: string; questions: number; color: string }[];
+  quizParticipationData: { scoreRange: string; count: number; color: string }[];
+  monthlySubmissionsData: { month: string; submissions: number }[];
+  recentActivity: {
+    id: number;
+    user: string;
+    action: string;
+    type: string;
+    time: string;
+    status: string;
+  }[];
+}
 
-// Helper to extract array from potentially paginated API response
-const extractArray = (data: any): any[] => {
-  if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (data?.data && Array.isArray(data.data)) return data.data;
-  if (data?.users && Array.isArray(data.users)) return data.users;
-  if (data?.topics && Array.isArray(data.topics)) return data.topics;
-  if (data?.questions && Array.isArray(data.questions)) return data.questions;
-  if (data?.exams && Array.isArray(data.exams)) return data.exams;
-  if (data?.categories && Array.isArray(data.categories)) return data.categories;
-  return [];
+// ─── Helpers ──────────────────────────────────────────────
+const MONTH_NAMES = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const CHART_COLORS = [
+  "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
+  "#EC4899", "#14B8A6", "#F97316", "#6366F1", "#84CC16", "#06B6D4",
+];
+
+const DIFFICULTY_COLORS: Record<string, string> = {
+  easy: "#22C55E",
+  medium: "#F59E0B",
+  hard: "#EF4444",
+  expert: "#8B5CF6",
 };
 
-// Types
-interface DashboardData {
-  total_users: number;
-  total_questions: number;
-  total_exams: number;
-  total_categories: number;
-  active_students: number;
-  pending_questions: number;
-  total_exam_attempts: number;
-  completed_attempts: number;
-}
-
-interface StatsData {
-  total_users: { count: number; percentage: number; vs_last_month: string };
-  total_questions: { count: number; percentage: number; vs_last_month: string };
-  active_exams: { count: number; percentage: number; vs_last_month: string };
-  scholarships: { count: number; percentage: number; vs_last_month: string };
-}
-
-interface ActivityLog {
-  id: number;
-  student_id?: number;
-  activity_type?: string;
-  description?: string;
-  user_name?: string;
-  user?: { name?: string };
-  created_at: string;
-}
-
-interface ChartData {
-  month: string;
-  students: number;
-  engagement: number;
-  newRegistrations: number;
-  activeUsers?: Set<number>;
-}
-
-// KPI Card Component
-interface KPICardProps {
-  title: string;
-  value: string | number;
-  change?: number;
-  subtitle?: string;
-  icon: React.ElementType;
-  gradient: string;
-  onClick?: () => void;
-}
-
-function KPICard({ title, value, change, subtitle, icon: Icon, gradient, onClick }: KPICardProps) {
-  const isPositive = change !== undefined && change > 0;
-
-  return (
-    <Card 
-      className={`relative overflow-hidden rounded-xl border-0 shadow-md hover:shadow-lg transition-all duration-300 bg-white cursor-pointer ${onClick ? 'hover:scale-[1.02]' : ''}`}
-      onClick={onClick}
-    >
-      <div className={`absolute inset-0 opacity-5 ${gradient}`} />
-      <CardContent className="p-6">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-slate-500 mb-1">{title}</p>
-            <p className="text-3xl font-bold text-slate-900">{safeRender(value)}</p>
-            {subtitle && (
-              <p className="text-xs text-slate-400 mt-1">{subtitle}</p>
-            )}
-            {change !== undefined && (
-              <div className={`flex items-center gap-1 mt-2 ${isPositive ? 'text-emerald-600' : 'text-red-500'}`}>
-                {isPositive ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
-                <span className="text-sm font-medium">{isPositive ? '+' : ''}{change}%</span>
-                <span className="text-xs text-slate-400">vs last month</span>
-              </div>
-            )}
-          </div>
-          <div className={`p-3 rounded-xl ${gradient}`}>
-            <Icon className="h-6 w-6 text-white" />
-          </div>
-        </div>
-      </CardContent>
-    </Card>
-  );
-}
-
-// Custom Activity Badge
-function ActivityBadge({ status }: { status: string }) {
-  switch (status) {
-    case "completed":
-    case "success":
-    case "approved":
-    case "exam_complete":
-    case "quiz_submit":
-      return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 rounded-full"><CheckCircle className="h-3 w-3 mr-1" />Completed</Badge>;
-    case "pending":
-    case "ongoing":
-    case "exam_start":
-    case "quiz_start":
-      return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 rounded-full"><Clock className="h-3 w-3 mr-1" />Started</Badge>;
-    case "login":
-    case "registration":
-      return <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 rounded-full"><CheckCircle className="h-3 w-3 mr-1" />Event</Badge>;
-    case "post_creation":
-    case "scholarship_creation":
-      return <Badge className="bg-indigo-100 text-indigo-700 hover:bg-indigo-100 rounded-full"><Activity className="h-3 w-3 mr-1" />Created</Badge>;
-    case "failed":
-    case "rejected":
-    case "abandoned":
-    case "exam_abandoned":
-      return <Badge className="bg-rose-100 text-rose-700 hover:bg-rose-100 rounded-full"><AlertCircle className="h-3 w-3 mr-1" />Failed</Badge>;
-    case "logout":
-      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 rounded-full"><Clock className="h-3 w-3 mr-1" />Logout</Badge>;
-    default:
-      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-100 rounded-full">{status.replace('_', ' ')}</Badge>;
-  }
-}
-
-// Format time ago
 function formatTimeAgo(dateString: string): string {
   if (!dateString) return "Unknown";
-  try {
-    const date = new Date(dateString);
-    if (isNaN(date.getTime())) return "Unknown";
-    const now = new Date();
-    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-    if (seconds < 0) return "Just now";
-
-    if (seconds < 60) return "Just now";
-    if (seconds < 3600) return `${Math.floor(seconds / 60)} mins ago`;
-    if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
-    if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
-    return date.toLocaleDateString();
-  } catch {
-    return "Unknown";
-  }
+  const date = new Date(dateString);
+  const now = new Date();
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (seconds < 60) return "Just now";
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
+  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
+  return date.toLocaleDateString();
 }
 
-function AdminDashboard() {
-  const router = useRouter();
+/** Group an array of records by month of a date field, returning last N months */
+function groupByMonth<T extends Record<string, any>>(
+  records: any[],
+  dateField: string,
+  valueLabel: string,
+  months: number = 6
+): T[] {
+  const now = new Date();
+  const result: Record<string, any>[] = [];
+
+  for (let i = months - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    result.push({ month: MONTH_NAMES[d.getMonth()], [valueLabel]: 0 });
+  }
+
+  records.forEach((r) => {
+    const d = new Date(r[dateField]);
+    if (isNaN(d.getTime())) return;
+    const monthDiff =
+      (now.getFullYear() - d.getFullYear()) * 12 +
+      (now.getMonth() - d.getMonth());
+    if (monthDiff >= 0 && monthDiff < months) {
+      const idx = months - 1 - monthDiff;
+      result[idx][valueLabel]++;
+    }
+  });
+
+  return result as T[];
+}
+
+/** Group exam attempts by day-of-week */
+function groupByDayOfWeek(
+  attempts: any[],
+  dateField: string
+): { day: string; attempts: number }[] {
+  const counts = [0, 0, 0, 0, 0, 0, 0]; // Mon–Sun
+  attempts.forEach((a) => {
+    const d = new Date(a[dateField]);
+    if (isNaN(d.getTime())) return;
+    // getDay() → 0=Sun, so map: Sun→6, Mon→0, …, Sat→5
+    const dayIdx = (d.getDay() + 6) % 7;
+    counts[dayIdx]++;
+  });
+  return DAY_NAMES.map((day, i) => ({ day, attempts: counts[i] }));
+}
+
+/** Compute questions count per exam */
+function computeQuestionsPerExam(
+  exams: any[]
+): { exam: string; questions: number; color: string }[] {
+  if (exams.length === 0) {
+    return [{ exam: "No Exams", questions: 0, color: "#64748B" }];
+  }
+  return exams
+    .map((e: any, i: number) => ({
+      exam: e.exam_title || e.title || `Exam ${e.id}`,
+      questions: e.exam_questions_count ?? e.exam_questions?.length ?? e.total_questions ?? 0,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    }))
+    .sort((a, b) => b.questions - a.questions)
+    .slice(0, 15); // Show more exams, up to 15
+}
+
+/** Compute questions count per exam category */
+function computeQuestionsPerCategory(
+  categories: any[]
+): { category: string; questions: number; color: string }[] {
+  if (categories.length === 0) {
+    return [{ category: "No Categories", questions: 0, color: "#64748B" }];
+  }
+  return categories
+    .map((c: any, i: number) => ({
+      category: c.name || c.category_name || "Unnamed",
+      questions: c.questions_count ?? 0,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    }))
+    .sort((a, b) => b.questions - a.questions)
+    .slice(0, 10);
+}
+
+/** Compute question difficulty distribution */
+function computeDifficulty(
+  questions: any[]
+): { difficulty: string; count: number; color: string }[] {
+  const counts: Record<string, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
+  questions.forEach((q: any) => {
+    const diff = (q.difficulty || "medium").toLowerCase();
+    if (diff in counts) counts[diff]++;
+  });
+  return Object.entries(counts).map(([d, c]) => ({
+    difficulty: d.charAt(0).toUpperCase() + d.slice(1),
+    count: c,
+    color: DIFFICULTY_COLORS[d] || "#64748B",
+  }));
+}
+
+/** Compute exams grouped by category — always show ALL categories from the API */
+function computeExamsByCategory(
+  exams: any[],
+  categories: any[]
+): { category: string; count: number; color: string }[] {
+  if (categories.length === 0) {
+    return [{ category: "No Data", count: 0, color: "#64748B" }];
+  }
+
+  // Build a lookup from category_id -> category name
+  const catMap = new Map<number, string>();
+  categories.forEach((c: any) => {
+    catMap.set(c.id, c.name || c.category_name || "Unnamed");
+  });
+
+  // Count exams per category
+  const examCounts: Record<string, number> = {};
+  exams.forEach((e: any) => {
+    const name = catMap.get(e.category_id) || "Uncategorized";
+    examCounts[name] = (examCounts[name] || 0) + 1;
+  });
+
+  // Return ALL categories, including those with 0 exams
+  return categories.map((c: any, i: number) => {
+    const name = c.name || c.category_name || "Unnamed";
+    return {
+      category: name,
+      count: examCounts[name] || 0,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    };
+  });
+}
+
+/** Compute Quiz Participation Histogram (grouped by score range or participants) */
+function computeQuizParticipation(
+  quizzes: any[]
+): { scoreRange: string; count: number; color: string }[] {
+  // If no quizzes, return empty
+  if (quizzes.length === 0) {
+    return [{ scoreRange: "No Quizzes", count: 0, color: "#64748B" }];
+  }
+
+  // Group quizzes by participation count ranges (histogram-style)
+  const bins = [
+    { max: 10, label: "1-10 participants", count: 0 },
+    { max: 50, label: "11-50 participants", count: 0 },
+    { max: 100, label: "51-100 participants", count: 0 },
+    { max: 500, label: "101-500 participants", count: 0 },
+    { max: Infinity, label: "500+ participants", count: 0 },
+  ];
+
+  quizzes.forEach((quiz: any) => {
+    const participants = quiz.participants_count ?? quiz.attempts_count ?? 0; // Use real count
+    for (const bin of bins) {
+      if (participants <= bin.max) {
+        bin.count++;
+        break;
+      }
+    }
+  });
+
+  return bins
+    .filter((b) => b.count > 0 || b.max <= 100) // Filter empty high bins if unused
+    .map((b, i) => ({
+      scoreRange: b.label,
+      count: b.count,
+      color: CHART_COLORS[i % CHART_COLORS.length],
+    }));
+}
+
+// ─── Page Component ───────────────────────────────────────
+export default function AnalyticsPage() {
   const [loading, setLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
-  const [statsData, setStatsData] = useState<StatsData | null>(null);
-  const [detailedAnalytics, setDetailedAnalytics] = useState<any>(null);
-  const [recentActivity, setRecentActivity] = useState<ActivityLog[]>([]);
-  const [users, setUsers] = useState<any[]>([]);
-  const [allUsers, setAllUsers] = useState<any[]>([]);
-  const [allExams, setAllExams] = useState<any[]>([]);
-  const [allCategories, setAllCategories] = useState<any[]>([]);
-  const [allQuestions, setAllQuestions] = useState<any[]>([]);
-  const [allTopics, setAllTopics] = useState<any[]>([]);
-  const [revenueData, setRevenueData] = useState<{ 
-    monthly: number; 
-    yearly: number; 
-    total: number; 
-    by_month: any[];
-    paid_premium_subscribers?: number;
-    active_paid_subscribers?: number;
-    total_premium_subscribers?: number;
-  } | null>(null);
-  const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
-  const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [data, setData] = useState<AnalyticsData | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  
   // New Admin Analytics Data
   const [analyticsDashboard, setAnalyticsDashboard] = useState<any>(null);
   const [analyticsExams, setAnalyticsExams] = useState<any>(null);
@@ -253,63 +294,52 @@ function AdminDashboard() {
   const [analyticsTopics, setAnalyticsTopics] = useState<any>(null);
   const [analyticsUsers, setAnalyticsUsers] = useState<any>(null);
   const [analyticsRevenue, setAnalyticsRevenue] = useState<any>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [authError, setAuthError] = useState<{status: number; message: string} | null>(null);
-  const [apiStatus, setApiStatus] = useState<'checking' | 'healthy' | 'unhealthy'>('checking');
-  const [showBackendError, setShowBackendError] = useState(false);
-  const [attemptPeriod, setAttemptPeriod] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('weekly');
-
-  const [topicSearchQuery, setTopicSearchQuery] = useState("");
-  const [topicPage, setTopicPage] = useState(1);
-  const [topicsPerPage, setTopicsPerPage] = useState(5);
   
-  const [userSearchQuery, setUserSearchQuery] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
-  const [userSortBy, setUserSortBy] = useState<"name" | "email" | "created_at">("created_at");
-  const [userSortOrder, setUserSortOrder] = useState<"asc" | "desc">("desc");
+  // Raw data for fallback calculations
+  const [rawUsers, setRawUsers] = useState<any[]>([]);
+  const [rawQuestions, setRawQuestions] = useState<any[]>([]);
+  const [rawExams, setRawExams] = useState<any[]>([]);
+  const [rawCategories, setRawCategories] = useState<any[]>([]);
 
-  const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
-  const [selectedTopic, setSelectedTopic] = useState<any>(null);
-  const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
-  const [isCreatingExam, setIsCreatingExam] = useState(false);
-  const [isTopicDetailOpen, setIsTopicDetailOpen] = useState(false);
-  const [topicDetailLoading, setTopicDetailLoading] = useState(false);
-  const [newExam, setNewExam] = useState({
-    exam_title: "",
-    description: "",
-    password: "",
-    total_time: 30,
-    category_id: 0,
-    exam_type: "practice" as "practice" | "test" | "gaming" | "study",
-  });
-
-  const fetchDashboardData = useCallback(async (isPoll = false) => {
+  const fetchAll = async () => {
     try {
-      if (!isPoll) setLoading(true);
-      else setIsRefreshing(true);
+      setLoading(true);
       setError(null);
 
-      // Fetch all data in parallel
-      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, quizStatsDataResponse, templatesData, revenueRes, premiumUsersRes, plansRes, topicsRes, questionsRes,
+      // ── Parallel fetch all data ──
+      const [
+        dashboardRes,
+        statsRes,
+        usersRes,
+        questionsRes,
+        examsRes,
+        categoriesRes,
+        attemptsRes,
+        scholarshipsRes,
+        quizzesRes,
+        activityRes,
+        detailedAnalyticsRes,
+        attemptsByDayRes,
         // New Admin Analytics APIs
-        analyticsDashboardRes, analyticsExamsRes, analyticsQuestionsRes, analyticsTopicsRes, analyticsUsersRes, analyticsRevenueRes
+        analyticsDashboardRes,
+        analyticsExamsRes,
+        analyticsQuestionsRes,
+        analyticsTopicsRes,
+        analyticsUsersRes,
+        analyticsRevenueRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
-        adminApi.getDetailedAnalytics(),
-        userActivityLogApi.getRecent(10),
         userApi.getAllNoPagination(),
+        questionApi.getAll(),
         examApi.getAllNoPagination(),
         categoryApi.getAll(),
-        adminApi.getQuizStats(),
-        templateApi.getAll(),
-        adminApi.getRevenue(),
-        adminApi.getPremiumUsers({ limit: 500 }),
-        planApi.getAdminAll(),
-        topicApi.getAll(),
-        questionApi.getAll(),
+        examAttemptApi.getAll(),
+        scholarshipApi.getAll(),
+        dailyQuizApi.getAll(),
+        userActivityLogApi.getRecent(10),
+        adminApi.getDetailedAnalytics(),
+        examAttemptApi.getByDayOfWeek(),
         // New Admin Analytics APIs
         adminApi.getAnalyticsDashboard().catch(() => null),
         adminApi.getAnalyticsExams().catch(() => null),
@@ -319,737 +349,719 @@ function AdminDashboard() {
         adminApi.getAnalyticsRevenue().catch(() => null),
       ]);
 
-      const handleSettled = (res: any) => res.status === 'fulfilled' ? res.value : null;
-
-      const dData = handleSettled(dashboard);
-      setDashboardData(dData?.data || dData);
+      // Safely extract results
+      const dashboard = dashboardRes.status === "fulfilled" ? dashboardRes.value : null;
+      const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
+      const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
+      const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
+      const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
+      const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
       
-      const sData = handleSettled(stats);
-      setStatsData(sData?.data || sData);
-      
-      const detData = handleSettled(detailed);
-      setDetailedAnalytics(detData?.data || detData);
-      
-      setRecentActivity(extractArray(handleSettled(activityData)));
-      
-      const uArr = extractArray(handleSettled(usersData));
-      setAllUsers(uArr);
-      setUsers(uArr);
-      
-      const eArr = extractArray(handleSettled(examsData));
-      setAllExams(eArr);
-      
-      const cArr = extractArray(handleSettled(categoriesData));
-      setAllCategories(cArr);
-      
-      const rData = handleSettled(revenueRes);
-      setRevenueData(rData?.data || rData);
-      
-      const pUsers = extractArray(handleSettled(premiumUsersRes));
-      setPremiumUsers(pUsers);
-      
-      const pPlans = extractArray(handleSettled(plansRes));
-      setSubscriptionPlans(pPlans);
-      
-      // Get topics and questions, calculate question counts per topic
-      const topicsArr = extractArray(handleSettled(topicsRes));
-      const questionsArr = extractArray(handleSettled(questionsRes));
-      
-      // Calculate question count per topic
-      const topicQuestionCounts: Record<number, number> = {};
-      for (const q of questionsArr) {
-        if (!q) continue;
-        const tId = q.topic_id || q.topic?.id;
-        if (tId) {
-          topicQuestionCounts[tId] = (topicQuestionCounts[tId] || 0) + 1;
-        }
-      }
-      
-      // Add question counts to topics - Prioritize backend provided counts
-      const topicsWithCounts = topicsArr.map((topic: any) => {
-        if (!topic) return null;
-        
-        // Get count from backend with_counts or direct property, fallback to client-side calc only if needed
-        const backendCount = topic.questions_count ?? topic.with_counts?.questions_count;
-        const clientCount = topicQuestionCounts[topic.id] || 0;
-        
-        return {
-          ...topic,
-          questions_count: backendCount !== undefined ? backendCount : clientCount
-        };
-      }).filter(Boolean);
-      
-      setAllTopics(topicsWithCounts);
-      setAllQuestions(questionsArr);
+      // Store raw data for use in JSX
+      setRawUsers(users);
+      setRawQuestions(questions);
+      setRawExams(exams);
+      setRawCategories(categories);
+      const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
+      const attempts = Array.isArray(rawAttempts)
+        ? rawAttempts
+        : Array.isArray((rawAttempts as any)?.data)
+          ? (rawAttempts as any).data
+          : [];
+      const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
+      const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
+      const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null) 
+        ? activityRes.status === "fulfilled" ? activityRes.value : [] 
+        : [];
+      const detailedAnalytics = detailedAnalyticsRes.status === "fulfilled" ? detailedAnalyticsRes.value : null;
+      const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
       
       // Extract new admin analytics data
-      setAnalyticsDashboard(handleSettled(analyticsDashboardRes));
-      setAnalyticsExams(handleSettled(analyticsExamsRes));
-      setAnalyticsQuestions(handleSettled(analyticsQuestionsRes));
-      setAnalyticsTopics(handleSettled(analyticsTopicsRes));
-      setAnalyticsUsers(handleSettled(analyticsUsersRes));
-      setAnalyticsRevenue(handleSettled(analyticsRevenueRes));
+      const newAnalyticsDashboard = analyticsDashboardRes.status === "fulfilled" ? analyticsDashboardRes.value : null;
+      const newAnalyticsExams = analyticsExamsRes.status === "fulfilled" ? analyticsExamsRes.value : null;
+      const newAnalyticsQuestions = analyticsQuestionsRes.status === "fulfilled" ? analyticsQuestionsRes.value : null;
+      const newAnalyticsTopics = analyticsTopicsRes.status === "fulfilled" ? analyticsTopicsRes.value : null;
+      const newAnalyticsUsers = analyticsUsersRes.status === "fulfilled" ? analyticsUsersRes.value : null;
+      const newAnalyticsRevenue = analyticsRevenueRes.status === "fulfilled" ? analyticsRevenueRes.value : null;
+
+      // Growth percentages from admin/stats
+      const sd = (statsData as any)?.data || statsData;
+      const userGrowth = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? 0;
+      const questionGrowth = sd?.total_questions?.percentage ?? sd?.total_questions?.vs_last_month ?? 0;
+      const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
+      const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
+
+      // Helper to get valid count (treat 0 as invalid and use fallback)
+      const getValidCount = (analyticsVal: any, fallback: number) => {
+        const num = Number(analyticsVal);
+        return (num > 0) ? num : fallback;
+      };
+
+      // Count paid/premium users - check multiple possible field names
+      const paidUsers = getValidCount(
+        newAnalyticsUsers?.paid_users ?? newAnalyticsUsers?.premium_users ?? newAnalyticsUsers?.total_premium_users,
+        users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
+      );
+
+      // Build analytics with proper fallback handling
+      const analyticsData: AnalyticsData = {
+        stats: {
+          totalUsers: getValidCount(
+            (dashboard as any)?.total_users ?? newAnalyticsUsers?.total_users ?? newAnalyticsUsers?.count,
+            users.length
+          ),
+          paidUsers,
+          totalQuestions: getValidCount(
+            (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count,
+            questions.length
+          ),
+          activeExams: getValidCount(
+            (dashboard as any)?.total_exams ?? newAnalyticsExams?.total_exams ?? newAnalyticsExams?.count ?? newAnalyticsExams?.active_exams,
+            exams.filter((e: any) => e.is_active !== false).length
+          ),
+          totalScholarships: getValidCount(
+            (dashboard as any)?.total_scholarships ?? newAnalyticsDashboard?.total_scholarships ?? newAnalyticsDashboard?.scholarships_count,
+            scholarships.length
+          ),
+          totalQuizzes: getValidCount(
+            (dashboard as any)?.total_quizzes ?? newAnalyticsDashboard?.total_quizzes,
+            quizzes.length
+          ),
+          userGrowth,
+          questionGrowth,
+          examGrowth,
+          scholarshipGrowth,
+        },
+        userGrowthData: newAnalyticsUsers?.growth?.length > 0
+          ? newAnalyticsUsers.growth.map((g: any) => ({ month: g.month || g.label || '', users: g.count ?? g.users ?? 0 }))
+          : groupByMonth(users, "created_at", "users", 6),
+        examAttemptsData: attemptsByDay
+          ? DAY_NAMES.map((day) => {
+              const match = attemptsByDay.find((d: any) => d.day === day);
+              return { day, attempts: match ? match.attempts : 0 };
+            })
+          : groupByDayOfWeek(attempts, "started_at"),
+        questionDifficultyData: computeDifficulty(questions),
+        examByCategoryData: newAnalyticsExams?.by_category?.length > 0
+          ? newAnalyticsExams.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', count: c.count ?? c.exams_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
+          : computeExamsByCategory(exams, categories),
+        questionsPerExamData: newAnalyticsExams?.exams?.length > 0 ? computeQuestionsPerExam(newAnalyticsExams.exams) : computeQuestionsPerExam(exams),
+        questionsPerCategoryData: newAnalyticsQuestions?.by_category?.length > 0 
+          ? newAnalyticsQuestions.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', questions: c.count ?? c.questions_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
+          : computeQuestionsPerCategory(categories),
+        quizParticipationData: computeQuizParticipation(quizzes),
+        monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
+        recentActivity: activityLogs.map((log: any, i: number) => ({
+          id: log.id || i,
+          user: log.user?.name || log.student?.name || log.user_name || log.name || "Unknown User",
+          action: log.description || log.activity_type || log.action || log.activity || "performed an action",
+          type: log.activity_type || log.type || "activity",
+          time: formatTimeAgo(log.created_at),
+          status: log.status || "pending",
+        })),
+      };
+
+      setData(analyticsData);
+      setLastUpdated(new Date());
+      
+      // Store new admin analytics data
+      setAnalyticsDashboard(newAnalyticsDashboard);
+      setAnalyticsExams(newAnalyticsExams);
+      setAnalyticsQuestions(newAnalyticsQuestions);
+      setAnalyticsTopics(newAnalyticsTopics);
+      setAnalyticsUsers(newAnalyticsUsers);
+      setAnalyticsRevenue(newAnalyticsRevenue);
       
       // Debug logging
-      console.log("[Admin Dashboard] Data sources:", {
-        dashboard: dData,
-        analyticsDashboard: handleSettled(analyticsDashboardRes),
-        analyticsUsers: handleSettled(analyticsUsersRes),
-        analyticsExams: handleSettled(analyticsExamsRes),
-        analyticsQuestions: handleSettled(analyticsQuestionsRes),
-        rawCounts: { users: uArr.length, exams: eArr.length, questions: questionsArr.length }
+      console.log("[Analytics] Data sources:", {
+        dashboard: { total_users: (dashboard as any)?.total_users, total_questions: (dashboard as any)?.total_questions, total_exams: (dashboard as any)?.total_exams },
+        newAnalyticsUsers: { total_users: newAnalyticsUsers?.total_users, count: newAnalyticsUsers?.count, growth: newAnalyticsUsers?.growth?.length },
+        newAnalyticsQuestions: { total_questions: newAnalyticsQuestions?.total_questions, count: newAnalyticsQuestions?.count, by_category: newAnalyticsQuestions?.by_category?.length },
+        newAnalyticsExams: { total_exams: newAnalyticsExams?.total_exams, count: newAnalyticsExams?.count, exams: newAnalyticsExams?.exams?.length, by_category: newAnalyticsExams?.by_category?.length },
+        rawCounts: { users: users.length, questions: questions.length, exams: exams.length }
       });
-
-      setLastUpdated(new Date());
-
     } catch (err: any) {
-      if (!isPoll) setError(err.message || "Failed to load dashboard data");
+      console.error("Analytics fetch error:", err);
+      setError(err?.message || "Failed to load analytics data.");
     } finally {
       setLoading(false);
-      setIsRefreshing(false);
     }
+  };
+
+  useEffect(() => {
+    fetchAll();
   }, []);
 
-  useEffect(() => {
-    const init = async () => {
-      const health = await checkAPIHealth("/api/health", 5000);
-      const isHealthy = health.healthy || health.status === 401 || health.status === 403 || health.status === 500;
-      if (!isHealthy && !health.status) {
-        setApiStatus('unhealthy');
-        setShowBackendError(true);
-        setLoading(false);
-        return;
-      }
-      setApiStatus('healthy');
-      await fetchDashboardData();
-    };
-    init();
-  }, [fetchDashboardData]);
-
-  useEffect(() => {
-    if (apiStatus !== 'healthy') return;
-    const pollInterval = setInterval(() => fetchDashboardData(true), 60000);
-    return () => clearInterval(pollInterval);
-  }, [apiStatus, fetchDashboardData]);
-
-  const getRoleSlug = (u: any) => {
-    if (!u) return "";
-    const r = u.role || u.user_type || u.type;
-    if (!r) return "";
-    if (typeof r === 'string') return r.toLowerCase();
-    return (r.slug || r.name || "").toLowerCase();
-  };
-
-  // Derived Values
-  const usersPerPlan = useMemo(() => {
-    const studentUsers = allUsers.filter(u => getRoleSlug(u) === 'student');
-    const premiumCount = premiumUsers.filter(Boolean).length;
-    const freeCount = studentUsers.length - premiumCount;
-    return {
-      Free: freeCount > 0 ? freeCount : 0,
-      Premium: premiumCount
-    };
-  }, [allUsers, premiumUsers]);
-
-  const getUsersCountForPlan = (plan: any) => {
-    if (plan.price === 0 || !plan.is_premium) {
-      return usersPerPlan.Free;
-    }
-    return usersPerPlan.Premium;
-  };
-  // Use API values directly (no fallback to client-side counts)
-  // Use API values with robust fallbacks to client-side data
-  const totalStudents = analyticsUsers?.total_students ?? analyticsUsers?.total_users ?? allUsers.filter(u => getRoleSlug(u) === 'student').length;
-  const totalTeachers = analyticsUsers?.total_teachers ?? allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
-  const totalAdmins = analyticsUsers?.total_admins ?? allUsers.filter(u => getRoleSlug(u) === 'admin').length;
-  const totalEncoders = analyticsUsers?.total_encoders ?? allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
-  const totalUsersMetric = analyticsUsers?.total_users ?? allUsers.length;
-  
-  const totalExams = analyticsExams?.total_exams ?? analyticsExams?.count ?? allExams.length;
-  const totalQuestions = analyticsQuestions?.total_questions ?? analyticsQuestions?.count ?? allQuestions.length;
-  const totalCategories = analyticsDashboard?.total_categories ?? allCategories.length;
-  const totalTopics = analyticsTopics?.total_topics ?? analyticsTopics?.count ?? allTopics.length;
-  const currentAttempts = analyticsDashboard?.total_exam_attempts ?? detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
-
-  const revenueChartData = useMemo(() => {
-    if (revenueData?.by_month && revenueData.by_month.length > 0) {
-      return revenueData.by_month.map((item: any) => ({
-        month: item.month,
-        revenue: item.revenue || 0,
-      }));
-    }
-    return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map(m => ({ month: m, revenue: 0 }));
-  }, [revenueData]);
-
-  const userDistributionData = useMemo(() => {
-    const data = [
-      { name: 'Students', value: totalStudents, color: '#4F46E5' },
-      { name: 'Teachers', value: totalTeachers, color: '#8B5CF6' },
-      { name: 'Encoders', value: totalEncoders, color: '#F59E0B' },
-      { name: 'Admins', value: totalAdmins, color: '#06B6D4' }
+  // ── Stats cards ──
+  const statsCards = useMemo(() => {
+    if (!data) return [];
+    return [
+      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
+      { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
+      { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-violet-500" },
+      { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText, iconColor: "bg-amber-500" },
+      { title: "Scholarships", value: (data.stats.totalScholarships || 0).toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap, iconColor: "bg-emerald-500" },
+      ...(data.stats.totalQuizzes > 0
+        ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen, iconColor: "bg-cyan-500" }]
+        : []),
     ];
-    // If all zeros (data not loaded), return placeholder so chart always renders
-    const total = data.reduce((sum, d) => sum + d.value, 0);
-    if (total === 0) return [{ name: 'No Users Yet', value: 1, color: '#E2E8F0' }];
-    return data.filter(d => d.value > 0);
-  }, [totalStudents, totalTeachers, totalEncoders, totalAdmins]);
+  }, [data]);
 
-  const filteredTopics = useMemo(() => {
-    let filtered = [...allTopics];
-    if (topicSearchQuery) {
-      filtered = filtered.filter(t => t && (t.topic_name || t.name || "").toLowerCase().includes(topicSearchQuery.toLowerCase()));
-    }
-    return filtered.sort((a, b) => (b?.questions_count || 0) - (a?.questions_count || 0));
-  }, [allTopics, topicSearchQuery]);
-
-  const paginatedTopics = filteredTopics.slice((topicPage - 1) * topicsPerPage, topicPage * topicsPerPage);
-  const totalTopicPages = Math.ceil(filteredTopics.length / topicsPerPage);
-
-  const filteredUsers = useMemo(() => {
-    let result = [...allUsers];
-    if (userSearchQuery) {
-      const q = userSearchQuery.toLowerCase();
-      result = result.filter(u => u && (u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)));
-    }
-    if (userRoleFilter !== "all") {
-      result = result.filter(u => getRoleSlug(u) === userRoleFilter);
-    }
-    result.sort((a, b) => {
-      let aV = a[userSortBy];
-      let bV = b[userSortBy];
-      if (userSortBy === "created_at") {
-        aV = new Date(aV).getTime();
-        bV = new Date(bV).getTime();
-      }
-      return userSortOrder === "asc" ? (aV > bV ? 1 : -1) : (aV < bV ? 1 : -1);
-    });
-    return result;
-  }, [allUsers, userSearchQuery, userRoleFilter, userSortBy, userSortOrder]);
-
-  const calculateUserGrowthData = () => {
-    // Use analytics API data if available
-    if (analyticsUsers?.growth?.length > 0) {
-      return analyticsUsers.growth.map((g: any) => ({ 
-        month: g.month || g.label || '', 
-        students: g.count ?? g.users ?? 0,
-        engagement: 0 
-      }));
-    }
-    
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const now = new Date();
-    const result: { month: string; students: number; engagement: number }[] = [];
-    
-    // Initialize last 6 months
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      result.push({ month: months[d.getMonth()], students: 0, engagement: 0 });
-    }
-    
-    if (allUsers && allUsers.length > 0) {
-      allUsers.forEach(u => {
-        if (!u || !u.created_at) return;
-        const role = getRoleSlug(u);
-        if (role !== 'student') return;
-        
-        const d = new Date(u.created_at);
-        const m = months[d.getMonth()];
-        const res = result.find(r => r.month === m);
-        if (res) res.students++;
-      });
-    }
-    
-    return result;
-  };
-
-  const handleCreateExam = async () => {
-    if (!selectedTopic || !newExam.exam_title || !newExam.category_id) {
-      toast.error("Please fill in all required fields");
-      return;
-    }
-
-    setIsCreatingExam(true);
-    try {
-      await questionApi.createExamFromTopic(selectedTopic.id || selectedTopic.topic_id, {
-        exam_title: newExam.exam_title,
-        category_id: Number(newExam.category_id),
-        exam_type: newExam.exam_type,
-        total_time: newExam.total_time,
-        use_all_questions: true,
-        is_active: true
-      });
-      
-      toast.success("Exam created successfully!");
-      setIsCreateExamDialogOpen(false);
-      setNewExam({
-        exam_title: "",
-        description: "",
-        password: "",
-        total_time: 30,
-        category_id: 0,
-        exam_type: "practice",
-      });
-      fetchDashboardData(true);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create exam");
-    } finally {
-      setIsCreatingExam(false);
+  // ── Status helpers ──
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "approved":
+        return <CheckCircle className="h-4 w-4 text-emerald-500" />;
+      case "rejected":
+        return <XCircle className="h-4 w-4 text-red-500" />;
+      default:
+        return <Clock className="h-4 w-4 text-amber-500" />;
     }
   };
 
-  const handleCreateExamFromTopic = async (topic: any) => {
-    setSelectedTopic(topic);
-    setIsCreatingExam(true);
-    try {
-      const res = await topicApi.getQuestions(topic.id || topic.topic_id);
-      setTopicQuestions(extractArray(res));
-      setIsCreateExamDialogOpen(true);
-    } catch {
-      toast.error("Failed to load topic questions");
-    } finally {
-      setIsCreatingExam(false);
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "approved":
+        return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Approved</Badge>;
+      case "rejected":
+        return <Badge className="bg-red-100 text-red-700 hover:bg-red-100">Rejected</Badge>;
+      default:
+        return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100">Pending</Badge>;
     }
   };
 
-  const handleViewTopicDetails = async (topic: any) => {
-    setSelectedTopic(topic);
-    setTopicDetailLoading(true);
-    setIsTopicDetailOpen(true);
-    try {
-      // Get questions for this topic from the already loaded questions
-      const topicId = topic.id || topic.topic_id;
-      const allQuestionsData = extractArray(allQuestions);
-      const filteredQuestions = allQuestionsData.filter((q: any) => 
-        q && ((q.topic_id === topicId) || (q.topic?.id === topicId))
-      );
-      setTopicQuestions(filteredQuestions);
-    } catch {
-      toast.error("Failed to load topic questions");
-    } finally {
-      setTopicDetailLoading(false);
-    }
+  const tooltipStyle = {
+    backgroundColor: "#fff",
+    border: "1px solid #E2E8F0",
+    borderRadius: "8px",
+    boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
   };
 
-  const getRoleBadge = (role: any) => {
-    const roleSlug = typeof role === 'string' ? role.toLowerCase() : role?.slug || role?.name?.toLowerCase() || "user";
-    const roleName = typeof role === 'string' ? role : role?.name || role?.slug || "User";
+  // ── Loading state ──
+  if (loading) {
+    return (
+      <div className="flex h-[400px] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p className="text-sm text-slate-500">Loading analytics data...</p>
+        </div>
+      </div>
+    );
+  }
 
-    const config: any = {
-      admin: { bg: "bg-red-100", text: "text-red-700", label: "Admin" },
-      teacher: { bg: "bg-purple-100", text: "text-purple-700", label: "Teacher" },
-      encoder: { bg: "bg-blue-100", text: "text-blue-700", label: "Encoder" },
-      student: { bg: "bg-green-100", text: "text-green-700", label: "Student" },
-    };
-    const c = config[roleSlug] || { bg: "bg-gray-100", text: "text-gray-700", label: roleName };
-    return <Badge className={`${c.bg} ${c.text} rounded-full`}>{c.label}</Badge>;
-  };
-
-  if (showBackendError) return <BackendDownError onRetry={() => window.location.reload()} />;
-  if (loading && !dashboardData) return <DashboardSkeleton />;
+  // ── Error state ──
+  if (error && !data) {
+    return (
+      <div className="flex h-[400px] items-center justify-center">
+        <div className="flex flex-col items-center gap-4 max-w-md text-center">
+          <div className="rounded-full bg-red-100 p-4">
+            <XCircle className="h-8 w-8 text-red-500" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900">Failed to Load Analytics</h3>
+            <p className="text-sm text-slate-500 mt-2">{error}</p>
+          </div>
+          <Button onClick={fetchAll}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <DashboardErrorBoundary onRetry={fetchDashboardData}>
-      <div className="space-y-8 pb-12 animate-in fade-in duration-500">
-      <div className="flex justify-between items-center">
+    <DashboardErrorBoundary onRetry={fetchAll}>
+      <div className="space-y-8">
+      {/* Page Header */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Admin Overview</h1>
-          <p className="text-slate-500 text-sm">Real-time metrics and platform analytics.</p>
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-6 w-6 text-primary" />
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Analytics</h1>
+          </div>
+          <p className="text-slate-500 mt-1">Platform performance and insights from real-time data.</p>
         </div>
-        {lastUpdated && (
-          <div className="text-xs text-slate-400 bg-slate-50 px-3 py-1.5 rounded-full border">
-            Last updated: {lastUpdated.toLocaleTimeString()}
-          </div>
-        )}
+        <div className="flex items-center gap-3 mt-4 sm:mt-0">
+          {lastUpdated && (
+            <span className="text-sm text-slate-500 flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" />
+              Updated: {lastUpdated.toLocaleTimeString()}
+            </span>
+          )}
+          <Button variant="outline" size="sm" onClick={fetchAll} disabled={loading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      {/* User Role KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-        <KPICard title="Total Students" value={totalStudents.toLocaleString()} icon={GraduationCap} gradient="bg-indigo-600" />
-        <KPICard title="Total Teachers" value={totalTeachers.toLocaleString()} icon={BookOpen} gradient="bg-purple-600" />
-        <KPICard title="Total Encoders" value={totalEncoders.toLocaleString()} icon={Edit3} gradient="bg-amber-600" />
-        <KPICard title="Total Admins" value={totalAdmins.toLocaleString()} icon={Shield} gradient="bg-red-600" />
-        <KPICard title="Total Users" value={totalUsersMetric.toLocaleString()} icon={Users} gradient="bg-slate-600" />
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+        {statsCards.map((stat, i) => (
+          <StatsCard
+            key={i}
+            title={stat.title}
+            value={stat.value}
+            change={stat.change}
+            icon={stat.icon}
+            iconColor={stat.iconColor}
+          />
+        ))}
       </div>
 
-      {/* Platform KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <KPICard title="Total Questions" value={totalQuestions.toLocaleString()} icon={FileQuestion} gradient="bg-violet-600" />
-        <KPICard title="Active Exams" value={totalExams.toLocaleString()} icon={FileText} gradient="bg-amber-600" />
-        <KPICard title="Exam Categories" value={totalCategories.toLocaleString()} icon={Tag} gradient="bg-cyan-600" />
-        <KPICard title="Total Topics" value={totalTopics.toLocaleString()} icon={Layers} gradient="bg-blue-600" />
-        <KPICard title="Monthly Revenue" value={`${(revenueData?.monthly || 0).toLocaleString()} ETB`} icon={TrendingUp} gradient="bg-emerald-600" />
-        <KPICard title="Total Revenue" value={`${(revenueData?.total || 0).toLocaleString()} ETB`} icon={Award} gradient="bg-green-600" />
-        <KPICard 
-          title="Premium Subscribers" 
-          value={revenueData?.paid_premium_subscribers || 0} 
-          subtitle={revenueData?.total_premium_subscribers && revenueData.total_premium_subscribers > (revenueData?.paid_premium_subscribers || 0) ? `(${revenueData.total_premium_subscribers} incl. free)` : undefined}
-          icon={Crown} 
-          gradient="bg-indigo-600" 
-        />
-        <KPICard title="Exam Attempts" value={currentAttempts} icon={Target} gradient="bg-blue-600" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Card className="lg:col-span-8 bg-white border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base font-bold">Student Acquisition</CardTitle>
-            <p className="text-xs text-slate-400">New student registrations per month (last 6 months)</p>
-          </CardHeader>
-          <CardContent className="h-80 min-h-[320px]">
-            {(() => {
-              const growthData = calculateUserGrowthData();
-              const hasData = growthData.some((d: {students: number}) => d.students > 0);
-              
-              return (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={growthData}>
-                    <defs>
-                      <linearGradient id="colorStudents" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#4F46E5" stopOpacity={0.3}/>
-                        <stop offset="95%" stopColor="#4F46E5" stopOpacity={0}/>
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                    <XAxis 
-                      dataKey="month" 
-                      stroke="#94a3b8" 
-                      fontSize={12} 
-                      tickLine={false} 
-                      axisLine={false}
-                      tick={{ dy: 10 }}
-                    />
-                    <YAxis 
-                      stroke="#94a3b8" 
-                      fontSize={12} 
-                      tickLine={false} 
-                      axisLine={false}
-                      tickFormatter={(value) => value.toLocaleString()}
-                    />
-                    <Tooltip 
-                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                    />
-                    <Area 
-                      type="monotone" 
-                      dataKey="students" 
-                      name="New Students"
-                      stroke="#4F46E5" 
-                      fillOpacity={1} 
-                      fill="url(#colorStudents)" 
-                      strokeWidth={3} 
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
-              );
-            })()}
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-4 bg-white border-0 shadow-sm">
-          <CardHeader>
-            <CardTitle className="text-base font-bold">User Distribution</CardTitle>
-            <p className="text-xs text-slate-400">
-              {totalStudents + totalTeachers + totalEncoders + totalAdmins > 0
-                ? `${totalStudents + totalTeachers + totalEncoders + totalAdmins} users total`
-                : 'Loading user data...'}
-            </p>
-          </CardHeader>
-          <CardContent className="h-80 min-h-[320px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie 
-                  data={userDistributionData} 
-                  cx="50%" 
-                  cy="50%" 
-                  innerRadius={70} 
-                  outerRadius={100} 
-                  paddingAngle={5} 
-                  dataKey="value"
-                  animationBegin={0}
-                  animationDuration={1500}
-                >
-                  {userDistributionData.map((entry, index) => <Cell key={index} fill={entry.color} />)}
-                </Pie>
-                <Tooltip 
-                  contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
-                />
-                <Legend 
-                  verticalAlign="bottom" 
-                  height={36}
-                  iconType="circle"
-                  formatter={(value) => <span className="text-xs font-medium text-slate-600">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="bg-white border-0 shadow-sm">
-        <CardHeader className="flex flex-row items-center justify-between border-b py-4">
-          <CardTitle className="text-lg font-bold">Topics Overview</CardTitle>
-          <div className="relative w-64">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <Input placeholder="Search topics..." value={topicSearchQuery} onChange={e => setTopicSearchQuery(e.target.value)} className="pl-9 h-9" />
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader className="bg-slate-50">
-              <TableRow>
-                <TableHead>Topic Name</TableHead>
-                <TableHead className="text-center">Questions</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {paginatedTopics.map(topic => (
-                <TableRow key={topic.id || topic.topic_id}>
-                  <TableCell className="font-medium">
-                    <button 
-                      onClick={() => handleViewTopicDetails(topic)}
-                      className="text-blue-600 hover:text-blue-800 hover:underline cursor-pointer text-left"
-                    >
-                      {safeRender(topic.topic_name || topic.name)}
-                    </button>
-                  </TableCell>
-                  <TableCell className="text-center font-bold text-blue-600">{topic.questions_count || 0}</TableCell>
-                  <TableCell className="text-right">
-                    <Button size="sm" variant="outline" onClick={() => handleCreateExamFromTopic(topic)} className="h-8 text-xs border-indigo-200 text-indigo-600 hover:bg-indigo-50">
-                      <Plus className="h-3 w-3 mr-1" /> Create Exam
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card className="bg-white border-0 shadow-sm">
-        <CardHeader className="flex flex-row items-center justify-between border-b py-4">
-          <CardTitle className="text-lg font-bold">Recent Users</CardTitle>
-          <div className="flex gap-2">
-            <Input placeholder="Search users..." value={userSearchQuery} onChange={e => setUserSearchQuery(e.target.value)} className="h-9 w-64" />
-            <Select value={userRoleFilter} onValueChange={setUserRoleFilter}>
-              <SelectTrigger className="w-32 h-9"><SelectValue placeholder="Role" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Roles</SelectItem>
-                <SelectItem value="student">Student</SelectItem>
-                <SelectItem value="teacher">Teacher</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardHeader>
-        <CardContent className="p-0">
-          <Table>
-            <TableHeader className="bg-slate-50">
-              <TableRow>
-                <TableHead>User</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Joined</TableHead>
-                <TableHead>Status</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filteredUsers.slice(0, 10).map(user => (
-                <TableRow key={user.id}>
-                  <TableCell>
-                    <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center font-bold text-slate-600">{user.name?.[0]}</div>
-                      <div>
-                        <p className="text-sm font-medium">{safeRender(user.name)}</p>
-                        <p className="text-xs text-slate-500">{safeRender(user.email)}</p>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>{getRoleBadge(user.role)}</TableCell>
-                  <TableCell className="text-sm text-slate-500">{user.created_at ? new Date(safeRender(user.created_at)).toLocaleDateString() : "-"}</TableCell>
-                  <TableCell><Badge variant={user.is_active ? "default" : "secondary"}>{user.is_active ? "Active" : "Inactive"}</Badge></TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      
-      {subscriptionPlans.length > 0 && (
-        <Card className="bg-white border-0 shadow-sm">
-          <CardHeader className="border-b py-4">
-            <CardTitle className="text-lg font-bold">Subscription Plans</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <Table>
-              <TableHeader className="bg-slate-50">
-                <TableRow>
-                  <TableHead>Plan</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-center">Duration</TableHead>
-                  <TableHead className="text-center">Subscribers</TableHead>
-                  <TableHead>Description</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {subscriptionPlans.map(plan => {
-                  const isPaidPlan = plan.price > 0;
-                  return (
-                    <TableRow key={plan.id}>
-                      <TableCell className="font-bold">{safeRender(plan.name)}</TableCell>
-                      <TableCell className="text-right font-bold text-[#594fb6]">{plan.price} ETB</TableCell>
-                      <TableCell className="text-center">{plan.duration_days} days</TableCell>
-                      <TableCell className="text-center">
-                        <div className="flex flex-col items-center">
-                          <span className={`font-bold ${isPaidPlan ? 'text-green-600' : 'text-slate-600'}`}>
-                            {isPaidPlan ? (revenueData?.active_paid_subscribers || revenueData?.paid_premium_subscribers || 0) : usersPerPlan.Free}
-                          </span>
-                          {isPaidPlan && (revenueData?.total_premium_subscribers || 0) > (revenueData?.paid_premium_subscribers || 0) && (
-                            <span className="text-[10px] text-slate-400">
-                              ({revenueData?.total_premium_subscribers} incl. free)
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs text-slate-500">{safeRender(plan.description)}</TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Create Exam Dialog */}
-      <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Create Exam from Topic</DialogTitle>
-            <DialogDescription>
-              Create a new exam using questions from <strong>{selectedTopic?.topic_name || selectedTopic?.name}</strong>.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Exam Title</label>
-              <Input 
-                placeholder="e.g. Midterm Practice Exam" 
-                value={newExam.exam_title}
-                onChange={e => setNewExam({...newExam, exam_title: e.target.value})}
-              />
+      {/* Row 1: User Growth + Questions per Exam */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* User Growth */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-semibold text-slate-900">User Growth</CardTitle>
+                <p className="text-sm text-slate-500 mt-1">New registrations per month (last 6 months)</p>
+              </div>
+              <div className="flex items-center gap-1 text-emerald-600 text-sm font-medium">
+                {data!.stats.userGrowth >= 0 ? (
+                  <TrendingUp className="h-4 w-4" />
+                ) : (
+                  <TrendingDown className="h-4 w-4" />
+                )}
+                {data!.stats.userGrowth > 0 ? "+" : ""}
+                {data!.stats.userGrowth}%
+              </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Category</label>
-                <Select 
-                  value={newExam.category_id.toString()} 
-                  onValueChange={v => setNewExam({...newExam, category_id: Number(v)})}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select Category" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {allCategories.map(cat => (
-                      <SelectItem key={cat.id} value={cat.id.toString()}>{cat.name}</SelectItem>
+          </CardHeader>
+          <CardContent>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={data!.userGrowthData}>
+                  <defs>
+                    <linearGradient id="colorUsersAnalytics" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Area
+                    type="monotone"
+                    dataKey="users"
+                    stroke="#3B82F6"
+                    strokeWidth={3}
+                    fillOpacity={1}
+                    fill="url(#colorUsersAnalytics)"
+                  />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Questions per Exam */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Questions per Exam</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Number of questions in each exam</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.questionsPerExamData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                  <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={180} tickFormatter={(value) => value.length > 25 ? value.substring(0, 25) + '...' : value} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="questions" radius={[0, 4, 4, 0]} barSize={20} fill="#8B5CF6">
+                    {data!.questionsPerExamData.map((entry, index) => (
+                      <Cell key={`eq-${index}`} fill={entry.color} />
                     ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Time (minutes)</label>
-                <Input 
-                  type="number" 
-                  value={newExam.total_time}
-                  onChange={e => setNewExam({...newExam, total_time: Number(e.target.value)})}
-                />
-              </div>
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Exam Type</label>
-              <Select 
-                value={newExam.exam_type} 
-                onValueChange={(v: any) => setNewExam({...newExam, exam_type: v})}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select Type" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="practice">Practice</SelectItem>
-                  <SelectItem value="test">Test</SelectItem>
-                  <SelectItem value="gaming">Gaming</SelectItem>
-                  <SelectItem value="study">Study</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="rounded-md bg-blue-50 p-3 text-xs text-blue-700">
-              <p className="font-semibold mb-1">Topic info:</p>
-              <p>{topicQuestions.length} questions will be added to this exam.</p>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateExamDialogOpen(false)}>Cancel</Button>
-            <Button 
-              onClick={handleCreateExam} 
-              disabled={isCreatingExam || !newExam.exam_title || !newExam.category_id}
-              className="bg-[#594fb6] hover:bg-[#594fb6]/90"
-            >
-              {isCreatingExam ? (
-                <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Creating...</>
-              ) : "Create Exam"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </CardContent>
+        </Card>
+      </div>
 
-      {/* Topic Detail Dialog */}
-      <Dialog open={isTopicDetailOpen} onOpenChange={setIsTopicDetailOpen}>
-      <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Topic: {safeRender(selectedTopic?.topic_name || selectedTopic?.name)}</DialogTitle>
-          <DialogDescription>
-            Questions in this topic ({topicQuestions.length} questions)
-          </DialogDescription>
-        </DialogHeader>
-        {topicDetailLoading ? (
-          <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+      {/* Row 2: Questions per Category + Quiz Participation Histogram */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Questions per Category */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Questions per Category</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Number of questions in each exam category</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.questionsPerCategoryData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} tickFormatter={(value) => value.length > 15 ? value.substring(0, 15) + '...' : value} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="questions" radius={[4, 4, 0, 0]} maxBarSize={50}>
+                    {data!.questionsPerCategoryData.map((entry, index) => (
+                      <Cell key={`cq-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Quiz Participation Histogram */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Quiz Participation</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Number of quizzes by participant count</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.quizParticipationData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="scoreRange" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60}>
+                    {data!.quizParticipationData.map((entry, index) => (
+                      <Cell key={`qp-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 3: Exam Attempts + Question Difficulty */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {/* Exam Attempts by Day */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Exam Attempts</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Distribution by day of week</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.examAttemptsData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="day" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="attempts" fill="#3B82F6" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Question Difficulty */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Questions by Difficulty</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Distribution of question complexity</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.questionDifficultyData} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                  <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="difficulty" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} width={70} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={30}>
+                    {data!.questionDifficultyData.map((entry, index) => (
+                      <Cell key={`diff-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 4: Exams by Category (Full Width) */}
+      <div className="grid grid-cols-1 gap-6">
+
+        {/* Exams by Category */}
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Exams by Category</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Distribution of exams across all categories</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.examByCategoryData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" height={80} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={50}>
+                    {data!.examByCategoryData.map((entry, index) => (
+                      <Cell key={`cat-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 5: Recent Activity + Monthly Submissions */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        {/* Recent Activity */}
+        <Card className="lg:col-span-1 shadow-sm border-slate-200/60">
+          <CardHeader className="pb-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-semibold text-slate-900">Recent Activity</CardTitle>
+                <p className="text-sm text-slate-500 mt-1">Latest actions</p>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+              {data!.recentActivity.length === 0 ? (
+                <p className="text-sm text-slate-400 text-center py-8">No recent activity</p>
+              ) : (
+                data!.recentActivity.map((activity) => (
+                  <div
+                    key={activity.id}
+                    className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-white/50 hover:bg-slate-50 transition-colors"
+                  >
+                    <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">
+                        <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
+                        <span className="text-slate-600 font-normal">{safeRender(activity.action)}</span>
+                      </p>
+                      <p className="text-xs text-slate-400">{activity.time}</p>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Monthly Submissions */}
+        <Card className="lg:col-span-2 shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle className="text-lg font-semibold text-slate-900">Monthly Submissions</CardTitle>
+                <p className="text-sm text-slate-500 mt-1">Question submissions over the last 12 months</p>
+              </div>
+              <div className="flex items-center gap-1 text-violet-600 text-sm font-medium">
+                {data!.stats.questionGrowth >= 0 ? (
+                  <TrendingUp className="h-4 w-4" />
+                ) : (
+                  <TrendingDown className="h-4 w-4" />
+                )}
+                {data!.stats.questionGrowth > 0 ? "+" : ""}
+                {data!.stats.questionGrowth}%
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data!.monthlySubmissionsData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="submissions" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+      
+      {/* Advanced Admin Analytics Section */}
+      {(analyticsDashboard || analyticsExams || analyticsQuestions || analyticsTopics || analyticsUsers || analyticsRevenue) && (
+        <div className="space-y-6">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-5 w-5 text-primary" />
+            <h2 className="text-lg font-semibold text-slate-900">Advanced Analytics</h2>
+            <span className="text-xs text-slate-500 bg-slate-100 px-2 py-1 rounded-full">New APIs</span>
           </div>
-        ) : topicQuestions.length > 0 ? (
-          <div className="space-y-3 py-2">
-            {topicQuestions.map((q: any, idx: number) => (
-              <div key={q.id || idx} className="p-3 rounded-lg border border-slate-200 bg-slate-50">
-                <div className="flex items-start gap-3">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 text-xs font-medium text-blue-700">
-                    {idx + 1}
-                  </span>
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-slate-800">{safeRender(q.question_text)}</p>
-                    {q.options && q.options.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        {q.options.map((opt: any, optIdx: number) => (
-                          <div key={opt.id || optIdx} className={`text-xs px-2 py-1 rounded ${opt.is_correct ? 'bg-green-100 text-green-700' : 'bg-white text-slate-600'}`}>
-                            {String.fromCharCode(65 + optIdx)}. {safeRender(opt.option_text)}
-                          </div>
-                        ))}
+          
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Analytics Dashboard Summary */}
+            {analyticsDashboard && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Dashboard Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Overview from new analytics API</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsDashboard).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
                       </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Exam Analytics */}
+            {analyticsExams && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Exam Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Performance metrics</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsExams).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Question Analytics */}
+            {analyticsQuestions && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Question Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Question insights</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsQuestions).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Topic Analytics */}
+            {analyticsTopics && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Topic Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Topic performance</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Array.isArray(analyticsTopics) ? (
+                      analyticsTopics.slice(0, 5).map((topic: any, idx: number) => (
+                        <div key={idx} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                          <span className="text-sm text-slate-600">{topic.name || topic.topic_name || `Topic ${idx + 1}`}</span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {topic.question_count ?? topic.questions_count ?? topic.count ?? '-'}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      Object.entries(analyticsTopics).slice(0, 6).map(([key, value]: [string, any]) => (
+                        <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                          <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                          <span className="text-sm font-semibold text-slate-900">
+                            {typeof value === 'number' ? value.toLocaleString() : typeof value === 'string' ? value : '-'}
+                          </span>
+                        </div>
+                      ))
                     )}
                   </div>
-                </div>
-              </div>
-            ))}
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* User Analytics */}
+            {(analyticsUsers || rawUsers.length > 0) && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">User Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">User insights by role</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {/* Use computed stats instead of raw API data */}
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Total Students</span>
+                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.totalUsers?.toLocaleString() || rawUsers.length.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Premium Users</span>
+                      <span className="text-sm font-semibold text-slate-900">{data?.stats?.paidUsers?.toLocaleString() || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length.toLocaleString()}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Free Users</span>
+                      <span className="text-sm font-semibold text-slate-900">
+                        {((data?.stats?.totalUsers || rawUsers.length) - (data?.stats?.paidUsers || rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length)).toLocaleString()}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100">
+                      <span className="text-sm text-slate-600">Premium %</span>
+                      <span className="text-sm font-semibold text-slate-900">
+                        {(data?.stats?.totalUsers || 0) > 0 ? Math.round(((data?.stats?.paidUsers || 0) / (data?.stats?.totalUsers || 1)) * 100) : rawUsers.length > 0 ? Math.round((rawUsers.filter((u: any) => u.is_premium === true || u.is_premium === 1).length / rawUsers.length) * 100) : 0}%
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                      <span className="text-sm text-slate-600">User Growth</span>
+                      <span className={`text-sm font-semibold ${(data?.stats?.userGrowth || 0) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+                        {(data?.stats?.userGrowth || 0) > 0 ? '+' : ''}{data?.stats?.userGrowth || 0}%
+                      </span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+            
+            {/* Revenue Analytics */}
+            {analyticsRevenue && (
+              <Card className="shadow-sm border-slate-200/60">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-lg font-semibold text-slate-900">Revenue Analytics</CardTitle>
+                  <p className="text-sm text-slate-500 mt-1">Financial metrics</p>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {Object.entries(analyticsRevenue).slice(0, 6).map(([key, value]: [string, any]) => (
+                      <div key={key} className="flex justify-between items-center py-2 border-b border-slate-100 last:border-0">
+                        <span className="text-sm text-slate-600 capitalize">{key.replace(/_/g, ' ')}</span>
+                        <span className="text-sm font-semibold text-slate-900">
+                          {typeof value === 'number' ? `$${value.toLocaleString()}` : typeof value === 'string' ? value : '-'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
           </div>
-        ) : (
-          <p className="text-center text-slate-500 py-8">No questions found for this topic.</p>
-        )}
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setIsTopicDetailOpen(false)}>
-            Close
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-      </Dialog>
+        </div>
+      )}
       </div>
     </DashboardErrorBoundary>
   );
 }
-
-export default AdminDashboard;
