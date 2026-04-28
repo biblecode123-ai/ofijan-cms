@@ -79,6 +79,24 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Academic Management",
+        items: [
+          {
+            title: "Academic Structure",
+            href: "/admin/academic",
+            icon: GraduationCap,
+            children: [
+              { title: "Colleges", href: "/admin/colleges", icon: List },
+              { title: "Departments", href: "/admin/departments", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Scholarship Management",
         items: [
           {
