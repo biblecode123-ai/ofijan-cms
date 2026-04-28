@@ -245,6 +245,13 @@ function AdminDashboard() {
   } | null>(null);
   const [premiumUsers, setPremiumUsers] = useState<any[]>([]);
   const [subscriptionPlans, setSubscriptionPlans] = useState<any[]>([]);
+  // New Admin Analytics Data
+  const [analyticsDashboard, setAnalyticsDashboard] = useState<any>(null);
+  const [analyticsExams, setAnalyticsExams] = useState<any>(null);
+  const [analyticsQuestions, setAnalyticsQuestions] = useState<any>(null);
+  const [analyticsTopics, setAnalyticsTopics] = useState<any>(null);
+  const [analyticsUsers, setAnalyticsUsers] = useState<any>(null);
+  const [analyticsRevenue, setAnalyticsRevenue] = useState<any>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -284,7 +291,10 @@ function AdminDashboard() {
       setError(null);
 
       // Fetch all data in parallel
-      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, quizStatsDataResponse, templatesData, revenueRes, premiumUsersRes, plansRes, topicsRes, questionsRes] = await Promise.allSettled([
+      const [dashboard, stats, detailed, activityData, usersData, examsData, categoriesData, quizStatsDataResponse, templatesData, revenueRes, premiumUsersRes, plansRes, topicsRes, questionsRes,
+        // New Admin Analytics APIs
+        analyticsDashboardRes, analyticsExamsRes, analyticsQuestionsRes, analyticsTopicsRes, analyticsUsersRes, analyticsRevenueRes
+      ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
         adminApi.getDetailedAnalytics(),
@@ -298,7 +308,14 @@ function AdminDashboard() {
         adminApi.getPremiumUsers({ limit: 500 }),
         planApi.getAdminAll(),
         topicApi.getAll(),
-        questionApi.getAll()
+        questionApi.getAll(),
+        // New Admin Analytics APIs
+        adminApi.getAnalyticsDashboard().catch(() => null),
+        adminApi.getAnalyticsExams().catch(() => null),
+        adminApi.getAnalyticsQuestions().catch(() => null),
+        adminApi.getAnalyticsTopics().catch(() => null),
+        adminApi.getAnalyticsUsers().catch(() => null),
+        adminApi.getAnalyticsRevenue().catch(() => null),
       ]);
 
       const handleSettled = (res: any) => res.status === 'fulfilled' ? res.value : null;
@@ -363,6 +380,24 @@ function AdminDashboard() {
       
       setAllTopics(topicsWithCounts);
       setAllQuestions(questionsArr);
+      
+      // Extract new admin analytics data
+      setAnalyticsDashboard(handleSettled(analyticsDashboardRes));
+      setAnalyticsExams(handleSettled(analyticsExamsRes));
+      setAnalyticsQuestions(handleSettled(analyticsQuestionsRes));
+      setAnalyticsTopics(handleSettled(analyticsTopicsRes));
+      setAnalyticsUsers(handleSettled(analyticsUsersRes));
+      setAnalyticsRevenue(handleSettled(analyticsRevenueRes));
+      
+      // Debug logging
+      console.log("[Admin Dashboard] Data sources:", {
+        dashboard: dData,
+        analyticsDashboard: handleSettled(analyticsDashboardRes),
+        analyticsUsers: handleSettled(analyticsUsersRes),
+        analyticsExams: handleSettled(analyticsExamsRes),
+        analyticsQuestions: handleSettled(analyticsQuestionsRes),
+        rawCounts: { users: uArr.length, exams: eArr.length, questions: questionsArr.length }
+      });
 
       setLastUpdated(new Date());
 
@@ -421,14 +456,14 @@ function AdminDashboard() {
     }
     return usersPerPlan.Premium;
   };
-  const totalStudents = allUsers.filter(u => getRoleSlug(u) === 'student').length;
-  const totalAdmins = allUsers.filter(u => getRoleSlug(u) === 'admin').length;
-  const totalUsersMetric = totalStudents + totalAdmins;
-  const totalTeachers = allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
-  const totalExams = allExams.length;
-  const totalCategories = allCategories.length;
-  const totalTopics = allTopics.length;
-  const currentAttempts = detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
+  const totalStudents = analyticsUsers?.total_students ?? analyticsUsers?.total_users ?? allUsers.filter(u => getRoleSlug(u) === 'student').length;
+  const totalAdmins = analyticsUsers?.total_admins ?? allUsers.filter(u => getRoleSlug(u) === 'admin').length;
+  const totalUsersMetric = analyticsUsers?.total_users ?? (totalStudents + totalAdmins);
+  const totalTeachers = analyticsUsers?.total_teachers ?? allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
+  const totalExams = analyticsExams?.total_exams ?? analyticsExams?.count ?? allExams.length;
+  const totalCategories = analyticsDashboard?.total_categories ?? allCategories.length;
+  const totalTopics = analyticsTopics?.total_topics ?? analyticsTopics?.count ?? allTopics.length;
+  const currentAttempts = analyticsDashboard?.total_exam_attempts ?? detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
 
   const revenueChartData = useMemo(() => {
     if (revenueData?.by_month && revenueData.by_month.length > 0) {
