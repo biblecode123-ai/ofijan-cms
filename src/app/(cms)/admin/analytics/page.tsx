@@ -385,7 +385,7 @@ export default function AnalyticsPage() {
       // Build analytics
       const analyticsData: AnalyticsData = {
         stats: {
-          totalUsers: (dashboard as any)?.total_users ?? users.length,
+          totalUsers: (dashboard as any)?.total_users ?? newAnalyticsUsers?.total_users ?? newAnalyticsUsers?.count ?? users.length,
           paidUsers,
           totalQuestions: (dashboard as any)?.total_questions ?? questions.length,
           activeExams: (dashboard as any)?.total_exams ?? exams.length,
