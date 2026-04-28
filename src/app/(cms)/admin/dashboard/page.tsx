@@ -456,13 +456,31 @@ function AdminDashboard() {
     }
     return usersPerPlan.Premium;
   };
-  const totalStudents = analyticsUsers?.total_students ?? analyticsUsers?.total_users ?? allUsers.filter(u => getRoleSlug(u) === 'student').length;
-  const totalAdmins = analyticsUsers?.total_admins ?? allUsers.filter(u => getRoleSlug(u) === 'admin').length;
-  const totalUsersMetric = analyticsUsers?.total_users ?? (totalStudents + totalAdmins);
-  const totalTeachers = analyticsUsers?.total_teachers ?? allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
-  const totalExams = analyticsExams?.total_exams ?? analyticsExams?.count ?? allExams.length;
-  const totalCategories = analyticsDashboard?.total_categories ?? allCategories.length;
-  const totalTopics = analyticsTopics?.total_topics ?? analyticsTopics?.count ?? allTopics.length;
+  // Helper to safely get analytics value with fallback
+  const getAnalyticsValue = (analyticsObj: any, ...keys: string[]) => {
+    for (const key of keys) {
+      const val = analyticsObj?.[key];
+      if (val !== undefined && val !== null && val !== 0) return val;
+    }
+    return null;
+  };
+
+  // Calculate totals from allUsers as reliable fallback
+  const clientSideStudentCount = allUsers.filter(u => getRoleSlug(u) === 'student').length;
+  const clientSideTeacherCount = allUsers.filter(u => getRoleSlug(u) === 'teacher').length;
+  const clientSideAdminCount = allUsers.filter(u => getRoleSlug(u) === 'admin').length;
+  const clientSideEncoderCount = allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
+
+  // Use analytics API if it has valid data (>0), otherwise use client-side counts
+  const totalStudents = getAnalyticsValue(analyticsUsers, 'total_students', 'total_users') || clientSideStudentCount || 0;
+  const totalTeachers = getAnalyticsValue(analyticsUsers, 'total_teachers') || clientSideTeacherCount || 0;
+  const totalAdmins = getAnalyticsValue(analyticsUsers, 'total_admins') || clientSideAdminCount || 0;
+  const totalEncoders = getAnalyticsValue(analyticsUsers, 'total_encoders') || clientSideEncoderCount || 0;
+  const totalUsersMetric = getAnalyticsValue(analyticsUsers, 'total_users') || (totalStudents + totalTeachers + totalAdmins + totalEncoders) || allUsers.length || 0;
+  
+  const totalExams = getAnalyticsValue(analyticsExams, 'total_exams', 'count') || allExams.length || 0;
+  const totalCategories = getAnalyticsValue(analyticsDashboard, 'total_categories') || allCategories.length || 0;
+  const totalTopics = getAnalyticsValue(analyticsTopics, 'total_topics', 'count') || allTopics.length || 0;
   const currentAttempts = analyticsDashboard?.total_exam_attempts ?? detailedAnalytics?.attempts?.[attemptPeriod] ?? 0;
 
   const revenueChartData = useMemo(() => {
@@ -474,8 +492,6 @@ function AdminDashboard() {
     }
     return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'].map(m => ({ month: m, revenue: 0 }));
   }, [revenueData]);
-
-  const totalEncoders = analyticsUsers?.total_encoders ?? allUsers.filter(u => getRoleSlug(u) === 'encoder').length;
 
   const userDistributionData = useMemo(() => {
     const data = [
