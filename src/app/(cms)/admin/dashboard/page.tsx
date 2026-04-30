@@ -1111,9 +1111,9 @@ export default function AnalyticsPage() {
                 </CardContent>
               </Card>
             )}
+          </div>
         </div>
       )}
-      </div>
     </DashboardErrorBoundary>
   );
 }
