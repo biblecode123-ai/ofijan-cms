@@ -40,7 +40,10 @@ export default function AdminExamsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   // Use centralized admin data context for consistent data
-  const { exams, categories, stats, loading, error, refetch } = useAdminExamsPage();
+  const { exams, categories, stats, loading, error, refetch, dashboard } = useAdminExamsPage();
+  const [allExamsCount, setAllExamsCount] = useState(0);
+  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
+  const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -67,11 +70,6 @@ export default function AdminExamsPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
-
-  // Use allExams (directly fetched) instead of context exams for display
-  const exams = allExams.length > 0 ? allExams : contextExams;
-  const loading = examsLoading || contextLoading;
-  const error = examsError || contextError;
 
   // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
