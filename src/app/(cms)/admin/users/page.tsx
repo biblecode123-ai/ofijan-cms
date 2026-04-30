@@ -141,6 +141,10 @@ export default function AdminUsersPage() {
   const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   
+  // Local state for all users (fetched directly to ensure we get all data for accurate counts)
+  const [allUsers, setAllUsers] = useState<User[]>([]);
+  const [allUsersLoading, setAllUsersLoading] = useState(true);
+  
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [totalItems, setTotalItems] = useState(0);
@@ -242,29 +246,38 @@ export default function AdminUsersPage() {
     }
   }, [currentPage, pageSize, debouncedSearch, activeTab, sortBy, sortOrder]);
 
-  // Fetch stats (lightweight endpoint)
-  const fetchStats = useCallback(async () => {
+  // Fetch all users for accurate stats
+  const fetchAllUsers = useCallback(async () => {
     try {
-      const cachedStats = apiCache.get<UserStats>("userStats", {});
-      if (cachedStats) {
-        setStats(cachedStats);
-        return;
-      }
-
-      // Fetch a single page with large limit to get totals
-      const response = await userApi.getAll({ page: 1, limit: 1 });
-      const meta = response?.meta || response?.data?.meta || {};
+      setAllUsersLoading(true);
+      const allUsersData = await userApi.getAllNoPagination();
+      const usersArray = Array.isArray(allUsersData) ? allUsersData : ((allUsersData as any)?.data || []);
+      
+      console.log("[Admin Users] Fetched all users:", usersArray.length);
+      setAllUsers(usersArray);
+      
+      // Calculate stats from actual data
+      const byRole: Record<string, number> = {};
+      let premiumCount = 0;
+      
+      usersArray.forEach((user: User) => {
+        const role = getRobustRoleSlug(user);
+        byRole[role] = (byRole[role] || 0) + 1;
+        if (user.is_premium) premiumCount++;
+      });
       
       const newStats: UserStats = {
-        total: meta.total || 0,
-        byRole: meta.roles || {},
-        premium: meta.premium_count || 0,
+        total: usersArray.length,
+        byRole,
+        premium: premiumCount,
       };
       
       setStats(newStats);
       apiCache.set("userStats", newStats, {}, 60000);
     } catch (err) {
-      console.error("[Users] Stats fetch error:", err);
+      console.error("[Admin Users] Failed to fetch all users:", err);
+    } finally {
+      setAllUsersLoading(false);
     }
   }, []);
 
@@ -299,10 +312,11 @@ export default function AdminUsersPage() {
     };
   }, [fetchUsers]);
 
-  // Fetch stats on mount
+  // Initial fetch of all users for accurate stats
   useEffect(() => {
-    fetchStats();
-  }, [fetchStats]);
+    fetchAllUsers();
+  }, [fetchAllUsers]);
+
 
   // Handle tab change
   const handleTabChange = useCallback((tab: UserTab) => {
@@ -323,7 +337,7 @@ export default function AdminUsersPage() {
       apiCache.invalidatePattern("users");
       apiCache.invalidate("userStats", {});
       await fetchUsers();
-      await fetchStats();
+      await fetchAllUsers();
     } catch (err) {
       toast.error("Failed to delete user");
     }
@@ -342,7 +356,7 @@ export default function AdminUsersPage() {
       apiCache.invalidatePattern("users");
       apiCache.invalidate("userStats", {});
       await fetchUsers();
-      await fetchStats();
+      await fetchAllUsers();
     } catch (err) {
       toast.error(`Failed to ${newStatus ? "activate" : "deactivate"} user`);
     }
@@ -390,7 +404,7 @@ export default function AdminUsersPage() {
       apiCache.invalidate("userStats", {});
       setCurrentPage(1);
       await fetchUsers();
-      await fetchStats();
+      await fetchAllUsers();
     } catch (err: any) {
       toast.error(err.message || "Failed to create user");
     } finally {
@@ -402,8 +416,8 @@ export default function AdminUsersPage() {
     apiCache.invalidatePattern("users");
     apiCache.invalidate("userStats", {});
     await fetchUsers();
-    await fetchStats();
-  }, [fetchUsers, fetchStats]);
+    await fetchAllUsers();
+  }, [fetchUsers, fetchAllUsers]);
 
   // Memoized stats cards data
   const statsCards = useMemo(() => [

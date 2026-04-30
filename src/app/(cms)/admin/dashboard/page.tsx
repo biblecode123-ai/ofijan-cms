@@ -52,12 +52,14 @@ import {
 } from "@/lib/api";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
 import { safeRender } from "@/lib/utils/safe-render";
+import { getRobustRoleSlug } from "@/lib/utils";
 
 // ─── Types ────────────────────────────────────────────────
 interface AnalyticsData {
   stats: {
     totalUsers: number;
     paidUsers: number;
+    encoderUsers: number;
     totalQuestions: number;
     activeExams: number;
     totalScholarships: number;
@@ -421,6 +423,12 @@ export default function AnalyticsPage() {
         users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
       );
 
+      // Count encoder users
+      const encoderUsers = users.filter((u: any) => {
+        const role = getRobustRoleSlug(u);
+        return role === 'encoder';
+      }).length;
+
       // Build analytics with proper fallback handling
       const analyticsData: AnalyticsData = {
         stats: {
@@ -429,6 +437,7 @@ export default function AnalyticsPage() {
             users.length
           ),
           paidUsers,
+          encoderUsers,
           totalQuestions: getValidCount(
             (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count,
             questions.length
@@ -514,6 +523,7 @@ export default function AnalyticsPage() {
     return [
       { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
+      { title: "Encoders", value: (data.stats.encoderUsers || 0).toLocaleString(), change: undefined, icon: Users, iconColor: "bg-indigo-500" },
       { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-violet-500" },
       { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText, iconColor: "bg-amber-500" },
       { title: "Scholarships", value: (data.stats.totalScholarships || 0).toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap, iconColor: "bg-emerald-500" },
