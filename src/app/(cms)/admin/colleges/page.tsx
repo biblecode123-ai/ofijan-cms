@@ -100,6 +100,7 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
+      console.log("[Colleges] Creating college with data:", formData);
       await collegeApi.create(formData);
 
       toast.success("College created successfully");
@@ -107,8 +108,20 @@ export default function AdminCollegesPage() {
       resetForm();
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to create college:", error);
-      toast.error(error.message || "Failed to create college");
+      console.error("[Colleges] Failed to create college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      console.error("[Colleges] Error response:", error.response);
+      
+      // Check for specific error types
+      if (error.status === 405) {
+        toast.error("Create failed: The API endpoint doesn't support POST requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Create failed: You don't have permission to create colleges.");
+      } else if (error.status === 404) {
+        toast.error("Create failed: The colleges API endpoint was not found.");
+      } else {
+        toast.error(error.message || "Failed to create college");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -123,6 +136,7 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
+      console.log("[Colleges] Updating college ID:", selectedCollege.id, "with data:", formData);
       await collegeApi.update(selectedCollege.id, formData);
 
       toast.success("College updated successfully");
@@ -130,8 +144,16 @@ export default function AdminCollegesPage() {
       resetForm();
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to update college:", error);
-      toast.error(error.message || "Failed to update college");
+      console.error("[Colleges] Failed to update college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Update failed: The API endpoint doesn't support PUT requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Update failed: You don't have permission to update colleges.");
+      } else {
+        toast.error(error.message || "Failed to update college");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -142,14 +164,25 @@ export default function AdminCollegesPage() {
     try {
       setIsSubmitting(true);
 
+      console.log("[Colleges] Deleting college ID:", selectedCollege.id);
       await collegeApi.delete(selectedCollege.id);
 
       toast.success("College deleted successfully");
       setIsDeleteOpen(false);
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to delete college:", error);
-      toast.error(error.message || "Failed to delete college. It might be in use.");
+      console.error("[Colleges] Failed to delete college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Delete failed: The API endpoint doesn't support DELETE requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Delete failed: You don't have permission to delete colleges.");
+      } else if (error.status === 409) {
+        toast.error("Delete failed: This college is in use by departments or exams.");
+      } else {
+        toast.error(error.message || "Failed to delete college. It might be in use.");
+      }
     } finally {
       setIsSubmitting(false);
     }

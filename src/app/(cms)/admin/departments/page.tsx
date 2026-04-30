@@ -142,19 +142,31 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      await departmentApi.create({
+      const payload = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
         description: formData.description
-      });
+      };
+      console.log("[Departments] Creating department with data:", payload);
+      await departmentApi.create(payload);
 
       toast.success("Department created successfully");
       setIsCreateOpen(false);
       resetForm();
       fetchDepartments();
     } catch (error: any) {
-      console.error("Failed to create department:", error);
-      toast.error(error.message || "Failed to create department");
+      console.error("[Departments] Failed to create department:", error);
+      console.error("[Departments] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Create failed: The API endpoint doesn't support POST requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Create failed: You don't have permission to create departments.");
+      } else if (error.status === 404) {
+        toast.error("Create failed: The departments API endpoint was not found.");
+      } else {
+        toast.error(error.message || "Failed to create department");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -173,19 +185,29 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      await departmentApi.update(selectedDepartment.id, {
+      const payload = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
         description: formData.description
-      });
+      };
+      console.log("[Departments] Updating department ID:", selectedDepartment.id, "with data:", payload);
+      await departmentApi.update(selectedDepartment.id, payload);
 
       toast.success("Department updated successfully");
       setIsEditOpen(false);
       resetForm();
       fetchDepartments();
     } catch (error: any) {
-      console.error("Failed to update department:", error);
-      toast.error(error.message || "Failed to update department");
+      console.error("[Departments] Failed to update department:", error);
+      console.error("[Departments] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Update failed: The API endpoint doesn't support PUT requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Update failed: You don't have permission to update departments.");
+      } else {
+        toast.error(error.message || "Failed to update department");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -196,14 +218,25 @@ export default function AdminDepartmentsPage() {
     try {
       setIsSubmitting(true);
 
+      console.log("[Departments] Deleting department ID:", selectedDepartment.id);
       await departmentApi.delete(selectedDepartment.id);
 
       toast.success("Department deleted successfully");
       setIsDeleteOpen(false);
       fetchDepartments();
     } catch (error: any) {
-      console.error("Failed to delete department:", error);
-      toast.error(error.message || "Failed to delete department. It might be in use.");
+      console.error("[Departments] Failed to delete department:", error);
+      console.error("[Departments] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Delete failed: The API endpoint doesn't support DELETE requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Delete failed: You don't have permission to delete departments.");
+      } else if (error.status === 409) {
+        toast.error("Delete failed: This department is in use by exams.");
+      } else {
+        toast.error(error.message || "Failed to delete department. It might be in use.");
+      }
     } finally {
       setIsSubmitting(false);
     }

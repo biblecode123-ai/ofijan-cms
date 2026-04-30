@@ -572,6 +572,26 @@ export default function AnalyticsPage() {
     );
   }
 
+  // ── No data state ──
+  if (!data) {
+    return (
+      <div className="flex h-[400px] items-center justify-center">
+        <div className="flex flex-col items-center gap-4 max-w-md text-center">
+          <div className="rounded-full bg-amber-100 p-4">
+            <BarChart3 className="h-8 w-8 text-amber-500" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-slate-900">No Analytics Data</h3>
+            <p className="text-sm text-slate-500 mt-2">No data available to display charts.</p>
+          </div>
+          <Button onClick={fetchAll}>
+            <RefreshCw className="mr-2 h-4 w-4" /> Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <DashboardErrorBoundary onRetry={fetchAll}>
       <div className="space-y-8">
@@ -635,8 +655,16 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
+              {data.userGrowthData.length === 0 || data.userGrowthData.every(d => d.users === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No user growth data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={data!.userGrowthData}>
+                <AreaChart data={data.userGrowthData}>
                   <defs>
                     <linearGradient id="colorUsersAnalytics" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.2} />
@@ -657,6 +685,7 @@ export default function AnalyticsPage() {
                   />
                 </AreaChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -669,19 +698,28 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
+              {data.questionsPerExamData.length === 0 || data.questionsPerExamData.every(d => d.questions === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No exam data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.questionsPerExamData} layout="vertical">
+                <BarChart data={data.questionsPerExamData} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
                   <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={180} tickFormatter={(value) => value.length > 25 ? value.substring(0, 25) + '...' : value} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="questions" radius={[0, 4, 4, 0]} barSize={20} fill="#8B5CF6">
-                    {data!.questionsPerExamData.map((entry, index) => (
+                    {data.questionsPerExamData.map((entry, index) => (
                       <Cell key={`eq-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -697,19 +735,28 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
+              {data.questionsPerCategoryData.length === 0 || data.questionsPerCategoryData.every(d => d.questions === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No category data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.questionsPerCategoryData}>
+                <BarChart data={data.questionsPerCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} tickFormatter={(value) => value.length > 15 ? value.substring(0, 15) + '...' : value} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="questions" radius={[4, 4, 0, 0]} maxBarSize={50}>
-                    {data!.questionsPerCategoryData.map((entry, index) => (
+                    {data.questionsPerCategoryData.map((entry, index) => (
                       <Cell key={`cq-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -722,19 +769,28 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
+              {data.quizParticipationData.length === 0 || data.quizParticipationData.every(d => d.count === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No quiz data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.quizParticipationData}>
+                <BarChart data={data.quizParticipationData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="scoreRange" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="count" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60}>
-                    {data!.quizParticipationData.map((entry, index) => (
+                    {data.quizParticipationData.map((entry, index) => (
                       <Cell key={`qp-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -750,8 +806,16 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
+              {data.examAttemptsData.length === 0 || data.examAttemptsData.every(d => d.attempts === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No exam attempt data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.examAttemptsData}>
+                <BarChart data={data.examAttemptsData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="day" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
@@ -759,6 +823,7 @@ export default function AnalyticsPage() {
                   <Bar dataKey="attempts" fill="#3B82F6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -771,19 +836,28 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
+              {data.questionDifficultyData.length === 0 || data.questionDifficultyData.every(d => d.count === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No question difficulty data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.questionDifficultyData} layout="vertical">
+                <BarChart data={data.questionDifficultyData} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
                   <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="difficulty" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} width={70} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={30}>
-                    {data!.questionDifficultyData.map((entry, index) => (
+                    {data.questionDifficultyData.map((entry, index) => (
                       <Cell key={`diff-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -800,19 +874,28 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
+              {data.examByCategoryData.length === 0 || data.examByCategoryData.every(d => d.count === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No exam category data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.examByCategoryData}>
+                <BarChart data={data.examByCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" height={80} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={50}>
-                    {data!.examByCategoryData.map((entry, index) => (
+                    {data.examByCategoryData.map((entry, index) => (
                       <Cell key={`cat-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -832,10 +915,10 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-              {data!.recentActivity.length === 0 ? (
+              {data.recentActivity.length === 0 ? (
                 <p className="text-sm text-slate-400 text-center py-8">No recent activity</p>
               ) : (
-                data!.recentActivity.map((activity) => (
+                data.recentActivity.map((activity) => (
                   <div
                     key={activity.id}
                     className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-white/50 hover:bg-slate-50 transition-colors"
@@ -864,20 +947,28 @@ export default function AnalyticsPage() {
                 <p className="text-sm text-slate-500 mt-1">Question submissions over the last 12 months</p>
               </div>
               <div className="flex items-center gap-1 text-violet-600 text-sm font-medium">
-                {data!.stats.questionGrowth >= 0 ? (
+                {data.stats.questionGrowth >= 0 ? (
                   <TrendingUp className="h-4 w-4" />
                 ) : (
                   <TrendingDown className="h-4 w-4" />
                 )}
-                {data!.stats.questionGrowth > 0 ? "+" : ""}
-                {data!.stats.questionGrowth}%
+                {data.stats.questionGrowth > 0 ? "+" : ""}
+                {data.stats.questionGrowth}%
               </div>
             </div>
           </CardHeader>
           <CardContent>
             <div className="h-64">
+              {data.monthlySubmissionsData.length === 0 || data.monthlySubmissionsData.every(d => d.submissions === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No submission data available</p>
+                  </div>
+                </div>
+              ) : (
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data!.monthlySubmissionsData}>
+                <BarChart data={data.monthlySubmissionsData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
                   <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
@@ -885,6 +976,7 @@ export default function AnalyticsPage() {
                   <Bar dataKey="submissions" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -1114,6 +1206,7 @@ export default function AnalyticsPage() {
           </div>
         </div>
       )}
+      </div>
     </DashboardErrorBoundary>
   );
 }
