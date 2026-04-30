@@ -3,8 +3,8 @@ import jwt from 'jsonwebtoken';
 
 // Use environment variables for backend configuration (using same variables as Laravel backend)
 const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
+  'https://ofijan-cms.vercel.app';
+const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan-cms.vercel.app';
 // Remove trailing /api if present to avoid double prefix
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
