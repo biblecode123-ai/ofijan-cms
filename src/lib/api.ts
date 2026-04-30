@@ -1420,18 +1420,19 @@ export const examApi = {
   getAllNoPagination: async (): Promise<Exam[]> => {
     try {
       // Use the dedicated fetchAllPages helper to get ALL records across all pages
-      // This is much safer than assuming per_page=1000 will work (most backends cap it at 100-200)
-      return await fetchAllPages<Exam>("/content/exams");
+      // Using standard /exams endpoint which works with Laravel backend
+      return await fetchAllPages<Exam>("/exams");
     } catch (error) {
       console.error("[API] getAllNoPagination error:", error);
       
       // Fallback: try one more time with a high per_page just in case
       try {
-        const response = await fetchApi<any>("/content/exams?per_page=500");
+        const response = await fetchApi<any>("/exams?per_page=500");
         if (Array.isArray(response)) return response;
         if (response?.data && Array.isArray(response.data)) return response.data;
         return [];
       } catch (innerError) {
+        console.error("[API] getAllNoPagination fallback error:", innerError);
         return [];
       }
     }

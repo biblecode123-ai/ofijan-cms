@@ -39,8 +39,14 @@ export interface ExamWithStats extends Exam {
 export default function AdminExamsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
-  // Use centralized admin data context for consistent data
-  const { exams, categories, stats, loading, error, refetch } = useAdminExamsPage();
+  // Use centralized admin data context for categories and stats
+  const { exams: contextExams, categories, stats, loading: contextLoading, error: contextError, refetch } = useAdminExamsPage();
+  
+  // Local state for all exams (fetched directly to ensure we get all data)
+  const [allExams, setAllExams] = useState<Exam[]>([]);
+  const [examsLoading, setExamsLoading] = useState(true);
+  const [examsError, setExamsError] = useState<string | null>(null);
+  
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -71,13 +77,18 @@ export default function AdminExamsPage() {
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Sync context data with local state - apply filters from context
+  // Use allExams (directly fetched) instead of context exams for display
+  const exams = allExams.length > 0 ? allExams : contextExams;
+  const loading = examsLoading || contextLoading;
+  const error = examsError || contextError;
+  
+  // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
     let result = [...exams];
     
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
-      result = result.filter((e) => e.exam_title.toLowerCase().includes(query));
+      result = result.filter((e) => e.exam_title?.toLowerCase().includes(query));
     }
     
     if (categoryFilter) {
@@ -128,21 +139,34 @@ export default function AdminExamsPage() {
     }
   };
 
-  const fetchAllExamsCount = async () => {
+  const fetchAllExams = async () => {
     try {
-      const allExams = await examApi.getAllNoPagination();
-      const count = Array.isArray(allExams) ? allExams.length : ((allExams as any)?.data?.length || 0);
-      setAllExamsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all exams count:", err);
+      setExamsLoading(true);
+      setExamsError(null);
+      
+      const examsData = await examApi.getAllNoPagination();
+      const examsArray = Array.isArray(examsData) ? examsData : ((examsData as any)?.data || []);
+      
+      console.log("[Admin Exams] Fetched exams:", examsArray.length);
+      setAllExams(examsArray);
+      setAllExamsCount(examsArray.length);
+    } catch (err: any) {
+      console.error("[Admin Exams] Failed to fetch all exams:", err);
+      setExamsError(err.message || "Failed to load exams");
+      
       // Try fetchApi directly as fallback
       try {
         const { fetchApi } = await import("@/lib/api");
         const directData = await fetchApi<any[]>("/exams");
-        setAllExamsCount(Array.isArray(directData) ? directData.length : 0);
+        const fallbackArray = Array.isArray(directData) ? directData : [];
+        setAllExams(fallbackArray);
+        setAllExamsCount(fallbackArray.length);
+        setExamsError(null);
       } catch (fallbackErr) {
-        setAllExamsCount(0);
+        console.error("[Admin Exams] Fallback also failed:", fallbackErr);
       }
+    } finally {
+      setExamsLoading(false);
     }
   };
 
@@ -185,11 +209,11 @@ export default function AdminExamsPage() {
   };
 
   useEffect(() => {
-    // First fetch counts, then stats (since stats depends on count)
-    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
-      fetchExamStats();
-    });
-    // Data comes from context via useAdminExamsPage()
+    // Fetch all exams directly for accurate count and display
+    fetchAllExams();
+    fetchAllQuestionsCount();
+    fetchExamStats();
+    // Also refresh context data
     refetch();
   }, []);
 
