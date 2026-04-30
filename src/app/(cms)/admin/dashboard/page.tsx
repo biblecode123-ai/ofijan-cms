@@ -389,7 +389,22 @@ export default function AnalyticsPage() {
 
       // Growth percentages from admin/stats
       const sd = (statsData as any)?.data || statsData;
-      const userGrowth = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? 0;
+      
+      // Calculate growth from user growth data if API doesn't provide percentage
+      const calculateGrowthFromData = (growthData: any[]) => {
+        if (!growthData || growthData.length < 2) return 0;
+        const current = growthData[growthData.length - 1]?.users || 0;
+        const previous = growthData[growthData.length - 2]?.users || 0;
+        if (previous === 0) return current > 0 ? 100 : 0;
+        return Math.round(((current - previous) / previous) * 100);
+      };
+      
+      const userGrowthFromStats = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? null;
+      const userGrowthData = newAnalyticsUsers?.growth?.length > 0
+        ? newAnalyticsUsers.growth.map((g: any) => ({ month: g.month || g.label || '', users: g.count ?? g.users ?? 0 }))
+        : groupByMonth(users, "created_at", "users", 6);
+      const userGrowth = userGrowthFromStats ?? calculateGrowthFromData(userGrowthData);
+      
       const questionGrowth = sd?.total_questions?.percentage ?? sd?.total_questions?.vs_last_month ?? 0;
       const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
       const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
@@ -435,9 +450,7 @@ export default function AnalyticsPage() {
           examGrowth,
           scholarshipGrowth,
         },
-        userGrowthData: newAnalyticsUsers?.growth?.length > 0
-          ? newAnalyticsUsers.growth.map((g: any) => ({ month: g.month || g.label || '', users: g.count ?? g.users ?? 0 }))
-          : groupByMonth(users, "created_at", "users", 6),
+        userGrowthData: userGrowthData,
         examAttemptsData: attemptsByDay
           ? DAY_NAMES.map((day) => {
               const match = attemptsByDay.find((d: any) => d.day === day);
@@ -655,11 +668,19 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
-              {data.userGrowthData.length === 0 || data.userGrowthData.every(d => d.users === 0) ? (
+              {data.userGrowthData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
                     <p className="text-sm">No user growth data available</p>
+                  </div>
+                </div>
+              ) : data.userGrowthData.every(d => d.users === 0) ? (
+                <div className="flex h-full items-center justify-center text-slate-400">
+                  <div className="text-center">
+                    <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
+                    <p className="text-sm">No new users in the last 6 months</p>
+                    <p className="text-xs text-slate-300 mt-1">Total users: {data.stats.totalUsers.toLocaleString()}</p>
                   </div>
                 </div>
               ) : (
@@ -698,7 +719,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
-              {data.questionsPerExamData.length === 0 || data.questionsPerExamData.every(d => d.questions === 0) ? (
+              {data.questionsPerExamData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -735,7 +756,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
-              {data.questionsPerCategoryData.length === 0 || data.questionsPerCategoryData.every(d => d.questions === 0) ? (
+              {data.questionsPerCategoryData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -769,7 +790,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
-              {data.quizParticipationData.length === 0 || data.quizParticipationData.every(d => d.count === 0) ? (
+              {data.quizParticipationData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -806,7 +827,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
-              {data.examAttemptsData.length === 0 || data.examAttemptsData.every(d => d.attempts === 0) ? (
+              {data.examAttemptsData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -836,7 +857,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
-              {data.questionDifficultyData.length === 0 || data.questionDifficultyData.every(d => d.count === 0) ? (
+              {data.questionDifficultyData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -874,7 +895,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-72">
-              {data.examByCategoryData.length === 0 || data.examByCategoryData.every(d => d.count === 0) ? (
+              {data.examByCategoryData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
@@ -959,7 +980,7 @@ export default function AnalyticsPage() {
           </CardHeader>
           <CardContent>
             <div className="h-64">
-              {data.monthlySubmissionsData.length === 0 || data.monthlySubmissionsData.every(d => d.submissions === 0) ? (
+              {data.monthlySubmissionsData.length === 0 ? (
                 <div className="flex h-full items-center justify-center text-slate-400">
                   <div className="text-center">
                     <BarChart3 className="h-10 w-10 mx-auto mb-2 opacity-50" />
