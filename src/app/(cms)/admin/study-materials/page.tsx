@@ -195,28 +195,26 @@ export default function AdminStudyMaterialsPage() {
         </Button>
       </div>
 
-      <AdminDataTable
+      <AdminDataTable<StudyMaterial>
+        title="Study Materials"
         data={materials}
         columns={columns}
         loading={loading}
         error={error}
         onRetry={fetchInitialData}
         onSearch={handleSearch}
-        onEdit={(item) => router.push(`/admin/study-materials/${item.id}/edit`)}
-        onDelete={(item) => {
+        onEdit={(item: StudyMaterial) => router.push(`/admin/study-materials/${item.id}/edit`)}
+        onDelete={(item: StudyMaterial) => {
           setSelectedMaterial(item);
           setIsDeleteOpen(true);
         }}
-        extraActions={(item) => (
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={() => handleDownload(item)}
-            title="Download"
-          >
-            <FileDown className="w-4 h-4 text-blue-600" />
-          </Button>
-        )}
+        actions={[
+          {
+            label: "Download",
+            icon: FileDown,
+            onClick: (item: StudyMaterial) => handleDownload(item),
+          }
+        ]}
         emptyMessage="No study materials found. Start by uploading one."
       />
 

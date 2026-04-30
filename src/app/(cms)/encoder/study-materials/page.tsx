@@ -166,27 +166,26 @@ export default function EncoderStudyMaterialsPage() {
         </Button>
       </div>
 
-      <AdminDataTable
+      <AdminDataTable<StudyMaterial>
+        title="Study Materials"
         data={materials}
         columns={columns}
         loading={loading}
         error={error}
         onRetry={fetchInitialData}
         onSearch={handleSearch}
-        onEdit={(item) => router.push(`/encoder/study-materials/${item.id}/edit`)}
-        onDelete={(item) => {
+        onEdit={(item: StudyMaterial) => router.push(`/encoder/study-materials/${item.id}/edit`)}
+        onDelete={(item: StudyMaterial) => {
           setSelectedMaterial(item);
           setIsDeleteOpen(true);
         }}
-        extraActions={(item) => (
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={() => handleDownload(item)}
-          >
-            <FileDown className="w-4 h-4 text-blue-600" />
-          </Button>
-        )}
+        actions={[
+          {
+            label: "Download",
+            icon: FileDown,
+            onClick: (item: StudyMaterial) => handleDownload(item),
+          }
+        ]}
         emptyMessage="No study materials found."
       />
 
