@@ -40,7 +40,7 @@ export default function AdminExamsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   // Use centralized admin data context for consistent data
-  const { dashboard, exams, categories, loading, error, refetch } = useAdminExamsPage();
+  const { exams, categories, stats, loading, error, refetch } = useAdminExamsPage();
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -68,19 +68,24 @@ export default function AdminExamsPage() {
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  // Sync context data with local state - apply filters from context
+  // Use allExams (directly fetched) instead of context exams for display
+  const exams = allExams.length > 0 ? allExams : contextExams;
+  const loading = examsLoading || contextLoading;
+  const error = examsError || contextError;
+
+  // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
     let result = [...exams];
-    
+
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
-      result = result.filter((e) => e.exam_title.toLowerCase().includes(query));
+      result = result.filter((e) => e.exam_title?.toLowerCase().includes(query));
     }
-    
+
     if (categoryFilter) {
       result = result.filter((e) => e.category_id === categoryFilter);
     }
-    
+
     return result;
   }, [exams, searchQuery, categoryFilter]);
 
@@ -106,12 +111,58 @@ export default function AdminExamsPage() {
     }
   }, [paginatedExams]);
 
-  // Keep the fetchExamAttempts function
+  // Keep the fetchExamAttempts function but use it with context data
+  const fetchExamStats = async () => {
+    try {
+      // Try the stats endpoint first
+      let stats = await examApi.getStatistics();
+
+      // If stats endpoint returns empty or wrong structure, calculate from all exams
+      if (!stats || (stats.total === undefined && allExamsCount > 0)) {
+        stats = { total: allExamsCount, active: 0 };
+      }
+
+      setExamStats(stats);
+    } catch (err) {
+      console.error("Failed to fetch exam stats:", err);
+      // Fallback: use the count from getAllNoPagination
+      setExamStats({ total: allExamsCount, active: 0 });
+    }
+  };
+
+  const fetchAllExamsCount = async () => {
+    try {
+      const allExams = await examApi.getAllNoPagination();
+      const count = Array.isArray(allExams) ? allExams.length : ((allExams as any)?.data?.length || 0);
+      setAllExamsCount(count);
+    } catch (err) {
+      console.error("Failed to fetch all exams count:", err);
+      // Try fetchApi directly as fallback
+      try {
+        const { fetchApi } = await import("@/lib/api");
+        const directData = await fetchApi<any[]>("/exams");
+        setAllExamsCount(Array.isArray(directData) ? directData.length : 0);
+      } catch (fallbackErr) {
+        setAllExamsCount(0);
+      }
+    }
+  };
+
+  const fetchAllQuestionsCount = async () => {
+    try {
+      const allQuestions = await questionApi.getAll();
+      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
+      setAllQuestionsCount(count);
+    } catch (err) {
+      console.error("Failed to fetch all questions count:", err);
+      setAllQuestionsCount(0);
+    }
+  };
 
   const fetchExamAttempts = async (examList: Exam[]) => {
     try {
       const attemptsMap: Record<number, number> = {};
-      
+
       // Fetch attempts for each exam in parallel
       const attemptsPromises = examList.map(async (exam) => {
         try {
@@ -124,7 +175,7 @@ export default function AdminExamsPage() {
       });
 
       const results = await Promise.all(attemptsPromises);
-      
+
       results.forEach(({ examId, count }) => {
         attemptsMap[examId] = count;
       });
@@ -136,6 +187,10 @@ export default function AdminExamsPage() {
   };
 
   useEffect(() => {
+    // First fetch counts, then stats (since stats depends on count)
+    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
+      fetchExamStats();
+    });
     // Data comes from context via useAdminExamsPage()
     refetch();
   }, []);
@@ -168,14 +223,14 @@ export default function AdminExamsPage() {
 
   const handleUpdateExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!editingExam) return;
-    
+
     if (!editingExam.exam_title) {
       toast.error("Please enter an exam title");
       return;
     }
-    
+
     if (!editingExam.category_id) {
       toast.error("Please select a category");
       return;
@@ -209,7 +264,7 @@ export default function AdminExamsPage() {
 
   const handleDelete = async (exam: Exam) => {
     if (!confirm(`Are you sure you want to delete "${exam.exam_title}"?`)) return;
-    
+
     try {
       await examApi.delete(exam.id);
       toast.success("Exam deleted successfully");
@@ -221,17 +276,17 @@ export default function AdminExamsPage() {
 
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!newExam.exam_title) {
       toast.error("Please enter an exam title");
       return;
     }
-    
+
     if (!newExam.category_id) {
       toast.error("Please select a category");
       return;
     }
-    
+
     if (newExam.total_time < 1) {
       toast.error("Total time must be at least 1 minute");
       return;
@@ -251,15 +306,15 @@ export default function AdminExamsPage() {
 
     try {
       setIsCreating(true);
-      
+
       // Ensure created_by is set (backend now handles it too, but better to be explicit)
       const examData = {
         ...newExam,
         created_by: user?.id ? Number(user.id) : undefined
       };
-      
+
       console.log("[AdminExams] Creating exam with data:", examData);
-      
+
       await examApi.create(examData as any);
       toast.success("Exam created successfully!");
       setIsCreateDialogOpen(false);
@@ -290,7 +345,7 @@ export default function AdminExamsPage() {
       key: "exam_title",
       header: "Title",
       render: (e) => (
-        <button 
+        <button
           onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
           className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
         >
@@ -415,7 +470,7 @@ export default function AdminExamsPage() {
         onDelete={handleDelete}
         emptyMessage="No exams found matching your filters"
       />
-      
+
       {/* Edit Exam Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
         <DialogContent className="sm:max-w-md">

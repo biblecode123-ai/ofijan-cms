@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { School, List } from "lucide-react";
+import { School, List, RefreshCw, Plus, Building2, GraduationCap, Calendar } from "lucide-react";
 import { collegeApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -100,6 +100,7 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
+      console.log("[Colleges] Creating college with data:", formData);
       await collegeApi.create(formData);
 
       toast.success("College created successfully");
@@ -107,8 +108,20 @@ export default function AdminCollegesPage() {
       resetForm();
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to create college:", error);
-      toast.error(error.message || "Failed to create college");
+      console.error("[Colleges] Failed to create college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      console.error("[Colleges] Error response:", error.response);
+      
+      // Check for specific error types
+      if (error.status === 405) {
+        toast.error("Create failed: The API endpoint doesn't support POST requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Create failed: You don't have permission to create colleges.");
+      } else if (error.status === 404) {
+        toast.error("Create failed: The colleges API endpoint was not found.");
+      } else {
+        toast.error(error.message || "Failed to create college");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -123,6 +136,7 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
+      console.log("[Colleges] Updating college ID:", selectedCollege.id, "with data:", formData);
       await collegeApi.update(selectedCollege.id, formData);
 
       toast.success("College updated successfully");
@@ -130,8 +144,16 @@ export default function AdminCollegesPage() {
       resetForm();
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to update college:", error);
-      toast.error(error.message || "Failed to update college");
+      console.error("[Colleges] Failed to update college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Update failed: The API endpoint doesn't support PUT requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Update failed: You don't have permission to update colleges.");
+      } else {
+        toast.error(error.message || "Failed to update college");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -142,14 +164,25 @@ export default function AdminCollegesPage() {
     try {
       setIsSubmitting(true);
 
+      console.log("[Colleges] Deleting college ID:", selectedCollege.id);
       await collegeApi.delete(selectedCollege.id);
 
       toast.success("College deleted successfully");
       setIsDeleteOpen(false);
       fetchColleges();
     } catch (error: any) {
-      console.error("Failed to delete college:", error);
-      toast.error(error.message || "Failed to delete college. It might be in use.");
+      console.error("[Colleges] Failed to delete college:", error);
+      console.error("[Colleges] Error status:", error.status);
+      
+      if (error.status === 405) {
+        toast.error("Delete failed: The API endpoint doesn't support DELETE requests. Please contact the administrator.");
+      } else if (error.status === 403) {
+        toast.error("Delete failed: You don't have permission to delete colleges.");
+      } else if (error.status === 409) {
+        toast.error("Delete failed: This college is in use by departments or exams.");
+      } else {
+        toast.error(error.message || "Failed to delete college. It might be in use.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -228,23 +261,103 @@ export default function AdminCollegesPage() {
     },
   ];
 
+  // Calculate stats
+  const totalColleges = colleges.length;
+  const totalDepartments = colleges.reduce((sum, c) => sum + (c.departments_count || 0), 0);
+  const recentColleges = colleges.filter(c => {
+    if (!c.created_at) return false;
+    const created = new Date(c.created_at);
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    return created >= thirtyDaysAgo;
+  }).length;
+
+  const statsCards = [
+    {
+      title: "Total Colleges",
+      value: totalColleges,
+      icon: Building2,
+      iconColor: "text-blue-600",
+      bgColor: "bg-blue-50",
+    },
+    {
+      title: "Total Departments",
+      value: totalDepartments,
+      icon: GraduationCap,
+      iconColor: "text-violet-600",
+      bgColor: "bg-violet-50",
+    },
+    {
+      title: "Recent Additions",
+      value: recentColleges,
+      description: "Last 30 days",
+      icon: Calendar,
+      iconColor: "text-emerald-600",
+      bgColor: "bg-emerald-50",
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <AdminDataTable
-        title="Colleges"
-        description="Manage colleges in the academic structure."
-        data={colleges}
-        columns={columns}
-        loading={loading}
-        error={error}
-        onRetry={() => fetchColleges(1, searchQuery)}
-        onSearch={handleSearch}
-        onAdd={openCreateDialog}
-        onEdit={openEditDialog}
-        onDelete={openDeleteDialog}
-        addLabel="Create College"
-        emptyMessage="No colleges found. Create one to get started."
-      />
+    <div className="space-y-8">
+      {/* Page Header */}
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <School className="h-6 w-6 text-primary" />
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Colleges</h1>
+          </div>
+          <p className="text-slate-500 mt-1">Manage colleges in the academic structure.</p>
+        </div>
+        <div className="flex items-center gap-3 mt-4 sm:mt-0">
+          <Button variant="outline" size="sm" onClick={() => fetchColleges(1, searchQuery)} disabled={loading}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button size="sm" onClick={openCreateDialog}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create College
+          </Button>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {statsCards.map((stat, i) => (
+          <div key={i} className="bg-white rounded-xl border border-slate-200/60 shadow-sm p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-500">{stat.title}</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</p>
+                {stat.description && (
+                  <p className="text-xs text-slate-400 mt-1">{stat.description}</p>
+                )}
+              </div>
+              <div className={`${stat.bgColor} p-2.5 rounded-lg`}>
+                <stat.icon className={`h-5 w-5 ${stat.iconColor}`} />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Data Table */}
+      <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm">
+        <AdminDataTable
+          title="All Colleges"
+          description="View and manage all colleges in the system."
+          data={colleges}
+          columns={columns}
+          loading={loading}
+          error={error}
+          onRetry={() => fetchColleges(1, searchQuery)}
+          onSearch={handleSearch}
+          onAdd={openCreateDialog}
+          onEdit={openEditDialog}
+          onDelete={openDeleteDialog}
+          addLabel="Create College"
+          emptyMessage="No colleges found. Create one to get started."
+        />
+      </div>
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[425px]">
