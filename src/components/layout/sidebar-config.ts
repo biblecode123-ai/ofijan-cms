@@ -21,6 +21,7 @@ import {
   MessageSquare,
   Presentation,
   FileDown,
+  Library,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -107,6 +108,26 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Scholarships", href: "/admin/scholarships", icon: List },
               { title: "Create Scholarship", href: "/admin/scholarships/create", icon: PlusCircle },
               { title: "Scholarship Preference", href: "/admin/scholarships/preferences", icon: Settings },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Study Management",
+        items: [
+          {
+            title: "Study Material",
+            href: "/admin/study-materials",
+            icon: Library,
+            children: [
+              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
+              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
+              { title: "Exam Blueprints", href: "/admin/study-materials?type=blueprint", icon: FileText },
+              { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
             ],
           },
         ],
@@ -271,6 +292,24 @@ export const encoderSidebarConfig: SidebarConfig = [
       },
     ],
   },
+  {
+    groups: [
+      {
+        title: "Study Management",
+        items: [
+          {
+            title: "Study Material",
+            href: "/encoder/study-materials",
+            icon: Library,
+            children: [
+              { title: "Browse Materials", href: "/encoder/study-materials", icon: List },
+              { title: "Upload Material", href: "/encoder/study-materials/upload", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 // Teacher Sidebar Configuration - With nested sub-menus
@@ -298,6 +337,24 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/teacher/exams", icon: List },
               { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
               { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Study Management",
+        items: [
+          {
+            title: "Study Material",
+            href: "/teacher/study-materials",
+            icon: Library,
+            children: [
+              { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
+              { title: "Upload Material", href: "/teacher/study-materials/upload", icon: PlusCircle },
             ],
           },
         ],

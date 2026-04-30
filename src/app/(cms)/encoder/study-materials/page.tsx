@@ -1,0 +1,213 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { FileText, Bookmark, Book, Download, FileDown, Plus } from "lucide-react";
+import { studyMaterialApi, departmentApi, type StudyMaterial } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
+import { useRouter } from "next/navigation";
+
+export default function EncoderStudyMaterialsPage() {
+  const router = useRouter();
+  const [materials, setMaterials] = useState<StudyMaterial[]>([]);
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [selectedMaterial, setSelectedMaterial] = useState<StudyMaterial | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    fetchInitialData();
+  }, []);
+
+  const fetchInitialData = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const [matsRes, depsRes] = await Promise.all([
+        studyMaterialApi.getAll(),
+        departmentApi.getAll(),
+      ]);
+      
+      const extractArray = (res: any) => {
+        if (!res) return [];
+        if (Array.isArray(res)) return res;
+        if (res.data && Array.isArray(res.data)) return res.data;
+        return [];
+      };
+
+      setMaterials(extractArray(matsRes));
+      setDepartments(extractArray(depsRes));
+    } catch (err: any) {
+      console.error("Failed to fetch data:", err);
+      setError("Failed to load study materials.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSearch = (query: string) => {
+    if (!query) {
+      fetchInitialData();
+      return;
+    }
+    const filtered = materials.filter(m => 
+      m.title.toLowerCase().includes(query.toLowerCase()) ||
+      m.description?.toLowerCase().includes(query.toLowerCase())
+    );
+    setMaterials(filtered);
+  };
+
+  const handleDelete = async () => {
+    if (!selectedMaterial) return;
+    try {
+      setIsSubmitting(true);
+      await studyMaterialApi.delete(selectedMaterial.id);
+      toast.success("Study material deleted successfully");
+      setIsDeleteOpen(false);
+      fetchInitialData();
+    } catch (error: any) {
+      toast.error(error.message || "Failed to delete study material");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleDownload = async (material: StudyMaterial) => {
+    try {
+      const blob = await studyMaterialApi.download(material.id);
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = material.original_filename || `material-${material.id}.${material.file_extension}`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      toast.error("Failed to download file");
+    }
+  };
+
+  const getTypeBadge = (type: string) => {
+    switch (type) {
+      case 'blueprint':
+        return <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-none"><FileText className="w-3 h-3 mr-1" /> Blueprint</Badge>;
+      case 'short_note':
+        return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-none"><Bookmark className="w-3 h-3 mr-1" /> Short Note</Badge>;
+      case 'book':
+        return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 border-none"><Book className="w-3 h-3 mr-1" /> Book</Badge>;
+      default:
+        return <Badge variant="outline" className="text-slate-500">{type}</Badge>;
+    }
+  };
+
+  const columns: Column<StudyMaterial>[] = [
+    {
+      key: "title",
+      header: "Title",
+      render: (item) => (
+        <div className="flex flex-col">
+          <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
+          <span className="text-xs text-slate-500 line-clamp-1">{safeRender(item.description)}</span>
+        </div>
+      )
+    },
+    {
+      key: "type",
+      header: "Type",
+      render: (item) => getTypeBadge(item.type)
+    },
+    {
+      key: "department",
+      header: "Department",
+      render: (item) => (
+        <span className="text-sm text-slate-600">
+          {item.department?.name || departments.find(d => d.id === item.department_id)?.name || "All"}
+        </span>
+      )
+    },
+    {
+      key: "download_count",
+      header: "Downloads",
+      render: (item) => (
+        <div className="flex items-center gap-1 text-slate-600">
+          <Download className="w-3 h-3" />
+          <span className="text-sm">{item.download_count || 0}</span>
+        </div>
+      )
+    }
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Study Materials</h1>
+          <p className="text-slate-500">Manage study resources for students.</p>
+        </div>
+        <Button onClick={() => router.push("/encoder/study-materials/upload")}>
+          <Plus className="w-4 h-4 mr-2" />
+          Upload Material
+        </Button>
+      </div>
+
+      <AdminDataTable
+        data={materials}
+        columns={columns}
+        loading={loading}
+        error={error}
+        onRetry={fetchInitialData}
+        onSearch={handleSearch}
+        onEdit={(item) => router.push(`/encoder/study-materials/${item.id}/edit`)}
+        onDelete={(item) => {
+          setSelectedMaterial(item);
+          setIsDeleteOpen(true);
+        }}
+        extraActions={(item) => (
+          <Button 
+            variant="ghost" 
+            size="sm" 
+            onClick={() => handleDownload(item)}
+          >
+            <FileDown className="w-4 h-4 text-blue-600" />
+          </Button>
+        )}
+        emptyMessage="No study materials found."
+      />
+
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Delete Study Material</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete this material?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
+              {isSubmitting ? "Deleting..." : "Delete Material"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
