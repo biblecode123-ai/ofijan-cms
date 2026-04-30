@@ -43,7 +43,7 @@ export default function AdminExamsPage() {
   const { exams, categories, stats, loading, error, refetch, dashboard } = useAdminExamsPage();
   const [allExamsCount, setAllExamsCount] = useState(0);
   const [allQuestionsCount, setAllQuestionsCount] = useState(0);
-  const [examStats, setExamStats] = useState<any>(null);
+const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
