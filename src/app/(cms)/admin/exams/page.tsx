@@ -40,7 +40,7 @@ export default function AdminExamsPage() {
   const router = useRouter();
   const { user } = useAuthStore();
   // Use centralized admin data context for consistent data
-  const { exams, categories, stats, loading, error, refetch } = useAdminExamsPage();
+  const { dashboard, exams, categories, loading, error, refetch } = useAdminExamsPage();
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -51,9 +51,6 @@ export default function AdminExamsPage() {
     totalPages: 0,
   });
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
-  const [examStats, setExamStats] = useState({ total: 0, active: 0 });
-  const [allExamsCount, setAllExamsCount] = useState(0);
-  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -109,53 +106,7 @@ export default function AdminExamsPage() {
     }
   }, [paginatedExams]);
 
-  // Keep the fetchExamAttempts function but use it with context data
-  const fetchExamStats = async () => {
-    try {
-      // Try the stats endpoint first
-      let stats = await examApi.getStatistics();
-      
-      // If stats endpoint returns empty or wrong structure, calculate from all exams
-      if (!stats || (stats.total === undefined && allExamsCount > 0)) {
-        stats = { total: allExamsCount, active: 0 };
-      }
-      
-      setExamStats(stats);
-    } catch (err) {
-      console.error("Failed to fetch exam stats:", err);
-      // Fallback: use the count from getAllNoPagination
-      setExamStats({ total: allExamsCount, active: 0 });
-    }
-  };
-
-  const fetchAllExamsCount = async () => {
-    try {
-      const allExams = await examApi.getAllNoPagination();
-      const count = Array.isArray(allExams) ? allExams.length : ((allExams as any)?.data?.length || 0);
-      setAllExamsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all exams count:", err);
-      // Try fetchApi directly as fallback
-      try {
-        const { fetchApi } = await import("@/lib/api");
-        const directData = await fetchApi<any[]>("/exams");
-        setAllExamsCount(Array.isArray(directData) ? directData.length : 0);
-      } catch (fallbackErr) {
-        setAllExamsCount(0);
-      }
-    }
-  };
-
-  const fetchAllQuestionsCount = async () => {
-    try {
-      const allQuestions = await questionApi.getAll();
-      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
-      setAllQuestionsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all questions count:", err);
-      setAllQuestionsCount(0);
-    }
-  };
+  // Keep the fetchExamAttempts function
 
   const fetchExamAttempts = async (examList: Exam[]) => {
     try {
@@ -185,10 +136,6 @@ export default function AdminExamsPage() {
   };
 
   useEffect(() => {
-    // First fetch counts, then stats (since stats depends on count)
-    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
-      fetchExamStats();
-    });
     // Data comes from context via useAdminExamsPage()
     refetch();
   }, []);
@@ -267,7 +214,6 @@ export default function AdminExamsPage() {
       await examApi.delete(exam.id);
       toast.success("Exam deleted successfully");
       refetch(); // Refresh context data after deletion
-      fetchExamStats(); // Refresh local stats
     } catch (err) {
       toast.error("Failed to delete exam");
     }
@@ -400,19 +346,27 @@ export default function AdminExamsPage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">{allExamsCount.toLocaleString()}</div>
+          <div className="text-2xl font-bold text-slate-900">
+            {(dashboard?.total_exams || 0).toLocaleString()}
+          </div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Total Questions</div>
-          <div className="text-2xl font-bold text-violet-600">{allQuestionsCount.toLocaleString()}</div>
+          <div className="text-2xl font-bold text-violet-600">
+            {(dashboard?.total_questions || 0).toLocaleString()}
+          </div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Active Exams</div>
-          <div className="text-2xl font-bold text-emerald-600">{stats.active}</div>
+          <div className="text-2xl font-bold text-emerald-600">
+            {(dashboard?.active_exams || 0).toLocaleString()}
+          </div>
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>
-          <div className="text-2xl font-bold text-blue-600">{stats.categories}</div>
+          <div className="text-2xl font-bold text-blue-600">
+            {(dashboard?.total_categories || 0).toLocaleString()}
+          </div>
         </div>
       </div>
 
@@ -448,7 +402,7 @@ export default function AdminExamsPage() {
         description="Manage your exams and their questions"
         columns={columns}
         data={paginatedExams}
-        loading={loading.isLoading}
+        loading={typeof loading === 'object' && loading !== null ? (loading as any).isLoading : !!loading}
         error={error.hasError ? error.message : null}
         pagination={pagination}
         onPageChange={handlePageChange}

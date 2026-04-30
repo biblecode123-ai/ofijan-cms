@@ -271,7 +271,7 @@ export function useAdminUsersPage() {
 // ============== Exams Page Specific Hook ==============
 
 export function useAdminExamsPage() {
-  const { exams, categories } = useAdminData();
+  const { dashboard, exams, categories } = useAdminData();
   
   const stats = {
     total: exams.data.length,
@@ -281,6 +281,7 @@ export function useAdminExamsPage() {
   };
 
   return {
+    dashboard: dashboard.data,
     exams: exams.data,
     categories: categories.data,
     stats,
