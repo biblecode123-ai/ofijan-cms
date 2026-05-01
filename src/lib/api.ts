@@ -2998,6 +2998,92 @@ export const templateCategoryApi = {
   },
 };
 
+export interface StudyMaterial {
+  id: number;
+  title: string;
+  description: string;
+  type: 'blueprint' | 'short_note' | 'book' | 'other';
+  file_path: string;
+  original_filename: string;
+  file_extension: string;
+  file_size: number;
+  department_id: number;
+  created_by: number;
+  is_active: boolean;
+  download_count: number;
+  created_at: string;
+  updated_at: string;
+  department?: { id: number; name: string };
+  creator?: { id: number; name: string };
+}
+
+export const studyMaterialApi = {
+  getAll: async (params?: any) => {
+    let endpoint = "/study-materials";
+    if (params) {
+      const searchParams = new URLSearchParams(params);
+      endpoint += `?${searchParams.toString()}`;
+    }
+    return fetchApi<StudyMaterial[]>(endpoint);
+  },
+  getById: async (id: number) => {
+    return fetchApi<StudyMaterial>(`/study-materials/${id}`);
+  },
+  create: async (data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/study-materials`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to upload study material");
+    }
+    
+    const result = await response.json();
+    return result.data || result;
+  },
+  update: async (id: number, data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/study-materials/${id}?_method=PUT`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    });
+    
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to update study material");
+    }
+    
+    const result = await response.json();
+    return result.data || result;
+  },
+  delete: async (id: number) => {
+    return fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" });
+  },
+  download: async (id: number) => {
+    const token = getToken();
+    const response = await fetch(`/api/study-materials/${id}/download`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    
+    if (!response.ok) {
+      throw new Error("Failed to download study material");
+    }
+    
+    return response.blob();
+  },
+};
+
 export const templateApi = {
   getAll: async () => {
     try {
@@ -3129,4 +3215,5 @@ export default {
   plan: planApi,
   template: templateApi,
   templateCategory: templateCategoryApi,
+  studyMaterial: studyMaterialApi,
 };
