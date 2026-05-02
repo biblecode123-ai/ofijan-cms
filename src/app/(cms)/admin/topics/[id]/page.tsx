@@ -50,6 +50,7 @@ export default function TopicDetailPage() {
   const [error, setError] = useState<string | null>(null);
   
   const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
+  const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
     if (topicId) {
@@ -120,6 +121,31 @@ export default function TopicDetailPage() {
       setError(err.message || "Failed to load topic details");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGenerateExam = async () => {
+    try {
+      setGenerating(true);
+      // We use the first approved question's category or default to 1
+      const categoryId = topic?.category_id || (questions.length > 0 ? 1 : 1);
+      
+      const response = await topicApi.createExamFromTopic({
+        topic_id: topicId!,
+        category_id: categoryId,
+        limit: questions.length
+      });
+      
+      toast.success("Exam generated successfully!");
+      // Redirect to the new exam questions page
+      if (response.exam?.id) {
+        router.push(`/admin/exams/${response.exam.id}/questions`);
+      }
+    } catch (err: any) {
+      console.error("Failed to generate exam:", err);
+      toast.error(err.message || "Failed to generate exam");
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -209,7 +235,25 @@ export default function TopicDetailPage() {
         </div>
         
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1">
+          <Button 
+            className="bg-[#594fb6] hover:bg-[#4a42a0] text-white shadow-md transition-all hover:scale-105 active:scale-95"
+            onClick={handleGenerateExam}
+            disabled={generating || questions.length === 0}
+          >
+            {generating ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Generating...
+              </>
+            ) : (
+              <>
+                <Plus className="h-4 w-4 mr-2" />
+                Generate Exam from Topic
+              </>
+            )}
+          </Button>
+
+          <div className="flex items-center gap-2 border border-slate-200 rounded-lg p-1 bg-white">
             <Button
               variant={viewMode === 'list' ? 'default' : 'ghost'}
               size="sm"

@@ -950,7 +950,7 @@ export interface Department {
 }
 
 export const collegeApi = {
-  getAll: () => fetchApi<College[]>("/colleges"),
+  getAll: () => fetchAllPages<College>("/colleges"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: (data: Partial<College>) =>
     fetchApi<College>("/colleges", { method: "POST", body: JSON.stringify(data) }),
@@ -960,7 +960,7 @@ export const collegeApi = {
 };
 
 export const departmentApi = {
-  getAll: () => fetchApi<Department[]>("/departments"),
+  getAll: () => fetchAllPages<Department>("/departments"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: (data: Partial<Department>) =>
@@ -1004,18 +1004,7 @@ export interface ExamCategory {
 }
 
 export const categoryApi = {
-  getAll: async (): Promise<ExamCategory[]> => {
-    try {
-      const response = await fetchApi<any>("/exam-categories");
-      if (!response) return [];
-      if (Array.isArray(response)) return response;
-      if (response.data && Array.isArray(response.data)) return response.data;
-      return [];
-    } catch (error) {
-      console.error("[API] categoryApi.getAll error:", error);
-      return [];
-    }
-  },
+  getAll: () => fetchAllPages<ExamCategory>("/exam-categories"),
   getById: (id: number) => fetchApi<ExamCategory>(`/exam-categories/${id}`),
   create: (data: Partial<ExamCategory>) =>
     fetchApi<ExamCategory>("/exam-categories", { method: "POST", body: JSON.stringify(data) }),
@@ -1105,18 +1094,7 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: async (): Promise<Topic[]> => {
-    try {
-      const response = await fetchApi<any>("/topics");
-      if (!response) return [];
-      if (Array.isArray(response)) return response;
-      if (response.data && Array.isArray(response.data)) return response.data;
-      return [];
-    } catch (error) {
-      console.error("[API] topicApi.getAll error:", error);
-      return [];
-    }
-  },
+  getAll: () => fetchAllPages<Topic>("/topics"),
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
       const response = await fetchApi<any>("/topics?per_page=500");
@@ -1172,8 +1150,13 @@ export const topicApi = {
     if (categoryId) params.append("category_id", categoryId.toString());
     return fetchApi<any>(`/topics/with-many-questions?${params.toString()}`);
   },
+  // NEW: Get topics with question count (CORE FEATURE)
+  getWithCount: () => fetchApi<any>("/topics-with-count"),
   // NEW: Get topic questions (public endpoint)
   getQuestionsPublic: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
+  // NEW: Create exam from topic
+  createExamFromTopic: (data: { topic_id: number; category_id?: number; limit?: number }) =>
+    fetchApi<any>("/exams/from-topic", { method: "POST", body: JSON.stringify(data) }),
 };
 
 // ============ QUESTIONS ============
@@ -2961,15 +2944,7 @@ export interface TemplateDownload {
 }
 
 export const templateCategoryApi = {
-  getAll: async () => {
-    try {
-      const response = await fetchApi<{ success: boolean; data: TemplateCategory[] }>("/template-categories");
-      return response?.data || [];
-    } catch (error) {
-      console.error("[TemplateAPI] Failed to fetch categories:", error);
-      return [];
-    }
-  },
+  getAll: () => fetchAllPages<TemplateCategory>("/template-categories"),
   getById: async (id: number) => {
     try {
       const response = await fetchApi<{ success: boolean; data: TemplateCategory }>(`/template-categories/${id}`);

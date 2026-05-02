@@ -8,10 +8,10 @@ import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import {
-  ChevronLeft,
-  Menu,
-  LogOut,
-} from "lucide-react";
+   ChevronLeft,
+   Menu,
+   LogOut,
+ } from "lucide-react";
 import { SidebarSection } from "./sidebar-section";
 import {
   adminSidebarConfig,
@@ -90,16 +90,16 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
           </Button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto p-2">
-          {menuConfig.map((section, index) => (
-            <SidebarSection
-              key={index}
-              section={section}
-              collapsed={collapsed}
-            />
-          ))}
-        </nav>
+{/* Navigation */}
+         <nav className="flex-1 overflow-y-auto p-2">
+           {menuConfig.map((section, index) => (
+             <SidebarSection
+               key={index}
+               section={section}
+               collapsed={collapsed}
+             />
+           ))}
+         </nav>
 
         {/* User Info */}
         <div className="shrink-0 border-t border-white/5 bg-white/[0.02]">

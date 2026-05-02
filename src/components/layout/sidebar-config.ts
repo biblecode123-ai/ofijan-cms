@@ -80,6 +80,21 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Questions by Topic",
+        items: [
+          {
+            title: "Topics",
+            href: "/admin/topics",
+            icon: Library,
+            children: [], // This will be populated dynamically if possible, or we just link to a list
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Academic Management",
         items: [
           {
@@ -240,6 +255,20 @@ export const encoderSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Questions by Topic",
+        items: [
+          {
+            title: "Topics",
+            href: "/encoder/topics",
+            icon: Library,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Scholarship Management",
         items: [
           {
@@ -338,6 +367,20 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
               { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
             ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Questions by Topic",
+        items: [
+          {
+            title: "Topics",
+            href: "/teacher/topics",
+            icon: Library,
           },
         ],
       },
