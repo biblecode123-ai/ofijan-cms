@@ -997,7 +997,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // Handle topic resolution - CRITICAL: Backend requires valid topic_id
                 let resolvedTopicId = 1; // Default to 1 to satisfy backend requirement
                 try {
+                    console.log('[QuestionEditor] Resolving topic:', finalTopicName);
                     const existingTopics = await topicApi.getAll();
+                    console.log('[QuestionEditor] Existing topics fetched:', existingTopics?.length || 0);
+                    
                     const existingTopic = Array.isArray(existingTopics) 
                         ? existingTopics.find((t: any) => 
                             t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
@@ -1006,20 +1009,30 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         : null;
                     if (existingTopic) {
                         resolvedTopicId = existingTopic.id;
+                        console.log('[QuestionEditor] Found existing topic:', existingTopic);
                     } else {
                         // Create new topic first before creating question
+                        console.log('[QuestionEditor] Creating new topic:', finalTopicName);
                         const categoryId = exam?.category_id || 1;
-                        const newTopic = await topicApi.create({
+                        const topicPayload = {
                             topic_name: finalTopicName,
                             category_id: categoryId,
                             difficulty_level: "intermediate",
                             is_active: true
-                        });
+                        };
+                        console.log('[QuestionEditor] Topic payload:', topicPayload);
+                        
+                        const newTopic = await topicApi.create(topicPayload);
                         resolvedTopicId = newTopic?.id || 1;
-                        console.log("Created new topic:", newTopic);
+                        console.log('[QuestionEditor] Created new topic:', newTopic);
                     }
-                } catch (topicErr) {
-                    console.error("Topic resolution failed:", topicErr);
+                } catch (topicErr: any) {
+                    console.error('[QuestionEditor] Topic resolution failed:', topicErr);
+                    console.error('[QuestionEditor] Topic error details:', {
+                        message: topicErr.message,
+                        status: topicErr.status,
+                        statusText: topicErr.statusText
+                    });
                     // Fallback to 1 is already set
                 }
                 
@@ -1053,6 +1066,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 if (imagePreview && imagePreview.startsWith('data:image')) {
                     questionData.question_image = imagePreview;
                 }
+                
+                console.log('[QuestionEditor] Creating question with payload:', JSON.stringify(questionData, null, 2));
 
                 let savedQuestion;
                 if (isEditMode && questionId) {
@@ -1064,9 +1079,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                     if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
                         // Admin and encoder use the standard API which internally handles the exam attachment
+                        console.log('[QuestionEditor] Using questionApi.create for admin/encoder');
                         savedQuestion = await questionApi.create(questionData);
+                        console.log('[QuestionEditor] Question created successfully:', savedQuestion);
                     } else {
                         // Teachers use teacher API
+                        console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
                         const examQuestionData = {
                             questions: [{
                                 ...questionData,
@@ -1074,6 +1092,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         };
                         const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
                         savedQuestion = Array.isArray(result) ? result[0] : result;
+                        console.log('[QuestionEditor] Question created via teacher API:', savedQuestion);
                     }
                 }
 
@@ -1111,15 +1130,35 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 }
             }
         } catch (error: any) {
-            console.error('Error saving question:', error);
+            console.error('[QuestionEditor] Error saving question:', error);
+            console.error('[QuestionEditor] Error details:', {
+                message: error.message,
+                status: error.status,
+                statusText: error.statusText,
+                stack: error.stack?.substring(0, 500)
+            });
+            
+            // Check for specific error types
+            let errorMsg = error.message || (isEditMode ? "Failed to update question" : "Failed to create question");
+            
+            if (error.status === 500) {
+                errorMsg = "Server error (500): The backend encountered an error. Please check the server logs or contact support.";
+            } else if (error.status === 405) {
+                errorMsg = `Method not allowed (405): The API endpoint doesn't support this operation.`;
+            } else if (error.status === 404) {
+                errorMsg = "API endpoint not found (404). The backend route may not exist.";
+            } else if (error.status === 422) {
+                errorMsg = `Validation failed: ${error.message}`;
+            }
+            
             const sanitizeMessage = (message: string) => {
                 return message
                     .replace(/[a-f0-9]{40,}/gi, '[DATA]')
                     .replace(/0x[0-9a-f]+/gi, '[BIN]')
-                    .slice(0, 200);
+                    .slice(0, 300);
             };
-            const safeMessage = sanitizeMessage(error.message);
-            toast.error(safeMessage || (isEditMode ? "Failed to update question" : "Failed to create question"));
+            const safeMessage = sanitizeMessage(errorMsg);
+            toast.error(safeMessage);
         } finally {
             setSaving(false);
         }

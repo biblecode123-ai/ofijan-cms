@@ -1110,7 +1110,7 @@ export const topicApi = {
   },
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
   create: (data: Partial<Topic>) =>
-    fetchApi<Topic>("/admin/topics", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
     fetchApi<Topic>(`/admin/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/admin/topics/${id}`, { method: "DELETE" }),
