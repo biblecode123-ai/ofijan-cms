@@ -1150,8 +1150,13 @@ export const topicApi = {
     if (categoryId) params.append("category_id", categoryId.toString());
     return fetchApi<any>(`/topics/with-many-questions?${params.toString()}`);
   },
+  // NEW: Get topics with question count (CORE FEATURE)
+  getWithCount: () => fetchApi<any>("/topics-with-count"),
   // NEW: Get topic questions (public endpoint)
   getQuestionsPublic: (id: number) => fetchApi<any>(`/topics/${id}/questions`),
+  // NEW: Create exam from topic
+  createExamFromTopic: (data: { topic_id: number; category_id?: number; limit?: number }) =>
+    fetchApi<any>("/exams/from-topic", { method: "POST", body: JSON.stringify(data) }),
 };
 
 // ============ QUESTIONS ============
