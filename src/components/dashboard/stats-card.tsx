@@ -27,38 +27,49 @@ export const StatsCard = memo(function StatsCard({
   const isNegative = change && change < 0;
 
   return (
-    <Card className={cn("shadow-sm border-slate-200/60 hover:shadow-md transition-shadow duration-200", className)}>
-      <CardContent className="p-5">
-        <div className="flex items-start justify-between">
+    <Card className={cn("dashboard-card border-none overflow-hidden group", className)}>
+      <CardContent className="p-6 relative">
+        {/* Background Accent */}
+        <div className={cn(
+          "absolute -right-4 -top-4 w-24 h-24 blur-3xl opacity-10 rounded-full transition-all duration-500 group-hover:opacity-20",
+          iconColor
+        )} />
+        
+        <div className="flex items-center justify-between relative z-10">
           <div className="flex-1">
-            <p className="text-sm font-medium text-slate-500">{title}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900 tracking-tight">{value}</p>
+            <p className="text-[13px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{title}</p>
+            <div className="flex items-baseline gap-2">
+              <p className="text-3xl font-extrabold text-slate-900 tracking-tight">{value}</p>
+            </div>
+            
             {change !== undefined && (
-              <div className="mt-3 flex items-center gap-1.5">
-                <span
+              <div className="mt-4 flex items-center gap-2">
+                <div
                   className={cn(
-                    "inline-flex items-center gap-0.5 text-sm font-semibold",
-                    isPositive && "text-emerald-600",
-                    isNegative && "text-red-500",
-                    !isPositive && !isNegative && "text-slate-500"
+                    "flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold",
+                    isPositive && "bg-emerald-50 text-emerald-600",
+                    isNegative && "bg-red-50 text-red-500",
+                    !isPositive && !isNegative && "bg-slate-50 text-slate-500"
                   )}
                 >
-                  {isPositive && <TrendingUp className="h-3.5 w-3.5" />}
-                  {isNegative && <TrendingDown className="h-3.5 w-3.5" />}
+                  {isPositive && <TrendingUp className="h-3 w-3" />}
+                  {isNegative && <TrendingDown className="h-3 w-3" />}
                   {isPositive && "+"}
                   {change}%
-                </span>
-                <span className="text-xs text-slate-400">{changeLabel}</span>
+                </div>
+                <span className="text-[11px] font-medium text-slate-400">{changeLabel}</span>
               </div>
             )}
           </div>
+          
           <div
             className={cn(
-              "flex h-11 w-11 items-center justify-center rounded-xl shadow-sm",
-              iconColor
+              "flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3",
+              iconColor,
+              "bg-opacity-90 backdrop-blur-sm"
             )}
           >
-            <Icon className="h-5 w-5 text-white" />
+            <Icon className="h-7 w-7 text-white" />
           </div>
         </div>
       </CardContent>
