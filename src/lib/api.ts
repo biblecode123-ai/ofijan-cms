@@ -862,7 +862,7 @@ export const userApi = {
   },
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: (data: Partial<User> & { password: string }) =>
-    fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<User>("/register", { method: "POST", body: JSON.stringify(data) }),
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
