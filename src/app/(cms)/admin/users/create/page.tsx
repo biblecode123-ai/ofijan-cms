@@ -59,12 +59,30 @@ export default function CreateUserPage() {
         // Some backends expect a numeric role_id; include it as fallback
         role_id: roleMap[formData.role] ?? undefined,
       };
+      
+      console.log("[UserCreate] Creating user with payload:", payload);
+      
       await userApi.create(payload);
       toast.success("Account created successfully!");
       router.push("/admin/users");
     } catch (err: any) {
       // Show detailed validation errors when status 422 is returned
-      toast.error(err.message || "Failed to create user");
+      console.error("[UserCreate] Error creating user:", err);
+      console.error("[UserCreate] Error details:", {
+        message: err.message,
+        status: err.status,
+        statusText: err.statusText,
+        errors: err.errors
+      });
+      
+      let errorMsg = err.message || "Failed to create user";
+      if (err.status === 422) {
+        errorMsg = `Validation failed: ${err.message}`;
+      } else if (err.status === 500) {
+        errorMsg = "Server error (500): Please check backend logs";
+      }
+      
+      toast.error(errorMsg);
     } finally {
       setLoading(false);
     }

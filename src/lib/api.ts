@@ -861,8 +861,33 @@ export const userApi = {
     }
   },
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
-  create: (data: Partial<User> & { password: string }) =>
-    fetchApi<User>("/register", { method: "POST", body: JSON.stringify(data) }),
+  create: async (data: Partial<User> & { password: string }) => {
+    // Try /register endpoint first (for public registration)
+    try {
+      console.log("[API] Trying /register endpoint...");
+      const result = await fetchApi<User>("/register", { method: "POST", body: JSON.stringify(data) });
+      console.log("[API] /register succeeded:", result);
+      return result;
+    } catch (registerErr: any) {
+      console.warn("[API] /register failed:", registerErr.message);
+      
+      // If register fails with 404, 405, or 500, try /users endpoint (admin user creation)
+      if (registerErr.status === 404 || registerErr.status === 405 || registerErr.status === 500) {
+        console.log("[API] Trying /users endpoint as fallback...");
+        try {
+          const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
+          console.log("[API] /users succeeded:", result);
+          return result;
+        } catch (usersErr: any) {
+          console.error("[API] /users also failed:", usersErr.message);
+          throw usersErr;
+        }
+      }
+      
+      // For other errors (422 validation, 401 auth, etc.), throw the original error
+      throw registerErr;
+    }
+  },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: string) => fetchApi<void>(`/users/${id}`, { method: "DELETE" }),
