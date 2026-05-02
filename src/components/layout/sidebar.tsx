@@ -8,12 +8,10 @@ import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import {
-  ChevronLeft,
-  Menu,
-  LogOut,
-  BookOpen,
-} from "lucide-react";
-import { topicApi } from "@/lib/api";
+   ChevronLeft,
+   Menu,
+   LogOut,
+ } from "lucide-react";
 import { SidebarSection } from "./sidebar-section";
 import {
   adminSidebarConfig,
@@ -30,8 +28,6 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
   const { user, logout } = useAuthStore();
   const [collapsed, setCollapsed] = useState(false);
 
-  const [topics, setTopics] = useState<any[]>([]);
-
   const userRole = typeof user?.role === 'string' 
     ? user.role 
     : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
@@ -41,49 +37,6 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
     : userRole === "teacher"
       ? teacherSidebarConfig
       : encoderSidebarConfig;
-
-  // Fetch topics for the sidebar
-  useState(() => {
-    const fetchTopics = async () => {
-      try {
-        const data = await topicApi.getWithCount();
-        if (data && Array.isArray(data)) {
-          setTopics(data);
-        }
-      } catch (error) {
-        console.error("Failed to fetch sidebar topics:", error);
-      }
-    };
-    fetchTopics();
-  });
-
-  // Inject dynamic topics into the menu config
-  const enhancedMenuConfig = menuConfig.map(section => {
-    return {
-      ...section,
-      groups: section.groups.map(group => {
-        if (group.title === "Questions by Topic") {
-          return {
-            ...group,
-            items: group.items.map(item => {
-              if (item.title === "Topics") {
-                return {
-                  ...item,
-                  children: topics.map(topic => ({
-                    title: `${topic.name} (${topic.questions_count})`,
-                    href: `/${userRole}/topics/${topic.id}`,
-                    icon: BookOpen,
-                  }))
-                };
-              }
-              return item;
-            })
-          };
-        }
-        return group;
-      })
-    };
-  });
 
   return (
     <>
@@ -137,16 +90,16 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
           </Button>
         </div>
 
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto p-2">
-          {enhancedMenuConfig.map((section, index) => (
-            <SidebarSection
-              key={index}
-              section={section}
-              collapsed={collapsed}
-            />
-          ))}
-        </nav>
+{/* Navigation */}
+         <nav className="flex-1 overflow-y-auto p-2">
+           {menuConfig.map((section, index) => (
+             <SidebarSection
+               key={index}
+               section={section}
+               collapsed={collapsed}
+             />
+           ))}
+         </nav>
 
         {/* User Info */}
         <div className="shrink-0 border-t border-white/5 bg-white/[0.02]">
