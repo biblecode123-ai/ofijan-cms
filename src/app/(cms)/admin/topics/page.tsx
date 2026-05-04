@@ -236,8 +236,8 @@ export default function AdminTopicsPage() {
 
       // Fetch topics, exams, and questions to calculate proper counts
       const [topicsResponse, categoriesData, examsResponse, questionsResponse] = await Promise.all([
-        topicApi.getGroupedWithStats().catch(async (err) => {
-          console.warn("Failed to fetch grouped topics, falling back to all topics:", err);
+        topicApi.getAllNoPagination().catch(async (err) => {
+          console.warn("Failed to fetch topics, falling back to empty array:", err);
           try {
             const rawTopics = await topicApi.getAllNoPagination();
             return Array.isArray(rawTopics) ? rawTopics.map(t => ({
@@ -1175,112 +1175,7 @@ export default function AdminTopicsPage() {
 
 
         </TabsContent>
-      </Tabs>
-      )}
-
-      {/* Exam Attempts Section */}
-      {examAttempts.length > 0 && (
-        <div className="space-y-6">
-          <Card className="rounded-xl border-0 shadow-sm overflow-hidden bg-white">
-            <CardHeader className="border-b border-slate-50 bg-slate-50/30 py-4 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle className="text-lg font-bold text-slate-900">Exam Attempts Overview</CardTitle>
-                <p className="text-xs text-slate-500">Student attempts per exam - Real-time data</p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => fetchExamAttempts()}
-                disabled={loadingAttempts}
-                className="flex items-center gap-1"
-              >
-                <RefreshCw className={`h-4 w-4 ${loadingAttempts ? 'animate-spin' : ''}`} />
-                Refresh
-              </Button>
-            </CardHeader>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader className="bg-slate-50">
-                    <TableRow>
-                      <TableHead className="text-xs font-bold uppercase">Exam Title</TableHead>
-                      <TableHead className="text-xs font-bold uppercase text-right">Total Attempts</TableHead>
-                      <TableHead className="text-xs font-bold uppercase text-right">Completed</TableHead>
-                      <TableHead className="text-xs font-bold uppercase text-right">Avg Score</TableHead>
-                      <TableHead className="text-xs font-bold uppercase">Last Attempt</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {examAttempts.slice(0, 8).map((exam: any) => (
-                      <TableRow key={exam.exam_id} className="hover:bg-slate-50">
-                        <TableCell className="font-medium text-slate-700">{safeRender(exam.exam_title)}</TableCell>
-                        <TableCell className="text-right font-semibold text-blue-600">{safeRender(exam.attempts)}</TableCell>
-                        <TableCell className="text-right text-slate-600">{safeRender(exam.completed)}</TableCell>
-                        <TableCell className="text-right">
-                          <Badge variant={exam.avg_score >= 70 ? "default" : "destructive"} className="text-xs">
-                            {safeRender(exam.avg_score)}%
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-xs text-slate-500">
-                          {new Date(exam.last_attempt).toLocaleDateString()}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Charts for Exam Attempts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Bar Chart - Attempts per Exam */}
-            <Card className="rounded-xl border-0 shadow-sm bg-white">
-              <CardHeader className="pb-2 border-b border-slate-50 bg-slate-50/30">
-                <CardTitle className="text-base font-bold text-slate-900">Attempts by Exam</CardTitle>
-                <p className="text-xs text-slate-500">Number of student attempts per exam</p>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RechartsBarChart data={examAttempts.slice(0, 6)}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                      <XAxis dataKey="exam_title" stroke="#94a3b8" fontSize={10} angle={-45} textAnchor="end" height={60} />
-                      <YAxis stroke="#94a3b8" fontSize={11} />
-                      <Tooltip 
-                        contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)" }}
-                      />
-                      <Bar dataKey="attempts" fill="#4F46E5" radius={[4, 4, 0, 0]} name="Attempts" />
-                    </RechartsBarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Histogram - Score Distribution */}
-            <Card className="rounded-xl border-0 shadow-sm bg-white">
-              <CardHeader className="pb-2 border-b border-slate-50 bg-slate-50/30">
-                <CardTitle className="text-base font-bold text-slate-900">Score Distribution</CardTitle>
-                <p className="text-xs text-slate-500">Histogram of average scores across exams</p>
-              </CardHeader>
-              <CardContent className="pt-6">
-                <div className="h-64">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RechartsBarChart data={getScoreDistribution()}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                      <XAxis dataKey="range" stroke="#94a3b8" fontSize={11} />
-                      <YAxis stroke="#94a3b8" fontSize={11} />
-                      <Tooltip 
-                        contentStyle={{ borderRadius: "12px", border: "none", boxShadow: "0 10px 15px -3px rgb(0 0 0 / 0.1)" }}
-                      />
-                      <Bar dataKey="count" fill="#10B981" radius={[4, 4, 0, 0]} name="Exams" />
-                    </RechartsBarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
+       </Tabs>
       )}
 
       <AdminDataTable
