@@ -245,36 +245,26 @@ export default function AdminUsersPage() {
     }
   }, [currentPage, pageSize, debouncedSearch, activeTab, sortBy, sortOrder]);
 
-  // Fetch all users for accurate stats
+  // Fetch stats from backend instead of getting all users
   const fetchAllUsers = useCallback(async () => {
     try {
       setAllUsersLoading(true);
-      const allUsersData = await userApi.getAllNoPagination();
-      const usersArray = Array.isArray(allUsersData) ? allUsersData : ((allUsersData as any)?.data || []);
       
-      console.log("[Admin Users] Fetched all users:", usersArray.length);
-      setAllUsers(usersArray);
+      const response = await userApi.getStats();
+      const statsData = response?.data || response;
       
-      // Calculate stats from actual data
-      const byRole: Record<string, number> = {};
-      let premiumCount = 0;
-      
-      usersArray.forEach((user: User) => {
-        const role = getRobustRoleSlug(user);
-        byRole[role] = (byRole[role] || 0) + 1;
-        if (user.is_premium) premiumCount++;
-      });
-      
-      const newStats: UserStats = {
-        total: usersArray.length,
-        byRole,
-        premium: premiumCount,
-      };
-      
-      setStats(newStats);
-      apiCache.set("userStats", newStats, {}, 60000);
+      if (statsData) {
+        const newStats: UserStats = {
+          total: statsData.total || 0,
+          byRole: statsData.byRole || {},
+          premium: statsData.premium || 0,
+        };
+        
+        setStats(newStats);
+        apiCache.set("userStats", newStats, {}, 60000);
+      }
     } catch (err) {
-      console.error("[Admin Users] Failed to fetch all users:", err);
+      console.error("[Admin Users] Failed to fetch user stats:", err);
     } finally {
       setAllUsersLoading(false);
     }

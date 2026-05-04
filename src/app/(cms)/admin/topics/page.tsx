@@ -586,9 +586,9 @@ export default function AdminTopicsPage() {
       } catch (apiError) {
         console.warn('New API failed, falling back to topicApi.getQuestions:', apiError);
         
-        // Fallback to original method
-        const questionsData = await topicApi.getQuestions(topic.topic_id);
-        const questions = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.questions || (questionsData as any)?.data || [];
+         // Fallback to original method
+         const questionsData = await topicApi.getQuestions(topic.topic_id);
+         const questions = (questionsData as any)?.data?.questions || (questionsData as any)?.questions || [];
 
         const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
           id: q.id,
