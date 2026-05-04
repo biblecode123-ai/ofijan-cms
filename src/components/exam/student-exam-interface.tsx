@@ -40,6 +40,11 @@ interface Question {
   difficulty: string;
   topic_name: string;
   points: number;
+  passage?: {
+    id: number;
+    title: string;
+    content: string;
+  };
 }
 
 interface StudentExamInterfaceProps {
@@ -327,6 +332,23 @@ export function StudentExamInterface({
           </div>
         </CardHeader>
       </Card>
+
+      {/* Passage (if exists) */}
+      {currentQuestion.passage && (
+        <Card className="border-purple-200 bg-purple-50/30 overflow-hidden shadow-sm">
+          <CardHeader className="bg-purple-50 py-3 border-b border-purple-100">
+            <CardTitle className="text-sm font-bold text-purple-800 flex items-center gap-2">
+              <BookOpen className="h-4 w-4" />
+              {currentQuestion.passage.title || "Read the Passage Below"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="py-4">
+            <div className="text-slate-800 leading-relaxed whitespace-pre-wrap text-base max-h-[400px] overflow-y-auto pr-2 custom-scrollbar">
+              {currentQuestion.passage.content}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Question */}
       <Card>

@@ -159,7 +159,6 @@ export default function AdminTopicsPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [topics, setTopics] = useState<TopicDisplayData[]>([]);
   const [allTopics, setAllTopics] = useState<TopicDisplayData[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -490,42 +489,6 @@ export default function AdminTopicsPage() {
     }
   }, []);
 
-  // Check authentication on mount
-  useEffect(() => {
-    const checkAuth = async () => {
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      if (!token) {
-        setIsAuthenticated(false);
-        router.push('/login');
-        return;
-      }
-      
-      try {
-        const response = await fetch('/api/users/me', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        
-        if (response.ok) {
-          const userData = await response.json();
-          if (userData.role !== 'admin' && userData.role !== 'teacher') {
-            setIsAuthenticated(false);
-            router.push('/unauthorized');
-            return;
-          }
-          setIsAuthenticated(true);
-        } else {
-          setIsAuthenticated(false);
-          router.push('/login');
-        }
-      } catch (err) {
-        setIsAuthenticated(false);
-        router.push('/login');
-      }
-    };
-    
-    checkAuth();
-  }, [router]);
-
   // Real-time refresh for exam attempts (every 30 seconds)
   useEffect(() => {
     const startPolling = () => {
@@ -535,25 +498,21 @@ export default function AdminTopicsPage() {
       setRefreshInterval(interval);
     };
     
-    if (isAuthenticated === true) {
-      startPolling();
-    }
+    startPolling();
     
     return () => {
       if (refreshInterval) {
         clearInterval(refreshInterval);
       }
     };
-  }, [isAuthenticated, fetchExamAttempts]);
+  }, [fetchExamAttempts]);
 
-  // Fetch data once on mount when authenticated
+  // Fetch data once on mount
   useEffect(() => {
-    if (isAuthenticated === true) {
-      fetchTopics();
-      fetchCategories();
-      fetchExamAttempts();
-    }
-  }, [isAuthenticated]);
+    fetchTopics();
+    fetchCategories();
+    fetchExamAttempts();
+  }, [fetchTopics, fetchCategories, fetchExamAttempts]);
 
   const handleCategoryFilter = (categoryId: number | null) => {
     setSelectedCategory(categoryId);

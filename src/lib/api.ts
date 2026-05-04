@@ -1227,6 +1227,8 @@ export interface Question {
     sort_order: number;
   }>;
   difficulty?: string; // Optional difficulty classification (e.g., "easy", "medium", "hard")
+  passage_id?: number;
+  passage?: Passage;
   created_at: string;
   updated_at: string;
 }
@@ -2500,6 +2502,29 @@ export const examModeApi = {
   getById: (id: number) => fetchApi<ExamMode>(`/exam-modes/${id}`),
 };
 
+// ============ PASSAGES ============
+
+export interface Passage {
+  id: number;
+  title?: string;
+  content: string;
+  questions?: Question[];
+  questions_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export const passageApi = {
+  getAll: (page = 1) => fetchApi<any>(`/passages?page=${page}`),
+  getById: (id: number) => fetchApi<Passage>(`/passages/${id}`),
+  create: (data: { title?: string; content: string; question_ids?: number[] }) =>
+    fetchApi<Passage>("/passages", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: { title?: string; content: string }) =>
+    fetchApi<Passage>(`/passages/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/passages/${id}`, { method: "DELETE" }),
+  getQuestions: (id: number) => fetchApi<Question[]>(`/passages/${id}/questions`),
+};
+
 // ============ ADMIN DASHBOARD API ============
 export const adminApi = {
   getDashboard: () => fetchApi<AdminDashboardData>("/admin/dashboard"),
@@ -3202,6 +3227,7 @@ export default {
   scholarship: scholarshipApi,
   telegramCampaign: telegramCampaignApi,
   ad: adApi,
+  passage: passageApi,
   leaderboard: leaderboardApi,
   feedback: feedbackApi,
   userActivityLog: userActivityLogApi,

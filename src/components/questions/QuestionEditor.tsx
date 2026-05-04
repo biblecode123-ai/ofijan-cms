@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, type Topic, type Exam, type Question, type QuestionOption } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, type Topic, type Exam, type Question, type QuestionOption, type Passage } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -60,6 +60,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [existingQuestion, setExistingQuestion] = useState<Question | null>(null);
     const [topics, setTopics] = useState<Topic[]>([]);
     const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
+
+    // Passage States (NEW)
+    const [isPassageBased, setIsPassageBased] = useState(false);
+    const [passages, setPassages] = useState<any[]>([]);
+    const [selectedPassageId, setSelectedPassageId] = useState<number | "new" | null>(null);
+    const [newPassageTitle, setNewPassageTitle] = useState("");
+    const [newPassageContent, setNewPassageContent] = useState("");
+    const [loadingPassages, setLoadingPassages] = useState(false);
 
     // Settings (Persistent for Rapid Encoding)
     const [topicName, setTopicName] = useState("");
@@ -141,6 +149,20 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         { id: 4 as any, option_text: "", is_correct: false, column_a: "", column_b: "" },
     ]);
 
+    const fetchPassages = async () => {
+        try {
+            setLoadingPassages(true);
+            const response = await passageApi.getAll();
+            // Handle paginated response
+            const passageList = response.data || response;
+            setPassages(Array.isArray(passageList) ? passageList : []);
+        } catch (err) {
+            console.error("Failed to fetch passages:", err);
+        } finally {
+            setLoadingPassages(false);
+        }
+    };
+
     const fetchData = async () => {
         try {
             setLoading(true);
@@ -182,6 +204,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 console.log("Successfully loaded exam data");
             }
 
+            // Fetch passages
+            await fetchPassages();
+
             // Fetch existing question data if in edit mode
             if (isEditMode && questionId) {
                 try {
@@ -199,6 +224,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                         if (questionData.topic) {
                             setTopicName(questionData.topic.topic_name || "");
+                        }
+
+                        if (questionData.passage_id) {
+                            setIsPassageBased(true);
+                            setSelectedPassageId(questionData.passage_id);
                         }
 
                         // Load options - either from question data or fetch separately
@@ -793,6 +823,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             points: points || matchingPairs.length,
             explanation: explanation || "Match each item correctly.",
             approved: true,
+            passage_id: finalPassageId,
             matching_pairs: matchingPairs
         };
 
@@ -897,6 +928,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 points: points || 1,
                 explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
                 approved: true,
+                passage_id: finalPassageId,
             };
 
             if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
@@ -963,6 +995,33 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
         try {
             setSaving(true);
+
+            let finalPassageId = isPassageBased ? (selectedPassageId === "new" ? null : selectedPassageId as number) : null;
+
+            // Handle new passage creation
+            if (isPassageBased && selectedPassageId === "new") {
+                if (!newPassageContent.trim()) {
+                    toast.error("Please enter passage content");
+                    setSaving(false);
+                    return;
+                }
+                try {
+                    const passage = await passageApi.create({
+                        title: newPassageTitle || "Untitled Passage",
+                        content: newPassageContent
+                    });
+                    finalPassageId = passage.id;
+                    // Refresh passages list
+                    fetchPassages();
+                    // Set as selected for next questions
+                    setSelectedPassageId(passage.id);
+                } catch (pErr) {
+                    console.error("Failed to create passage:", pErr);
+                    toast.error("Failed to create new passage");
+                    setSaving(false);
+                    return;
+                }
+            }
 
             if (questionType === "matching") {
                 // MATCHING QUESTION HANDLING - Support both formats
@@ -1059,6 +1118,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     points: points || 1,
                     explanation: explanation || undefined,
                     approved: true,
+                    passage_id: finalPassageId,
                     options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined
                 };
 
@@ -1253,6 +1313,87 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             <form>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="lg:col-span-2 space-y-6">
+
+                        {/* PASSAGE SELECTION (NEW) */}
+                        <Card className="border-purple-100 shadow-sm overflow-hidden">
+                            <CardHeader className="pb-3 border-b border-purple-50 bg-purple-50/50">
+                                <CardTitle className="flex items-center justify-between text-purple-900 text-base font-bold">
+                                    <div className="flex items-center gap-2">
+                                        <FileText className="h-5 w-5 text-purple-600" />
+                                        Step 0: Question Context
+                                    </div>
+                                    <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border border-purple-200 shadow-sm">
+                                        <span className="text-xs font-semibold text-purple-700">Passage-Based?</span>
+                                        <input 
+                                            type="checkbox" 
+                                            checked={isPassageBased} 
+                                            onChange={(e) => setIsPassageBased(e.target.checked)}
+                                            className="h-4 w-4 text-purple-600 rounded border-purple-300 focus:ring-purple-500"
+                                        />
+                                    </div>
+                                </CardTitle>
+                            </CardHeader>
+                            {isPassageBased && (
+                                <CardContent className="pt-4 space-y-4 bg-purple-50/10">
+                                    <div className="space-y-2">
+                                        <Label className="text-sm font-semibold text-slate-700">Select Existing Passage or Create New</Label>
+                                        <Select 
+                                            value={selectedPassageId?.toString() || ""} 
+                                            onValueChange={(val) => setSelectedPassageId(val === "new" ? "new" : parseInt(val))}
+                                        >
+                                            <SelectTrigger className="w-full bg-white border-purple-200">
+                                                <SelectValue placeholder="-- Select a Passage --" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="new" className="text-purple-600 font-bold">+ Create New Passage</SelectItem>
+                                                {passages.map((p) => (
+                                                    <SelectItem key={p.id} value={p.id.toString()}>
+                                                        {p.title || `Passage #${p.id}`} ({p.questions_count || 0} questions)
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+
+                                    {selectedPassageId === "new" && (
+                                        <div className="space-y-4 p-4 bg-white rounded-xl border border-purple-100 shadow-sm animate-in fade-in slide-in-from-top-2 duration-300">
+                                            <div className="space-y-2">
+                                                <Label htmlFor="passage_title" className="text-xs font-bold text-purple-700">Passage Title (Optional)</Label>
+                                                <Input 
+                                                    id="passage_title"
+                                                    placeholder="e.g., Reading Comprehension: The Solar System"
+                                                    value={newPassageTitle}
+                                                    onChange={(e) => setNewPassageTitle(e.target.value)}
+                                                    className="border-purple-100 focus:ring-purple-500"
+                                                />
+                                            </div>
+                                            <div className="space-y-2">
+                                                <Label htmlFor="passage_content" className="text-xs font-bold text-purple-700">Passage Content <span className="text-red-500">*</span></Label>
+                                                <Textarea 
+                                                    id="passage_content"
+                                                    placeholder="Paste the passage text here..."
+                                                    value={newPassageContent}
+                                                    onChange={(e) => setNewPassageContent(e.target.value)}
+                                                    rows={8}
+                                                    className="border-purple-100 focus:ring-purple-500"
+                                                />
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {selectedPassageId && selectedPassageId !== "new" && (
+                                        <div className="p-3 bg-white rounded-lg border border-purple-100 text-xs text-slate-600 italic line-clamp-3">
+                                            {passages.find(p => p.id === selectedPassageId)?.content}
+                                        </div>
+                                    )}
+                                </CardContent>
+                            )}
+                            {!isPassageBased && (
+                                <CardContent className="py-4 text-center">
+                                    <p className="text-sm text-slate-500">Standalone question mode. Toggle to add a passage for comprehension questions.</p>
+                                </CardContent>
+                            )}
+                        </Card>
 
                         {/* 1. CORE DETAILS: TOPIC, QUESTION, EXPLANATION & ANSWER */}
                         <Card className="border-blue-100 shadow-sm">
