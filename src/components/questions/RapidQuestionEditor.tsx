@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { questionApi, examApi, teacherApi, type Exam } from "@/lib/api";
+import { questionApi, examApi, teacherApi, type Exam, passageApi } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -384,8 +384,19 @@ export default function RapidQuestionEditor({
       setSaving(true);
       setAutoSaveStatus("saving");
       
-      const userRole = (user?.role as any)?.slug || user?.role || "";
-      const isAdmin = userRole === "admin" || userRole === "encoder";
+      // Copy logic: Handle Passage Creation first if needed
+      let finalPassageId: number | undefined = undefined;
+      if (showPassage && passageText.trim()) {
+        try {
+          const p = await passageApi.create({ content: passageText });
+          finalPassageId = p.id;
+        } catch (err) {
+          console.error("Failed to create passage:", err);
+          toast.error("Could not save passage. Saving question without it.");
+        }
+      }
+
+      const isAdmin = user?.role === "admin" || user?.role === "encoder";
 
       if (questionType === "matching") {
         // Handle Matching (Bulk Create)
@@ -400,7 +411,7 @@ export default function RapidQuestionEditor({
           explanation: explanation || undefined,
           instruction: instruction || questionText || undefined,
           topic_name: topic || undefined,
-          passage_text: showPassage ? passageText : undefined,
+          passage_id: finalPassageId,
           question_image: imagePreview || undefined,
           options: rightPool.map(text => ({
             option_text: text,
@@ -423,7 +434,7 @@ export default function RapidQuestionEditor({
           explanation: explanation || undefined,
           instruction: instruction || undefined,
           topic_name: topic || undefined,
-          passage_text: showPassage ? passageText : undefined,
+          passage_id: finalPassageId,
           question_image: imagePreview || undefined,
         };
 
