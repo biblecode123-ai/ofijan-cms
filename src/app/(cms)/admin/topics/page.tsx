@@ -538,12 +538,13 @@ export default function AdminTopicsPage() {
     };
   }, [fetchExamAttempts]);
 
-  // Fetch data once on mount
-  useEffect(() => {
-    fetchTopics();
-    fetchCategories();
-    fetchExamAttempts();
-  }, [fetchTopics, fetchCategories, fetchExamAttempts]);
+   // Fetch data once on mount
+   useEffect(() => {
+     fetchTopics();
+     fetchCategories();
+     fetchExamAttempts();
+     fetchDepartments();
+   }, [fetchTopics, fetchCategories, fetchExamAttempts, fetchDepartments]);
 
   const handleCategoryFilter = (categoryId: number | null) => {
     setSelectedCategory(categoryId);
@@ -661,24 +662,39 @@ export default function AdminTopicsPage() {
     }
   };
 
-  const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
-    setSelectedTopicForQuestions(topic);
-    setNewExam({
-      exam_title: `${topic.topic_name} Exam`,
-      description: `Exam generated from topic: ${topic.topic_name}`,
-      password: "",
-      total_time: 30,
-      category_id: topic.category_id || 0,
-    });
-    setIsCreateExamDialogOpen(true);
-  };
+   const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
+     setSelectedTopicForQuestions(topic);
+     setNewExam({
+       exam_title: `${topic.topic_name} Exam`,
+       description: `Exam generated from topic: ${topic.topic_name}`,
+       password: "",
+       total_time: 30,
+       category_id: topic.category_id || 0,
+       department_id: 0,
+     });
+     setIsCreateExamDialogOpen(true);
+   };
 
   const handleCreateExamSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTopicForQuestions) return;
 
     if (newExam.category_id === 0) {
-      toast.error("Please select an exam category.");
+      toast.error("Please select a category.");
+      return;
+    }
+
+    if (!newExam.department_id || newExam.department_id === 0) {
+      toast.error("Please select a department.");
+      return;
+    }
+
+    const selectedCategory = categories.find(c => c.id === newExam.category_id);
+    const categoryName = (selectedCategory?.category_name || selectedCategory?.name || '').toLowerCase();
+    const isRealExam = categoryName.includes('exam') && !categoryName.includes('practice') && !categoryName.includes('quiz') && !categoryName.includes('mock');
+
+    if (isRealExam && (!newExam.password || newExam.password.trim() === '')) {
+      toast.error("Password is required for Real Exam category.");
       return;
     }
 
@@ -700,6 +716,7 @@ export default function AdminTopicsPage() {
             exam_title: newExam.exam_title,
             description: newExam.description,
             category_id: newExam.category_id,
+            department_id: newExam.department_id,
             password: newExam.password || undefined,
             total_time: newExam.total_time,
             use_all_questions: true,
@@ -707,21 +724,23 @@ export default function AdminTopicsPage() {
             is_active: true,
           }),
         });
-        
+
         if (!examResponse.ok) {
           const errorData = await examResponse.json();
           throw new Error(errorData.error || `Exam creation failed: ${examResponse.status}`);
         }
-        
+
         const examData = await examResponse.json();
         toast.success(`Exam "${newExam.exam_title}" created successfully!`);
 
         setIsCreateExamDialogOpen(false);
         setNewExam({
-          ...newExam,
           exam_title: "",
           description: "",
           password: "",
+          total_time: 30,
+          category_id: 0,
+          department_id: 0,
         });
 
         fetchTopics();
@@ -732,10 +751,10 @@ export default function AdminTopicsPage() {
         const examData = {
           exam_title: newExam.exam_title,
           description: newExam.description,
+          category_id: newExam.category_id,
+          department_id: newExam.department_id,
           password: newExam.password || undefined,
           total_time: newExam.total_time,
-          category_id: newExam.category_id,
-          topic_id: selectedTopicForQuestions.topic_id,
         };
 
         await examApi.create(examData);
@@ -743,10 +762,12 @@ export default function AdminTopicsPage() {
 
         setIsCreateExamDialogOpen(false);
         setNewExam({
-          ...newExam,
           exam_title: "",
           description: "",
           password: "",
+          total_time: 30,
+          category_id: 0,
+          department_id: 0,
         });
 
         fetchTopics();
@@ -756,10 +777,10 @@ export default function AdminTopicsPage() {
       toast.error("Failed to create exam. Please try again.");
     } finally {
       setIsCreatingExam(false);
-    }
-  };
+     }
+   };
 
-  const columns: Column<TopicDisplayData>[] = [
+   const columns: Column<TopicDisplayData>[] = [
     {
       key: "topic_name",
       header: "Topic Name",
@@ -1480,9 +1501,27 @@ export default function AdminTopicsPage() {
                     ))}
                   </select>
                 </div>
-              </div>
+               </div>
 
-              {selectedTopicForQuestions && (
+               <div className="grid gap-2">
+                 <Label htmlFor="department_id">Department</Label>
+                 <select
+                   id="department_id"
+                   className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                   value={newExam.department_id}
+                   onChange={(e) => setNewExam({ ...newExam, department_id: Number(e.target.value) })}
+                   required
+                 >
+                   <option value={0}>Select a department</option>
+                   {departments.map((dept) => (
+                     <option key={dept.id} value={dept.id}>
+                       {dept.name}
+                     </option>
+                   ))}
+                 </select>
+               </div>
+
+               {selectedTopicForQuestions && (
                 <div className="bg-[#594fb6]/5 border border-[#594fb6]/10 p-4 rounded-xl space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-[#594fb6] flex items-center gap-1.5">
