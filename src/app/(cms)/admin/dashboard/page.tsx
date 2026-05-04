@@ -114,6 +114,33 @@ function groupByDayOfWeek(attempts: any[], dateField: string) {
   return DAY_NAMES.map((day, i) => ({ day, attempts: counts[i] }));
 }
 
+function getStatusIcon(status: string) {
+  switch (status?.toLowerCase()) {
+    case "approved":
+    case "completed":
+    case "success":
+      return <CheckCircle className="h-3.5 w-3.5 text-emerald-500" />;
+    case "rejected":
+    case "failed":
+    case "error":
+      return <XCircle className="h-3.5 w-3.5 text-red-500" />;
+    default:
+      return <Clock className="h-3.5 w-3.5 text-amber-500" />;
+  }
+}
+
+function computeExamsByCategory(exams: any[], categories: any[]) {
+  const catMap = new Map();
+  categories.forEach((c: any) => catMap.set(c.id, c.name || "Unnamed"));
+  const counts: Record<string, number> = {};
+  exams.forEach((e: any) => {
+    const name = catMap.get(e.category_id) || "Uncategorized";
+    counts[name] = (counts[name] || 0) + 1;
+  });
+  return Object.entries(counts).map(([category, count]) => ({ category, count }));
+}
+
+
 
 // ─── Page Component ───────────────────────────────────────
 export default function AdminDashboard() {
