@@ -25,7 +25,8 @@ import {
     SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save, BookOpen as BookOpenIcon } from "lucide-react";
+import { InstructionManager } from "@/components/admin/InstructionManager";
 
 export interface QuestionEditorProps {
     examId?: number | null;

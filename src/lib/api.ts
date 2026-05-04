@@ -1071,8 +1071,8 @@ export interface Instruction {
   id: number;
   content: string;
   type: "global" | "exam" | "passage" | "group" | "question";
-  context_type?: string;
-  context_id?: number;
+  context_type?: string | null;
+  context_id?: number | null;
   order_index: number;
   is_active: boolean;
 }
