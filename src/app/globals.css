@@ -26,9 +26,9 @@
   :root {
     /* Brand Colors - Change these to update brand theme */
     /* Main Trade Color: #594fb6 (Purple/Violet) */
-    --tade-color: 252 59% 60%;
-    --tade-color-hover: 252 59% 50%;
-    --tade-color-light: 252 59% 90%;
+    --tade-color: 246 41% 51%;
+    --tade-color-hover: 246 41% 41%;
+    --tade-color-light: 246 41% 90%;
 
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
@@ -69,9 +69,9 @@
 
   .dark {
     /* Brand Colors - Dark mode */
-    --tade-color: 252 59% 70%;
-    --tade-color-hover: 252 59% 60%;
-    --tade-color-light: 252 59% 25%;
+    --tade-color: 246 41% 70%;
+    --tade-color-hover: 246 41% 60%;
+    --tade-color-light: 246 41% 25%;
 
     --background: 222.2 84% 4.9%;
     --foreground: 210 40% 98%;
