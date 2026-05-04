@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2, ArrowLeft, UserPlus, Shield, FileKey, ChevronRight, User, GraduationCap } from "lucide-react";
+import { Loader2, ArrowLeft, UserPlus, Shield, FileKey, ChevronRight, User, GraduationCap, RefreshCw, Copy, Check } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,8 @@ export default function CreateUserPage() {
     role: "encoder" as "admin" | "encoder" | "teacher",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [generatedPassword, setGeneratedPassword] = useState("");
+  const [copied, setCopied] = useState(false);
 
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
@@ -91,6 +93,35 @@ export default function CreateUserPage() {
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: "" }));
+  };
+
+  // Generate a strong random password
+  const generatePassword = () => {
+    const length = 12;
+    const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*";
+    let password = "";
+    for (let i = 0; i < length; i++) {
+      password += charset.charAt(Math.floor(Math.random() * charset.length));
+    }
+    setGeneratedPassword(password);
+    setFormData((prev) => ({ 
+      ...prev, 
+      password: password,
+      password_confirmation: password 
+    }));
+    // Clear any password-related errors
+    setErrors((prev) => ({ ...prev, password: "", password_confirmation: "" }));
+    toast.success("Password auto-generated!");
+  };
+
+  // Copy password to clipboard
+  const copyPassword = () => {
+    if (generatedPassword) {
+      navigator.clipboard.writeText(generatedPassword);
+      setCopied(true);
+      toast.success("Password copied to clipboard!");
+      setTimeout(() => setCopied(false), 2000);
+    }
   };
 
   return (
@@ -220,16 +251,46 @@ export default function CreateUserPage() {
             </CardHeader>
             <CardContent className="p-8 space-y-6">
 <div className="grid gap-3">
-                 <Label htmlFor="password" title="Required for Real Exam" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Password</Label>
-                 <Input
-                   id="password"
-                   type="password"
-                   placeholder="••••••••"
-                   value={formData.password}
-                   onChange={(e) => handleInputChange("password", e.target.value)}
-                   autoComplete="new-password"
-                   className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password && "border-red-500")}
-                 />
+                 <div className="flex items-center justify-between">
+                   <Label htmlFor="password" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Password</Label>
+                   <Button
+                     type="button"
+                     variant="outline"
+                     size="sm"
+                     onClick={generatePassword}
+                     className="h-8 px-3 text-xs font-medium rounded-xl border-purple-200 hover:bg-purple-50 hover:text-[#594fb6] transition-all"
+                   >
+                     <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                     Auto Generate
+                   </Button>
+                 </div>
+                 <div className="relative">
+                   <Input
+                     id="password"
+                     type="text"
+                     placeholder="Click 'Auto Generate' to create password"
+                     value={formData.password}
+                     onChange={(e) => handleInputChange("password", e.target.value)}
+                     autoComplete="new-password"
+                     className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-[#594fb6] transition-all pr-24", errors.password && "border-red-500")}
+                   />
+                   {generatedPassword && (
+                     <Button
+                       type="button"
+                       variant="ghost"
+                       size="sm"
+                       onClick={copyPassword}
+                       className="absolute right-2 top-1/2 -translate-y-1/2 h-10 px-3 text-xs rounded-xl hover:bg-purple-50"
+                     >
+                       {copied ? (
+                         <Check className="h-4 w-4 text-green-600" />
+                       ) : (
+                         <Copy className="h-4 w-4 text-[#594fb6]" />
+                       )}
+                       <span className="ml-1.5">{copied ? "Copied!" : "Copy"}</span>
+                     </Button>
+                   )}
+                 </div>
                  {errors.password && <p className="text-xs text-red-500 ml-1">{errors.password}</p>}
                </div>
 
@@ -237,15 +298,26 @@ export default function CreateUserPage() {
                  <Label htmlFor="password_confirmation" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Confirm Password</Label>
                  <Input
                    id="password_confirmation"
-                   type="password"
-                   placeholder="••••••••"
+                   type="text"
+                   placeholder="Matches generated password"
                    value={formData.password_confirmation}
                    onChange={(e) => handleInputChange("password_confirmation", e.target.value)}
                    autoComplete="new-password"
-                   className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password_confirmation && "border-red-500")}
+                   className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-[#594fb6] transition-all", errors.password_confirmation && "border-red-500")}
                  />
                  {errors.password_confirmation && <p className="text-xs text-red-500 ml-1">{errors.password_confirmation}</p>}
                </div>
+
+               {generatedPassword && (
+                 <div className="p-4 rounded-2xl bg-purple-50 border border-purple-100">
+                   <p className="text-xs text-purple-700 font-medium">
+                     <span className="font-bold">Generated Password:</span> {generatedPassword}
+                   </p>
+                   <p className="text-[10px] text-purple-500 mt-1">
+                     Make sure to copy this password. It will be required for the user to log in.
+                   </p>
+                 </div>
+               )}
 
               <div className="pt-4">
                 <Button 

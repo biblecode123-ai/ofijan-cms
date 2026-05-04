@@ -69,11 +69,11 @@ export function LetterGenerator() {
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-10">
         {/* Input Panel */}
         <div className="lg:col-span-2 space-y-6">
-          <Card className="border-none shadow-2xl shadow-[#594fb6]500/5 rounded-[2.5rem] overflow-hidden bg-white">
+          <Card className="border-none shadow-2xl shadow-purple-500/5 rounded-[2.5rem] overflow-hidden bg-white">
             <CardHeader className="bg-slate-900 text-white p-8">
               <div className="flex items-center gap-3 mb-2">
-                <div className="p-2 bg-[#594fb6]500/20 rounded-xl">
-                  <Target className="h-5 w-5 text-[#594fb6]400" />
+                <div className="p-2 bg-[#594fb6]/20 rounded-xl">
+                  <Target className="h-5 w-5 text-[#7C3AED]" />
                 </div>
                 <CardTitle className="text-xl font-black">Target Context</CardTitle>
               </div>
@@ -97,7 +97,7 @@ export function LetterGenerator() {
               <div className="space-y-3">
                 <Label className="text-slate-700 font-black text-[10px] uppercase tracking-wider ml-1">Communication Tone</Label>
                 <Select value={tone} onValueChange={setTone}>
-                  <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-200 font-bold focus:ring-[#594fb6]500/20">
+                  <SelectTrigger className="h-12 rounded-xl bg-slate-50 border-slate-200 font-bold focus:ring-[#594fb6]/20">
                     <SelectValue placeholder="Select tone" />
                   </SelectTrigger>
                   <SelectContent className="rounded-xl border-slate-200 shadow-xl overflow-hidden">
@@ -110,7 +110,7 @@ export function LetterGenerator() {
               </div>
 
               <Button 
-                className="w-full h-14 bg-[#594fb6]600 hover:bg-[#594fb6]700 text-white font-black uppercase text-xs tracking-[0.2em] rounded-2xl shadow-lg ring-4 ring-[#594fb6]600/10 active:scale-95 transition-all gap-4"
+                className="w-full h-14 bg-[#594fb6] hover:bg-[#4a41a0] text-white font-black uppercase text-xs tracking-[0.2em] rounded-2xl shadow-lg ring-4 ring-[#594fb6]/10 active:scale-95 transition-all gap-4"
                 onClick={handleGenerate}
                 disabled={loading}
               >
@@ -126,15 +126,15 @@ export function LetterGenerator() {
           
           <div className="p-8 rounded-[2rem] bg-gradient-to-br from-slate-900 to-slate-800 text-white shadow-xl">
              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 bg-[#594fb6]500/20 rounded-xl border border-[#594fb6]500/20">
-                   <PenTool className="h-5 w-5 text-[#594fb6]400" />
+                <div className="p-2 bg-[#594fb6]/20 rounded-xl border border-[#594fb6]500/20">
+                   <PenTool className="h-5 w-5 text-[#7C3AED]" />
                 </div>
                 <h4 className="font-black text-lg">AI Integration</h4>
              </div>
              <p className="text-slate-400 text-xs font-medium leading-relaxed">
                 By clicking "Initialize Writer", our AI will synthesize your stored CV data with the job requirements provided above to craft a custom-tailored application letter.
              </p>
-             <div className="mt-6 flex items-center gap-2 text-[10px] font-black text-[#594fb6]400 uppercase tracking-widest">
+             <div className="mt-6 flex items-center gap-2 text-[10px] font-black text-[#7C3AED] uppercase tracking-widest">
                 <CheckCircle2 className="h-3 w-3" />
                 CV Data Synchronized
              </div>
@@ -183,7 +183,7 @@ export function LetterGenerator() {
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center p-12 text-center space-y-6">
                   <div className="relative">
-                    <div className="absolute inset-0 bg-[#594fb6]500/20 blur-2xl rounded-full scale-150 animate-pulse" />
+                    <div className="absolute inset-0 bg-[#594fb6]/20 blur-2xl rounded-full scale-150 animate-pulse" />
                     <div className="relative p-6 rounded-full bg-white border border-slate-100 shadow-xl">
                        <PenTool className="h-12 w-12 text-slate-200" />
                     </div>
