@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
@@ -22,7 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, Power, PowerOff, RefreshCw } from "lucide-react";
+import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, Power, PowerOff, RefreshCw, UserPlus } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
@@ -701,7 +700,6 @@ export default function AdminUsersPage() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
 
       {/* Search and Controls */}
       <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
