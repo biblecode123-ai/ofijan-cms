@@ -1,21 +1,18 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback, KeyboardEvent } from "react";
+import React, { useState, useRef, useEffect, KeyboardEvent } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { 
   questionApi, 
   examApi, 
   passageApi,
   teacherApi,
-  type Exam, 
-  type Question, 
-  type Passage,
+  type Exam,
 } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Save, Plus, Image as ImageIcon, FileText, Settings,

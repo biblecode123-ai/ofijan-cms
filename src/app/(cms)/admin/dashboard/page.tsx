@@ -10,12 +10,14 @@ import {
   Users, FileQuestion, FileText, GraduationCap, BookOpen,
   CheckCircle, XCircle, Loader2, TrendingUp, TrendingDown, ArrowRight,
   BarChart3, Activity, RefreshCw, Calendar, Plus, UserPlus,
-  FileUp, Award, LayoutGrid, Zap
+  FileUp, Award, LayoutGrid, Zap, MessageSquare, Layers, Clock
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  AreaChart, Area
+  AreaChart, Area, Cell
 } from "@/lib/charts";
+import { StatsCard } from "@/components/dashboard/stats-card";
+import { Progress } from "@/components/ui/progress";
 import {
   adminApi,
   userApi,
@@ -37,6 +39,7 @@ interface AnalyticsData {
     totalQuestions: number;
     activeExams: number;
     totalScholarships: number;
+    totalQuizzes: number;
     userGrowth: number;
     questionGrowth: number;
     examGrowth: number;
@@ -44,6 +47,7 @@ interface AnalyticsData {
   };
   userGrowthData: { month: string; users: number }[];
   examAttemptsData: { day: string; attempts: number }[];
+  examByCategoryData: { category: string; count: number }[];
   recentActivity: {
     id: number;
     user: string;
@@ -130,6 +134,8 @@ export default function AdminDashboard() {
         examsRes,
         attemptsRes,
         scholarshipsRes,
+        quizzesRes,
+        categoriesRes,
         activityRes,
         attemptsByDayRes,
       ] = await Promise.allSettled([
@@ -140,6 +146,8 @@ export default function AdminDashboard() {
         examApi.getAllNoPagination(),
         examAttemptApi.getAll(),
         scholarshipApi.getAll(),
+        dailyQuizApi.getAll(),
+        categoryApi.getAll(),
         userActivityLogApi.getRecent(8),
         examAttemptApi.getByDayOfWeek(),
       ]);
@@ -149,10 +157,12 @@ export default function AdminDashboard() {
       const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
       const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
+      const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
       const attempts = attemptsRes.status === "fulfilled" 
         ? Array.isArray(attemptsRes.value) ? attemptsRes.value : (attemptsRes.value as any)?.data || []
         : [];
       const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
+      const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
       const activityLogs = activityRes.status === "fulfilled" && Array.isArray(activityRes.value) ? activityRes.value : [];
       const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
 
@@ -178,12 +188,14 @@ export default function AdminDashboard() {
           totalQuestions: getCount((dashboard as any)?.total_questions, questions.length),
           activeExams: getCount((dashboard as any)?.total_exams, exams.filter((e: any) => e.is_active !== false).length),
           totalScholarships: getCount((dashboard as any)?.total_scholarships, scholarships.length),
+          totalQuizzes: getCount((dashboard as any)?.total_quizzes, quizzes.length),
           userGrowth: sd?.total_users?.percentage ?? calculateGrowth(userGrowthData),
           questionGrowth: sd?.total_questions?.percentage ?? 0,
           examGrowth: sd?.active_exams?.percentage ?? 0,
           scholarshipGrowth: sd?.scholarships?.percentage ?? 0,
         },
         userGrowthData,
+        examByCategoryData: computeExamsByCategory(exams, categories),
         examAttemptsData: attemptsByDay
           ? DAY_NAMES.map((day) => {
               const match = attemptsByDay.find((d: any) => d.day === day);
@@ -279,32 +291,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpiCards.map((card, i) => (
-          <Card key={i} className="border-slate-200 hover:border-[#594fb6]/30 transition-colors">
-            <CardContent className="p-5">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="h-10 w-10 rounded-lg bg-[#594fb6]/10 flex items-center justify-center">
-                    <card.icon className="h-5 w-5 text-[#594fb6]" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-slate-500">{card.title}</p>
-                    <p className="text-2xl font-semibold text-slate-900">{card.value.toLocaleString()}</p>
-                  </div>
-                </div>
-                {card.change !== undefined && (
-                  <div className={cn("flex items-center gap-1 text-xs font-medium", card.change >= 0 ? "text-emerald-600" : "text-red-600")}>
-                    {card.change >= 0 ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
-                    {Math.abs(card.change)}%
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
 
         {/* Global Key Metrics */}
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
