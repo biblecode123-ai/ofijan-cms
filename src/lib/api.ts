@@ -860,6 +860,7 @@ export const userApi = {
       }
     }
   },
+  getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: Partial<User> & { password: string }) => {
     // Try /register endpoint first (for public registration)
@@ -976,6 +977,7 @@ export interface Department {
 
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
+  getAllSimple: () => fetchApi<College[]>("/colleges/list-all"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: (data: Partial<College>) =>
     fetchApi<College>("/colleges", { method: "POST", body: JSON.stringify(data) }),
@@ -986,7 +988,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getAllSimple: () => fetchApi<Department[]>("/departments"),
+  getAllSimple: () => fetchApi<Department[]>("/departments/list-all"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: (data: Partial<Department>) =>
