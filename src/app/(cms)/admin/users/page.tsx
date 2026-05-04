@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState, useCallback, useRef, useMemo, memo } from "react";
@@ -22,7 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, Power, PowerOff, RefreshCw } from "lucide-react";
+import { Loader2, Plus, Search, Shield, Users, GraduationCap, Edit3, Power, PowerOff, RefreshCw, UserPlus } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
@@ -503,18 +502,38 @@ export default function AdminUsersPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Users Management</h1>
+          <p className="text-slate-500">Manage system users, roles, and permissions</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isFetching}>
+            <RefreshCw className={`h-4 w-4 mr-2 ${isFetching ? 'animate-spin' : ''}`} />
+            Refresh
+          </Button>
+          <Button size="sm" onClick={() => setIsCreateDialogOpen(true)} className="bg-indigo-600 hover:bg-indigo-700">
+            <UserPlus className="h-4 w-4 mr-2" />
+            Add User
+          </Button>
+        </div>
+      </div>
+
       {/* User Statistics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {statsCards.map((stat, i) => (
-          <Card key={i} className={`${stat.color} text-white border-0`}>
+          <Card key={i} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="p-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-white/80 text-xs font-medium">{stat.label}</p>
-                  <p className="text-2xl font-bold">{stat.value.toLocaleString()}</p>
+                  <p className="text-slate-500 text-xs font-medium">{stat.label}</p>
+                  <p className="text-2xl font-bold text-slate-900 mt-1">{stat.value.toLocaleString()}</p>
                 </div>
-                <stat.icon className="h-8 w-8 text-white/60" />
+                <div className={`h-10 w-10 rounded-lg ${stat.color.replace('bg-', 'bg-opacity-10 ')} ${stat.color.replace('bg-', 'bg-')} flex items-center justify-center`}>
+                  <stat.icon className={`h-5 w-5 ${stat.color.replace('bg-', 'text-')}`} />
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -522,50 +541,54 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Charts Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <Card className="border-0 shadow-sm">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Card className="border-slate-200 shadow-sm">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-700">User Distribution by Role</CardTitle>
+            <CardTitle className="text-base font-semibold text-slate-900">User Distribution by Role</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-48">
+            <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie
                     data={rolePieData}
                     cx="50%"
                     cy="50%"
-                    innerRadius={50}
+                    innerRadius={60}
                     outerRadius={80}
                     paddingAngle={5}
                     dataKey="value"
-                    label={({ name, value }) => `${name}: ${value}`}
-                    labelLine={false}
                   >
                     {rolePieData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.color} />
                     ))}
                   </Pie>
                   <Tooltip />
-                  <Legend />
+                  <Legend verticalAlign="bottom" height={36} />
                 </PieChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
         </Card>
 
-        <Card className="border-0 shadow-sm">
+        <Card className="border-slate-200 shadow-sm">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-700">Active vs Inactive Users</CardTitle>
+            <CardTitle className="text-base font-semibold text-slate-900">Active vs Inactive Users</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-48">
+            <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={statusBarData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={false} />
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} />
-                  <Tooltip />
+                  <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
+                  <Tooltip 
+                    contentStyle={{ 
+                      backgroundColor: "#fff", 
+                      border: "1px solid #e2e8f0", 
+                      borderRadius: "8px"
+                    }}
+                  />
                   <Bar dataKey="value" radius={[0, 4, 4, 0]}>
                     {statusBarData.map((entry, index) => (
                       <Cell key={`cell-${index}`} fill={entry.fill} />
@@ -578,18 +601,7 @@ export default function AdminUsersPage() {
         </Card>
       </div>
 
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Users</h1>
-          <p className="text-slate-500">Manage system users and their roles</p>
-        </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              Create User
-            </Button>
-          </DialogTrigger>
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Create New User</DialogTitle>
@@ -688,7 +700,6 @@ export default function AdminUsersPage() {
             </form>
           </DialogContent>
         </Dialog>
-      </div>
 
       {/* Search and Controls */}
       <div className="mb-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
@@ -813,6 +824,6 @@ export default function AdminUsersPage() {
           </Card>
         </TabsContent>
       </Tabs>
-    </>
+    </div>
   );
 }

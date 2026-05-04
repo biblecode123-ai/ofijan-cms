@@ -1,51 +1,26 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { StatsCard } from "@/components/dashboard/stats-card";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
 import {
-  Users,
-  FileQuestion,
-  FileText,
-  GraduationCap,
-  BookOpen,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Loader2,
-  TrendingUp,
-  TrendingDown,
-  ArrowRight,
-  BarChart3,
-  Activity,
-  RefreshCw,
-  Calendar,
-  Crown,
-  Plus,
-  Settings,
-  Search,
-  MessageSquare,
-  Zap,
-  LayoutDashboard,
+  Users, FileQuestion, FileText, GraduationCap, BookOpen, Clock,
+  CheckCircle, XCircle, Loader2, TrendingUp, TrendingDown, ArrowRight,
+  BarChart3, Activity, RefreshCw, Calendar, Crown, Plus, Settings,
+  Search, MessageSquare, Zap, LayoutDashboard, ChevronUp, ChevronDown,
+  MoreHorizontal, Filter, Download, Eye, Edit, Trash2, UserPlus,
+  Award, Target, Layers, Sparkles
 } from "lucide-react";
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  Cell, AreaChart, Area, PieChart, Pie, Legend, LineChart, Line
 } from "@/lib/charts";
 import {
   adminApi,
@@ -81,7 +56,7 @@ interface AnalyticsData {
   examAttemptsData: { day: string; attempts: number }[];
   questionDifficultyData: { difficulty: string; count: number; color: string }[];
   examByCategoryData: { category: string; count: number; color: string }[];
-  questionsPerExamData: { exam: string; questions: number; color: string }[];
+  questionsPerExamData: { exam: string; questions: number; color: string; category?: string }[];
   questionsPerCategoryData: { category: string; questions: number; color: string }[];
   quizParticipationData: { scoreRange: string; count: number; color: string }[];
   monthlySubmissionsData: { month: string; submissions: number }[];
@@ -176,7 +151,7 @@ function groupByDayOfWeek(
 /** Compute questions count per exam */
 function computeQuestionsPerExam(
   exams: any[]
-): { exam: string; questions: number; color: string }[] {
+): { exam: string; questions: number; color: string; category?: string }[] {
   if (exams.length === 0) {
     return [{ exam: "No Exams", questions: 0, color: "#64748B" }];
   }
@@ -185,6 +160,7 @@ function computeQuestionsPerExam(
       exam: e.exam_title || e.title || `Exam ${e.id}`,
       questions: e.exam_questions_count ?? e.exam_questions?.length ?? e.total_questions ?? 0,
       color: CHART_COLORS[i % CHART_COLORS.length],
+      category: e.category_name || e.category || undefined,
     }))
     .sort((a, b) => b.questions - a.questions)
     .slice(0, 15); // Show more exams, up to 15
@@ -300,7 +276,7 @@ export default function AnalyticsPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  
+
   // New Admin Analytics Data
   const [analyticsDashboard, setAnalyticsDashboard] = useState<any>(null);
   const [analyticsExams, setAnalyticsExams] = useState<any>(null);
@@ -308,7 +284,7 @@ export default function AnalyticsPage() {
   const [analyticsTopics, setAnalyticsTopics] = useState<any>(null);
   const [analyticsUsers, setAnalyticsUsers] = useState<any>(null);
   const [analyticsRevenue, setAnalyticsRevenue] = useState<any>(null);
-  
+
   // Raw data for fallback calculations
   const [rawUsers, setRawUsers] = useState<any[]>([]);
   const [rawQuestions, setRawQuestions] = useState<any[]>([]);
@@ -370,7 +346,7 @@ export default function AnalyticsPage() {
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
       const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
       const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
-      
+
       // Store raw data for use in JSX
       setRawUsers(users);
       setRawQuestions(questions);
@@ -384,12 +360,12 @@ export default function AnalyticsPage() {
           : [];
       const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
       const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
-      const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null) 
-        ? activityRes.status === "fulfilled" ? activityRes.value : [] 
+      const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null)
+        ? activityRes.status === "fulfilled" ? activityRes.value : []
         : [];
       const detailedAnalytics = detailedAnalyticsRes.status === "fulfilled" ? detailedAnalyticsRes.value : null;
       const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
-      
+
       // Extract new admin analytics data
       const newAnalyticsDashboard = analyticsDashboardRes.status === "fulfilled" ? analyticsDashboardRes.value : null;
       const newAnalyticsExams = analyticsExamsRes.status === "fulfilled" ? analyticsExamsRes.value : null;
@@ -400,7 +376,7 @@ export default function AnalyticsPage() {
 
       // Growth percentages from admin/stats
       const sd = (statsData as any)?.data || statsData;
-      
+
       // Calculate growth from user growth data if API doesn't provide percentage
       const calculateGrowthFromData = (growthData: any[]) => {
         if (!growthData || growthData.length < 2) return 0;
@@ -409,13 +385,13 @@ export default function AnalyticsPage() {
         if (previous === 0) return current > 0 ? 100 : 0;
         return Math.round(((current - previous) / previous) * 100);
       };
-      
+
       const userGrowthFromStats = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? null;
       const userGrowthData = newAnalyticsUsers?.growth?.length > 0
         ? newAnalyticsUsers.growth.map((g: any) => ({ month: g.month || g.label || '', users: g.count ?? g.users ?? 0 }))
         : groupByMonth(users, "created_at", "users", 6);
       const userGrowth = userGrowthFromStats ?? calculateGrowthFromData(userGrowthData);
-      
+
       const questionGrowth = sd?.total_questions?.percentage ?? sd?.total_questions?.vs_last_month ?? 0;
       const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
       const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
@@ -471,16 +447,16 @@ export default function AnalyticsPage() {
         userGrowthData: userGrowthData,
         examAttemptsData: attemptsByDay
           ? DAY_NAMES.map((day) => {
-              const match = attemptsByDay.find((d: any) => d.day === day);
-              return { day, attempts: match ? match.attempts : 0 };
-            })
+            const match = attemptsByDay.find((d: any) => d.day === day);
+            return { day, attempts: match ? match.attempts : 0 };
+          })
           : groupByDayOfWeek(attempts, "started_at"),
         questionDifficultyData: computeDifficulty(questions),
         examByCategoryData: newAnalyticsExams?.by_category?.length > 0
           ? newAnalyticsExams.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', count: c.count ?? c.exams_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
           : computeExamsByCategory(exams, categories),
         questionsPerExamData: newAnalyticsExams?.exams?.length > 0 ? computeQuestionsPerExam(newAnalyticsExams.exams) : computeQuestionsPerExam(exams),
-        questionsPerCategoryData: newAnalyticsQuestions?.by_category?.length > 0 
+        questionsPerCategoryData: newAnalyticsQuestions?.by_category?.length > 0
           ? newAnalyticsQuestions.by_category.map((c: any, i: number) => ({ category: c.category || c.name || 'Unknown', questions: c.count ?? c.questions_count ?? 0, color: CHART_COLORS[i % CHART_COLORS.length] }))
           : computeQuestionsPerCategory(categories),
         quizParticipationData: computeQuizParticipation(quizzes),
@@ -497,7 +473,7 @@ export default function AnalyticsPage() {
 
       setData(analyticsData);
       setLastUpdated(new Date());
-      
+
       // Store new admin analytics data
       setAnalyticsDashboard(newAnalyticsDashboard);
       setAnalyticsExams(newAnalyticsExams);
@@ -505,7 +481,7 @@ export default function AnalyticsPage() {
       setAnalyticsTopics(newAnalyticsTopics);
       setAnalyticsUsers(newAnalyticsUsers);
       setAnalyticsRevenue(newAnalyticsRevenue);
-      
+
       // Debug logging
       console.log("[Analytics] Data sources:", {
         dashboard: { total_users: (dashboard as any)?.total_users, total_questions: (dashboard as any)?.total_questions, total_exams: (dashboard as any)?.total_exams },
@@ -575,10 +551,10 @@ export default function AnalyticsPage() {
   // ── Loading state ──
   if (loading) {
     return (
-      <div className="flex h-[400px] items-center justify-center">
+      <div className="flex h-[400px] items-center justify-center bg-slate-50/50 rounded-2xl">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-slate-500">Loading analytics data...</p>
+          <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
+          <p className="text-sm text-slate-500 font-medium">Loading dashboard data...</p>
         </div>
       </div>
     );
@@ -589,14 +565,14 @@ export default function AnalyticsPage() {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="flex flex-col items-center gap-4 max-w-md text-center">
-          <div className="rounded-full bg-red-100 p-4">
+          <div className="rounded-full bg-red-50 p-4 border border-red-100">
             <XCircle className="h-8 w-8 text-red-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-brand-dark">Failed to Load Analytics</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Failed to Load Dashboard</h3>
             <p className="text-sm text-slate-500 mt-2">{error}</p>
           </div>
-          <Button onClick={fetchAll}>
+          <Button onClick={fetchAll} className="bg-indigo-600 hover:bg-indigo-700">
             <RefreshCw className="mr-2 h-4 w-4" /> Retry
           </Button>
         </div>
@@ -609,14 +585,14 @@ export default function AnalyticsPage() {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="flex flex-col items-center gap-4 max-w-md text-center">
-          <div className="rounded-full bg-amber-100 p-4">
+          <div className="rounded-full bg-amber-50 p-4 border border-amber-100">
             <BarChart3 className="h-8 w-8 text-amber-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-brand-dark">No Analytics Data</h3>
-            <p className="text-sm text-slate-500 mt-2">No data available to display charts.</p>
+            <h3 className="text-lg font-semibold text-slate-900">No Data Available</h3>
+            <p className="text-sm text-slate-500 mt-2">Dashboard data is not available at the moment.</p>
           </div>
-          <Button onClick={fetchAll}>
+          <Button onClick={fetchAll} className="bg-indigo-600 hover:bg-indigo-700">
             <RefreshCw className="mr-2 h-4 w-4" /> Retry
           </Button>
         </div>
@@ -628,11 +604,11 @@ export default function AnalyticsPage() {
     <DashboardErrorBoundary onRetry={fetchAll}>
       <div className="space-y-10 pb-12 animate-in">
         {/* Premium Hero Section */}
-        <div className="relative overflow-hidden rounded-[2.5rem] bg-[#0F172A] shadow-2xl">
+        <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-dark shadow-2xl">
           {/* Decorative gradients */}
-          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/30 blur-[100px] animate-pulse" />
-          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-brand/20 blur-[100px]" />
-          
+          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/20 blur-[100px] animate-pulse" />
+          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-indigo-500/10 blur-[100px]" />
+
           <div className="relative z-10 px-8 py-12 lg:px-16 lg:py-20">
             <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
               <div className="max-w-3xl">
@@ -645,11 +621,11 @@ export default function AnalyticsPage() {
                     Platform Overview
                   </Badge>
                 </div>
-                
+
                 <h1 className="text-5xl font-black text-white tracking-tight sm:text-6xl lg:text-7xl leading-[1.1]">
                   Greetings, <span className="text-gradient brightness-125">{user?.name?.split(' ')[0] || "Administrator"}</span>
                 </h1>
-                
+
                 <p className="mt-8 text-xl text-slate-400 leading-relaxed font-medium">
                   Your platform is thriving. Today we've seen <span className="text-white font-bold">{(data.stats.totalUsers * 0.05).toFixed(0)} new interactions</span> and your question bank has grown to <span className="text-white font-bold">{data.stats.totalQuestions.toLocaleString()}</span> assets.
                 </p>
@@ -668,7 +644,7 @@ export default function AnalyticsPage() {
                 </div>
               </div>
             </div>
-            
+
             <div className="mt-16 grid grid-cols-2 gap-8 border-t border-white/5 pt-12 sm:grid-cols-4">
               {[
                 { label: "Today's Date", value: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), icon: Calendar },
@@ -709,7 +685,7 @@ export default function AnalyticsPage() {
             {/* Action Center */}
             <section>
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
+                <h2 className="text-2xl font-black text-brand-dark tracking-tight flex items-center gap-3">
                   <div className="h-8 w-8 rounded-xl bg-amber-100 flex items-center justify-center">
                     <Zap className="h-5 w-5 text-amber-600" />
                   </div>
@@ -717,7 +693,7 @@ export default function AnalyticsPage() {
                 </h2>
                 <div className="h-px flex-1 bg-slate-100 mx-6 hidden sm:block" />
               </div>
-              
+
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {[
                   { title: "New Question", icon: Plus, color: "bg-blue-600", link: "/admin/questions/create", desc: "Expand question bank" },
@@ -725,7 +701,7 @@ export default function AnalyticsPage() {
                   { title: "User Control", icon: Users, color: "bg-emerald-600", link: "/admin/users", desc: "Permissions & accounts" },
                   { title: "Flash Quiz", icon: Zap, color: "bg-amber-600", link: "/admin/quizzes", desc: "Daily challenges" },
                   { title: "Inbox", icon: MessageSquare, color: "bg-rose-600", link: "/admin/feedback", desc: "System feedback" },
-                  { title: "Global Intel", icon: BarChart3, color: "bg-[#0F172A]", link: "/admin/analytics", desc: "Advanced insights" },
+                  { title: "Global Intel", icon: BarChart3, color: "bg-brand-dark", link: "/admin/analytics", desc: "Advanced insights" },
                 ].map((action, i) => (
                   <Link key={i} href={action.link} className="group">
                     <div className="dashboard-card h-full p-5 rounded-[2rem] border-none bg-slate-50/50 hover:bg-white flex flex-col justify-between min-h-[140px]">
@@ -746,7 +722,7 @@ export default function AnalyticsPage() {
             <section className="dashboard-card rounded-[2.5rem] border-none bg-white p-8 lg:p-10">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-10">
                 <div>
-                  <h3 className="text-2xl font-black text-slate-900 tracking-tight">Growth Trajectory</h3>
+                  <h3 className="text-2xl font-black text-brand-dark tracking-tight">Growth Trajectory</h3>
                   <p className="text-slate-500 font-medium mt-1">Acquisition patterns over the last 6 months</p>
                 </div>
                 <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-100">
@@ -755,7 +731,7 @@ export default function AnalyticsPage() {
                   <Button variant="ghost" size="sm" className="rounded-xl px-4 font-bold text-slate-400">Year</Button>
                 </div>
               </div>
-              
+
               <div className="h-96">
                 {data.userGrowthData.length === 0 ? (
                   <div className="flex h-full items-center justify-center rounded-[2rem] bg-slate-50 border-2 border-dashed border-slate-200">
@@ -773,14 +749,14 @@ export default function AnalyticsPage() {
                       <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
                       <XAxis dataKey="month" stroke="#cbd5e1" fontSize={12} fontWeight={700} axisLine={false} tickLine={false} dy={15} />
                       <YAxis stroke="#cbd5e1" fontSize={12} fontWeight={700} axisLine={false} tickLine={false} dx={-10} />
-                      <Tooltip 
-                        contentStyle={{ 
-                          backgroundColor: "#0f172a", 
-                          border: "none", 
-                          borderRadius: "20px", 
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: "#0f172a",
+                          border: "none",
+                          borderRadius: "20px",
                           boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
                           padding: "16px 20px"
-                        }} 
+                        }}
                         itemStyle={{ color: "#fff", fontWeight: "800" }}
                         labelStyle={{ color: "#64748b", fontWeight: "800", marginBottom: "8px", textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.1em" }}
                         cursor={{ stroke: 'hsl(var(--primary))', strokeWidth: 2, strokeDasharray: '5 5' }}
@@ -812,9 +788,9 @@ export default function AnalyticsPage() {
                   <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-none font-black px-3">LIVE FEED</Badge>
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real-time</span>
                 </div>
-                <CardTitle className="text-2xl font-black text-slate-900 tracking-tight">Platform Pulse</CardTitle>
+                <CardTitle className="text-2xl font-black text-brand-dark tracking-tight">Platform Pulse</CardTitle>
               </CardHeader>
-              
+
               <CardContent className="p-0 flex-1">
                 <div className="px-8 pb-4 space-y-6 max-h-[580px] overflow-y-auto custom-scrollbar">
                   {data.recentActivity.length === 0 ? (
@@ -831,15 +807,15 @@ export default function AnalyticsPage() {
                         {i !== data.recentActivity.length - 1 && (
                           <div className="absolute left-[11px] top-6 bottom-[-24px] w-0.5 bg-slate-100 group-hover:bg-primary/20 transition-colors" />
                         )}
-                        
+
                         {/* Status marker */}
                         <div className="absolute left-0 top-1.5 h-6 w-6 rounded-full bg-white border-2 border-slate-100 flex items-center justify-center z-10 group-hover:border-primary/50 group-hover:scale-110 transition-all">
                           {getStatusIcon(activity.status)}
                         </div>
-                        
+
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-black text-slate-900">{activity.user}</span>
+                            <span className="text-sm font-black text-brand-dark">{activity.user}</span>
                             <span className="text-[10px] font-bold text-slate-400 uppercase">{activity.time}</span>
                           </div>
                           <p className="text-xs font-medium text-slate-500 leading-relaxed">{activity.action}</p>
@@ -854,7 +830,7 @@ export default function AnalyticsPage() {
                   )}
                 </div>
               </CardContent>
-              
+
               <div className="p-6 bg-slate-50/50 border-t border-slate-100">
                 <Link href="/admin/activities" className="block">
                   <Button variant="ghost" className="w-full rounded-2xl font-black text-slate-500 hover:text-primary hover:bg-white shadow-none transition-all">
@@ -865,14 +841,14 @@ export default function AnalyticsPage() {
             </Card>
 
             {/* Content Snapshot */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-[#0F172A] p-8 text-white">
+            <Card className="dashboard-card border-none rounded-[2.5rem] bg-brand-dark p-8 text-white">
               <h3 className="text-xl font-black mb-6 tracking-tight flex items-center gap-3">
                 <div className="h-8 w-8 rounded-xl bg-white/10 flex items-center justify-center">
                   <BookOpen className="h-5 w-5 text-white" />
                 </div>
                 Inventory
               </h3>
-              
+
               <div className="space-y-6">
                 {[
                   { label: "Total Exams", value: data.stats.activeExams, color: "bg-blue-500", total: 100 },
@@ -880,31 +856,53 @@ export default function AnalyticsPage() {
                   { label: "Daily Quizzes", value: data.stats.totalQuizzes, color: "bg-emerald-500", total: 50 },
                 ].map((item, i) => (
                   <div key={i} className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-widest text-slate-400">
-                      <span>{item.label}</span>
-                      <span className="text-white">{item.value.toLocaleString()}</span>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-600">{item.label}</span>
+                      <span className="font-semibold text-slate-900">{item.value.toLocaleString()}</span>
                     </div>
-                    <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                      <div 
-                        className={cn("h-full rounded-full shadow-lg transition-all duration-1000", item.color)} 
-                        style={{ width: `${Math.min((item.value / item.total) * 100, 100)}%` }} 
-                      />
-                    </div>
+                    <Progress value={(item.value / item.total) * 100} className="h-2" />
                   </div>
                 ))}
-              </div>
-              
-              <div className="mt-8 pt-8 border-t border-white/5">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10">
-                    <FileQuestion className="h-6 w-6 text-primary-hover" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Question Profile</p>
-                    <p className="text-sm font-bold mt-0.5">High Quality Assets: 84%</p>
-                  </div>
+              </CardContent>
+            </Card>
+
+            {/* Recent Activity Feed */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base font-semibold">Live Activity</CardTitle>
+                  <Badge variant="secondary" className="text-xs">Real-time</Badge>
                 </div>
-              </div>
+              </CardHeader>
+
+              <CardContent>
+                <div className="space-y-4 max-h-[300px] overflow-y-auto">
+                  {data.recentActivity.length === 0 ? (
+                    <div className="py-8 text-center">
+                      <Activity className="h-8 w-8 text-slate-200 mx-auto mb-2" />
+                      <p className="text-slate-400 text-sm">No recent activity</p>
+                    </div>
+                  ) : (
+                    data.recentActivity.slice(0, 6).map((activity) => (
+                      <div key={activity.id} className="flex items-start gap-3 pb-3 border-b border-slate-50 last:border-0">
+                        <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0">
+                          {getStatusIcon(activity.status)}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{activity.user}</p>
+                          <p className="text-xs text-slate-500 truncate">{activity.action}</p>
+                          <p className="text-xs text-slate-400 mt-0.5">{activity.time}</p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+                <Link href="/admin/activities" className="block mt-4">
+                  <Button variant="ghost" className="w-full text-slate-500 hover:text-indigo-600">
+                    View All Activity <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </Link>
+              </CardContent>
             </Card>
           </div>
         </div>
@@ -912,7 +910,7 @@ export default function AnalyticsPage() {
         {/* Secondary Analytics Sections */}
         <section className="space-y-8">
           <div className="flex items-center gap-4">
-            <h2 className="text-2xl font-black text-slate-900 tracking-tight">Distribution Insights</h2>
+            <h2 className="text-2xl font-black text-brand-dark tracking-tight">Distribution Insights</h2>
             <div className="h-px flex-1 bg-slate-100" />
           </div>
 
@@ -921,82 +919,75 @@ export default function AnalyticsPage() {
             <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
               <div className="flex items-center justify-between mb-8">
                 <div>
-                  <h3 className="text-xl font-black text-slate-900 tracking-tight">System Utilization</h3>
+                  <h3 className="text-xl font-black text-brand-dark tracking-tight">System Utilization</h3>
                   <p className="text-sm font-medium text-slate-500">Weekly traffic distribution</p>
                 </div>
-                <div className="h-12 w-12 rounded-2xl bg-emerald-50 flex items-center justify-center">
-                  <BarChart3 className="h-6 w-6 text-emerald-600" />
+                <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
+                  <BarChart3 className="h-5 w-5 text-emerald-600" />
                 </div>
               </div>
-              <div className="h-72">
+            </CardHeader>
+            <CardContent>
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.examAttemptsData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                    <XAxis dataKey="day" stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} dy={10} />
-                    <YAxis stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} />
-                    <Tooltip 
-                      cursor={{ fill: '#f8fafc', radius: 15 }}
-                      contentStyle={{ 
-                        backgroundColor: "#0f172a", 
-                        border: "none", 
-                        borderRadius: "15px", 
-                        padding: "12px",
-                        color: "#fff"
-                      }} 
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="day" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} dy={10} />
+                    <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      cursor={{ fill: '#f1f5f9' }}
+                      contentStyle={{
+                        backgroundColor: "#fff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "8px"
+                      }}
                     />
-                    <Bar dataKey="attempts" fill="#10b981" radius={[10, 10, 0, 0]} barSize={45} />
+                    <Bar dataKey="attempts" fill="#10b981" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
+            </CardContent>
+          </Card>
 
-            {/* Density intel */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
-              <div className="flex items-center justify-between mb-8">
+          {/* Categories Distribution */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-xl font-black text-slate-900 tracking-tight">Inventory Density</h3>
+                  <h3 className="text-xl font-black text-brand-dark tracking-tight">Inventory Density</h3>
                   <p className="text-sm font-medium text-slate-500">Top assessments by data volume</p>
                 </div>
-                <div className="h-12 w-12 rounded-2xl bg-purple-50 flex items-center justify-center">
-                  <FileText className="h-6 w-6 text-purple-600" />
+                <div className="h-10 w-10 rounded-lg bg-blue-50 flex items-center justify-center">
+                  <Layers className="h-5 w-5 text-blue-600" />
                 </div>
               </div>
-              <div className="h-72">
+            </CardHeader>
+            <CardContent>
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.questionsPerExamData} layout="vertical" margin={{ left: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                    <XAxis type="number" stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} />
-                    <YAxis 
-                      type="category" 
-                      dataKey="exam" 
-                      stroke="#475569" 
-                      fontSize={10} 
-                      fontWeight="900"
-                      axisLine={false} 
-                      tickLine={false} 
-                      width={120} 
-                      tickFormatter={(value) => value.length > 18 ? value.substring(0, 18) + '..' : value} 
+                  <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
+                    <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="category" type="category" stroke="#64748b" fontSize={11} width={80} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "#fff",
+                        border: "1px solid #e2e8f0",
+                        borderRadius: "8px"
+                      }}
                     />
-                    <Tooltip 
-                      contentStyle={{ 
-                        backgroundColor: "#0f172a", 
-                        border: "none", 
-                        borderRadius: "15px", 
-                        color: "#fff"
-                      }} 
-                    />
-                    <Bar dataKey="questions" radius={[0, 10, 10, 0]} barSize={25}>
-                      {data.questionsPerExamData.map((entry, index) => (
-                        <Cell key={`redesign-eq-${index}`} fill={entry.color} />
+                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+                      {data.examByCategoryData.slice(0, 6).map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
-          </div>
-        </section>
+            </CardContent>
+          </Card>
       </div>
-    </DashboardErrorBoundary>
+    </div>
+    </DashboardErrorBoundary >
   );
 }

@@ -96,6 +96,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   const fetchData = async () => {
     try {
+      // Fetch categories
       const categoriesData = await categoryApi.getAll();
       let allCategories: ExamCategory[] = [];
       if (Array.isArray(categoriesData)) {
@@ -104,13 +105,39 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         allCategories = (categoriesData as any).categories ?? (categoriesData as any).data ?? [];
       }
       setCategories(allCategories || []);
-
-      // Fetch Departments directly since we don't use college filtering anymore
-      const departmentsData = await departmentApi.getAll();
-      setDepartments(Array.isArray(departmentsData) ? departmentsData : []);
     } catch (err) {
       console.error("Failed to fetch categories:", err);
       toast.error("Failed to load categories");
+    }
+
+    // Fetch Departments separately with its own error handling
+    try {
+      console.log("[Exam Editor] Fetching departments...");
+      let departmentsData: Department[] = [];
+      
+      // Try simple fetch first (without pagination)
+      try {
+        const simpleData = await departmentApi.getAllSimple();
+        console.log("[Exam Editor] Departments fetched (simple):", simpleData);
+        departmentsData = Array.isArray(simpleData) ? simpleData : [];
+      } catch (simpleErr: any) {
+        console.warn("[Exam Editor] Simple fetch failed, trying paginated:", simpleErr.message);
+        // Fallback to paginated fetch
+        const paginatedData = await departmentApi.getAll();
+        console.log("[Exam Editor] Departments fetched (paginated):", paginatedData);
+        departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
+      }
+      
+      setDepartments(departmentsData);
+    } catch (err: any) {
+      console.error("[Exam Editor] Failed to fetch departments:", err);
+      console.error("[Exam Editor] Error details:", {
+        message: err.message,
+        status: err.status,
+        statusText: err.statusText
+      });
+      // Set empty array on failure - exam can still be created without department
+      setDepartments([]);
     }
   };
 
