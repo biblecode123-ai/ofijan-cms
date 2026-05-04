@@ -397,17 +397,20 @@ export default function RapidQuestionEditor({
 
   if (loading) {
     return (
-      <div className="flex h-[400px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+      <div className="flex h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <Loader2 className="h-10 w-10 animate-spin text-[#594fb6] mx-auto mb-3" />
+          <p className="text-sm text-slate-500">Loading exam details...</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-slate-50/50">
-      <HeaderBar exam={exam} onBack={handleCancel} />
+      <HeaderBar exam={exam} onBack={handleCancel} onPreview={() => setShowPreview(true)} />
 
-      <main className="max-w-3xl mx-auto px-4 py-6">
+      <main className="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6 pb-24">
         {/* Passage */}
         {showPassage && (
           <Card className="mb-6 p-4 border-l-4 border-l-amber-400 bg-amber-50/30">
@@ -419,13 +422,50 @@ export default function RapidQuestionEditor({
         )}
 
         {/* Main Card */}
-        <Card className="p-6 shadow-sm">
+        <Card className="p-4 sm:p-6 shadow-sm">
+          {/* Question Type Selector */}
+          <div className="mb-6">
+            <Label className="text-xs font-semibold text-slate-500 uppercase mb-2 block">Question Type</Label>
+            <Select value={questionType} onValueChange={(v) => setQuestionType(v as QuestionType)}>
+              <SelectTrigger className="w-full sm:w-[280px] h-11 bg-white border-slate-200 focus:ring-[#594fb6]">
+                <SelectValue placeholder="Select question type">
+                  <div className="flex items-center gap-2">
+                    {(() => {
+                      const qt = QUESTION_TYPES.find(t => t.value === questionType);
+                      if (qt) {
+                        const Icon = qt.icon;
+                        return <Icon className="h-4 w-4 text-[#594fb6]" />;
+                      }
+                      return null;
+                    })()}
+                    <span className="font-medium">
+                      {QUESTION_TYPES.find(t => t.value === questionType)?.label}
+                    </span>
+                  </div>
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {QUESTION_TYPES.map((type) => {
+                  const Icon = type.icon;
+                  return (
+                    <SelectItem key={type.value} value={type.value} className="h-11">
+                      <div className="flex items-center gap-2">
+                        <Icon className="h-4 w-4 text-[#594fb6]" />
+                        <span>{type.label}</span>
+                      </div>
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
+
           {/* Question */}
           <div className="space-y-3 mb-6">
             <Label className="text-xs font-semibold text-slate-500 uppercase">Question</Label>
             <Textarea ref={questionRef} value={questionText} onChange={e => setQuestionText(e.target.value)}
               placeholder="Type your question here..." rows={3}
-              className="text-lg font-medium bg-slate-50 border-slate-200 focus-visible:ring-[#594fb6] resize-none" />
+              className="text-base sm:text-lg font-medium bg-slate-50 border-slate-200 focus-visible:ring-[#594fb6] resize-none" />
           </div>
 
           {/* Image */}
@@ -448,16 +488,46 @@ export default function RapidQuestionEditor({
             </div>
           )}
 
-          {/* Answers */}
-          <div className="mb-6">
-            <div className="flex items-center justify-between mb-3">
-              <Label className="text-xs font-semibold text-slate-500 uppercase">Answer Options</Label>
-              <span className="text-xs text-slate-400">Press 1-4 to select correct</span>
+          {/* Essay Answer Placeholder */}
+          {questionType === "essay" && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50/50 border border-amber-200">
+              <p className="text-sm text-amber-800">
+                Essay questions allow students to provide free-text responses.
+                No answer options needed.
+              </p>
             </div>
-            <AnswerList answers={answers} onAnswerChange={handleAnswerChange}
-              onCorrectChange={handleCorrectChange} onAddAnswer={handleAddAnswer}
-              onRemoveAnswer={handleRemoveAnswer} />
-          </div>
+          )}
+
+          {/* Fill in Blank Answer */}
+          {questionType === "blank" && (
+            <div className="mb-6">
+              <Label className="text-xs font-semibold text-slate-500 uppercase mb-2 block">Correct Answer</Label>
+              <Input
+                value={answers[0]?.text || ""}
+                onChange={(e) => setAnswers([{ id: 1, text: e.target.value, isCorrect: true }])}
+                placeholder="Type the correct answer here..."
+                className="h-12 border-slate-200 focus-visible:ring-[#594fb6]"
+              />
+              <p className="text-xs text-slate-400 mt-2">Students must type this exact answer to be marked correct.</p>
+            </div>
+          )}
+
+          {/* Multiple Choice / True False Answers */}
+          {(questionType === "multiple_choice" || questionType === "true_false") && (
+            <div className="mb-6">
+              <div className="flex items-center justify-between mb-3">
+                <Label className="text-xs font-semibold text-slate-500 uppercase">Answer Options</Label>
+                <span className="text-xs text-slate-400 hidden sm:inline">Press 1-4 to select correct</span>
+              </div>
+              <AnswerList
+                answers={answers}
+                onAnswerChange={handleAnswerChange}
+                onCorrectChange={handleCorrectChange}
+                onAddAnswer={questionType === "true_false" ? () => {} : handleAddAnswer}
+                onRemoveAnswer={questionType === "true_false" ? () => {} : handleRemoveAnswer}
+              />
+            </div>
+          )}
 
           {/* Explanation */}
           {showExplanation && (
@@ -505,19 +575,25 @@ export default function RapidQuestionEditor({
         </Card>
 
         {/* Footer Actions */}
-        <div className="mt-6 flex items-center justify-between">
+        <div className="mt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             {autoSaveStatus === "saving" && <span className="text-xs text-slate-500">Saving...</span>}
-            {autoSaveStatus === "saved" && <span className="text-xs text-green-600">✓ Saved</span>}
+            {autoSaveStatus === "saved" && <span className="text-xs text-green-600 flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> Saved</span>}
           </div>
-          <div className="flex items-center gap-3">
-            <Button type="button" variant="outline" onClick={handleCancel} disabled={saving}>Cancel</Button>
-            <Button type="button" onClick={() => handleSave(false)} disabled={saving} className="bg-[#594fb6]">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
+            <Button type="button" variant="outline" onClick={() => setShowPreview(true)} className="sm:hidden flex-1">
+              <Eye className="h-4 w-4 mr-2" />
+              Preview
+            </Button>
+            <Button type="button" variant="outline" onClick={handleCancel} disabled={saving} className="flex-1 sm:flex-none">
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => handleSave(false)} disabled={saving} className="bg-[#594fb6] flex-1 sm:flex-none">
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
               Save
             </Button>
             <Button type="button" onClick={() => handleSave(true)} disabled={saving}
-              className="bg-green-600 hover:bg-green-700">
+              className="bg-green-600 hover:bg-green-700 flex-1 sm:flex-none">
               <Plus className="h-4 w-4 mr-2" />
               Save & Next
             </Button>
@@ -525,16 +601,93 @@ export default function RapidQuestionEditor({
         </div>
 
         {/* Keyboard Shortcuts Help */}
-        <div className="mt-8 p-4 rounded-xl bg-slate-100 text-xs text-slate-600">
+        <div className="mt-8 p-3 sm:p-4 rounded-xl bg-slate-100 text-xs text-slate-600">
           <p className="font-semibold mb-2">Keyboard Shortcuts:</p>
-          <div className="grid grid-cols-2 gap-2">
-            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">1</kbd>-<kbd className="px-1.5 py-0.5 bg-white rounded border">4</kbd> Select correct answer</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <span className="hidden sm:inline"><kbd className="px-1.5 py-0.5 bg-white rounded border">1</kbd>-<kbd className="px-1.5 py-0.5 bg-white rounded border">4</kbd> Select correct answer</span>
             <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Ctrl</kbd>+<kbd className="px-1.5 py-0.5 bg-white rounded border">Enter</kbd> Save & Next</span>
-            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Tab</kbd> Navigate fields</span>
+            <span className="hidden sm:inline"><kbd className="px-1.5 py-0.5 bg-white rounded border">Tab</kbd> Navigate fields</span>
             <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Ctrl</kbd>+<kbd className="px-1.5 py-0.5 bg-white rounded border">D</kbd> Duplicate</span>
           </div>
         </div>
       </main>
+
+      {/* Preview Dialog */}
+      {showPreview && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <Card className="w-full max-w-2xl max-h-[90vh] overflow-auto">
+            <div className="p-4 sm:p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold">Question Preview</h2>
+                <Button variant="ghost" size="icon" onClick={() => setShowPreview(false)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+              
+              {/* Passage Preview */}
+              {showPassage && passageText && (
+                <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200">
+                  <Label className="text-xs font-semibold text-amber-700 uppercase mb-2 block">Reading Passage</Label>
+                  <p className="text-sm text-slate-700 whitespace-pre-wrap">{passageText}</p>
+                </div>
+              )}
+
+              {/* Question Preview */}
+              <div className="mb-6">
+                <p className="text-base sm:text-lg font-medium text-slate-900 mb-4">{questionText || "Question text will appear here..."}</p>
+                {imagePreview && (
+                  <img src={imagePreview} alt="Question" className="max-h-48 rounded-lg mb-4" />
+                )}
+              </div>
+
+              {/* Answer Preview */}
+              {questionType === "essay" && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <p className="text-sm text-slate-500 italic">Students will provide a free-text response...</p>
+                </div>
+              )}
+
+              {questionType === "blank" && (
+                <div className="p-4 rounded-xl bg-green-50 border border-green-200">
+                  <Label className="text-xs font-semibold text-green-700 uppercase mb-1 block">Correct Answer</Label>
+                  <p className="text-sm font-medium text-green-900">{answers[0]?.text || "No answer set"}</p>
+                </div>
+              )}
+
+              {(questionType === "multiple_choice" || questionType === "true_false") && (
+                <div className="space-y-2">
+                  {answers.filter(a => a.text.trim()).map((answer, index) => (
+                    <div
+                      key={answer.id}
+                      className={cn(
+                        "flex items-center gap-3 p-3 rounded-xl border",
+                        answer.isCorrect ? "border-green-300 bg-green-50" : "border-slate-200 bg-white"
+                      )}
+                    >
+                      <span className={cn(
+                        "w-8 h-8 rounded-lg flex items-center justify-center font-semibold text-sm",
+                        answer.isCorrect ? "bg-green-500 text-white" : "bg-slate-100 text-slate-500"
+                      )}>
+                        {answer.isCorrect ? <CheckCircle2 className="h-4 w-4" /> : ["A", "B", "C", "D", "E", "F"][index]}
+                      </span>
+                      <span className="text-sm">{answer.text}</span>
+                      {answer.isCorrect && <Badge className="ml-auto bg-green-100 text-green-700 text-xs">Correct</Badge>}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Explanation Preview */}
+              {showExplanation && explanation && (
+                <div className="mt-6 p-4 rounded-xl bg-blue-50 border border-blue-200">
+                  <Label className="text-xs font-semibold text-blue-700 uppercase mb-1 block">Explanation</Label>
+                  <p className="text-sm text-slate-700">{explanation}</p>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
