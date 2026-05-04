@@ -98,6 +98,9 @@ export default function EnhancedQuestionEditor({
   const [exam, setExam] = useState<Exam | null>(null);
   const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
 
+  const [topics, setTopics] = useState<Topic[]>([]);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+
   // Core Form Data
   const [questionType, setQuestionType] = useState<QuestionType>("multiple_choice");
   const [questionText, setQuestionText] = useState("");
@@ -160,10 +163,21 @@ export default function EnhancedQuestionEditor({
       // 2. Fetch Passages
       setLoadingPassages(true);
       const passageData = await passageApi.getAllSimple();
-      setPassages(Array.isArray(passageData) ? passageData : passageData.data || []);
+      setPassages(Array.isArray(passageData) ? passageData : (passageData as any).data || []);
       setLoadingPassages(false);
 
-      // 3. Fetch Question (Edit Mode)
+      // 3. Fetch Topics
+      setLoadingTopics(true);
+      try {
+        const topicData = await topicApi.getAll();
+        setTopics(Array.isArray(topicData) ? topicData : (topicData as any).data || []);
+      } catch (err) {
+        console.error("Failed to fetch topics:", err);
+      } finally {
+        setLoadingTopics(false);
+      }
+
+      // 4. Fetch Question (Edit Mode)
       if (isEditMode && questionId) {
         const q = await questionApi.getById(questionId);
         setQuestionText(q.question_text);
@@ -497,12 +511,27 @@ export default function EnhancedQuestionEditor({
                     </div>
                     <div className="space-y-2">
                       <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Topic</Label>
-                      <Input 
-                        placeholder="e.g. Mathematics" 
-                        value={topicName} 
-                        onChange={(e) => setTopicName(e.target.value)}
-                        className="h-11 bg-[#fcfdfe] border-slate-200 rounded-xl focus-visible:ring-indigo-500 transition-all"
-                      />
+                      <div className="relative group">
+                        <Input 
+                          list="topic-suggestions"
+                          placeholder="Search or type topic..." 
+                          value={topicName} 
+                          onChange={(e) => setTopicName(e.target.value)}
+                          className="h-11 bg-[#fcfdfe] border-slate-200 rounded-xl focus-visible:ring-indigo-500 transition-all pr-10"
+                        />
+                        <datalist id="topic-suggestions">
+                          {topics.map(t => (
+                            <option key={t.id} value={t.topic_name || ""} />
+                          ))}
+                        </datalist>
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2">
+                          {loadingTopics ? (
+                            <Loader2 className="h-4 w-4 animate-spin text-slate-300" />
+                          ) : (
+                            <BookOpen className="h-4 w-4 text-slate-300 group-focus-within:text-indigo-500 transition-colors" />
+                          )}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
