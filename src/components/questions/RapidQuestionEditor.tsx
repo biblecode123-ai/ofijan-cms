@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Save, Plus, Image as ImageIcon, FileText, Settings,
-  CheckCircle2, ArrowLeft, Loader2, X, HelpCircle, AlignLeft, ListChecks, Eye
+  CheckCircle2, ArrowLeft, Loader2, X, HelpCircle, AlignLeft, ListChecks, Eye,
+  SquareStack
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -38,12 +39,13 @@ interface Answer {
   isCorrect: boolean;
 }
 
-type QuestionType = "multiple_choice" | "true_false" | "essay" | "blank";
+type QuestionType = "multiple_choice" | "true_false" | "essay" | "matching" | "blank";
 
 const QUESTION_TYPES: { value: QuestionType; label: string; icon: React.ElementType }[] = [
   { value: "multiple_choice", label: "Multiple Choice", icon: ListChecks },
   { value: "true_false", label: "True / False", icon: CheckCircle2 },
   { value: "essay", label: "Essay", icon: AlignLeft },
+  { value: "matching", label: "Matching", icon: SquareStack },
   { value: "blank", label: "Fill in Blank", icon: HelpCircle },
 ];
 
@@ -200,6 +202,30 @@ export default function RapidQuestionEditor({
   const [questionType, setQuestionType] = useState<QuestionType>("multiple_choice");
   const [showPreview, setShowPreview] = useState(false);
 
+  // Matching questions state (Column A items with optional images)
+  const [matchingQuestions, setMatchingQuestions] = useState<Array<{
+    id: number;
+    text: string;
+    image?: string | null;
+  }>>([
+    { id: 1, text: "" },
+    { id: 2, text: "" },
+  ]);
+
+  // Column B options (global pool for matching)
+  const [matchingOptions, setMatchingOptions] = useState<Array<{
+    id: number;
+    text: string;
+  }>>([
+    { id: 1, text: "" },
+    { id: 2, text: "" },
+    { id: 3, text: "" },
+    { id: 4, text: "" },
+  ]);
+
+  // Correct answers mapping: questionId -> option letter
+  const [correctAnswers, setCorrectAnswers] = useState<Map<number, string>>(new Map());
+
   // Advanced settings
   const [points, setPoints] = useState(1);
   const [topic, setTopic] = useState("");
@@ -280,6 +306,84 @@ export default function RapidQuestionEditor({
     setAnswers(prev => prev.filter(a => a.id !== id));
   };
 
+  // Matching question handlers
+  const addMatchingQuestion = () => {
+    const newId = Math.max(...matchingQuestions.map(q => q.id), 0) + 1;
+    setMatchingQuestions(prev => [...prev, { id: newId, text: "" }]);
+  };
+
+  const removeMatchingQuestion = (id: number) => {
+    if (matchingQuestions.length <= 2) {
+      toast.error("At least 2 items required for matching");
+      return;
+    }
+    setMatchingQuestions(prev => prev.filter(q => q.id !== id));
+    // Remove correct answer mapping
+    const newCorrectAnswers = new Map(correctAnswers);
+    newCorrectAnswers.delete(id);
+    setCorrectAnswers(newCorrectAnswers);
+  };
+
+  const updateMatchingQuestion = (id: number, text: string) => {
+    setMatchingQuestions(prev => prev.map(q => q.id === id ? { ...q, text } : q));
+  };
+
+  const handleMatchingImageChange = (questionId: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please select an image"); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Image must be < 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setMatchingQuestions(prev => prev.map(q => 
+        q.id === questionId ? { ...q, image: reader.result as string } : q
+      ));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeMatchingImage = (questionId: number) => {
+    setMatchingQuestions(prev => prev.map(q => 
+      q.id === questionId ? { ...q, image: null } : q
+    ));
+  };
+
+  const addMatchingOption = () => {
+    const newId = Math.max(...matchingOptions.map(o => o.id), 0) + 1;
+    setMatchingOptions(prev => [...prev, { id: newId, text: "" }]);
+  };
+
+  const removeMatchingOption = (id: number) => {
+    if (matchingOptions.length <= 2) {
+      toast.error("At least 2 options required");
+      return;
+    }
+    setMatchingOptions(prev => prev.filter(o => o.id !== id));
+    // Remove any correct answers that point to this option
+    const letter = String.fromCharCode(65 + matchingOptions.findIndex(o => o.id === id));
+    const newCorrectAnswers = new Map(correctAnswers);
+    newCorrectAnswers.forEach((ans, qId) => {
+      if (ans === letter) newCorrectAnswers.delete(qId);
+    });
+    setCorrectAnswers(newCorrectAnswers);
+  };
+
+  const updateMatchingOption = (id: number, text: string) => {
+    setMatchingOptions(prev => prev.map(o => o.id === id ? { ...o, text } : o));
+  };
+
+  const setCorrectAnswer = (questionId: number, letter: string) => {
+    setCorrectAnswers(prev => {
+      const newMap = new Map(prev);
+      if (newMap.get(questionId) === letter) {
+        newMap.delete(questionId); // Toggle off
+      } else {
+        newMap.set(questionId, letter);
+      }
+      return newMap;
+    });
+  };
+
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -301,6 +405,15 @@ export default function RapidQuestionEditor({
       if (!answers[0]?.text.trim()) { toast.error("Enter the correct answer"); return false; }
       return true;
     }
+
+    if (questionType === "matching") {
+      const validQuestions = matchingQuestions.filter(q => q.text.trim()).length;
+      const validOptions = matchingOptions.filter(o => o.text.trim()).length;
+      if (validQuestions < 2) { toast.error("Enter at least 2 Column A items"); return false; }
+      if (validOptions < 2) { toast.error("Enter at least 2 Column B options"); return false; }
+      if (correctAnswers.size < validQuestions) { toast.error("Assign correct answers for all items"); return false; }
+      return true;
+    }
     
     if (answers.filter(a => a.text.trim()).length < 2) { toast.error("Enter at least 2 options"); return false; }
     if (!answers.some(a => a.isCorrect && a.text.trim())) { toast.error("Mark a correct answer (press 1-4)"); return false; }
@@ -312,25 +425,44 @@ export default function RapidQuestionEditor({
     try {
       setSaving(true);
       setAutoSaveStatus("saving");
-      const payload = {
+      let payload: any = {
         question_text: questionText,
         question_type: questionType,
         exam_id: examId || undefined,
         points,
         explanation: explanation || undefined,
         topic_name: topic || undefined,
-        options: questionType === "essay" 
-          ? [] 
-          : answers.filter(a => a.text.trim()).map((a, idx) => ({
-              id: a.id,
-              question_id: 0,
-              option_text: a.text,
-              is_correct: a.isCorrect,
-              order: idx
-            })) as any,
         passage_text: showPassage ? passageText : undefined,
         question_image: imagePreview || undefined,
       };
+
+      if (questionType === "matching") {
+        // Build matching pairs from correct answers
+        const matchingPairs = matchingQuestions
+          .filter(q => q.text.trim())
+          .map(q => {
+            const letter = correctAnswers.get(q.id);
+            const optionIndex = letter ? letter.charCodeAt(0) - 65 : -1;
+            const option = matchingOptions[optionIndex];
+            return {
+              column_a: q.text,
+              column_b: option?.text || "",
+              question_image: q.image || undefined,
+            };
+          });
+        payload.matching_pairs = matchingPairs;
+        payload.options = [];
+      } else if (questionType === "essay") {
+        payload.options = [];
+      } else {
+        payload.options = answers.filter(a => a.text.trim()).map((a, idx) => ({
+          id: a.id,
+          question_id: 0,
+          option_text: a.text,
+          is_correct: a.isCorrect,
+          order: idx
+        }));
+      }
 
       const userRole = (user?.role as any)?.slug || user?.role || "";
       const isAdmin = userRole === "admin" || userRole === "encoder";
@@ -373,7 +505,7 @@ export default function RapidQuestionEditor({
       ]);
     } else if (questionType === "blank") {
       setAnswers([{ id: 1, text: "", isCorrect: true }]);
-    } else {
+    } else if (questionType === "multiple_choice") {
       setAnswers([
         { id: 1, text: "", isCorrect: false },
         { id: 2, text: "", isCorrect: false },
@@ -381,6 +513,18 @@ export default function RapidQuestionEditor({
         { id: 4, text: "", isCorrect: false },
       ]);
     }
+    // Reset matching questions
+    setMatchingQuestions([
+      { id: 1, text: "" },
+      { id: 2, text: "" },
+    ]);
+    setMatchingOptions([
+      { id: 1, text: "" },
+      { id: 2, text: "" },
+      { id: 3, text: "" },
+      { id: 4, text: "" },
+    ]);
+    setCorrectAnswers(new Map());
     setExplanation("");
     setPassageText("");
     setShowPassage(false);
@@ -526,6 +670,182 @@ export default function RapidQuestionEditor({
                 onAddAnswer={questionType === "true_false" ? () => {} : handleAddAnswer}
                 onRemoveAnswer={questionType === "true_false" ? () => {} : handleRemoveAnswer}
               />
+            </div>
+          )}
+
+          {/* Matching Questions UI */}
+          {questionType === "matching" && (
+            <div className="space-y-6">
+              {/* Column A - Questions */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-xs font-semibold text-purple-700 uppercase">Column A - Items (Questions)</Label>
+                  <span className="text-xs text-slate-400">Enter items to match</span>
+                </div>
+                <div className="space-y-3">
+                  {matchingQuestions.map((question, qIndex) => (
+                    <div key={question.id} className="p-3 rounded-xl border border-purple-200 bg-purple-50/30">
+                      <div className="flex items-start gap-3">
+                        <span className="flex-shrink-0 w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-semibold text-sm">
+                          {qIndex + 1}
+                        </span>
+                        <div className="flex-1 space-y-2">
+                          <Input
+                            value={question.text}
+                            onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
+                            placeholder={`Column A - Item ${qIndex + 1}...`}
+                            className="border-purple-200 bg-white"
+                          />
+                          {/* Image upload for Column A */}
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => handleMatchingImageChange(question.id, e)}
+                              className="hidden"
+                              id={`matching-img-${question.id}`}
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => document.getElementById(`matching-img-${question.id}`)?.click()}
+                              className="h-7 text-xs border-purple-200 text-purple-700 hover:bg-purple-50"
+                            >
+                              <ImageIcon className="h-3 w-3 mr-1" />
+                              {question.image ? "Change Image" : "Add Image"}
+                            </Button>
+                            {question.image && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => removeMatchingImage(question.id)}
+                                className="h-7 text-xs text-red-500 hover:text-red-700"
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            )}
+                          </div>
+                          {question.image && (
+                            <img src={question.image} alt={`Item ${qIndex + 1}`} className="h-16 w-16 object-cover rounded-lg border border-purple-200" />
+                          )}
+                        </div>
+                        {matchingQuestions.length > 2 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => removeMatchingQuestion(question.id)}
+                            className="h-7 w-7 text-slate-400 hover:text-red-500"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addMatchingQuestion}
+                    className="w-full h-9 rounded-xl border-dashed border-purple-300 hover:border-purple-500 text-sm"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Column A Item
+                  </Button>
+                </div>
+              </div>
+
+              {/* Column B - Options */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-xs font-semibold text-blue-700 uppercase">Column B - Options (Answers)</Label>
+                  <span className="text-xs text-slate-400">Enter options to match against</span>
+                </div>
+                <div className="space-y-3">
+                  {matchingOptions.map((option, oIndex) => (
+                    <div key={option.id} className="p-3 rounded-xl border border-blue-200 bg-blue-50/30">
+                      <div className="flex items-center gap-3">
+                        <span className="flex-shrink-0 w-7 h-7 rounded-lg bg-blue-100 text-blue-700 flex items-center justify-center font-semibold text-sm">
+                          {String.fromCharCode(65 + oIndex)}
+                        </span>
+                        <Input
+                          value={option.text}
+                          onChange={(e) => updateMatchingOption(option.id, e.target.value)}
+                          placeholder={`Column B - Option ${String.fromCharCode(65 + oIndex)}...`}
+                          className="flex-1 border-blue-200 bg-white"
+                        />
+                        {matchingOptions.length > 2 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => removeMatchingOption(option.id)}
+                            className="h-7 w-7 text-slate-400 hover:text-red-500"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={addMatchingOption}
+                    className="w-full h-9 rounded-xl border-dashed border-blue-300 hover:border-blue-500 text-sm"
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    Add Column B Option
+                  </Button>
+                </div>
+              </div>
+
+              {/* Correct Answers Assignment */}
+              <div className="mb-6">
+                <div className="flex items-center justify-between mb-3">
+                  <Label className="text-xs font-semibold text-green-700 uppercase">Assign Correct Answers</Label>
+                  <span className="text-xs text-slate-400">
+                    {correctAnswers.size}/{matchingQuestions.filter(q => q.text.trim()).length} assigned
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {matchingQuestions.filter(q => q.text.trim()).map((question, qIndex) => {
+                    const assignedLetter = correctAnswers.get(question.id);
+                    return (
+                      <div key={question.id} className="flex items-center gap-3 p-3 rounded-xl border border-green-200 bg-green-50/30">
+                        <span className="flex-shrink-0 w-7 h-7 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center font-semibold text-sm">
+                          {qIndex + 1}
+                        </span>
+                        <span className="flex-1 text-sm text-slate-700 truncate">{question.text}</span>
+                        <span className="text-slate-400">→</span>
+                        <div className="flex items-center gap-1">
+                          {matchingOptions.filter(o => o.text.trim()).map((option, oIndex) => {
+                            const letter = String.fromCharCode(65 + oIndex);
+                            const isSelected = assignedLetter === letter;
+                            return (
+                              <Button
+                                key={option.id}
+                                type="button"
+                                variant={isSelected ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => setCorrectAnswer(question.id, letter)}
+                                className={cn(
+                                  "h-7 w-7 p-0 text-xs rounded-lg",
+                                  isSelected ? "bg-green-500 text-white" : "border-slate-200"
+                                )}
+                              >
+                                {letter}
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 
