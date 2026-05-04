@@ -139,7 +139,7 @@ export default function ScholarshipPreferencesPage() {
     return (
       <div className="flex h-[80vh] items-center justify-center">
         <div className="flex flex-col items-center gap-2">
-          <Loader2 className="h-10 w-10 animate-spin text-blue-600" />
+          <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
           <p className="text-muted-foreground font-medium">Loading analytics...</p>
         </div>
       </div>
@@ -176,7 +176,7 @@ const SafeChartWrapper = ({ children, height = 300, data }: { children: React.Re
       >
         <Suspense fallback={
           <div className="flex items-center justify-center h-full">
-            <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+            <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
           </div>
         }>
           {children}
@@ -275,7 +275,7 @@ class ErrorBoundary extends React.Component<
               <select 
                 value={timeRange} 
                 onChange={(e) => setTimeRange(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#594fb6] focus:border-[#594fb6]"
               >
                 <option value="7d">Last 7 days</option>
                 <option value="30d">Last 30 days</option>
@@ -287,7 +287,7 @@ class ErrorBoundary extends React.Component<
               <select 
                 value={selectedMetric} 
                 onChange={(e) => setSelectedMetric(e.target.value)}
-                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                className="w-full p-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-[#594fb6] focus:border-[#594fb6]"
               >
                 <option value="all">All Metrics</option>
                 <option value="preferences">Preferences</option>
@@ -331,7 +331,7 @@ class ErrorBoundary extends React.Component<
                 <p className="text-sm font-medium text-slate-500 mb-1">Total Preferences</p>
                 <h3 className="text-3xl font-bold text-slate-900">{overview?.overview?.total_preferences || 0}</h3>
               </div>
-              <div className="p-3 rounded-xl bg-blue-50 text-blue-600">
+              <div className="p-3 rounded-xl bg-purple-50 text-[#594fb6]">
                 <Users className="h-6 w-6" />
               </div>
             </div>
@@ -395,7 +395,7 @@ class ErrorBoundary extends React.Component<
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
           <CardHeader className="border-b border-slate-50">
             <CardTitle className="text-lg font-bold flex items-center gap-2">
-              <Activity className="h-5 w-5 text-blue-500" />
+              <Activity className="h-5 w-5 text-[#594fb6]" />
               Preference Trends Analysis
             </CardTitle>
           </CardHeader>
@@ -447,7 +447,7 @@ class ErrorBoundary extends React.Component<
         <Card className="border-0 shadow-sm rounded-2xl overflow-hidden bg-white">
           <CardHeader className="border-b border-slate-50">
             <CardTitle className="text-lg font-bold flex items-center gap-2">
-              <Globe className="h-5 w-5 text-blue-500" />
+              <Globe className="h-5 w-5 text-[#594fb6]" />
               Preferences by Scholarship Type
             </CardTitle>
           </CardHeader>
@@ -581,7 +581,7 @@ class ErrorBoundary extends React.Component<
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-              className="pl-10 h-10 border-slate-200 rounded-xl focus:ring-blue-500"
+              className="pl-10 h-10 border-slate-200 rounded-xl focus:ring-[#594fb6]"
             />
             {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-slate-300" />}
           </div>
@@ -616,7 +616,7 @@ class ErrorBoundary extends React.Component<
                         </div>
                       </td>
                       <td className="py-4 px-6">
-                        <Badge variant="outline" className="bg-blue-50/30 text-blue-600 border-blue-100 font-medium">
+                        <Badge variant="outline" className="bg-purple-50/30 text-[#594fb6] border-purple-100 font-medium">
                           {item.scholarship_type?.type_name || "Any Type"}
                         </Badge>
                       </td>

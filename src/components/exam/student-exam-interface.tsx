@@ -295,7 +295,7 @@ export function StudentExamInterface({
           </p>
           <div className="w-full bg-gray-200 rounded-full h-2 mt-4">
             <div 
-              className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+              className="bg-[#594fb6] h-2 rounded-full transition-all duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -332,7 +332,7 @@ export function StudentExamInterface({
           </div>
           <div className="w-full bg-gray-200 rounded-full h-2 mt-4">
             <div 
-              className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+              className="bg-[#594fb6] h-2 rounded-full transition-all duration-300"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -427,12 +427,12 @@ export function StudentExamInterface({
         <CardContent className="space-y-6">
           {/* AI Hint */}
           {showHint && (
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
               <div className="flex items-start gap-2">
-                <Lightbulb className="h-4 w-4 text-blue-600 mt-0.5" />
+                <Lightbulb className="h-4 w-4 text-[#594fb6] mt-0.5" />
                 <div>
-                  <h4 className="font-medium text-blue-900 mb-1">Hint</h4>
-                  <p className="text-sm text-blue-800">{aiHint}</p>
+                  <h4 className="font-medium text-purple-900 mb-1">Hint</h4>
+                  <p className="text-sm text-purple-800">{aiHint}</p>
                 </div>
               </div>
             </div>
@@ -476,7 +476,7 @@ export function StudentExamInterface({
                   key={i}
                   className={`w-2 h-2 rounded-full ${
                     i === currentQuestionIndex
-                      ? "bg-blue-600"
+                      ? "bg-[#594fb6]"
                       : answers[questions[i].id]
                       ? "bg-green-500"
                       : "bg-gray-300"

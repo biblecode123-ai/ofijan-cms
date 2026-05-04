@@ -76,7 +76,7 @@ export function JobAnalytics() {
   if (loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] space-y-4">
-        <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
+        <RefreshCw className="h-8 w-8 animate-spin text-[#594fb6]600" />
         <p className="text-slate-500 animate-pulse font-medium">Analyzing hiring trends...</p>
       </div>
     );
@@ -114,7 +114,7 @@ export function JobAnalytics() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <Card className="border-0 shadow-sm bg-white rounded-2xl overflow-hidden group hover:shadow-md transition-all duration-300">
           <CardContent className="p-6 relative overflow-hidden">
-            <div className="absolute -right-4 -top-4 w-24 h-24 bg-blue-50 rounded-full group-hover:scale-150 transition-transform duration-700 ease-out opacity-50" />
+            <div className="absolute -right-4 -top-4 w-24 h-24 bg-[#594fb6]50 rounded-full group-hover:scale-150 transition-transform duration-700 ease-out opacity-50" />
             <div className="flex justify-between items-start relative z-10">
               <div className="space-y-1">
                 <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest">Total Job Posts</p>
@@ -124,7 +124,7 @@ export function JobAnalytics() {
                   <span className="text-xs font-bold">+{jobGrowth}% vs last mo</span>
                 </div>
               </div>
-              <div className="bg-blue-100 p-3 rounded-2xl text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors duration-300 shadow-sm">
+              <div className="bg-[#594fb6]100 p-3 rounded-2xl text-[#594fb6]600 group-hover:bg-[#594fb6]600 group-hover:text-white transition-colors duration-300 shadow-sm">
                 <Briefcase className="h-6 w-6" />
               </div>
             </div>
@@ -381,7 +381,7 @@ export function JobAnalytics() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <div className="p-3 bg-white rounded-2xl shadow-sm border border-slate-100">
-                <RefreshCw className="h-5 w-5 text-blue-600 animate-spin-slow" />
+                <RefreshCw className="h-5 w-5 text-[#594fb6]600 animate-spin-slow" />
               </div>
               <div>
                 <CardTitle className="text-xl font-black text-slate-900 leading-tight">TABLE: Pipeline Intelligence</CardTitle>
@@ -409,11 +409,11 @@ export function JobAnalytics() {
               <TableBody>
                 {(data.recent_jobs || []).map((job: any) => (
                   <TableRow key={job.id} className="hover:bg-slate-50/50 transition-all border-b border-slate-50 group">
-                    <TableCell className="font-black text-slate-900 py-6 pl-8 group-hover:text-blue-600 transition-colors whitespace-nowrap">
+                    <TableCell className="font-black text-slate-900 py-6 pl-8 group-hover:text-[#594fb6]600 transition-colors whitespace-nowrap">
                       {job.title}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge variant="secondary" className="bg-blue-50 text-blue-700 border-0 font-black text-[10px] uppercase px-3 py-1 rounded-lg">
+                      <Badge variant="secondary" className="bg-[#594fb6]50 text-[#594fb6]700 border-0 font-black text-[10px] uppercase px-3 py-1 rounded-lg">
                         {job.department}
                       </Badge>
                     </TableCell>
@@ -435,7 +435,7 @@ export function JobAnalytics() {
                     <TableCell className="text-slate-400 text-xs font-black uppercase tracking-tight whitespace-nowrap">{job.date}</TableCell>
                     <TableCell className="text-right pr-8 whitespace-nowrap">
                       <Button variant="ghost" size="sm" className="h-10 w-10 rounded-2xl hover:bg-white hover:shadow-md transition-all border border-transparent hover:border-slate-100">
-                        <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-blue-600" />
+                        <ArrowRight className="h-4 w-4 text-slate-400 group-hover:text-[#594fb6]600" />
                       </Button>
                     </TableCell>
                   </TableRow>

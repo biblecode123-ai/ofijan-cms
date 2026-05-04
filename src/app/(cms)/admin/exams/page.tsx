@@ -386,7 +386,7 @@ const [examStats, setExamStats] = useState<any>(null);
       key: "attempts",
       header: "Attempts",
       render: (e) => (
-        <Badge variant="outline" className="bg-blue-50 text-blue-600 border-blue-100 font-semibold px-2 py-0.5">
+        <Badge variant="outline" className="bg-purple-50 text-[#594fb6] border-purple-100 font-semibold px-2 py-0.5">
           {examAttempts[e.id] ?? 0}
         </Badge>
       ),
@@ -417,7 +417,7 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
           <div className="text-sm text-slate-500">Categories</div>
-          <div className="text-2xl font-bold text-blue-600">
+          <div className="text-2xl font-bold text-[#594fb6]">
             {(dashboard?.total_categories || 0).toLocaleString()}
           </div>
         </div>
