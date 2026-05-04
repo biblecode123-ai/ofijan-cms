@@ -58,7 +58,8 @@ import {
   Filter,
   Crown,
   Loader2,
-  User as UserIcon
+  User as UserIcon,
+  FileKey
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -386,6 +387,7 @@ export default function AdminUsersPage() {
           { label: "Total Users", value: stats.total, icon: Users, color: "text-slate-600", bg: "bg-slate-50" },
           { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Encoders", value: stats.byRole?.encoder || 0, icon: FileKey, color: "text-violet-600", bg: "bg-violet-50" },
           { label: "Premium", value: stats.premium, icon: Crown, color: "text-amber-600", bg: "bg-amber-50" },
         ].map((stat, i) => (
           <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
@@ -477,6 +479,7 @@ export default function AdminUsersPage() {
             { id: "all", label: "All" },
             { id: "student", label: "Students" },
             { id: "teacher", label: "Teachers" },
+            { id: "encoder", label: "Encoders" },
             { id: "admin", label: "Admins" },
             { id: "premium", label: "Premium" },
           ].map((chip) => {
