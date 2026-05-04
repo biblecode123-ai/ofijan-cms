@@ -159,55 +159,63 @@ const MatchingPairsEditor = ({
   onRemovePair: (id: number) => void;
 }) => {
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-12 gap-4 px-2">
-        <div className="col-span-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Column A (Item)</div>
-        <div className="col-span-1" />
-        <div className="col-span-5 text-[10px] font-black text-slate-400 uppercase tracking-widest">Column B (Match)</div>
+    <div className="rounded-[2.5rem] border border-slate-100 overflow-hidden bg-white shadow-sm">
+      {/* Header Row */}
+      <div className="grid grid-cols-2 bg-slate-50/50 border-b border-slate-100">
+        <div className="p-4 text-center border-r border-slate-100">
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Left Items</span>
+        </div>
+        <div className="p-4 text-center">
+          <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Right Items</span>
+        </div>
       </div>
-      {pairs.map((pair, index) => (
-        <div key={pair.id} className="flex items-start gap-3 group">
-          <div className="flex-1 grid grid-cols-12 gap-3 p-3 bg-slate-50/50 rounded-2xl border border-slate-100">
-            <div className="col-span-5">
-              <Textarea
+      
+      {/* Action Row */}
+      <div className="grid grid-cols-2 border-b border-slate-100">
+        <div className="p-2 border-r border-slate-100 flex justify-center">
+           <Button type="button" variant="ghost" size="sm" onClick={onAddPair} className="h-9 px-4 rounded-xl text-[#594fb6] font-bold hover:bg-indigo-50">
+             <Plus className="h-3.5 w-3.5 mr-2" /> Add Item
+           </Button>
+        </div>
+        <div className="p-2 flex justify-center">
+           <Button type="button" variant="ghost" size="sm" onClick={onAddPair} className="h-9 px-4 rounded-xl text-[#594fb6] font-bold hover:bg-indigo-50">
+             <Plus className="h-3.5 w-3.5 mr-2" /> Add Match
+           </Button>
+        </div>
+      </div>
+
+      {/* Items Grid */}
+      <div className="divide-y divide-slate-100">
+        {pairs.map((pair, index) => (
+          <div key={pair.id} className="grid grid-cols-2 group hover:bg-slate-50/30 transition-colors">
+            <div className="p-5 border-r border-slate-100 relative">
+               <Textarea
                 value={pair.left}
                 onChange={(e) => onPairChange(pair.id, "left", e.target.value)}
-                placeholder="Item..."
-                className="min-h-[40px] border-none bg-transparent focus-visible:ring-0 p-0 font-bold text-slate-700 resize-none shadow-none text-sm"
+                placeholder={`Item ${index + 1}...`}
+                className="min-h-[50px] border-none bg-transparent focus-visible:ring-0 p-0 font-bold text-slate-700 resize-none shadow-none text-base placeholder:text-slate-200"
               />
             </div>
-            <div className="col-span-1 flex items-center justify-center">
-              <ArrowRight className="h-4 w-4 text-slate-300" />
-            </div>
-            <div className="col-span-6">
-              <Input
+            <div className="p-5 flex items-center gap-4">
+               <Input
                 value={pair.right}
                 onChange={(e) => onPairChange(pair.id, "right", e.target.value)}
-                placeholder="Match..."
-                className="h-10 border-none bg-transparent focus-visible:ring-0 p-0 font-bold text-[#594fb6] shadow-none text-sm"
+                placeholder={`Match ${index + 1}...`}
+                className="h-12 border-none bg-transparent focus-visible:ring-0 p-0 font-bold text-[#594fb6] shadow-none text-base placeholder:text-indigo-200"
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={() => onRemovePair(pair.id)}
+                className="h-8 w-8 rounded-full text-slate-200 hover:text-rose-500 hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition-all"
+              >
+                <X className="h-4 w-4" />
+              </Button>
             </div>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => onRemovePair(pair.id)}
-            className="mt-2 h-8 w-8 rounded-xl text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition-opacity"
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        onClick={onAddPair}
-        className="w-full h-11 rounded-2xl border-dashed border-slate-200 hover:border-[#594fb6] hover:text-[#594fb6] font-bold text-slate-500"
-      >
-        <Plus className="h-4 w-4 mr-2" />
-        Add New Pair
-      </Button>
+        ))}
+      </div>
     </div>
   );
 };

@@ -287,14 +287,14 @@ export default function EnhancedQuestionEditor({
       if (questionType === "matching") {
         // Handle Matching (Bulk create style from old editor)
         const validOptions = globalOptions.filter(o => o.option_text.trim());
-        const payload = matchingQuestions.filter(q => q.question_text.trim()).map(mq => ({
+        const payload: any[] = matchingQuestions.filter(q => q.question_text.trim()).map(mq => ({
           question_text: mq.question_text,
-          question_type: "matching",
-          exam_id: examId,
+          question_type: "matching" as const,
+          exam_id: examId || undefined,
           points: points,
           explanation: mq.explanation || explanation,
           topic_name: mq.topic_name || topicName,
-          passage_id: finalPassageId,
+          passage_id: finalPassageId || undefined,
           options: validOptions.map(o => ({
             option_text: o.option_text,
             is_correct: correctAnswers.get(mq.id) === o.letter
@@ -314,11 +314,11 @@ export default function EnhancedQuestionEditor({
         const payload: any = {
           question_text: questionText,
           question_type: questionType,
-          exam_id: examId,
+          exam_id: examId || undefined,
           points,
           explanation,
           topic_name: topicName,
-          passage_id: finalPassageId,
+          passage_id: finalPassageId || undefined,
           question_image: imagePreview || undefined,
           options: questionType === "essay" ? [] : options.map((o, idx) => ({
             option_text: o.option_text,
@@ -605,191 +605,87 @@ export default function EnhancedQuestionEditor({
                         )}
                       </div>
                     ) : (
-                      /* MATCHING PAIRS - ENHANCED UI */
+                      /* MATCHING PAIRS - UNIFIED TWO-COLUMN UI */
                       <div className="space-y-6">
-                        
-                        {/* Stepper Header */}
-                        <div className="flex items-center justify-between bg-slate-50 p-2 rounded-2xl border border-slate-100">
-                          {[
-                            { id: "questions", label: "Column A", icon: FileText },
-                            { id: "options", label: "Column B", icon: ListChecks },
-                            { id: "answers", label: "Assign Key", icon: CheckCircle2 },
-                          ].map((step, idx) => (
-                            <button
-                              key={step.id}
-                              onClick={() => setMatchingStep(step.id as any)}
-                              className={cn(
-                                "flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all",
-                                matchingStep === step.id 
-                                  ? "bg-white text-indigo-600 shadow-sm" 
-                                  : "text-slate-400 hover:text-slate-600"
-                              )}
-                            >
-                              <step.icon className="h-3.5 w-3.5" />
-                              {step.label}
-                            </button>
-                          ))}
-                        </div>
-
-                        {matchingStep === "questions" && (
-                          <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <h3 className="text-sm font-bold text-slate-800">Left Side (Column A)</h3>
-                                <p className="text-[11px] text-slate-500">List the unique items students need to match.</p>
-                              </div>
-                              <Button variant="outline" size="sm" onClick={addMatchingQuestion} className="h-8 rounded-lg border-indigo-100 text-indigo-600 hover:bg-indigo-50">
-                                <Plus className="h-3.5 w-3.5 mr-1" /> Add Item
-                              </Button>
+                        <div className="rounded-3xl border border-slate-100 overflow-hidden bg-white shadow-sm">
+                          {/* Header Row */}
+                          <div className="grid grid-cols-2 bg-slate-50/50 border-b border-slate-100">
+                            <div className="p-4 text-center border-r border-slate-100">
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Left Items (Column A)</span>
                             </div>
-                            <div className="grid grid-cols-1 gap-3">
-                              {matchingQuestions.map((q, idx) => (
-                                <div key={q.id} className="group relative bg-white border border-slate-100 rounded-2xl p-4 transition-all hover:border-slate-200 hover:shadow-sm">
-                                  <div className="flex gap-4">
-                                    <span className="text-[10px] font-bold text-slate-300 mt-3">{idx + 1}.</span>
-                                    <div className="flex-1 space-y-3">
+                            <div className="p-4 text-center">
+                              <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em]">Right Items (Column B)</span>
+                            </div>
+                          </div>
+                          
+                          {/* Action Row */}
+                          <div className="grid grid-cols-2 border-b border-slate-100">
+                            <div className="p-3 border-r border-slate-100 flex justify-center">
+                               <Button type="button" variant="ghost" size="sm" onClick={addMatchingQuestion} className="h-9 px-4 rounded-xl text-indigo-600 font-bold hover:bg-indigo-50">
+                                 <Plus className="h-3.5 w-3.5 mr-2" /> Add Item
+                               </Button>
+                            </div>
+                            <div className="p-3 flex justify-center">
+                               <Button type="button" variant="ghost" size="sm" onClick={addGlobalOption} className="h-9 px-4 rounded-xl text-indigo-600 font-bold hover:bg-indigo-50">
+                                 <Plus className="h-3.5 w-3.5 mr-2" /> Add Match
+                               </Button>
+                            </div>
+                          </div>
+
+                          {/* Items Grid */}
+                          <div className="bg-white">
+                            <div className="grid grid-cols-2 divide-x divide-slate-100">
+                              {/* Left Column Items */}
+                              <div className="divide-y divide-slate-100">
+                                {matchingQuestions.map((q, idx) => (
+                                  <div key={q.id} className="p-4 group relative hover:bg-slate-50/50 transition-colors">
+                                    <div className="flex gap-3">
+                                      <span className="text-[10px] font-bold text-slate-300 mt-1">{idx + 1}.</span>
                                       <Textarea 
                                         value={q.question_text}
                                         onChange={(e) => updateMatchingQuestion(q.id, e.target.value)}
                                         placeholder="Enter Column A item..."
-                                        className="border-none bg-transparent p-0 text-sm font-medium text-slate-700 min-h-[60px] focus-visible:ring-0 resize-none shadow-none"
+                                        className="border-none bg-transparent p-0 text-sm font-bold text-slate-700 min-h-[60px] focus-visible:ring-0 resize-none shadow-none"
                                       />
-                                      <div className="flex items-center gap-3">
-                                        <Input 
-                                          placeholder="Topic (Optional)" 
-                                          value={q.topic_name}
-                                          onChange={(e) => setMatchingQuestions(matchingQuestions.map(mq => mq.id === q.id ? { ...mq, topic_name: e.target.value } : mq))}
-                                          className="h-8 text-[10px] bg-slate-50 border-none rounded-lg w-1/3"
-                                        />
-                                        <Input 
-                                          placeholder="Brief explanation (Optional)" 
-                                          value={q.explanation}
-                                          onChange={(e) => setMatchingQuestions(matchingQuestions.map(mq => mq.id === q.id ? { ...mq, explanation: e.target.value } : mq))}
-                                          className="h-8 text-[10px] bg-slate-50 border-none rounded-lg flex-1"
-                                        />
-                                      </div>
+                                      <Button variant="ghost" size="icon" onClick={() => removeMatchingQuestion(q.id)} className="h-7 w-7 text-slate-200 hover:text-rose-500 opacity-0 group-hover:opacity-100">
+                                        <X className="h-4 w-4" />
+                                      </Button>
                                     </div>
-                                    <Button variant="ghost" size="icon" onClick={() => removeMatchingQuestion(q.id)} className="opacity-0 group-hover:opacity-100 h-8 w-8 text-slate-300 hover:text-rose-500 transition-all">
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* Right Column Options */}
+                              <div className="divide-y divide-slate-100">
+                                {globalOptions.map((o, idx) => (
+                                  <div key={o.id} className="p-4 group relative hover:bg-slate-50/50 transition-colors flex items-center gap-3">
+                                    <div className="h-7 w-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-black text-[10px]">
+                                      {o.letter}
+                                    </div>
+                                    <Input 
+                                      value={o.option_text}
+                                      onChange={(e) => updateGlobalOption(o.id, e.target.value)}
+                                      placeholder="Enter option..."
+                                      className="border-none bg-transparent h-10 focus-visible:ring-0 text-sm font-bold text-indigo-600"
+                                    />
+                                    <Button variant="ghost" size="icon" onClick={() => removeGlobalOption(o.id)} className="h-7 w-7 text-slate-200 hover:text-rose-500 opacity-0 group-hover:opacity-100">
                                       <X className="h-4 w-4" />
                                     </Button>
                                   </div>
-                                </div>
-                              ))}
-                            </div>
-                            <div className="pt-4 flex justify-end">
-                              <Button onClick={() => setMatchingStep("options")} className="bg-indigo-600 hover:bg-indigo-700 rounded-xl">
-                                Continue to Options <ArrowRight className="h-4 w-4 ml-2" />
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-
-                        {matchingStep === "options" && (
-                          <div className="space-y-4">
-                            <div className="flex items-center justify-between">
-                              <div>
-                                <h3 className="text-sm font-bold text-slate-800">Right Side (Column B)</h3>
-                                <p className="text-[11px] text-slate-500">Define the pool of answers students can choose from.</p>
-                              </div>
-                              <Button variant="outline" size="sm" onClick={addGlobalOption} className="h-8 rounded-lg border-indigo-100 text-indigo-600 hover:bg-indigo-50">
-                                <Plus className="h-3.5 w-3.5 mr-1" /> Add Option
-                              </Button>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {globalOptions.map((o) => (
-                                <div key={o.id} className="flex items-center gap-3 p-3 bg-white border border-slate-100 rounded-2xl">
-                                  <div className="h-8 w-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs">
-                                    {o.letter}
-                                  </div>
-                                  <Input 
-                                    value={o.option_text}
-                                    onChange={(e) => updateGlobalOption(o.id, e.target.value)}
-                                    placeholder="Enter option..."
-                                    className="border-none bg-transparent h-8 focus-visible:ring-0 text-sm font-medium"
-                                  />
-                                  <Button variant="ghost" size="icon" onClick={() => removeGlobalOption(o.id)} className="h-8 w-8 text-slate-200 hover:text-rose-500">
-                                    <X className="h-4 w-4" />
-                                  </Button>
-                                </div>
-                              ))}
-                            </div>
-                            <div className="pt-4 flex justify-between">
-                              <Button variant="ghost" onClick={() => setMatchingStep("questions")} className="text-slate-500">Back</Button>
-                              <Button onClick={() => setMatchingStep("answers")} className="bg-indigo-600 hover:bg-indigo-700 rounded-xl">
-                                Continue to Pairing <ArrowRight className="h-4 w-4 ml-2" />
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-
-                        {matchingStep === "answers" && (
-                          <div className="space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                              <div className="space-y-3">
-                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Questions (Column A)</h4>
-                                <div className="space-y-2">
-                                  {matchingQuestions.filter(q => q.question_text).map((q, idx) => (
-                                    <div key={q.id} className={cn(
-                                      "p-4 rounded-2xl border transition-all",
-                                      correctAnswers.has(q.id) ? "bg-indigo-50/50 border-indigo-200" : "bg-white border-slate-100"
-                                    )}>
-                                      <div className="flex items-start gap-3">
-                                        <span className="text-[10px] font-bold text-slate-400 mt-1">{idx+1}.</span>
-                                        <div className="flex-1">
-                                          <p className="text-sm font-semibold text-slate-700 leading-snug">{q.question_text}</p>
-                                          <div className="mt-3 flex flex-wrap gap-2">
-                                            {globalOptions.filter(o => o.option_text).map(o => (
-                                              <button
-                                                key={o.id}
-                                                onClick={() => setCorrectMatching(q.id, o.letter)}
-                                                className={cn(
-                                                  "px-3 py-1.5 rounded-lg text-xs font-bold border transition-all",
-                                                  correctAnswers.get(q.id) === o.letter 
-                                                    ? "bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-100" 
-                                                    : "bg-white border-slate-200 text-slate-500 hover:border-indigo-400"
-                                                )}
-                                              >
-                                                {o.letter}
-                                              </button>
-                                            ))}
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-
-                              <div className="space-y-3">
-                                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-widest">Options Key (Column B)</h4>
-                                <div className="bg-slate-50/50 rounded-3xl p-4 border border-slate-100 space-y-2">
-                                  {globalOptions.filter(o => o.option_text).map(o => (
-                                    <div key={o.id} className="flex items-center gap-3 p-2.5 bg-white rounded-xl border border-slate-100 shadow-sm">
-                                      <span className="h-6 w-6 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center text-[10px] font-bold">{o.letter}</span>
-                                      <span className="text-xs font-medium text-slate-600">{o.option_text}</span>
-                                    </div>
-                                  ))}
-                                </div>
+                                ))}
                               </div>
                             </div>
-                            <div className="pt-4 flex justify-between border-t border-slate-100">
-                                <Button variant="ghost" onClick={() => setMatchingStep("options")} className="text-slate-500">Back</Button>
-                                <div className="flex items-center gap-3">
-                                  <Button variant="outline" onClick={() => setCorrectAnswers(new Map())} className="text-slate-500 rounded-xl border-slate-200 h-9">
-                                    <RotateCcw className="h-3.5 w-3.5 mr-1" /> Reset All
-                                  </Button>
-                                  <Button variant="outline" onClick={() => {
-                                    const next = new Map();
-                                    const letters = globalOptions.map(o => o.letter);
-                                    matchingQuestions.forEach((q, i) => next.set(q.id, letters[i % letters.length]));
-                                    setCorrectAnswers(next);
-                                  }} className="text-indigo-600 rounded-xl border-indigo-100 h-9">
-                                    <Shuffle className="h-3.5 w-3.5 mr-1" /> Auto Pair
-                                  </Button>
-                                </div>
-                            </div>
                           </div>
-                        )}
+                        </div>
+
+                        {/* Pairing logic indicator */}
+                        <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-100 flex items-start gap-3">
+                          <AlertCircle className="h-5 w-5 text-indigo-500 mt-0.5" />
+                          <div>
+                            <p className="text-xs font-bold text-indigo-900">Automatic Row Pairing</p>
+                            <p className="text-[10px] text-indigo-700 mt-0.5">Items on the left will be paired with the options on the right by row order. Extra options on the right will act as distractors.</p>
+                          </div>
+                        </div>
                       </div>
                     )}
                   </TabsContent>
@@ -954,7 +850,7 @@ export default function EnhancedQuestionEditor({
                   <div className="flex items-center gap-4 text-[10px] font-bold text-white/80">
                     <div className="flex items-center gap-1">
                       <ListChecks className="h-3 w-3" />
-                      {exam?.questions?.length || 0} Questions
+                      {(exam as any)?.questions?.length || 0} Questions
                     </div>
                     <div className="flex items-center gap-1">
                       <Settings className="h-3 w-3" />
