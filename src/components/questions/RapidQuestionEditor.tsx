@@ -13,7 +13,8 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Save, Plus, Image as ImageIcon, FileText, Settings,
-  CheckCircle2, ArrowLeft, Loader2, X, HelpCircle, AlignLeft, ListChecks, Eye
+  CheckCircle2, ArrowLeft, Loader2, X, HelpCircle, AlignLeft, ListChecks, Eye,
+  SquareStack
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -38,13 +39,14 @@ interface Answer {
   isCorrect: boolean;
 }
 
-type QuestionType = "multiple_choice" | "true_false" | "essay" | "blank";
+type QuestionType = "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
 
 const QUESTION_TYPES: { value: QuestionType; label: string; icon: React.ElementType }[] = [
   { value: "multiple_choice", label: "Multiple Choice", icon: ListChecks },
   { value: "true_false", label: "True / False", icon: CheckCircle2 },
   { value: "essay", label: "Essay", icon: AlignLeft },
   { value: "blank", label: "Fill in Blank", icon: HelpCircle },
+  { value: "matching", label: "Matching", icon: SquareStack },
 ];
 
 // Header Component
@@ -182,6 +184,7 @@ export default function RapidQuestionEditor({
   const [showPassage, setShowPassage] = useState(false);
   const [showImage, setShowImage] = useState(false);
   const [showExplanation, setShowExplanation] = useState(false);
+  const [showInstruction, setShowInstruction] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Form data
@@ -189,6 +192,7 @@ export default function RapidQuestionEditor({
   const [passageText, setPassageText] = useState("");
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [explanation, setExplanation] = useState("");
+  const [instruction, setInstruction] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([
     { id: 1, text: "", isCorrect: false },
     { id: 2, text: "", isCorrect: false },
@@ -323,6 +327,7 @@ export default function RapidQuestionEditor({
         exam_id: examId || undefined,
         points,
         explanation: explanation || undefined,
+        instruction: instruction || undefined,
         topic_name: topic || undefined,
         passage_text: showPassage ? passageText : undefined,
         question_image: imagePreview || undefined,
@@ -390,6 +395,8 @@ export default function RapidQuestionEditor({
       ]);
     }
     setExplanation("");
+    setInstruction("");
+    setShowInstruction(false);
     setPassageText("");
     setShowPassage(false);
     setImagePreview(null);
@@ -565,11 +572,22 @@ export default function RapidQuestionEditor({
             </div>
           )}
 
+          {/* Instruction */}
+          {showInstruction && (
+            <div className="mb-6 p-4 rounded-xl bg-amber-50/50 border border-amber-100">
+              <Label className="text-xs font-semibold text-amber-700 uppercase mb-2 block">Instruction (Optional)</Label>
+              <Textarea value={instruction} onChange={e => setInstruction(e.target.value)}
+                placeholder="Enter instructions for the student (e.g., 'Choose the best answer', 'Read the passage first')..." rows={2}
+                className="bg-white border-amber-200 resize-none" />
+            </div>
+          )}
+
           {/* Inline Actions */}
           <div className="flex items-center gap-2 flex-wrap pt-4 border-t border-slate-100">
             {[
               { id: "passage", label: "Passage", show: showPassage, set: setShowPassage },
               { id: "image", label: "Image", show: showImage, set: setShowImage },
+              { id: "instruction", label: "Instruction", show: showInstruction, set: setShowInstruction },
               { id: "explanation", label: "Explanation", show: showExplanation, set: setShowExplanation },
               { id: "advanced", label: "Advanced", show: showAdvanced, set: setShowAdvanced },
             ].map(action => (
@@ -637,6 +655,14 @@ export default function RapidQuestionEditor({
                 <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200">
                   <Label className="text-xs font-semibold text-amber-700 uppercase mb-2 block">Reading Passage</Label>
                   <p className="text-sm text-slate-700 whitespace-pre-wrap">{passageText}</p>
+                </div>
+              )}
+
+              {/* Instruction Preview */}
+              {showInstruction && instruction && (
+                <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200">
+                  <Label className="text-xs font-semibold text-amber-700 uppercase mb-1 block">Instruction</Label>
+                  <p className="text-sm text-slate-700">{instruction}</p>
                 </div>
               )}
 
