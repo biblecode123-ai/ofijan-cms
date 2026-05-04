@@ -4,16 +4,14 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { 
   ArrowLeft, 
-  FileQuestion, 
-  Settings,
-  Plus
+  AlertCircle,
+  Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import RapidQuestionEditor from "@/components/questions/RapidQuestionEditor";
+import QuestionEditor from "@/components/questions/QuestionEditor";
 import { examApi } from "@/lib/api";
 import { type Exam } from "@/lib/api";
 
@@ -39,82 +37,60 @@ export default function AdminCreateQuestionPage() {
   }, []);
 
   if (loading) return (
-    <div className="flex h-[400px] items-center justify-center">
+    <div className="flex h-screen items-center justify-center bg-[#f9fafb]">
       <div className="flex flex-col items-center gap-3">
-        <div className="h-14 w-14 rounded-full border-4 border-purple-100 border-t-purple-600 animate-spin" />
-        <p className="text-sm text-slate-500">Loading editor…</p>
+        <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
+        <p className="text-sm font-medium text-slate-500">Loading...</p>
       </div>
     </div>
   );
 
+  if (selectedExamId > 0) {
+    return (
+      <QuestionEditor 
+        examId={selectedExamId}
+        onSuccess={() => {
+          router.push("/admin/questions");
+        }}
+        onCancel={() => setSelectedExamId(0)}
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 max-w-5xl mx-auto">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Button variant="ghost" size="icon" onClick={() => router.push("/admin/questions")} className="rounded-xl border border-slate-200">
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div className="flex-1">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center">
-              <FileQuestion className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-slate-900">Create Question</h1>
-              <p className="text-slate-500 text-sm">Add a new question to the question bank</p>
-            </div>
+    <div className="min-h-screen bg-[#f9fafb] p-4 sm:p-8">
+      <div className="max-w-2xl mx-auto space-y-6">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Button variant="ghost" size="icon" onClick={() => router.push("/admin/questions")} className="rounded-full">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <h1 className="text-xl font-bold">Add to Question Bank</h1>
           </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-1 gap-6">
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardHeader className="pb-3 border-b border-slate-50">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold text-slate-800">
-              <Settings className="h-4 w-4 text-indigo-500" />
-              1. Select Exam
-            </CardTitle>
+        <Card>
+          <CardHeader>
+            <CardTitle>Select Destination Exam</CardTitle>
           </CardHeader>
-          <CardContent className="pt-6">
-            <div className="max-w-md space-y-2">
-              <Label className="text-slate-700 font-medium">Target Exam <span className="text-red-500">*</span></Label>
-              <select 
-                className="flex h-11 w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-medium" 
-                value={selectedExamId} 
-                onChange={e => setSelectedExamId(Number(e.target.value))}
-              >
-                <option value={0}>-- Choose an exam --</option>
-                {exams.map(e => <option key={e.id} value={e.id}>{e.exam_title}</option>)}
-              </select>
-              <p className="text-xs text-slate-400">Questions must be associated with an exam.</p>
-            </div>
+          <CardContent className="space-y-4">
+            <select 
+              className="w-full h-10 px-3 border rounded-md"
+              value={selectedExamId} 
+              onChange={e => setSelectedExamId(Number(e.target.value))}
+            >
+              <option value={0}>-- Select an exam --</option>
+              {exams.map(e => <option key={e.id} value={e.id}>{e.exam_title}</option>)}
+            </select>
+            <Button 
+              disabled={selectedExamId === 0} 
+              onClick={() => {}}
+              className="w-full"
+            >
+              Open Question Editor
+            </Button>
           </CardContent>
         </Card>
-
-        {selectedExamId > 0 ? (
-          <div className="animate-in slide-in-from-bottom-4 duration-500">
-            <RapidQuestionEditor 
-              examId={selectedExamId}
-              onSuccess={() => {
-                toast.success("Question created successfully!");
-                router.push("/admin/questions");
-              }}
-              onCancel={() => router.push("/admin/questions")}
-            />
-          </div>
-        ) : (
-          <Card className="border-0 shadow-sm rounded-2xl bg-indigo-50/30 border-dashed border-2 border-indigo-100">
-            <CardContent className="py-12 text-center text-slate-500">
-              <div className="w-16 h-16 rounded-full bg-indigo-100 text-indigo-600 flex items-center justify-center mx-auto mb-4">
-                <Plus className="w-8 h-8" />
-              </div>
-              <h3 className="text-lg font-bold text-slate-900">Start by Selecting an Exam</h3>
-              <p className="max-w-xs mx-auto mt-2">
-                Choose an exam from the dropdown above to enable the question creator.
-              </p>
-            </CardContent>
-          </Card>
-        )}
       </div>
     </div>
   );

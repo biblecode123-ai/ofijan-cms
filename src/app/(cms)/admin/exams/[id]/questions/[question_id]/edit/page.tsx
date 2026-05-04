@@ -5,8 +5,6 @@ import QuestionEditor from "@/components/questions/QuestionEditor";
 
 export default function AdminEditQuestionPage() {
     return (
-        <div className="container mx-auto py-6">
-            <QuestionEditor />
-        </div>
+        <QuestionEditor />
     );
 }
