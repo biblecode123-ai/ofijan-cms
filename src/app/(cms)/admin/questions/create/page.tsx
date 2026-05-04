@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import QuestionEditor from "@/components/questions/QuestionEditor";
+import RapidQuestionEditor from "@/components/questions/RapidQuestionEditor";
 import { examApi } from "@/lib/api";
 import { type Exam } from "@/lib/api";
 
@@ -93,7 +93,7 @@ export default function AdminCreateQuestionPage() {
 
         {selectedExamId > 0 ? (
           <div className="animate-in slide-in-from-bottom-4 duration-500">
-            <QuestionEditor 
+            <RapidQuestionEditor 
               examId={selectedExamId}
               onSuccess={() => {
                 toast.success("Question created successfully!");

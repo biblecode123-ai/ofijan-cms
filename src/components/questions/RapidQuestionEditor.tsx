@@ -1,0 +1,446 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { questionApi, examApi, teacherApi, type Exam } from "@/lib/api";
+import { useAuthStore } from "@/store/auth-store";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import {
+  Save, Plus, Image as ImageIcon, FileText, Settings,
+  CheckCircle2, ArrowLeft, Loader2, X
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+interface RapidQuestionEditorProps {
+  examId?: number | null;
+  questionId?: number | null;
+  inModal?: boolean;
+  onSuccess?: () => void;
+  onCancel?: () => void;
+}
+
+interface Answer {
+  id: number;
+  text: string;
+  isCorrect: boolean;
+}
+
+// Header Component
+const HeaderBar = ({ exam, onBack }: { exam: Exam | null; onBack: () => void }) => {
+  if (!exam) return null;
+  return (
+    <div className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200 px-4 py-3">
+      <div className="max-w-4xl mx-auto flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="icon" onClick={onBack} className="h-8 w-8 rounded-lg hover:bg-slate-100">
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-sm font-semibold text-slate-900">{exam.exam_title}</h1>
+            <div className="flex items-center gap-2 text-xs text-slate-500">
+              <span>{exam.category?.name || "General"}</span>
+              <span>•</span>
+              <span>{exam.total_time}min</span>
+            </div>
+          </div>
+        </div>
+        <Badge variant="outline" className="text-xs font-medium">{exam.is_active ? "Active" : "Draft"}</Badge>
+      </div>
+    </div>
+  );
+};
+
+// Answer List Component
+const AnswerList = ({
+  answers,
+  onAnswerChange,
+  onCorrectChange,
+  onAddAnswer,
+  onRemoveAnswer,
+}: {
+  answers: Answer[];
+  onAnswerChange: (id: number, text: string) => void;
+  onCorrectChange: (id: number) => void;
+  onAddAnswer: () => void;
+  onRemoveAnswer: (id: number) => void;
+}) => {
+  const letters = ["A", "B", "C", "D", "E", "F"];
+  return (
+    <div className="space-y-3">
+      {answers.map((answer, index) => (
+        <div
+          key={answer.id}
+          className={cn(
+            "flex items-center gap-3 p-3 rounded-xl border transition-all",
+            answer.isCorrect ? "border-green-300 bg-green-50/50" : "border-slate-200 bg-white"
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => onCorrectChange(answer.id)}
+            className={cn(
+              "flex-shrink-0 w-8 h-8 rounded-lg flex items-center justify-center font-semibold text-sm",
+              answer.isCorrect ? "bg-green-500 text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+            )}
+          >
+            {answer.isCorrect ? <CheckCircle2 className="h-4 w-4" /> : letters[index]}
+          </button>
+          <Input
+            value={answer.text}
+            onChange={(e) => onAnswerChange(answer.id, e.target.value)}
+            placeholder={`Option ${letters[index]}...`}
+            className="flex-1 border-0 bg-transparent focus-visible:ring-0 px-0"
+          />
+          {answers.length > 2 && (
+            <Button type="button" variant="ghost" size="icon" onClick={() => onRemoveAnswer(answer.id)}
+              className="h-7 w-7 rounded-lg text-slate-400 hover:text-red-500">
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+      ))}
+      {answers.length < 6 && (
+        <Button type="button" variant="outline" onClick={onAddAnswer}
+          className="w-full h-10 rounded-xl border-dashed border-slate-300 hover:border-[#594fb6] text-sm">
+          <Plus className="h-4 w-4 mr-2" />
+          Add Option {letters[answers.length]}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+// Main Component
+export default function RapidQuestionEditor({
+  examId, questionId, inModal, onSuccess, onCancel
+}: RapidQuestionEditorProps) {
+  const router = useRouter();
+  const { user } = useAuthStore();
+  const isEditMode = !!questionId;
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const [exam, setExam] = useState<Exam | null>(null);
+
+  // Progressive disclosure
+  const [showPassage, setShowPassage] = useState(false);
+  const [showImage, setShowImage] = useState(false);
+  const [showExplanation, setShowExplanation] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
+  // Form data
+  const [questionText, setQuestionText] = useState("");
+  const [passageText, setPassageText] = useState("");
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [explanation, setExplanation] = useState("");
+  const [answers, setAnswers] = useState<Answer[]>([
+    { id: 1, text: "", isCorrect: false },
+    { id: 2, text: "", isCorrect: false },
+    { id: 3, text: "", isCorrect: false },
+    { id: 4, text: "", isCorrect: false },
+  ]);
+
+  // Advanced settings
+  const [points, setPoints] = useState(1);
+  const [topic, setTopic] = useState("");
+
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Init
+  useEffect(() => {
+    if (examId) fetchExam();
+    else setLoading(false);
+  }, [examId]);
+
+  useEffect(() => {
+    if (!loading && questionRef.current) questionRef.current.focus();
+  }, [loading]);
+
+  const fetchExam = async () => {
+    try {
+      const data = await examApi.getById(examId!);
+      setExam(data);
+    } catch { toast.error("Failed to load exam"); }
+    finally { setLoading(false); }
+  };
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        handleSave(true);
+      }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        const keyNum = parseInt(e.key);
+        if (keyNum >= 1 && keyNum <= answers.length) {
+          e.preventDefault();
+          setAnswers(prev => prev.map((a, i) => ({ ...a, isCorrect: i === keyNum - 1 })));
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [answers]);
+
+  const handleAnswerChange = (id: number, text: string) => {
+    setAnswers(prev => prev.map(a => a.id === id ? { ...a, text } : a));
+  };
+
+  const handleCorrectChange = (id: number) => {
+    setAnswers(prev => prev.map(a => ({ ...a, isCorrect: a.id === id })));
+  };
+
+  const handleAddAnswer = () => {
+    const newId = Math.max(...answers.map(a => a.id), 0) + 1;
+    setAnswers(prev => [...prev, { id: newId, text: "", isCorrect: false }]);
+  };
+
+  const handleRemoveAnswer = (id: number) => {
+    setAnswers(prev => prev.filter(a => a.id !== id));
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error("Please select an image"); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error("Image must be < 5MB"); return; }
+    const reader = new FileReader();
+    reader.onloadend = () => setImagePreview(reader.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const validate = (): boolean => {
+    if (!questionText.trim()) { toast.error("Enter a question"); questionRef.current?.focus(); return false; }
+    if (answers.filter(a => a.text.trim()).length < 2) { toast.error("Enter at least 2 options"); return false; }
+    if (!answers.some(a => a.isCorrect && a.text.trim())) { toast.error("Mark a correct answer (press 1-4)"); return false; }
+    return true;
+  };
+
+  const handleSave = async (addAnother = false) => {
+    if (!validate()) return;
+    try {
+      setSaving(true);
+      setAutoSaveStatus("saving");
+      const payload = {
+        question_text: questionText,
+        exam_id: examId || undefined,
+        points,
+        explanation: explanation || undefined,
+        topic_name: topic || undefined,
+        options: answers.filter(a => a.text.trim()).map((a, idx) => ({
+          id: a.id,
+          question_id: 0, // Will be set by backend
+          option_text: a.text,
+          is_correct: a.isCorrect,
+          order: idx
+        })) as any,
+        passage_text: showPassage ? passageText : undefined,
+        question_image: imagePreview || undefined,
+      };
+
+      const userRole = (user?.role as any)?.slug || user?.role || "";
+      const isAdmin = userRole === "admin" || userRole === "encoder";
+
+      if (isEditMode && questionId) {
+        await questionApi.update(questionId, payload);
+      } else if (isAdmin) {
+        await questionApi.create(payload);
+      } else {
+        await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
+      }
+
+      setAutoSaveStatus("saved");
+      toast.success(addAnother ? "Saved! Next question..." : "Question saved!");
+
+      if (addAnother) {
+        resetForm();
+      } else {
+        onSuccess?.();
+        if (!inModal && examId) {
+          const baseUrl = isAdmin ? "/admin" : "/teacher";
+          router.push(`${baseUrl}/exams/${examId}/questions`);
+        }
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Failed to save");
+      setAutoSaveStatus("idle");
+    } finally {
+      setSaving(false);
+      setTimeout(() => setAutoSaveStatus("idle"), 2000);
+    }
+  };
+
+  const resetForm = () => {
+    setQuestionText("");
+    setAnswers([
+      { id: 1, text: "", isCorrect: false },
+      { id: 2, text: "", isCorrect: false },
+      { id: 3, text: "", isCorrect: false },
+      { id: 4, text: "", isCorrect: false },
+    ]);
+    setExplanation("");
+    setPassageText("");
+    setShowPassage(false);
+    setImagePreview(null);
+    setAutoSaveStatus("idle");
+    questionRef.current?.focus();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleCancel = () => {
+    onCancel?.();
+    if (!inModal) router.back();
+  };
+
+  if (loading) {
+    return (
+      <div className="flex h-[400px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50/50">
+      <HeaderBar exam={exam} onBack={handleCancel} />
+
+      <main className="max-w-3xl mx-auto px-4 py-6">
+        {/* Passage */}
+        {showPassage && (
+          <Card className="mb-6 p-4 border-l-4 border-l-amber-400 bg-amber-50/30">
+            <Label className="text-xs font-semibold text-amber-700 uppercase">Reading Passage</Label>
+            <Textarea value={passageText} onChange={e => setPassageText(e.target.value)}
+              placeholder="Enter reading passage..." rows={4}
+              className="mt-2 bg-white border-amber-200 resize-none" />
+          </Card>
+        )}
+
+        {/* Main Card */}
+        <Card className="p-6 shadow-sm">
+          {/* Question */}
+          <div className="space-y-3 mb-6">
+            <Label className="text-xs font-semibold text-slate-500 uppercase">Question</Label>
+            <Textarea ref={questionRef} value={questionText} onChange={e => setQuestionText(e.target.value)}
+              placeholder="Type your question here..." rows={3}
+              className="text-lg font-medium bg-slate-50 border-slate-200 focus-visible:ring-[#594fb6] resize-none" />
+          </div>
+
+          {/* Image */}
+          {showImage && (
+            <div className="mb-6 p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <input type="file" accept="image/*" onChange={handleImageChange} ref={fileInputRef} className="hidden" />
+              {!imagePreview ? (
+                <div onClick={() => fileInputRef.current?.click()}
+                  className="border-2 border-dashed border-slate-300 rounded-lg p-8 text-center cursor-pointer hover:border-[#594fb6]">
+                  <ImageIcon className="h-8 w-8 mx-auto text-slate-400 mb-2" />
+                  <p className="text-sm text-slate-600">Click to upload image</p>
+                </div>
+              ) : (
+                <div className="relative">
+                  <img src={imagePreview} alt="Question" className="max-h-48 rounded-lg mx-auto" />
+                  <Button type="button" variant="destructive" size="sm" onClick={() => setImagePreview(null)}
+                    className="absolute top-2 right-2 h-7 w-7 p-0 rounded-full"><X className="h-3.5 w-3.5" /></Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Answers */}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-3">
+              <Label className="text-xs font-semibold text-slate-500 uppercase">Answer Options</Label>
+              <span className="text-xs text-slate-400">Press 1-4 to select correct</span>
+            </div>
+            <AnswerList answers={answers} onAnswerChange={handleAnswerChange}
+              onCorrectChange={handleCorrectChange} onAddAnswer={handleAddAnswer}
+              onRemoveAnswer={handleRemoveAnswer} />
+          </div>
+
+          {/* Explanation */}
+          {showExplanation && (
+            <div className="mb-6 p-4 rounded-xl bg-blue-50/50 border border-blue-100">
+              <Label className="text-xs font-semibold text-blue-700 uppercase mb-2 block">Explanation (Optional)</Label>
+              <Textarea value={explanation} onChange={e => setExplanation(e.target.value)}
+                placeholder="Explain why the answer is correct..." rows={2}
+                className="bg-white border-blue-200 resize-none" />
+            </div>
+          )}
+
+          {/* Advanced */}
+          {showAdvanced && (
+            <div className="mb-6 p-4 rounded-xl bg-purple-50/50 border border-purple-100">
+              <Label className="text-xs font-semibold text-purple-700 uppercase mb-3 block">Settings</Label>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-xs text-slate-600 mb-1 block">Points</Label>
+                  <Input type="number" min={1} value={points} onChange={e => setPoints(Number(e.target.value))}
+                    className="h-9" />
+                </div>
+                <div>
+                  <Label className="text-xs text-slate-600 mb-1 block">Topic (Optional)</Label>
+                  <Input value={topic} onChange={e => setTopic(e.target.value)} placeholder="Topic name" className="h-9" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Inline Actions */}
+          <div className="flex items-center gap-2 flex-wrap pt-4 border-t border-slate-100">
+            {[
+              { id: "passage", label: "Passage", show: showPassage, set: setShowPassage },
+              { id: "image", label: "Image", show: showImage, set: setShowImage },
+              { id: "explanation", label: "Explanation", show: showExplanation, set: setShowExplanation },
+              { id: "advanced", label: "Advanced", show: showAdvanced, set: setShowAdvanced },
+            ].map(action => (
+              <Button key={action.id} type="button" variant={action.show ? "default" : "outline"} size="sm"
+                onClick={() => action.set(!action.show)}
+                className={cn("h-8 px-3 text-xs rounded-lg", action.show ? "bg-[#594fb6] text-white" : "border-slate-200")}>
+                {action.show ? "Hide" : action.label}
+              </Button>
+            ))}
+          </div>
+        </Card>
+
+        {/* Footer Actions */}
+        <div className="mt-6 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {autoSaveStatus === "saving" && <span className="text-xs text-slate-500">Saving...</span>}
+            {autoSaveStatus === "saved" && <span className="text-xs text-green-600">✓ Saved</span>}
+          </div>
+          <div className="flex items-center gap-3">
+            <Button type="button" variant="outline" onClick={handleCancel} disabled={saving}>Cancel</Button>
+            <Button type="button" onClick={() => handleSave(false)} disabled={saving} className="bg-[#594fb6]">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+              Save
+            </Button>
+            <Button type="button" onClick={() => handleSave(true)} disabled={saving}
+              className="bg-green-600 hover:bg-green-700">
+              <Plus className="h-4 w-4 mr-2" />
+              Save & Next
+            </Button>
+          </div>
+        </div>
+
+        {/* Keyboard Shortcuts Help */}
+        <div className="mt-8 p-4 rounded-xl bg-slate-100 text-xs text-slate-600">
+          <p className="font-semibold mb-2">Keyboard Shortcuts:</p>
+          <div className="grid grid-cols-2 gap-2">
+            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">1</kbd>-<kbd className="px-1.5 py-0.5 bg-white rounded border">4</kbd> Select correct answer</span>
+            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Ctrl</kbd>+<kbd className="px-1.5 py-0.5 bg-white rounded border">Enter</kbd> Save & Next</span>
+            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Tab</kbd> Navigate fields</span>
+            <span><kbd className="px-1.5 py-0.5 bg-white rounded border">Ctrl</kbd>+<kbd className="px-1.5 py-0.5 bg-white rounded border">D</kbd> Duplicate</span>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
