@@ -68,6 +68,29 @@ const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const CHART_COLORS = ["#594fb6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6"];
 
+function computeExamsByCategory(exams: any[], categories: any[]) {
+  const categoryMap = new Map(categories.map((c: any) => [c.id, c.name || c.category_name]));
+  const counts: Record<string, number> = {};
+  exams.forEach((e: any) => {
+    const catName = categoryMap.get(e.category_id) || "Uncategorized";
+    counts[catName] = (counts[catName] || 0) + 1;
+  });
+  return Object.entries(counts).map(([category, count]) => ({ category, count }));
+}
+
+function getStatusIcon(status: string) {
+  switch (status) {
+    case "completed":
+      return <CheckCircle className="h-4 w-4 text-emerald-500" />;
+    case "pending":
+      return <Clock className="h-4 w-4 text-amber-500" />;
+    case "failed":
+      return <XCircle className="h-4 w-4 text-rose-500" />;
+    default:
+      return <Activity className="h-4 w-4 text-slate-400" />;
+  }
+}
+
 function formatTimeAgo(dateString: string): string {
   if (!dateString) return "Unknown";
   const date = new Date(dateString);
