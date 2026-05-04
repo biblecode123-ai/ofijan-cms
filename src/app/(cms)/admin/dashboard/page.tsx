@@ -10,7 +10,7 @@ import {
   Users, FileQuestion, FileText, GraduationCap, BookOpen,
   CheckCircle, XCircle, Loader2, TrendingUp, TrendingDown, ArrowRight,
   BarChart3, Activity, RefreshCw, Calendar, Plus, UserPlus,
-  FileUp, Award, LayoutGrid
+  FileUp, Award, LayoutGrid, Zap
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -28,6 +28,7 @@ import {
   categoryApi,
 } from "@/lib/api";
 import { cn, getRobustRoleSlug } from "@/lib/utils";
+import { DashboardErrorBoundary } from "@/components/error-boundary";
 
 // ─── Types ────────────────────────────────────────────────
 interface AnalyticsData {
@@ -156,7 +157,7 @@ export default function AdminDashboard() {
       const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
 
       const sd = (statsData as any)?.data || statsData;
-      const userGrowthData = groupByMonth(users, "created_at", "users", 6);
+      const userGrowthData = groupByMonth(users, "created_at", "users", 6) as { month: string; users: number }[];
 
       const calculateGrowth = (growthData: any[]) => {
         if (!growthData || growthData.length < 2) return 0;
