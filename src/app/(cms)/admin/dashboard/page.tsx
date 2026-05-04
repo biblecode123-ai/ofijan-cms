@@ -36,6 +36,7 @@ import {
 import { DashboardErrorBoundary } from "@/components/error-boundary";
 import { safeRender } from "@/lib/utils/safe-render";
 import { cn, getRobustRoleSlug } from "@/lib/utils";
+import { StatsCard } from "@/components/dashboard/stats-card";
 
 // ─── Types ────────────────────────────────────────────────
 interface AnalyticsData {
@@ -43,6 +44,7 @@ interface AnalyticsData {
     totalUsers: number;
     paidUsers: number;
     encoderUsers: number;
+    teacherUsers: number;
     totalQuestions: number;
     activeExams: number;
     totalScholarships: number;
@@ -408,11 +410,9 @@ export default function AnalyticsPage() {
         users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
       );
 
-      // Count encoder users
-      const encoderUsers = users.filter((u: any) => {
-        const role = getRobustRoleSlug(u);
-        return role === 'encoder';
-      }).length;
+      // Count encoder and teacher users
+      const encoderUsers = users.filter((u: any) => getRobustRoleSlug(u) === 'encoder').length;
+      const teacherUsers = users.filter((u: any) => getRobustRoleSlug(u) === 'teacher').length;
 
       // Build analytics with proper fallback handling
       const analyticsData: AnalyticsData = {
@@ -422,7 +422,8 @@ export default function AnalyticsPage() {
             users.length
           ),
           paidUsers,
-          encoderUsers,
+          encoderUsers: getValidCount((dashboard as any)?.total_encoders, encoderUsers),
+          teacherUsers: getValidCount((dashboard as any)?.total_teachers, teacherUsers),
           totalQuestions: getValidCount(
             (dashboard as any)?.total_questions ?? newAnalyticsQuestions?.total_questions ?? newAnalyticsQuestions?.count,
             questions.length
@@ -509,6 +510,7 @@ export default function AnalyticsPage() {
       { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
       { title: "Encoders", value: (data.stats.encoderUsers || 0).toLocaleString(), change: undefined, icon: Users, iconColor: "bg-indigo-500" },
+      { title: "Teachers", value: (data.stats.teacherUsers || 0).toLocaleString(), change: undefined, icon: GraduationCap, iconColor: "bg-emerald-500" },
       { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-violet-500" },
       { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText, iconColor: "bg-amber-500" },
       { title: "Scholarships", value: (data.stats.totalScholarships || 0).toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap, iconColor: "bg-emerald-500" },
@@ -604,10 +606,10 @@ export default function AnalyticsPage() {
     <DashboardErrorBoundary onRetry={fetchAll}>
       <div className="space-y-10 pb-12 animate-in">
         {/* Premium Hero Section */}
-        <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-dark shadow-2xl">
+        <div className="relative overflow-hidden rounded-[2.5rem] bg-[#0F172A] shadow-2xl">
           {/* Decorative gradients */}
-          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/20 blur-[100px] animate-pulse" />
-          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-indigo-500/10 blur-[100px]" />
+          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/30 blur-[100px] animate-pulse" />
+          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-brand/20 blur-[100px]" />
 
           <div className="relative z-10 px-8 py-12 lg:px-16 lg:py-20">
             <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
@@ -784,11 +786,7 @@ export default function AnalyticsPage() {
             {/* Live Activity Feed */}
             <Card className="dashboard-card border-none rounded-[2.5rem] bg-white overflow-hidden flex flex-col h-full">
               <CardHeader className="p-8 pb-4">
-                <div className="flex items-center justify-between mb-2">
-                  <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-none font-black px-3">LIVE FEED</Badge>
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real-time</span>
-                </div>
-                <CardTitle className="text-2xl font-black text-brand-dark tracking-tight">Platform Pulse</CardTitle>
+                <CardTitle className="text-2xl font-black text-slate-900 tracking-tight">Platform Pulse</CardTitle>
               </CardHeader>
 
               <CardContent className="p-0 flex-1">
@@ -841,15 +839,18 @@ export default function AnalyticsPage() {
             </Card>
 
             {/* Content Snapshot */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-brand-dark p-8 text-white">
-              <h3 className="text-xl font-black mb-6 tracking-tight flex items-center gap-3">
-                <div className="h-8 w-8 rounded-xl bg-white/10 flex items-center justify-center">
-                  <BookOpen className="h-5 w-5 text-white" />
-                </div>
-                Inventory
-              </h3>
+            <Card className="dashboard-card border-none rounded-[2.5rem] bg-[#0F172A] p-8 text-white">
+              <CardHeader className="p-0 mb-6">
+                <h3 className="text-xl font-black tracking-tight flex items-center gap-3">
+                  <div className="h-8 w-8 rounded-xl bg-white/10 flex items-center justify-center">
+                    <BookOpen className="h-5 w-5 text-white" />
+                  </div>
+                  Inventory
+                </h3>
+              </CardHeader>
 
-              <div className="space-y-6">
+              <CardContent className="p-0">
+                <div className="space-y-6">
                 {[
                   { label: "Total Exams", value: data.stats.activeExams, color: "bg-blue-500", total: 100 },
                   { label: "Question Assets", value: data.stats.totalQuestions, color: "bg-purple-500", total: 5000 },
@@ -863,6 +864,7 @@ export default function AnalyticsPage() {
                     <Progress value={(item.value / item.total) * 100} className="h-2" />
                   </div>
                 ))}
+                </div>
               </CardContent>
             </Card>
 
@@ -904,6 +906,7 @@ export default function AnalyticsPage() {
                 </Link>
               </CardContent>
             </Card>
+
           </div>
         </div>
 
@@ -917,17 +920,18 @@ export default function AnalyticsPage() {
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
             {/* Usage by Day */}
             <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <h3 className="text-xl font-black text-brand-dark tracking-tight">System Utilization</h3>
-                  <p className="text-sm font-medium text-slate-500">Weekly traffic distribution</p>
+              <CardHeader className="p-0 mb-8">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-xl font-black text-brand-dark tracking-tight">System Utilization</h3>
+                    <p className="text-sm font-medium text-slate-500">Weekly traffic distribution</p>
+                  </div>
+                  <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
+                    <BarChart3 className="h-5 w-5 text-emerald-600" />
+                  </div>
                 </div>
-                <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
-                  <BarChart3 className="h-5 w-5 text-emerald-600" />
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
+              </CardHeader>
+              <CardContent className="p-0">
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.examAttemptsData}>
@@ -950,8 +954,8 @@ export default function AnalyticsPage() {
           </Card>
 
           {/* Categories Distribution */}
-          <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-2">
+          <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
+            <CardHeader className="p-0 mb-8">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-xl font-black text-brand-dark tracking-tight">Inventory Density</h3>
@@ -962,7 +966,7 @@ export default function AnalyticsPage() {
                 </div>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-0">
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical">
@@ -986,8 +990,9 @@ export default function AnalyticsPage() {
               </div>
             </CardContent>
           </Card>
-      </div>
+        </div>
+      </section>
     </div>
-    </DashboardErrorBoundary >
-  );
+  </DashboardErrorBoundary>
+);
 }
