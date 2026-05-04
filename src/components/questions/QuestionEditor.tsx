@@ -759,7 +759,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     };
 
     // NEW: Handler functions for matching question formats
-    const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false) => {
+    const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // BACKEND FORMAT: Create single question with matching_pairs
         let resolvedTopicId = 0;
         try {
@@ -872,7 +872,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
     };
 
-    const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false) => {
+    const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
         let resolvedTopicId = 0;
         try {
@@ -1036,12 +1036,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // Handle format choice
                 if (matchingFormat === "backend_pairs") {
                     // BACKEND FORMAT: Create single question with matching_pairs
-                    await handleBackendMatchingFormat(finalTopicName, addAnother);
+                    await handleBackendMatchingFormat(finalTopicName, addAnother, finalPassageId);
                     return;
                 }
                 
                 // FRONTEND FORMAT: Create multiple questions (original logic)
-                await handleFrontendMatchingFormat(finalTopicName, addAnother);
+                await handleFrontendMatchingFormat(finalTopicName, addAnother, finalPassageId);
                 return;
             } else {
                 // NON-MATCHING QUESTION HANDLING - Single question creation
