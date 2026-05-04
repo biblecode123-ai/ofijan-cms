@@ -117,24 +117,29 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       try {
         const simpleData = await departmentApi.getAllSimple();
         console.log("[Exam Editor] Departments fetched (simple):", simpleData);
-        departmentsData = Array.isArray(simpleData) ? simpleData : [];
+        // Handle unwrapped array OR wrapped in data property
+        departmentsData = Array.isArray(simpleData) ? simpleData : 
+                          (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
       } catch (simpleErr: any) {
-        console.warn("[Exam Editor] Simple fetch failed, trying paginated:", simpleErr.message);
-        // Fallback to paginated fetch
-        const paginatedData = await departmentApi.getAll();
-        console.log("[Exam Editor] Departments fetched (paginated):", paginatedData);
-        departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
+        console.warn("[Exam Editor] Simple department fetch failed, trying paginated:", simpleErr.message);
+        try {
+          const paginatedData = await departmentApi.getAll();
+          console.log("[Exam Editor] Departments fetched (paginated):", paginatedData);
+          // fetchAllPages already returns an array
+          departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
+        } catch (pagErr: any) {
+          console.error("[Exam Editor] All department fetch attempts failed:", pagErr.message);
+        }
       }
       
-      setDepartments(departmentsData);
+      if (departmentsData.length > 0) {
+        setDepartments(departmentsData);
+      } else {
+        console.warn("[Exam Editor] No departments found, dropdown will be empty");
+        setDepartments([]);
+      }
     } catch (err: any) {
-      console.error("[Exam Editor] Failed to fetch departments:", err);
-      console.error("[Exam Editor] Error details:", {
-        message: err.message,
-        status: err.status,
-        statusText: err.statusText
-      });
-      // Set empty array on failure - exam can still be created without department
+      console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
       setDepartments([]);
     }
   };
@@ -224,6 +229,12 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       return;
     }
 
+    // Backend requires department_id
+    if (!formData.department_id || formData.department_id === 0) {
+      toast.error("Please select a department");
+      return;
+    }
+
     if (isRealExamCategory(formData.category_id) && !formData.password?.trim()) {
       toast.error("Password is required for Real Exam category.");
       return;
@@ -249,8 +260,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       const examData = {
         exam_title: formData.exam_title,
         description: formData.description,
-        category_id: formData.category_id,
-        department_id: formData.department_id || undefined,
+        category_id: Number(formData.category_id),
+        department_id: Number(formData.department_id),
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
