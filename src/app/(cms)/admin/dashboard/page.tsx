@@ -18,6 +18,7 @@ import {
 } from "@/lib/charts";
 import { StatsCard } from "@/components/dashboard/stats-card";
 import { Progress } from "@/components/ui/progress";
+import { toast } from "sonner";
 import {
   adminApi,
   userApi,
@@ -149,6 +150,7 @@ export default function AdminDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [timeRange, setTimeRange] = useState<"week" | "month" | "year">("month");
+  const [activatingAll, setActivatingAll] = useState(false);
 
   // ─── Helpers ───
   const computeExamsByCategory = (exams: any[], categories: any[]) => {
@@ -274,6 +276,36 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleActivateAllExams = async () => {
+    if (!confirm("Are you sure you want to activate ALL exams? This will make every exam in the system visible to students.")) return;
+    
+    try {
+      setActivatingAll(true);
+      const allExams = await examApi.getAllNoPagination();
+      const inactiveExams = allExams.filter(e => !e.is_active);
+      
+      if (inactiveExams.length === 0) {
+        toast.info("All exams are already active.");
+        return;
+      }
+
+      toast.info(`Activating ${inactiveExams.length} exams...`);
+      
+      // Update one by one to avoid overwhelming the server
+      for (const exam of inactiveExams) {
+        await examApi.update(exam.id, { is_active: true });
+      }
+      
+      toast.success("All exams have been activated!");
+      fetchAll(); 
+    } catch (err: any) {
+      console.error("Bulk activation error:", err);
+      toast.error("Failed to activate all exams: " + (err.message || "Unknown error"));
+    } finally {
+      setActivatingAll(false);
+    }
+  };
+
   useEffect(() => {
     fetchAll();
   }, []);
@@ -334,6 +366,18 @@ export default function AdminDashboard() {
           <p className="text-sm text-slate-500 mt-1">{today}</p>
         </div>
         <div className="flex items-center gap-2">
+          <Button 
+            onClick={handleActivateAllExams} 
+            disabled={activatingAll}
+            variant="outline"
+            className="border-emerald-200 text-emerald-600 hover:bg-emerald-50 rounded-xl"
+          >
+            {activatingAll ? (
+              <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Activating...</>
+            ) : (
+              <><Zap className="mr-2 h-4 w-4" /> Activate All Exams</>
+            )}
+          </Button>
           <div className="flex items-center gap-1.5 text-sm text-slate-500">
             <div className="h-2 w-2 rounded-full bg-emerald-500" />
             System operational
@@ -363,41 +407,6 @@ export default function AdminDashboard() {
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
           {/* Main Content Area */}
           <div className="lg:col-span-8 space-y-10">
-            {/* Action Center */}
-            <section>
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-black text-brand-dark tracking-tight flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-xl bg-amber-100 flex items-center justify-center">
-                    <Zap className="h-5 w-5 text-amber-600" />
-                  </div>
-                  Action Center
-                </h2>
-                <div className="h-px flex-1 bg-slate-100 mx-6 hidden sm:block" />
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {[
-                  { title: "New Question", icon: Plus, color: "bg-[#594fb6]", link: "/admin/questions/create", desc: "Expand question bank" },
-                  { title: "Build Exam", icon: FileText, color: "bg-purple-600", link: "/admin/exams/create", desc: "Design assessment" },
-                  { title: "User Control", icon: Users, color: "bg-emerald-600", link: "/admin/users", desc: "Permissions & accounts" },
-                  { title: "Flash Quiz", icon: Zap, color: "bg-amber-600", link: "/admin/quizzes", desc: "Daily challenges" },
-                  { title: "Inbox", icon: MessageSquare, color: "bg-rose-600", link: "/admin/feedback", desc: "System feedback" },
-                  { title: "Global Intel", icon: BarChart3, color: "bg-brand-dark", link: "/admin/analytics", desc: "Advanced insights" },
-                ].map((action, i) => (
-                  <Link key={i} href={action.link} className="group">
-                    <div className="dashboard-card h-full p-5 rounded-[2rem] border-none bg-slate-50/50 hover:bg-white flex flex-col justify-between min-h-[140px]">
-                      <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg shadow-brand/5 transition-all duration-500 group-hover:scale-110 group-hover:rotate-6", action.color)}>
-                        <action.icon className="h-6 w-6" />
-                      </div>
-                      <div className="mt-4">
-                        <h3 className="font-black text-brand-dark text-lg group-hover:text-primary transition-colors">{action.title}</h3>
-                        <p className="text-xs font-medium text-slate-500 mt-1">{action.desc}</p>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
 
             {/* Growth Chart Section */}
             <section className="dashboard-card rounded-[2.5rem] border-none bg-white p-8 lg:p-10">
