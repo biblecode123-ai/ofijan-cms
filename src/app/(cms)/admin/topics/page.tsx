@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { topicApi, questionApi, type ExamCategory, categoryApi, examApi, departmentApi, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,27 +28,21 @@ import {
   Tag,
   Layers,
   ChevronRight,
-  TrendingDown,
   RefreshCw,
+  Search,
+  MoreVertical,
+  Filter,
+  CheckCircle,
+  XCircle,
 } from "lucide-react";
 import {
-  Tabs,
-  TabsList,
-  TabsTrigger,
-  TabsContent,
-} from "@/components/ui/tabs";
-import {
-  BarChart as RechartsBarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  LineChart,
-  Line,
-} from "@/lib/charts";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Table,
   TableBody,
@@ -58,32 +51,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Progress } from "@/components/ui/progress";
 import { useAuthStore } from "@/store/auth-store";
+import { cn } from "@/lib/utils";
 
 const MIN_QUESTIONS_FOR_EXAM = 3;
-
-interface TopicAnalytics {
-  id: number;
-  topic_name: string;
-  question_count: number;
-  popularity_score: number;
-  category: {
-    id: number;
-    category_name: string;
-  };
-  tags: string[];
-  learning_objectives_count: number;
-  recent_activity: number;
-  exam_usage_count: number;
-  student_attempts: number;
-  difficulty_distribution?: {
-    easy: number;
-    medium: number;
-    hard: number;
-  };
-  created_at: string;
-  updated_at: string;
-}
 
 interface TopicQuestion {
   id: number;
@@ -154,21 +126,18 @@ interface TopicDisplayData {
   }>;
 }
 
-
-
 export default function AdminTopicsPage() {
   const router = useRouter();
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const user = useAuthStore((state) => state.user);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [topics, setTopics] = useState<TopicDisplayData[]>([]);
   const [allTopics, setAllTopics] = useState<TopicDisplayData[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<number | null>(null);
-
   const [searchQuery, setSearchQuery] = useState("");
-
+  const [sortBy, setSortBy] = useState<"name" | "popularity" | "questions">("popularity");
+  
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -183,40 +152,45 @@ export default function AdminTopicsPage() {
 
   const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
   const [isCreatingExam, setIsCreatingExam] = useState(false);
-   const [newExam, setNewExam] = useState({
-     exam_title: "",
-     description: "",
-     password: "",
-     total_time: 30,
-     category_id: 0,
-     department_id: 0,
-   });
+  const [newExam, setNewExam] = useState({
+    exam_title: "",
+    description: "",
+    password: "",
+    total_time: 30,
+    category_id: 0,
+    department_id: 0,
+  });
 
-   const [popularityCategory, setPopularityCategory] = useState<string>("all");
-   const [departments, setDepartments] = useState<Department[]>([]);
-  const [examAttempts, setExamAttempts] = useState<any[]>([]);
-  const [scoreDistribution, setScoreDistribution] = useState<any[]>([]);
-  const [loadingAttempts, setLoadingAttempts] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [refreshInterval, setRefreshInterval] = useState<NodeJS.Timeout | null>(null);
 
   const filteredTopics = useMemo(() => {
-    let result = Array.isArray(allTopics) ? allTopics : [];
-    if (selectedCategory !== null) {
-      result = result.filter(t => t.category_id === selectedCategory);
-    }
+    let result = Array.isArray(allTopics) ? [...allTopics] : [];
+    
+    // Search filter
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase();
       result = result.filter(
         (topic) =>
           topic.topic_name.toLowerCase().includes(query) ||
-          String(topic.topic_id).includes(query) ||
           topic.category_name.toLowerCase().includes(query)
       );
     }
-    // Filter for topics with high question count or linked to exams (for Create Exam)
-    result = result.filter(t => t.total_questions >= MIN_QUESTIONS_FOR_EXAM || t.total_exams > 0);
+
+    // Category filter
+    if (selectedCategory !== null) {
+      result = result.filter(t => t.category_id === selectedCategory);
+    }
+
+    // Sort logic
+    result.sort((a, b) => {
+      if (sortBy === "name") return a.topic_name.localeCompare(b.topic_name);
+      if (sortBy === "questions") return b.total_questions - a.total_questions;
+      return b.popularity_score - a.popularity_score;
+    });
+
     return result;
-  }, [allTopics, searchQuery, selectedCategory]);
+  }, [allTopics, searchQuery, selectedCategory, sortBy]);
 
   useEffect(() => {
     const filtered = filteredTopics;
@@ -236,63 +210,35 @@ export default function AdminTopicsPage() {
       setLoading(true);
       setError(null);
 
-      // Fetch topics, exams, and questions to calculate proper counts
       const [topicsResponse, categoriesData, examsResponse, questionsResponse] = await Promise.all([
         topicApi.getAllNoPagination().catch(async (err) => {
           console.warn("Failed to fetch topics, falling back to empty array:", err);
-          try {
-            const rawTopics = await topicApi.getAllNoPagination();
-            return Array.isArray(rawTopics) ? rawTopics.map(t => ({
-              topic_id: t.id,
-              topic_name: t.topic_name,
-              category_id: t.category_id,
-              difficulty: t.difficulty || 'medium',
-              total_questions: 0,
-              exam_count: 0,
-              exams: [],
-              category_name: (t as any).category?.category_name || (t as any).category_name
-            })) : [];
-          } catch(e) {
-            console.error("Fallback all topics failed too:", e);
-            return [];
-          }
+          return [];
         }),
         categoryApi.getAll().catch((err) => {
           console.error("Failed to fetch categories:", err);
           return [];
         }),
-        // Fetch all exams to calculate exam counts per topic
         examApi.getAll().catch((err) => {
           console.warn("Failed to fetch exams:", err);
           return [];
         }),
-        // Fetch questions to get actual question counts per topic
         questionApi.getAll().catch((err) => {
           console.warn("Failed to fetch questions:", err);
           return [];
         }),
       ]);
 
-      // Ensure we always have arrays
       const topicsList = topicsResponse ? (Array.isArray(topicsResponse) ? topicsResponse : (topicsResponse as any)?.data || []) : [];
       const categoriesList = categoriesData ? (Array.isArray(categoriesData) ? categoriesData : (categoriesData as any)?.data || []) : [];
       const examsList = examsResponse ? (Array.isArray(examsResponse) ? examsResponse : (examsResponse as any)?.data || []) : [];
       const questionsList = questionsResponse ? (Array.isArray(questionsResponse) ? questionsResponse : (questionsResponse as any)?.data || []) : [];
 
-      console.log("[Topics] Loaded:", { 
-        topics: topicsList.length, 
-        categories: categoriesList.length, 
-        exams: examsList.length, 
-        questions: questionsList.length 
-      });
-
-      // Build category lookup map
       const categoryMap = new Map<number, string>();
       for (const cat of categoriesList) {
         categoryMap.set(cat.id, cat.category_name || cat.name || "Unknown");
       }
 
-      // Calculate question counts per topic
       const questionCountByTopic = new Map<number, number>();
       for (const q of questionsList) {
         const topicId = q.topic_id || q.topic?.id;
@@ -301,12 +247,10 @@ export default function AdminTopicsPage() {
         }
       }
 
-      // Calculate exam counts per topic by checking which exams use questions from each topic
       const examCountByTopic = new Map<number, number>();
       const examsByTopic = new Map<number, any[]>();
       
       for (const exam of examsList) {
-        // Check if exam has topic_id directly
         if (exam.topic_id) {
           examCountByTopic.set(exam.topic_id, (examCountByTopic.get(exam.topic_id) || 0) + 1);
           if (!examsByTopic.has(exam.topic_id)) {
@@ -314,9 +258,7 @@ export default function AdminTopicsPage() {
           }
           examsByTopic.get(exam.topic_id)!.push(exam);
         }
-        // Check if exam has category_id that matches topic's category
         if (exam.category_id) {
-          // Find topics in this category
           const topicsInCategory = topicsList.filter((t: any) => 
             (t.category_id || t.category?.id) === exam.category_id
           );
@@ -326,7 +268,6 @@ export default function AdminTopicsPage() {
             if (!examsByTopic.has(topicId)) {
               examsByTopic.set(topicId, []);
             }
-            // Avoid duplicates
             if (!examsByTopic.get(topicId)!.find((e: any) => e.id === exam.id)) {
               examsByTopic.get(topicId)!.push(exam);
             }
@@ -334,26 +275,12 @@ export default function AdminTopicsPage() {
         }
       }
 
-      console.log("[Topics] Calculated counts:", {
-        questionCounts: Array.from(questionCountByTopic.entries()),
-        examCounts: Array.from(examCountByTopic.entries())
-      });
-
-      // Transform topics from API to display format
       const topicsData: TopicDisplayData[] = topicsList.map((t: any) => {
         const topicId = t.topic_id || t.id;
-        
-        // Get actual counts from our calculations
         const actualQuestionCount = questionCountByTopic.get(topicId) || t.total_questions || 0;
         const actualExamCount = examCountByTopic.get(topicId) || t.exam_count || 0;
         const examList = examsByTopic.get(topicId) || t.exams || [];
         
-        // Difficulty distribution would come from question API with difficulty field
-        // For now, default to 0 until backend provides this data
-        const easy = 0;
-        const medium = 0;
-        const hard = 0;
-
         return {
           id: topicId,
           topic_id: topicId,
@@ -377,9 +304,9 @@ export default function AdminTopicsPage() {
           exam_usage_count: actualExamCount,
           student_attempts: 0,
           difficulty_distribution: { 
-            easy: Math.max(0, easy), 
-            medium: Math.max(0, medium), 
-            hard: Math.max(0, hard) 
+            easy: 0, 
+            medium: 0, 
+            hard: 0 
           },
           exam_details: examList.map((ex: any) => ({
             id: ex.id,
@@ -389,37 +316,10 @@ export default function AdminTopicsPage() {
         };
       });
 
-      // Handle empty state
-      if (topicsData.length === 0) {
-        setError("No topics with questions found. Please add questions to topics first.");
-      }
-
       setAllTopics(topicsData);
-      setPagination(prev => ({
-        ...prev,
-        page: 1,
-        total: topicsData.length,
-        totalPages: Math.ceil(topicsData.length / prev.limit),
-      }));
-} catch (err: any) {
-      console.error('[Topics] Error details:', err);
-      
-      if (err.status === 401) {
-        setError('Authentication required. Please log in again.');
-      } else if (err.status === 403) {
-        setError('Access denied. You don t have permission to view topics.');
-      } else if (err.status === 404) {
-        setError('Topics service not found. Please check if the backend is running.');
-      } else if (err.status >= 500) {
-        setError('Server error. Please try again later.');
-      } else if (err.name === 'TypeError' && err.message.includes('fetch')) {
-        setError('Network error. Please check your connection and try again.');
-      } else {
-        setError('Failed to load topics. Please try again.');
-      }
-      
-      setTopics([]);
-      setAllTopics([]);
+    } catch (err: any) {
+      console.error('[Topics] Error:', err);
+      setError('Failed to load topics. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -429,126 +329,34 @@ export default function AdminTopicsPage() {
     try {
       const response = await categoryApi.getAll();
       const data = response as any;
-      // Ensure we have valid category data
       if (data) {
-        if (Array.isArray(data)) {
-          setCategories(data);
-        } else if (data.data && Array.isArray(data.data)) {
-          setCategories(data.data);
-        } else {
-          setCategories([]);
-        }
-      } else {
-        setCategories([]);
+        if (Array.isArray(data)) setCategories(data);
+        else if (data.data && Array.isArray(data.data)) setCategories(data.data);
       }
     } catch (err) {
       console.error("Failed to fetch categories:", err);
-      // Set empty array to prevent crash
-      setCategories([]);
     }
   }, []);
 
-  const fetchExamAttempts = useCallback(async () => {
+  const fetchDepartments = useCallback(async () => {
     try {
-      setLoadingAttempts(true);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      
-      const response = await fetch('/api/exam-attempts', {
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch exam attempts');
-      }
-      
-      const data = await response.json();
-      
-      setExamAttempts(data.attempts || []);
-      setScoreDistribution(data.score_distribution || []);
+      const simpleData = await departmentApi.getAllSimple();
+      const departmentsData = Array.isArray(simpleData) ? simpleData : 
+                        (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
+      setDepartments(departmentsData);
     } catch (err) {
-      console.error("Failed to fetch exam attempts:", err);
-      // Fallback to exam API
-      try {
-        const response = await examApi.getAll();
-        const examsData = Array.isArray(response) ? response : (response as any)?.data || [];
-        
-        // Use real exam data without mock values - attempts data should come from exam-attempts API
-        const attemptsData = examsData.map((exam: any) => ({
-          exam_id: exam.id,
-          exam_title: exam.exam_title || exam.title,
-          category_id: exam.category_id,
-          attempts: exam.attempts_count || 0,
-          completed: exam.completed_count || 0,
-          avg_score: exam.average_score || 0,
-          last_attempt: exam.updated_at || null,
-        }));
-        
-        setExamAttempts(attemptsData);
-        setScoreDistribution([]);
-      } catch (fallbackErr) {
-        console.error("Fallback also failed:", fallbackErr);
-        setExamAttempts([]);
-      }
-    } finally {
-      setLoadingAttempts(false);
-     }
-   }, []);
+      console.error("Failed to fetch departments:", err);
+    }
+  }, []);
 
-   const fetchDepartments = useCallback(async () => {
-     try {
-       let departmentsData: Department[] = [];
-       
-       // Try simple fetch first
-       try {
-         const simpleData = await departmentApi.getAllSimple();
-         departmentsData = Array.isArray(simpleData) ? simpleData : 
-                           (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
-       } catch (simpleErr) {
-         console.warn("Simple department fetch failed, trying paginated:", simpleErr);
-         try {
-           const paginatedData = await departmentApi.getAll();
-           departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
-         } catch (pagErr) {
-           console.error("All department fetch attempts failed:", pagErr);
-         }
-       }
-       
-       setDepartments(departmentsData);
-     } catch (err) {
-       console.error("Failed to fetch departments:", err);
-       setDepartments([]);
-     }
-   }, []);
-
-   // Fetch data once on mount
-   useEffect(() => {
-    const startPolling = () => {
-      const interval = setInterval(() => {
-        fetchExamAttempts();
-      }, 30000);
-      setRefreshInterval(interval);
-    };
-    
-    startPolling();
-    
-    return () => {
-      if (refreshInterval) {
-        clearInterval(refreshInterval);
-      }
-    };
-  }, [fetchExamAttempts]);
-
-   // Fetch data once on mount
-   useEffect(() => {
-     fetchTopics();
-     fetchCategories();
-     fetchExamAttempts();
-     fetchDepartments();
-   }, [fetchTopics, fetchCategories, fetchExamAttempts, fetchDepartments]);
+  useEffect(() => {
+    fetchTopics();
+    fetchCategories();
+    fetchDepartments();
+  }, [fetchTopics, fetchCategories, fetchDepartments]);
 
   const handleCategoryFilter = (categoryId: number | null) => {
     setSelectedCategory(categoryId);
-    setSearchQuery("");
     setPagination((prev) => ({ ...prev, page: 1 }));
   };
 
@@ -558,9 +366,7 @@ export default function AdminTopicsPage() {
   };
 
   const handleTopicClick = (topic: TopicDisplayData) => {
-    if (typeof window !== 'undefined') {
-      router.push(`/admin/topics/${topic.topic_id}`);
-    }
+    router.push(`/admin/topics/${topic.topic_id}`);
   };
 
   const handleViewTopicQuestions = async (topic: TopicDisplayData) => {
@@ -569,1036 +375,535 @@ export default function AdminTopicsPage() {
       setLoadingTopicQuestions(true);
       setIsQuestionsDialogOpen(true);
 
-      try {
-        // Get token safely for client-side only
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-        
-        // Use the new topic questions API endpoint
-        const questionsResponse = await fetch(`/api/admin/questions/topic/${topic.topic_id}?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
-          headers: {
-            'Authorization': token ? `Bearer ${token}` : '',
-            'Content-Type': 'application/json',
-          },
-        });
-        
-        if (!questionsResponse.ok) {
-          throw new Error(`Topic questions API failed: ${questionsResponse.status}`);
-        }
-        
-        const questionsData = await questionsResponse.json();
-        const questions = questionsData.data?.questions || [];
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const questionsResponse = await fetch(`/api/admin/questions/topic/${topic.topic_id}?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+          'Content-Type': 'application/json',
+        },
+      });
+      
+      if (!questionsResponse.ok) throw new Error(`API failed`);
+      const questionsData = await questionsResponse.json();
+      const questions = questionsData.data?.questions || [];
 
-        const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
-          id: q.id,
-          question_text: q.question_text,
-          question_type: q.question_type,
-          question_image: q.question_image,
-          answer: q.answer,
-          explanation: q.explanation,
-          points: q.points || 1,
-          approved: q.approved,
-          created_by: q.created_by,
-          topic: q.topic,
-          options: q.options,
-          student_attempts: q.student_attempts || 0,
-          exams: q.exams || (q.exam ? [{ 
-            id: q.exam.id, 
-            exam_title: q.exam.exam_title, 
-            category: q.exam.category 
-          }] : []),
-          created_at: q.created_at,
-          updated_at: q.updated_at,
-         }));
-
-         transformedQuestions.sort((a, b) => (a.question_type || '').localeCompare(b.question_type || ''));
-         setTopicQuestions(transformedQuestions);
-      } catch (apiError) {
-         console.warn('New API failed, falling back to topicApi.getQuestions:', apiError);
-         
-         // Fallback to original method
-         const questionsData = await topicApi.getQuestions(topic.topic_id);
-         const questions = (questionsData as any)?.data?.questions || (questionsData as any)?.questions || [];
-
-         const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
-           id: q.id,
-           question_text: q.question_text,
-           question_type: q.question_type,
-           question_image: q.question_image,
-           answer: q.answer,
-           explanation: q.explanation,
-           points: q.points || 1,
-           approved: q.status === 'approved',
-           created_by: q.created_by || { id: 1, name: 'Unknown' },
-           topic: q.topic || { id: topic.topic_id, topic_name: topic.topic_name },
-           options: q.options,
-           student_attempts: q.student_attempts || 0,
-           exams: q.exams || (q.exam ? [{ 
-             id: q.exam.id, 
-             exam_title: q.exam.exam_title || q.exam_title, 
-             category: q.exam.category || (q.exam_category ? { id: 0, category_name: q.exam_category } : undefined)
-           }] : []),
-           created_at: q.created_at,
-           updated_at: q.updated_at,
-         }));
-
-         transformedQuestions.sort((a, b) => (a.question_type || '').localeCompare(b.question_type || ''));
-         setTopicQuestions(transformedQuestions);
-      }
+      setTopicQuestions(questions.map((q: any) => ({
+        id: q.id,
+        question_text: q.question_text,
+        question_type: q.question_type,
+        question_image: q.question_image,
+        answer: q.answer,
+        explanation: q.explanation,
+        points: q.points || 1,
+        approved: q.approved,
+        created_by: q.created_by,
+        topic: q.topic,
+        options: q.options,
+        student_attempts: q.student_attempts || 0,
+        exams: q.exams || [],
+        created_at: q.created_at,
+        updated_at: q.updated_at,
+      })));
     } catch (error) {
-      console.error("Failed to fetch topic questions:", error);
-      toast.error("Failed to load questions for this topic");
+      console.error("Failed to fetch questions:", error);
+      toast.error("Failed to load questions");
     } finally {
       setLoadingTopicQuestions(false);
     }
   };
 
-  const handleExamClick = (examId: number, examTitle: string) => {
-    console.log(`[Topics] Clicking exam: ${examTitle} (ID: ${examId})`);
-    if (typeof window !== 'undefined') {
-      console.log(`[Topics] Navigating to: /admin/exams/${examId}/questions`);
-      router.push(`/admin/exams/${examId}/questions`);
-    } else {
-      console.log(`[Topics] Window not available, cannot navigate`);
-    }
+  const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
+    setSelectedTopicForQuestions(topic);
+    setNewExam({
+      exam_title: `${topic.topic_name} Exam`,
+      description: `Exam generated from topic: ${topic.topic_name}`,
+      password: "",
+      total_time: 30,
+      category_id: topic.category_id || 0,
+      department_id: 0,
+    });
+    setIsCreateExamDialogOpen(true);
   };
-
-   const handleCreateExamFromTopic = (topic: TopicDisplayData) => {
-     setSelectedTopicForQuestions(topic);
-     setNewExam({
-       exam_title: `${topic.topic_name} Exam`,
-       description: `Exam generated from topic: ${topic.topic_name}`,
-       password: "",
-       total_time: 30,
-       category_id: topic.category_id || 0,
-       department_id: 0,
-     });
-     setIsCreateExamDialogOpen(true);
-   };
 
   const handleCreateExamSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTopicForQuestions) return;
-
-    if (newExam.category_id === 0) {
-      toast.error("Please select a category.");
-      return;
-    }
-
-    if (!newExam.department_id || newExam.department_id === 0) {
-      toast.error("Please select a department.");
-      return;
-    }
-
-    const selectedCategory = categories.find(c => c.id === newExam.category_id);
-    const categoryName = (selectedCategory?.category_name || selectedCategory?.name || '').toLowerCase();
-    const isRealExam = categoryName.includes('exam') && !categoryName.includes('practice') && !categoryName.includes('quiz') && !categoryName.includes('mock');
-
-    if (isRealExam && (!newExam.password || newExam.password.trim() === '')) {
-      toast.error("Password is required for Real Exam category.");
-      return;
-    }
-
     try {
       setIsCreatingExam(true);
-
-      try {
-        // Get token safely for client-side only
-        const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-        
-        // Use the new create exam from topic API endpoint
-        const examResponse = await fetch(`/api/admin/topics/${selectedTopicForQuestions.topic_id}/create-exam`, {
-          method: 'POST',
-          headers: {
-            'Authorization': token ? `Bearer ${token}` : '',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            exam_title: newExam.exam_title,
-            description: newExam.description,
-            category_id: newExam.category_id,
-            department_id: newExam.department_id,
-            password: newExam.password || undefined,
-            total_time: newExam.total_time,
-            use_all_questions: true,
-            randomize_questions: false,
-            is_active: true,
-          }),
-        });
-
-        if (!examResponse.ok) {
-          const errorData = await examResponse.json();
-          throw new Error(errorData.error || `Exam creation failed: ${examResponse.status}`);
-        }
-
-        const examData = await examResponse.json();
-        toast.success(`Exam "${newExam.exam_title}" created successfully!`);
-
-        setIsCreateExamDialogOpen(false);
-        setNewExam({
-          exam_title: "",
-          description: "",
-          password: "",
-          total_time: 30,
-          category_id: 0,
-          department_id: 0,
-        });
-
-        fetchTopics();
-      } catch (apiError) {
-        console.warn('New API failed, falling back to examApi.create:', apiError);
-        
-        // Fallback to original method
-        const examData = {
-          exam_title: newExam.exam_title,
-          description: newExam.description,
-          category_id: newExam.category_id,
-          department_id: newExam.department_id,
-          password: newExam.password || undefined,
-          total_time: newExam.total_time,
-        };
-
-        await examApi.create(examData);
-        toast.success(`Exam "${newExam.exam_title}" created successfully!`);
-
-        setIsCreateExamDialogOpen(false);
-        setNewExam({
-          exam_title: "",
-          description: "",
-          password: "",
-          total_time: 30,
-          category_id: 0,
-          department_id: 0,
-        });
-
-        fetchTopics();
-      }
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const examResponse = await fetch(`/api/admin/topics/${selectedTopicForQuestions.topic_id}/create-exam`, {
+        method: 'POST',
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...newExam,
+          use_all_questions: true,
+          is_active: true,
+        }),
+      });
+      if (!examResponse.ok) throw new Error(`Creation failed`);
+      toast.success(`Exam created successfully!`);
+      setIsCreateExamDialogOpen(false);
+      fetchTopics();
     } catch (error) {
-      console.error("Failed to create exam:", error);
-      toast.error("Failed to create exam. Please try again.");
+      toast.error("Failed to create exam");
     } finally {
       setIsCreatingExam(false);
-     }
-   };
-
-   const columns: Column<TopicDisplayData>[] = [
-    {
-      key: "topic_name",
-      header: "Topic Name",
-      render: (topic) => (
-        <div 
-          className="cursor-pointer group"
-          onClick={(e) => {
-            e.stopPropagation();
-            handleViewTopicQuestions(topic);
-          }}
-        >
-          <div className="font-medium text-[#594fb6] group-hover:underline flex items-center gap-1">
-            {safeRender(topic.topic_name)}
-            <Eye className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-          <div className="flex items-center gap-2 mt-1">
-            <Badge variant="outline" className="text-[10px] h-4 uppercase font-bold tracking-wider bg-slate-50">
-              {safeRender(topic.difficulty)}
-            </Badge>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "category_name",
-      header: "Category",
-      render: (topic) => (
-        <div className="min-w-[100px]">
-          {topic.category_name && topic.category_name !== "Uncategorized" ? (
-            <Badge 
-              variant="outline" 
-              className="text-xs font-semibold bg-purple-50 text-[#594fb6] border-purple-200 hover:bg-purple-100 transition-colors cursor-pointer"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleCategoryFilter(topic.category_id);
-              }}
-            >
-              <Layers className="h-3 w-3 mr-1" />
-              {safeRender(topic.category_name)}
-            </Badge>
-          ) : (
-            <span className="text-xs text-slate-400 italic">Uncategorized</span>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "total_questions",
-      header: "Questions",
-      render: (topic) => (
-        <div className="space-y-1.5 min-w-[120px]">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-slate-700 font-semibold">{safeRender(topic.total_questions)} total</span>
-          </div>
-          <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div 
-              className="bg-green-500 transition-all" 
-              style={{ width: `${(topic.difficulty_distribution?.easy || 0) / (topic.total_questions || 1) * 100}%` }}
-              title={`Easy: ${topic.difficulty_distribution?.easy || 0}`}
-            />
-            <div 
-              className="bg-yellow-500 transition-all" 
-              style={{ width: `${(topic.difficulty_distribution?.medium || 0) / (topic.total_questions || 1) * 100}%` }}
-              title={`Medium: ${topic.difficulty_distribution?.medium || 0}`}
-            />
-            <div 
-              className="bg-red-500 transition-all" 
-              style={{ width: `${(topic.difficulty_distribution?.hard || 0) / (topic.total_questions || 1) * 100}%` }}
-              title={`Hard: ${topic.difficulty_distribution?.hard || 0}`}
-            />
-          </div>
-          <div className="flex gap-2 text-[10px] text-slate-500 font-medium whitespace-nowrap">
-            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-green-500"/> {topic.difficulty_distribution?.easy || 0}E</span>
-            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-yellow-500"/> {topic.difficulty_distribution?.medium || 0}M</span>
-            <span className="flex items-center gap-0.5"><span className="w-1.5 h-1.5 rounded-full bg-red-500"/> {topic.difficulty_distribution?.hard || 0}H</span>
-          </div>
-        </div>
-      ),
-    },
-    {
-      key: "total_exams",
-      header: "Exam Usage",
-      render: (topic) => (
-        <div className="min-w-[200px] space-y-2">
-          {topic.total_exams > 0 ? (
-            <>
-              <div className="flex items-center gap-1.5">
-                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-purple-50 text-[#594fb6]">
-                  <FileText className="h-3.5 w-3.5" />
-                </div>
-                <span className="text-sm font-bold text-slate-800">{safeRender(topic.total_exams)}</span>
-                <span className="text-[10px] text-slate-400 font-medium uppercase tracking-wider">Exam{topic.total_exams !== 1 ? 's' : ''}</span>
-              </div>
-              
-              {/* Clickable Exam Names */}
-              {topic.exam_details && topic.exam_details.length > 0 && (
-                <div className="flex flex-wrap gap-1">
-                  {topic.exam_details.map((exam) => (
-                    <button
-                      key={exam.id}
-                      onClick={() => handleExamClick(exam.id, exam.exam_title)}
-                      className="flex items-center gap-1 bg-purple-50 hover:bg-purple-100 px-1.5 py-0.5 rounded text-[10px] border border-purple-200 transition-colors cursor-pointer group"
-                      title={`Click to manage questions in "${exam.exam_title}"`}
-                    >
-                      <span className="font-semibold text-[#594fb6] group-hover:text-[#4a41a0]">{safeRender(exam.exam_title)}</span>
-                      {exam.category_name && (
-                        <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
-                          {safeRender(exam.category_name)}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="flex items-center gap-1.5 text-slate-400">
-              <div className="flex items-center justify-center h-6 w-6 rounded-full bg-slate-50">
-                <FileText className="h-3.5 w-3.5" />
-              </div>
-              <span className="text-xs italic">No usage found</span>
-            </div>
-          )}
-        </div>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Quick Actions",
-      render: (topic) => (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-8 text-[#594fb6] hover:text-[#594fb6] hover:bg-purple-50"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleViewTopicQuestions(topic);
-            }}
-            disabled={topic.total_questions === 0}
-          >
-            <Eye className="h-4 w-4 mr-1" />
-            Questions
-          </Button>
-          <Button
-            size="sm"
-            className="h-8 bg-[#594fb6] hover:bg-[#483f9a]"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleCreateExamFromTopic(topic);
-            }}
-            disabled={topic.total_questions < MIN_QUESTIONS_FOR_EXAM}
-            title={topic.total_questions < MIN_QUESTIONS_FOR_EXAM ? `Need at least ${MIN_QUESTIONS_FOR_EXAM} questions to create exam` : "Create an exam using all questions from this topic"}
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Create Exam
-          </Button>
-        </div>
-      ),
-    },
-  ];
+    }
+  };
 
   const topicStats = useMemo(() => {
     const total = allTopics.length;
     const totalQuestions = allTopics.reduce((sum, t) => sum + t.total_questions, 0);
     const totalExams = allTopics.reduce((sum, t) => sum + t.total_exams, 0);
     const activeTopics = allTopics.filter((t) => t.total_questions > 0).length;
-    const avgPopularity =
-      allTopics.length > 0
-        ? Math.round((allTopics.reduce((sum, t) => sum + t.popularity_score, 0) / allTopics.length) * 10) / 10
-        : 0;
-    const topTopic = [...allTopics].sort((a, b) => b.popularity_score - a.popularity_score)[0] || null;
-    return { total, totalQuestions, totalExams, activeTopics, avgPopularity, topTopic };
+    return { total, totalQuestions, totalExams, activeTopics };
   }, [allTopics]);
 
-  const popularTopicsFiltered = useMemo(() => {
-    if (popularityCategory === "all") return allTopics;
-    return allTopics.filter(t => t.category_id.toString() === popularityCategory);
-  }, [allTopics, popularityCategory]);
-
-  const filteredTopTopic = useMemo(() => {
-    return [...popularTopicsFiltered].sort((a, b) => b.popularity_score - a.popularity_score)[0] || null;
-  }, [popularTopicsFiltered]);
-
-  const topTopicsData = useMemo(
-    () =>
-      [...popularTopicsFiltered]
-        .sort((a, b) => b.popularity_score - a.popularity_score)
-        .slice(0, 8)
-        .map((t, idx) => ({
-          name: t.topic_name.length > 15 ? t.topic_name.substring(0, 15) + "..." : t.topic_name,
-          questions: t.total_questions,
-          exams: t.total_exams,
-          score: t.popularity_score,
-          fill: idx < 3 ? "#594fb6" : idx < 5 ? "#8B5CF6" : "#A78BFA",
-        })),
-    [popularTopicsFiltered]
-  );
-
   const top5Popular = useMemo(
-    () =>
-      [...popularTopicsFiltered]
-        .sort((a, b) => b.popularity_score - a.popularity_score)
-        .slice(0, 5),
-    [popularTopicsFiltered]
+    () => [...allTopics].sort((a, b) => b.popularity_score - a.popularity_score).slice(0, 5),
+    [allTopics]
   );
 
-  const getScoreDistribution = useMemo(() => {
-    if (scoreDistribution.length > 0) {
-      return () => scoreDistribution;
-    }
-    // Fallback distribution
-    return () => [
-      { range: "0-20", count: 5 },
-      { range: "21-40", count: 12 },
-      { range: "41-60", count: 28 },
-      { range: "61-80", count: 45 },
-      { range: "81-100", count: 22 },
-    ];
-  }, [scoreDistribution]);
+  if (isAuthenticated === false) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Authentication check */}
-      {isAuthenticated === false && (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
-            <p className="text-slate-500">Checking authentication...</p>
-          </div>
+    <div className="min-h-screen bg-[#f9fafb] pb-20">
+      {/* 1. HEADER SECTION */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+        <div>
+          <h1 className="text-3xl font-black text-slate-900 tracking-tight">Topics</h1>
+          <p className="text-slate-500 font-medium">Organize questions by subject and category</p>
         </div>
-      )}
-
-      {/* Platform Peak & Category Popularity Tabs */}
-      {allTopics.length > 0 && categories.length > 0 && (
-        <Tabs defaultValue="all" value={popularityCategory} onValueChange={setPopularityCategory} className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <h2 className="text-xl font-bold text-slate-800 tracking-tight">Trending Topics</h2>
-            <TabsList className="bg-slate-100 flex-wrap h-auto p-1">
-              <TabsTrigger value="all" className="text-xs">All Categories</TabsTrigger>
-              {categories.filter(c => c && c.id).map(c => (
-                <TabsTrigger key={c.id} value={c.id.toString()} className="text-xs">
-                  {c.category_name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-          
-          <TabsContent value={popularityCategory} className="mt-0 outline-none pt-2">
-            {top5Popular.length > 0 ? (
-              <Card className="border shadow-sm">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-lg">Most Popular Topics • {popularityCategory === 'all' ? 'All Categories' : categories.find(c => c && c.id && c.id.toString() === popularityCategory)?.category_name || 'Unknown'}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="rounded-md border">
-                    <Table>
-                      <TableHeader className="bg-slate-50">
-                        <TableRow>
-                          <TableHead className="w-[80px]">Rank</TableHead>
-                          <TableHead>Topic Name</TableHead>
-                          <TableHead className="text-right">Questions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {top5Popular.map((topic, index) => (
-                          <TableRow 
-                            key={topic.id}
-                            className="cursor-pointer hover:bg-slate-50"
-                            onClick={() => handleViewTopicQuestions(topic)}
-                          >
-                            <TableCell className="font-medium text-slate-500">
-                              <Badge variant={index === 0 ? "default" : index === 1 ? "secondary" : "outline"} className={`text-xs ${index === 0 ? "bg-yellow-500 text-white" : index === 1 ? "bg-gray-500 text-white" : index === 2 ? "bg-orange-500 text-white" : "text-slate-500"}`}>
-                                #{index + 1}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="font-semibold text-slate-700">{safeRender(topic.topic_name)}</TableCell>
-                            <TableCell className="text-right font-medium">{safeRender(topic.total_questions)}</TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : (
-              <Card className="border border-slate-200 bg-slate-50 text-slate-500 py-12">
-                <div className="flex flex-col items-center justify-center gap-2">
-                  <BarChart className="h-8 w-8 text-slate-400" />
-                  <p>No topics found in this category.</p>
-                </div>
-              </Card>
-            )}
-      {/* Topic Statistics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-        <Card className="bg-gradient-to-br from-[#594fb6] to-[#7C3AED] text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-xs font-medium">Total Topics</p>
-                <p className="text-2xl font-bold">{safeRender(topicStats.total)}</p>
-              </div>
-              <BookOpen className="h-8 w-8 text-purple-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-[#594fb6] to-[#7C3AED] text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-xs font-medium">Total Questions</p>
-                <p className="text-2xl font-bold">{safeRender(topicStats.totalQuestions)}</p>
-              </div>
-              <FileText className="h-8 w-8 text-purple-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-green-500 to-green-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-green-100 text-xs font-medium">Active Topics</p>
-                <p className="text-2xl font-bold">{safeRender(topicStats.activeTopics)}</p>
-              </div>
-              <TrendingUp className="h-8 w-8 text-green-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-orange-500 to-orange-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-orange-100 text-xs font-medium">Total Exams</p>
-                <p className="text-2xl font-bold">{safeRender(topicStats.totalExams)}</p>
-              </div>
-              <BarChart className="h-8 w-8 text-orange-200" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="bg-gradient-to-br from-purple-500 to-purple-600 text-white border-0">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-purple-100 text-xs font-medium">Avg Popularity</p>
-                <p className="text-2xl font-bold">{safeRender(topicStats.avgPopularity)}</p>
-              </div>
-              <Award className="h-8 w-8 text-purple-200" />
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex items-center gap-3">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={fetchTopics}
+            className="h-10 rounded-xl border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("mr-2 h-4 w-4", loading && "animate-spin")} />
+            Refresh
+          </Button>
+          <Button 
+            size="sm" 
+            className="h-10 rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-200"
+            onClick={() => toast.info("Create Topic feature coming soon!")}
+          >
+            <Plus className="mr-2 h-4 w-4" />
+            Create Topic
+          </Button>
+        </div>
       </div>
 
-      {/* Topics Chart */}
-      {topTopicsData.length > 0 && (
-        <Card className="border-0 shadow-md mb-6 overflow-hidden">
-          <div className="h-1 bg-gradient-to-r from-[#594fb6] via-[#8B5CF6] to-[#A78BFA]" />
-          <CardHeader className="pb-2 pt-4">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-sm font-semibold text-slate-700">
-                Top Topics by Popularity Score
-              </CardTitle>
-              <div className="flex items-center gap-4 text-xs text-slate-500">
-                <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm bg-[#594fb6]" />
-                  Questions
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm bg-[#8B5CF6]" />
-                  Exams
-                </span>
-              </div>
+      {/* 2. KPI SUMMARY (COMPACT) */}
+      <div className="flex flex-wrap items-center gap-4 mb-8">
+        {[
+          { label: "Total Topics", value: topicStats.total, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Active Topics", value: topicStats.activeTopics, icon: Target, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Total Questions", value: topicStats.totalQuestions, icon: FileText, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Exam Usage", value: topicStats.totalExams, icon: Award, color: "text-amber-600", bg: "bg-amber-50" },
+        ].map((stat, i) => (
+          <div key={i} className="flex items-center gap-3 bg-white px-4 py-2.5 rounded-2xl border border-slate-100 shadow-sm">
+            <div className={cn("p-2 rounded-xl", stat.bg)}>
+              <stat.icon className={cn("h-4 w-4", stat.color)} />
             </div>
-          </CardHeader>
-          <CardContent>
-            <div className="h-72">
-              <ResponsiveContainer width="100%" height="100%">
-                <RechartsBarChart
-                  data={topTopicsData}
-                  layout="vertical"
-                  barGap={2}
-                  margin={{ top: 5, right: 40, left: 10, bottom: 5 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E2E8F0" />
-                  <XAxis
-                    type="number"
-                    tick={{ fontSize: 11, fill: "#64748B" }}
-                    axisLine={{ stroke: "#CBD5E1" }}
-                    tickLine={{ stroke: "#CBD5E1" }}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={130}
-                    tick={{ fontSize: 12, fill: "#334155", fontWeight: 500 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#1E293B",
-                      border: "none",
-                      borderRadius: "8px",
-                      boxShadow: "0 4px 12px rgba(0,0,0,0.15)",
-                      color: "#F8FAFC",
-                      fontSize: "12px",
-                    }}
-                    formatter={(value: any, name: any) => [
-                      value,
-                      name === "questions" ? "Questions" : name === "exams" ? "Exams" : "Score",
-                    ]}
-                    labelStyle={{ color: "#F8FAFC", fontWeight: 600, marginBottom: 4 }}
-                    cursor={{ fill: "rgba(89, 79, 182, 0.06)" }}
-                  />
-                  <Bar
-                    dataKey="questions"
-                    fill="#594fb6"
-                    radius={[0, 6, 6, 0]}
-                    barSize={14}
-                    label={{ position: "right", fill: "#594fb6", fontSize: 11, fontWeight: 600 }}
-                  >
-                    {topTopicsData.map((entry, index) => (
-                      <Cell
-                        key={`cell-q-${index}`}
-                        fill={index < 3 ? "#594fb6" : index < 5 ? "#8B5CF6" : "#A78BFA"}
-                      />
-                    ))}
-                  </Bar>
-                  <Bar
-                    dataKey="exams"
-                    fill="#8B5CF6"
-                    radius={[0, 6, 6, 0]}
-                    barSize={14}
-                    label={{ position: "right", fill: "#8B5CF6", fontSize: 11, fontWeight: 600 }}
-                  />
-                </RechartsBarChart>
-              </ResponsiveContainer>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider leading-none mb-1">{stat.label}</p>
+              <p className="text-lg font-black text-slate-900 leading-none">{stat.value.toLocaleString()}</p>
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-
-        </TabsContent>
-       </Tabs>
-      )}
-
-      <AdminDataTable
-        title="Topics"
-        description="Manage study topics and organize questions by subject"
-        columns={columns}
-        data={topics}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={(page) => {
-          setPagination((prev) => ({ ...prev, page }));
-        }}
-        onRetry={fetchTopics}
-        searchPlaceholder="Search topics..."
-        filters={
-          <div className="flex items-center gap-2">
-            <Label htmlFor="category-filter" className="text-sm font-medium">Category:</Label>
-            <select
-              id="category-filter"
-              className="flex h-10 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-              value={selectedCategory || ""}
-              onChange={(e) => handleCategoryFilter(e.target.value ? Number(e.target.value) : null)}
-            >
-              <option value="">All Categories</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.category_name || cat.name}
-                </option>
-              ))}
-            </select>
           </div>
-        }
-      />
+        ))}
+      </div>
+
+      {/* 3. TOPIC INSIGHT (RANKED LIST) */}
+      <section className="mb-10">
+        <div className="flex items-center gap-4 mb-6">
+          <h2 className="text-lg font-black text-slate-800 tracking-tight">Top Performance</h2>
+          <div className="h-px flex-1 bg-slate-100" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {top5Popular.map((topic, i) => (
+            <div key={topic.id} className="bg-white p-4 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-all cursor-pointer group" onClick={() => handleViewTopicQuestions(topic)}>
+              <div className="flex items-center justify-between mb-3">
+                <span className={cn(
+                  "flex items-center justify-center h-6 w-6 rounded-lg text-[10px] font-black",
+                  i === 0 ? "bg-amber-100 text-amber-600" : "bg-slate-100 text-slate-400"
+                )}>
+                  #{i + 1}
+                </span>
+                <TrendingUp className="h-3 w-3 text-emerald-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <h4 className="font-bold text-slate-800 truncate text-sm mb-1">{topic.topic_name}</h4>
+              <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">{topic.total_questions} Questions</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. FILTER BAR (STICKY) */}
+      <div className="sticky top-4 z-30 mb-6">
+        <div className="bg-white/80 backdrop-blur-md p-3 rounded-2xl border border-slate-200 shadow-lg flex flex-col gap-3">
+          <div className="flex flex-col lg:flex-row items-center gap-3">
+            {/* Search */}
+            <div className="relative flex-1 w-full">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Search topics by name..."
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="pl-10 h-11 bg-slate-50 border-none rounded-xl text-sm font-medium focus-visible:ring-[#594fb6]"
+              />
+            </div>
+
+            <div className="flex items-center gap-3 w-full lg:w-auto">
+              {/* Category Dropdown */}
+              <Select value={selectedCategory?.toString() || "all"} onValueChange={(val) => handleCategoryFilter(val === "all" ? null : Number(val))}>
+                <SelectTrigger className="h-11 w-full lg:w-[180px] rounded-xl border-slate-200 font-bold text-slate-600 bg-white">
+                  <SelectValue placeholder="Category" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-slate-200">
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>{cat.category_name || cat.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              {/* Sort Dropdown */}
+              <Select value={sortBy} onValueChange={(val: any) => setSortBy(val)}>
+                <SelectTrigger className="h-11 w-full lg:w-[160px] rounded-xl border-slate-200 font-bold text-slate-600 bg-white">
+                  <SelectValue placeholder="Sort By" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-slate-200">
+                  <SelectItem value="popularity">Popularity</SelectItem>
+                  <SelectItem value="questions">Questions Count</SelectItem>
+                  <SelectItem value="name">Alphabetical</SelectItem>
+                </SelectContent>
+              </Select>
+
+              {/* Page Size */}
+              <Select value={pagination.limit.toString()} onValueChange={(val) => setPagination(prev => ({ ...prev, limit: Number(val), page: 1 }))}>
+                <SelectTrigger className="h-11 w-[100px] rounded-xl border-slate-200 font-bold text-slate-600 bg-white">
+                  <SelectValue placeholder="Size" />
+                </SelectTrigger>
+                <SelectContent className="rounded-xl border-slate-200">
+                  <SelectItem value="10">10 / pg</SelectItem>
+                  <SelectItem value="25">25 / pg</SelectItem>
+                  <SelectItem value="50">50 / pg</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Category Chips */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <Badge 
+              onClick={() => handleCategoryFilter(null)}
+              className={cn(
+                "cursor-pointer px-4 py-1.5 rounded-full border-none font-bold text-[11px] transition-all",
+                selectedCategory === null ? "bg-[#594fb6] text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+              )}
+            >
+              All Topics
+            </Badge>
+            {categories.slice(0, 8).map((cat) => (
+              <Badge 
+                key={cat.id}
+                onClick={() => handleCategoryFilter(cat.id)}
+                className={cn(
+                  "cursor-pointer px-4 py-1.5 rounded-full border-none font-bold text-[11px] whitespace-nowrap transition-all",
+                  selectedCategory === cat.id ? "bg-[#594fb6] text-white" : "bg-slate-100 text-slate-500 hover:bg-slate-200"
+                )}
+              >
+                {cat.category_name || cat.name}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 5. TOPICS TABLE */}
+      <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
+        {loading ? (
+          <div className="py-20 flex flex-col items-center gap-4">
+            <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
+            <p className="text-slate-400 font-bold italic">Gathering intelligence...</p>
+          </div>
+        ) : (
+          <>
+            <Table>
+              <TableHeader className="bg-slate-50/50">
+                <TableRow className="border-none">
+                  <TableHead className="py-5 pl-8 font-black text-slate-400 uppercase tracking-widest text-[10px]">Topic Name</TableHead>
+                  <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Category</TableHead>
+                  <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Questions</TableHead>
+                  <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Exam Usage</TableHead>
+                  <TableHead className="py-5 pr-8 text-right font-black text-slate-400 uppercase tracking-widest text-[10px]">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {topics.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={5} className="py-20 text-center">
+                      <Layers className="h-12 w-12 text-slate-100 mx-auto mb-4" />
+                      <p className="text-slate-400 font-bold italic">No topics match your current filters</p>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  topics.map((topic) => (
+                    <TableRow key={topic.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors group">
+                      <TableCell className="py-5 pl-8">
+                        <div className="flex flex-col">
+                          <span className="font-bold text-slate-800 group-hover:text-[#594fb6] transition-colors cursor-pointer" onClick={() => handleViewTopicQuestions(topic)}>
+                            {topic.topic_name}
+                          </span>
+                          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-tighter mt-0.5">ID: {topic.topic_id}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-5">
+                        <Badge className={cn(
+                          "px-3 py-1 rounded-lg border-none font-black text-[10px] uppercase tracking-wider",
+                          topic.category_name && topic.category_name !== "Uncategorized" 
+                            ? "bg-purple-50 text-[#594fb6]" 
+                            : "bg-slate-50 text-slate-400"
+                        )}>
+                          {topic.category_name || "Uncategorized"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="py-5">
+                        <div className="flex items-center gap-2">
+                          <div className="h-8 w-8 rounded-lg bg-emerald-50 flex items-center justify-center font-black text-emerald-600 text-xs">
+                            {topic.total_questions}
+                          </div>
+                          <div className="flex flex-col gap-1 w-24 text-[10px] font-bold text-slate-400">
+                             Questions
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-5">
+                        <div className="flex items-center gap-2">
+                          <div className={cn(
+                            "px-3 py-1 rounded-lg font-black text-[10px] border",
+                            topic.total_exams > 0 ? "bg-amber-50 text-amber-600 border-amber-100" : "bg-slate-50 text-slate-300 border-slate-100"
+                          )}>
+                            {topic.total_exams} EXAMS
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="py-5 pr-8 text-right">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:bg-slate-100">
+                              <MoreVertical className="h-4 w-4 text-slate-400" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48 rounded-xl border-slate-200 shadow-xl p-2">
+                            <DropdownMenuLabel className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-2 pb-2">Management</DropdownMenuLabel>
+                            <DropdownMenuItem onClick={() => handleViewTopicQuestions(topic)} className="rounded-lg font-bold text-sm text-slate-600 focus:bg-slate-50 focus:text-[#594fb6]">
+                              <Eye className="mr-2 h-4 w-4" />
+                              View Questions
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => handleCreateExamFromTopic(topic)} className="rounded-lg font-bold text-sm text-slate-600 focus:bg-slate-50 focus:text-[#594fb6]">
+                              <Plus className="mr-2 h-4 w-4" />
+                              Create Exam
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator className="my-2 bg-slate-100" />
+                            <DropdownMenuItem onClick={() => handleTopicClick(topic)} className="rounded-lg font-bold text-sm text-slate-600 focus:bg-slate-50 focus:text-[#594fb6]">
+                              <ChevronRight className="mr-2 h-4 w-4" />
+                              Topic Details
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+
+            {/* Pagination */}
+            {pagination.totalPages > 1 && (
+              <div className="bg-slate-50/50 p-6 flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-slate-50">
+                <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+                  Page {pagination.page} of {pagination.totalPages} • Total {pagination.total} Topics
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pagination.page === 1}
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page - 1 }))}
+                    className="rounded-xl font-bold text-slate-600 hover:bg-white shadow-sm"
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pagination.page === pagination.totalPages}
+                    onClick={() => setPagination(prev => ({ ...prev, page: prev.page + 1 }))}
+                    className="rounded-xl font-bold text-slate-600 hover:bg-white shadow-sm"
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
 
       {/* Topic Questions Dialog */}
       <Dialog open={isQuestionsDialogOpen} onOpenChange={setIsQuestionsDialogOpen}>
-        <DialogContent className="sm:max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-4xl max-h-[80vh] overflow-y-auto rounded-[2rem]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <BookOpen className="h-5 w-5 text-blue-500" />
-              Questions for {safeRender(selectedTopicForQuestions?.topic_name)}
+            <DialogTitle className="flex items-center gap-2 text-xl font-black">
+              <BookOpen className="h-5 w-5 text-[#594fb6]" />
+              Questions for {selectedTopicForQuestions?.topic_name}
             </DialogTitle>
-            <DialogDescription>
-              View all questions associated with this topic, including exam details and metadata.
+            <DialogDescription className="font-medium">
+              View and manage questions associated with this topic.
             </DialogDescription>
           </DialogHeader>
 
           {loadingTopicQuestions ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-              <span className="ml-2 text-slate-600">Loading questions...</span>
-            </div>
-          ) : topicQuestions.length === 0 ? (
-            <div className="text-center py-8">
-              <BookOpen className="h-12 w-12 text-slate-300 mx-auto mb-4" />
-              <p className="text-slate-500">No questions found for this topic.</p>
+            <div className="flex items-center justify-center py-20">
+              <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
             </div>
           ) : (
-            <div className="space-y-4">
-              <div className="bg-blue-50 p-3 rounded-lg flex items-center justify-between">
-                <p className="text-sm text-blue-700">
-                  <strong>{Math.min(topicQuestions.length, 5)}</strong> questions shown (of <strong>{topicQuestions.length}</strong> total)
-                </p>
-                <div className="flex items-center gap-3 text-xs text-blue-600">
-                  <span>
-                    {topicQuestions.filter((q) => q.approved).length} approved
-                  </span>
-                  <span>
-                    {topicQuestions.filter((q) => !q.approved).length} pending
-                  </span>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                {topicQuestions.slice(0, 5).map((question, idx) => (
-                  <div
-                    key={question.id}
-                    className="border border-slate-200 rounded-lg p-4 hover:bg-slate-50 transition-colors"
-                  >
-                    <div className="flex items-start gap-3">
-                      <span className="text-xs text-slate-400 font-mono mt-1">#{idx + 1}</span>
-                      <div className="flex-1">
-                        <h4 className="font-medium text-slate-900 mb-2">{safeRender(question.question_text)}</h4>
-                        <div className="flex items-center gap-3 flex-wrap text-xs text-slate-600 mb-2">
-                          <span className="flex items-center gap-1">
-                            <Target className="h-3 w-3 text-blue-500" />
-                            Type: <strong className="capitalize">{safeRender(question.question_type?.replace("_", " "))}</strong>
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Award className="h-3 w-3 text-orange-500" />
-                            Points: <strong>{safeRender(question.points)}</strong>
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Users className="h-3 w-3 text-purple-500" />
-                            Attempts: <strong>{safeRender(question.student_attempts)}</strong>
-                          </span>
-                          <Badge
-                            variant={question.approved ? "default" : "secondary"}
-                            className="text-[10px] h-4 uppercase font-bold tracking-tight"
-                          >
-                            {question.approved ? "Approved" : "Pending"}
-                          </Badge>
-                        </div>
-
-                        {question.exams && question.exams.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mb-3">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase flex items-center gap-1 mr-1">
-                              <FileText className="h-3 w-3" /> Linked to:
-                            </span>
-                            {question.exams.map((exam) => (
-                              <button
-                                key={exam.id}
-                                onClick={() => handleExamClick(exam.id, exam.exam_title)}
-                                className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
-                                title={`Click to manage questions in "${exam.exam_title}"`}
-                              >
-                                <span className="font-semibold text-blue-700 group-hover:text-blue-800">{safeRender(exam.exam_title)}</span>
-                                {exam.category && (
-                                  <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
-                                    {safeRender(exam.category.category_name)}
-                                  </span>
-                                )}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-
-                        {question.question_image && (
-                          <div className="mt-3">
-                            <img 
-                              src={question.question_image} 
-                              alt="Question image" 
-                              className="max-w-full h-auto rounded border border-slate-200"
-                              style={{ maxHeight: '200px' }}
-                            />
-                          </div>
-                        )}
-
-                        {question.explanation && (
-                          <div className="mt-3 p-2 bg-slate-50 rounded text-sm text-slate-600 border-l-2 border-slate-300">
-                            <strong>Explanation:</strong> {safeRender(question.explanation)}
-                          </div>
-                        )}
-
-                        {question.options && question.options.length > 0 && (
-                          <div className="mt-3 space-y-2">
-                            <strong className="text-sm text-slate-700">Options:</strong>
-                            <div className="grid grid-cols-1 gap-1">
-                              {question.options.map((option, idx) => (
-                                <div 
-                                  key={option.id} 
-                                  className={`text-sm p-2 rounded border ${
-                                    option.is_correct 
-                                      ? 'bg-green-50 border-green-200 text-green-700' 
-                                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                                  }`}
-                                >
-                                  <span className="font-medium">{String.fromCharCode(65 + idx)}.</span> {safeRender(option.option_text)}
-                                  {option.is_correct && (
-                                    <span className="ml-2 text-xs bg-green-500 text-white px-1 py-0.5 rounded">Correct</span>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
+            <div className="space-y-4 py-4">
+              {topicQuestions.map((question, idx) => (
+                <div key={question.id} className="p-5 rounded-2xl border border-slate-100 bg-slate-50/50 hover:bg-white transition-all">
+                  <div className="flex gap-4">
+                    <span className="h-6 w-6 rounded-lg bg-slate-100 flex items-center justify-center text-[10px] font-black text-slate-400">
+                      {idx + 1}
+                    </span>
+                    <div className="flex-1 space-y-3">
+                      <p className="font-bold text-slate-800 leading-relaxed">{question.question_text}</p>
+                      <div className="flex flex-wrap gap-2">
+                        <Badge variant="outline" className="bg-white text-[10px] font-black uppercase tracking-widest">{question.question_type}</Badge>
+                        <Badge className={cn(
+                          "text-[10px] font-black uppercase tracking-widest border-none",
+                          question.approved ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600"
+                        )}>
+                          {question.approved ? "Approved" : "Pending"}
+                        </Badge>
                       </div>
                     </div>
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
           )}
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIsQuestionsDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsQuestionsDialogOpen(false)} className="rounded-xl font-bold">
               Close
             </Button>
-            {selectedTopicForQuestions && topicQuestions.length > 0 && (
-              <Button
-                onClick={() => {
-                  setIsQuestionsDialogOpen(false);
-                  handleCreateExamFromTopic(selectedTopicForQuestions);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-1" />
-                Create Exam from Topic
-              </Button>
-            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Create Exam Dialog */}
-      {isAuthenticated !== false && (
       <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-lg rounded-[2rem]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="h-5 w-5 text-green-500" />
+            <DialogTitle className="flex items-center gap-2 text-xl font-black">
+              <Plus className="h-5 w-5 text-[#594fb6]" />
               Create Exam from Topic
             </DialogTitle>
-            <DialogDescription>
-              Create a new exam using questions from &quot;{safeRender(selectedTopicForQuestions?.topic_name)}&quot;.
+            <DialogDescription className="font-medium">
+              Configure your new exam based on &quot;{selectedTopicForQuestions?.topic_name}&quot;.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={handleCreateExamSubmit}>
-            <div className="grid gap-4 py-4">
-              <div className="grid gap-2">
-                <Label htmlFor="exam_title">Exam Title</Label>
+          <form onSubmit={handleCreateExamSubmit} className="space-y-6 py-4">
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Exam Title</Label>
                 <Input
-                  id="exam_title"
                   value={newExam.exam_title}
                   onChange={(e) => setNewExam({ ...newExam, exam_title: e.target.value })}
-                  placeholder="Enter exam title"
+                  className="h-11 rounded-xl bg-slate-50 border-none font-bold"
                   required
                 />
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="description">Description</Label>
-                <Textarea
-                  id="description"
-                  value={newExam.description}
-                  onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
-                  placeholder="Optional description for this exam"
-                  rows={2}
-                />
-              </div>
-
               <div className="grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="password">Exam Password</Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="Optional (Req for Real Exams)"
-                    value={newExam.password || ""}
-                    onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
-                  />
-                </div>
-
-                <div className="grid gap-2">
-                  <Label htmlFor="total_time">Duration (minutes)</Label>
-                  <Input
-                    id="total_time"
-                    type="number"
-                    min={1}
-                    value={newExam.total_time}
-                    onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-4">
-
-                <div className="grid gap-2">
-                  <Label htmlFor="category_id">Category</Label>
+                <div className="space-y-2">
+                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Category</Label>
                   <select
-                    id="category_id"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    className="flex h-11 w-full rounded-xl bg-slate-50 border-none px-3 py-2 text-sm font-bold"
                     value={newExam.category_id}
                     onChange={(e) => setNewExam({ ...newExam, category_id: Number(e.target.value) })}
                     required
                   >
-                    <option value={0}>Select a category</option>
+                    <option value={0}>Select...</option>
                     {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>
-                        {cat.category_name || cat.name}
-                      </option>
+                      <option key={cat.id} value={cat.id}>{cat.category_name || cat.name}</option>
                     ))}
                   </select>
                 </div>
-               </div>
-
-               <div className="grid gap-2">
-                 <Label htmlFor="department_id">Department</Label>
-                 <select
-                   id="department_id"
-                   className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                   value={newExam.department_id}
-                   onChange={(e) => setNewExam({ ...newExam, department_id: Number(e.target.value) })}
-                   required
-                 >
-                   <option value={0}>Select a department</option>
-                   {departments.map((dept) => (
-                     <option key={dept.id} value={dept.id}>
-                       {dept.name}
-                     </option>
-                   ))}
-                 </select>
-               </div>
-
-               {selectedTopicForQuestions && (
-                <div className="bg-[#594fb6]/5 border border-[#594fb6]/10 p-4 rounded-xl space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-bold text-[#594fb6] flex items-center gap-1.5">
-                      <Target className="h-4 w-4" />
-                      Topic Match
-                    </span>
-                    <Badge variant="outline" className="bg-white text-[10px] font-bold">
-                      {selectedTopicForQuestions.total_questions} Questions
-                    </Badge>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                      <span>Nature Mix</span>
-                      <span>Target Difficulty</span>
-                    </div>
-                    <div className="flex h-2 w-full rounded-full bg-slate-100 overflow-hidden">
-                      <div 
-                        className="bg-green-400" 
-                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.easy || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
-                      />
-                      <div 
-                        className="bg-yellow-400" 
-                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.medium || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
-                      />
-                      <div 
-                        className="bg-red-400" 
-                        style={{ width: `${(selectedTopicForQuestions.difficulty_distribution?.hard || 0) / (selectedTopicForQuestions.total_questions || 1) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 pt-1">
-                    {selectedTopicForQuestions.avg_exam_duration > 0 && (
-                      <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">
-                        <Clock className="h-3 w-3 text-[#594fb6]" />
-                        {selectedTopicForQuestions.avg_exam_duration}m avg
-                      </div>
-                    )}
-                    <div className="flex items-center gap-1 text-[11px] text-slate-500 font-medium">
-                      <Award className="h-3 w-3 text-[#594fb6]" />
-                      Rec. {selectedTopicForQuestions.avg_points || 1} pts
-                    </div>
-                  </div>
+                <div className="space-y-2">
+                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Department</Label>
+                  <select
+                    className="flex h-11 w-full rounded-xl bg-slate-50 border-none px-3 py-2 text-sm font-bold"
+                    value={newExam.department_id}
+                    onChange={(e) => setNewExam({ ...newExam, department_id: Number(e.target.value) })}
+                    required
+                  >
+                    <option value={0}>Select...</option>
+                    {departments.map((dept) => (
+                      <option key={dept.id} value={dept.id}>{dept.name}</option>
+                    ))}
+                  </select>
                 </div>
-              )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Time (Min)</Label>
+                  <Input
+                    type="number"
+                    value={newExam.total_time}
+                    onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
+                    className="h-11 rounded-xl bg-slate-50 border-none font-bold"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Password</Label>
+                  <Input
+                    type="password"
+                    placeholder="Optional"
+                    value={newExam.password}
+                    onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
+                    className="h-11 rounded-xl bg-slate-50 border-none font-bold"
+                  />
+                </div>
+              </div>
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setIsCreateExamDialogOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => setIsCreateExamDialogOpen(false)} className="rounded-xl font-bold">
                 Cancel
               </Button>
-              <Button type="submit" disabled={isCreatingExam}>
-                {isCreatingExam ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    Creating...
-                  </>
-                ) : (
-                  "Create Exam"
-                )}
+              <Button type="submit" disabled={isCreatingExam} className="rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-100 min-w-[120px]">
+                {isCreatingExam ? <Loader2 className="h-4 w-4 animate-spin" /> : "Create Exam"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
-      )}
-
-      {/* Loading state when checking auth */}
-      {isAuthenticated === null && (
-        <div className="flex items-center justify-center h-64">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
-            <p className="text-slate-500">Verifying access...</p>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
