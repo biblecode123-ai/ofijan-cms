@@ -747,7 +747,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 const newTopic = await topicApi.create({
                     topic_name: finalTopicName,
                     category_id: categoryId,
-                    difficulty_level: "intermediate",
+                    difficulty_level: "intermediate" as const,
                     is_active: true
                 });
                 resolvedTopicId = newTopic.id;
@@ -859,7 +859,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 const newTopic = await topicApi.create({
                     topic_name: finalTopicName,
                     category_id: categoryId,
-                    difficulty_level: "intermediate",
+                    difficulty_level: "intermediate" as const,
                     is_active: true
                 });
                 resolvedTopicId = newTopic.id;
@@ -1017,7 +1017,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         const topicPayload = {
                             topic_name: finalTopicName,
                             category_id: categoryId,
-                            difficulty_level: "intermediate",
+                            difficulty_level: "intermediate" as const,
                             is_active: true
                         };
                         console.log('[QuestionEditor] Topic payload:', topicPayload);

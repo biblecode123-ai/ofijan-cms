@@ -97,8 +97,22 @@ export function TopicDetailsView({ role }: TopicDetailsViewProps) {
       }
 
     } catch (err: any) {
-      console.error("Failed to fetch topic data:", err);
-      setError(err.message || "Failed to load topic details");
+      console.error('[TopicDetailsView] Error fetching topic data:', err);
+      
+      // Provide specific error messages based on status code
+      if (err.status === 401) {
+        setError('Authentication required. Please log in again.');
+      } else if (err.status === 403) {
+        setError('Access denied. You don\'t have permission to view this topic.');
+      } else if (err.status === 404) {
+        setError('Topic not found. It may have been deleted or doesn\'t exist.');
+      } else if (err.status >= 500) {
+        setError('Server error. Please try again later.');
+      } else if (err.name === 'TypeError' && err.message.includes('fetch')) {
+        setError('Network error. Please check your connection and try again.');
+      } else {
+        setError(err.message || "Failed to load topic details");
+      }
     } finally {
       setLoading(false);
     }
@@ -167,7 +181,25 @@ export function TopicDetailsView({ role }: TopicDetailsViewProps) {
         </Button>
         <Card className="border-red-200 bg-red-50">
           <CardContent className="p-6">
-            <p className="text-red-600">{error}</p>
+            <div className="flex flex-col items-center gap-4 text-center">
+              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
+                <AlertCircle className="h-6 w-6 text-red-500" />
+              </div>
+              <div>
+                <h3 className="text-lg font-semibold text-red-900 mb-1">Error Loading Topic</h3>
+                <p className="text-red-600">{error}</p>
+              </div>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  onClick={fetchTopicData}
+                  className="bg-white hover:bg-red-50"
+                >
+                  <Loader2 className="h-4 w-4 mr-2" />
+                  Try Again
+                </Button>
+              </div>
+            </div>
           </CardContent>
         </Card>
       </div>
