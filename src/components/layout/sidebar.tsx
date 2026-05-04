@@ -53,7 +53,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
       {/* Sidebar */}
       <aside
         className={cn(
-          "fixed left-0 top-0 z-40 h-screen transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col bg-[#0F172A] text-white border-r border-white/5 shadow-2xl",
+          "fixed left-0 top-0 z-40 h-screen transition-all duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] flex flex-col bg-[#3d3578] text-white border-r border-white/10 shadow-2xl",
           collapsed ? "-translate-x-full lg:translate-x-0 lg:w-20" : "translate-x-0 w-64",
           className
         )}
@@ -62,7 +62,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
         <div className="absolute top-0 right-0 h-64 w-64 bg-primary/10 blur-[100px] -z-10 opacity-50" />
 
         {/* Logo */}
-        <div className="flex h-20 items-center justify-between border-b border-white/5 px-6 shrink-0 bg-white/[0.02]">
+        <div className="flex h-20 items-center justify-between border-b border-white/10 px-6 shrink-0 bg-[#594fb6]/20">
           {!collapsed && (
             <Link href="/" className="flex items-center gap-3 group">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-primary to-brand text-white font-black text-xl shadow-lg shadow-primary/20 transition-transform group-hover:scale-105 group-hover:rotate-3">
@@ -105,7 +105,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
          </nav>
 
         {/* User Info & Quick Actions */}
-        <div className="shrink-0 p-4 border-t border-white/5 bg-white/[0.01] backdrop-blur-sm">
+        <div className="shrink-0 p-4 border-t border-white/10 bg-[#594fb6]/10 backdrop-blur-sm">
           {!collapsed && user && (
             <div className="space-y-4">
               <div className="flex items-center gap-3 p-3 rounded-[1.25rem] bg-white/[0.03] border border-white/5 group transition-all hover:bg-white/[0.05]">
