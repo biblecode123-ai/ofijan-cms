@@ -595,12 +595,52 @@ export default function EnhancedQuestionEditor({
                             </div>
                           </div>
                         )}
-
                         {questionType === "essay" && (
                           <div className="p-8 border-2 border-dashed border-slate-100 rounded-3xl bg-slate-50/50 text-center">
                             <AlignLeft className="h-10 w-10 text-slate-300 mx-auto mb-3" />
                             <h3 className="text-sm font-bold text-slate-600">Open-Ended Question</h3>
                             <p className="text-xs text-slate-400 mt-1 max-w-[280px] mx-auto">Students will provide a free-text response. You can add a rubric in the explanation tab.</p>
+                          </div>
+                        )}
+
+                        {questionType === "true_false" && (
+                          <div className="space-y-4">
+                            <Label className="text-xs font-bold text-slate-400 uppercase">True / False Options</Label>
+                            <div className="grid grid-cols-2 gap-4">
+                              {[
+                                { id: 1, text: "True", correct: options.find(o => o.option_text === "True")?.is_correct },
+                                { id: 2, text: "False", correct: options.find(o => o.option_text === "False")?.is_correct },
+                              ].map((opt) => (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() => setOptions([
+                                    { id: 1, option_text: "True", is_correct: opt.text === "True" },
+                                    { id: 2, option_text: "False", is_correct: opt.text === "False" },
+                                  ])}
+                                  className={cn(
+                                    "flex flex-col items-center justify-center p-6 rounded-3xl border-2 transition-all",
+                                    opt.correct ? "bg-emerald-50 border-emerald-500 text-emerald-700 shadow-lg" : "bg-white border-slate-100 text-slate-400 hover:border-slate-200"
+                                  )}
+                                >
+                                  {opt.correct ? <CheckCircle2 className="h-8 w-8 mb-2" /> : <div className="h-8 w-8 mb-2 rounded-full border-2 border-slate-100" />}
+                                  <span className="font-black uppercase tracking-widest text-xs">{opt.text}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {questionType === "blank" && (
+                          <div className="space-y-4">
+                            <Label className="text-xs font-bold text-slate-400 uppercase">Correct Answer (Fill in the Blank)</Label>
+                            <Input 
+                              value={options[0]?.option_text || ""}
+                              onChange={(e) => setOptions([{ id: Date.now() as any, option_text: e.target.value, is_correct: true }])}
+                              placeholder="Enter the correct term..."
+                              className="h-14 rounded-2xl bg-slate-50 border-none px-6 text-lg font-bold text-emerald-600 focus:ring-emerald-500"
+                            />
+                            <p className="text-[10px] text-slate-400 italic">Students must type this exact text to be marked correct.</p>
                           </div>
                         )}
                       </div>

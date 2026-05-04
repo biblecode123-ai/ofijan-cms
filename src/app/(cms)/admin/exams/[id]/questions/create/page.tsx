@@ -1,6 +1,6 @@
 import React from "react";
-import QuestionEditor from "@/components/questions/QuestionEditor";
+import EnhancedQuestionEditor from "@/components/questions/EnhancedQuestionEditor";
 
 export default function AdminCreateExamQuestionWrapper() {
-    return <QuestionEditor />;
+    return <EnhancedQuestionEditor />;
 }
