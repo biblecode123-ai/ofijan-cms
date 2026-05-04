@@ -13,9 +13,16 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Save, Plus, Image as ImageIcon, FileText, Settings,
-  CheckCircle2, ArrowLeft, Loader2, X
+  CheckCircle2, ArrowLeft, Loader2, X, HelpCircle, AlignLeft, ListChecks, Eye
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface RapidQuestionEditorProps {
   examId?: number | null;
@@ -31,26 +38,68 @@ interface Answer {
   isCorrect: boolean;
 }
 
+type QuestionType = "multiple_choice" | "true_false" | "essay" | "blank";
+
+const QUESTION_TYPES: { value: QuestionType; label: string; icon: React.ElementType }[] = [
+  { value: "multiple_choice", label: "Multiple Choice", icon: ListChecks },
+  { value: "true_false", label: "True / False", icon: CheckCircle2 },
+  { value: "essay", label: "Essay", icon: AlignLeft },
+  { value: "blank", label: "Fill in Blank", icon: HelpCircle },
+];
+
 // Header Component
-const HeaderBar = ({ exam, onBack }: { exam: Exam | null; onBack: () => void }) => {
-  if (!exam) return null;
-  return (
-    <div className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200 px-4 py-3">
-      <div className="max-w-4xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onBack} className="h-8 w-8 rounded-lg hover:bg-slate-100">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <h1 className="text-sm font-semibold text-slate-900">{exam.exam_title}</h1>
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span>{exam.category?.name || "General"}</span>
-              <span>•</span>
-              <span>{exam.total_time}min</span>
+const HeaderBar = ({ exam, onBack, onPreview }: { exam: Exam | null; onBack: () => void; onPreview?: () => void }) => {
+  if (!exam) {
+    return (
+      <div className="sticky top-0 z-30 bg-gradient-to-r from-[#594fb6] to-[#7c6fd6] text-white px-4 py-4">
+        <div className="max-w-4xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="icon" onClick={onBack} className="h-9 w-9 rounded-lg bg-white/10 hover:bg-white/20 text-white">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <h1 className="text-lg font-bold">Create Question</h1>
+              <p className="text-xs text-white/70">Standalone Question Mode</p>
             </div>
           </div>
+          {onPreview && (
+            <Button variant="ghost" size="sm" onClick={onPreview} className="bg-white/10 hover:bg-white/20 text-white">
+              <Eye className="h-4 w-4 mr-2" />
+              Preview
+            </Button>
+          )}
         </div>
-        <Badge variant="outline" className="text-xs font-medium">{exam.is_active ? "Active" : "Draft"}</Badge>
+      </div>
+    );
+  }
+  return (
+    <div className="sticky top-0 z-30 bg-gradient-to-r from-[#594fb6] to-[#7c6fd6] text-white px-4 py-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button variant="ghost" size="icon" onClick={onBack} className="h-9 w-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex-shrink-0">
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div className="min-w-0">
+              <h1 className="text-lg font-bold truncate">{exam.exam_title}</h1>
+              <div className="flex items-center gap-2 text-xs text-white/70 flex-wrap">
+                <span className="bg-white/20 px-2 py-0.5 rounded">{exam.category?.name || "General"}</span>
+                <span className="hidden sm:inline">•</span>
+                <span className="hidden sm:inline">{exam.total_time} min</span>
+                <span className="hidden sm:inline">•</span>
+                <Badge variant="outline" className="text-[10px] border-white/30 text-white bg-white/10">
+                  {exam.is_active ? "Active" : "Draft"}
+                </Badge>
+              </div>
+            </div>
+          </div>
+          {onPreview && (
+            <Button variant="ghost" size="sm" onClick={onPreview} className="hidden sm:flex bg-white/10 hover:bg-white/20 text-white flex-shrink-0">
+              <Eye className="h-4 w-4 mr-2" />
+              Preview
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -147,6 +196,10 @@ export default function RapidQuestionEditor({
     { id: 4, text: "", isCorrect: false },
   ]);
 
+  // Question type
+  const [questionType, setQuestionType] = useState<QuestionType>("multiple_choice");
+  const [showPreview, setShowPreview] = useState(false);
+
   // Advanced settings
   const [points, setPoints] = useState(1);
   const [topic, setTopic] = useState("");
@@ -172,6 +225,25 @@ export default function RapidQuestionEditor({
     finally { setLoading(false); }
   };
 
+  // Handle switching question types
+  useEffect(() => {
+    if (questionType === "true_false") {
+      setAnswers([
+        { id: 1, text: "True", isCorrect: false },
+        { id: 2, text: "False", isCorrect: false },
+      ]);
+    } else if (questionType === "blank") {
+      setAnswers([{ id: 1, text: "", isCorrect: true }]);
+    } else if (questionType === "multiple_choice" && answers.length === 2 && answers[0].text === "True") {
+      setAnswers([
+        { id: 1, text: "", isCorrect: false },
+        { id: 2, text: "", isCorrect: false },
+        { id: 3, text: "", isCorrect: false },
+        { id: 4, text: "", isCorrect: false },
+      ]);
+    }
+  }, [questionType]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -179,7 +251,7 @@ export default function RapidQuestionEditor({
         e.preventDefault();
         handleSave(true);
       }
-      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && (questionType === "multiple_choice" || questionType === "true_false")) {
         const keyNum = parseInt(e.key);
         if (keyNum >= 1 && keyNum <= answers.length) {
           e.preventDefault();
@@ -189,7 +261,7 @@ export default function RapidQuestionEditor({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [answers]);
+  }, [answers, questionType]);
 
   const handleAnswerChange = (id: number, text: string) => {
     setAnswers(prev => prev.map(a => a.id === id ? { ...a, text } : a));
@@ -220,6 +292,16 @@ export default function RapidQuestionEditor({
 
   const validate = (): boolean => {
     if (!questionText.trim()) { toast.error("Enter a question"); questionRef.current?.focus(); return false; }
+    
+    if (questionType === "essay") {
+      return true;
+    }
+    
+    if (questionType === "blank") {
+      if (!answers[0]?.text.trim()) { toast.error("Enter the correct answer"); return false; }
+      return true;
+    }
+    
     if (answers.filter(a => a.text.trim()).length < 2) { toast.error("Enter at least 2 options"); return false; }
     if (!answers.some(a => a.isCorrect && a.text.trim())) { toast.error("Mark a correct answer (press 1-4)"); return false; }
     return true;
@@ -232,17 +314,20 @@ export default function RapidQuestionEditor({
       setAutoSaveStatus("saving");
       const payload = {
         question_text: questionText,
+        question_type: questionType,
         exam_id: examId || undefined,
         points,
         explanation: explanation || undefined,
         topic_name: topic || undefined,
-        options: answers.filter(a => a.text.trim()).map((a, idx) => ({
-          id: a.id,
-          question_id: 0, // Will be set by backend
-          option_text: a.text,
-          is_correct: a.isCorrect,
-          order: idx
-        })) as any,
+        options: questionType === "essay" 
+          ? [] 
+          : answers.filter(a => a.text.trim()).map((a, idx) => ({
+              id: a.id,
+              question_id: 0,
+              option_text: a.text,
+              is_correct: a.isCorrect,
+              order: idx
+            })) as any,
         passage_text: showPassage ? passageText : undefined,
         question_image: imagePreview || undefined,
       };
@@ -281,12 +366,21 @@ export default function RapidQuestionEditor({
 
   const resetForm = () => {
     setQuestionText("");
-    setAnswers([
-      { id: 1, text: "", isCorrect: false },
-      { id: 2, text: "", isCorrect: false },
-      { id: 3, text: "", isCorrect: false },
-      { id: 4, text: "", isCorrect: false },
-    ]);
+    if (questionType === "true_false") {
+      setAnswers([
+        { id: 1, text: "True", isCorrect: false },
+        { id: 2, text: "False", isCorrect: false },
+      ]);
+    } else if (questionType === "blank") {
+      setAnswers([{ id: 1, text: "", isCorrect: true }]);
+    } else {
+      setAnswers([
+        { id: 1, text: "", isCorrect: false },
+        { id: 2, text: "", isCorrect: false },
+        { id: 3, text: "", isCorrect: false },
+        { id: 4, text: "", isCorrect: false },
+      ]);
+    }
     setExplanation("");
     setPassageText("");
     setShowPassage(false);
