@@ -46,7 +46,6 @@ interface ExamFormData {
   shuffle_questions?: boolean;
   question_shuffle_seed?: string | number;
   academic_year?: string;
-  instruction?: string;
   passing_percentage?: number;
   points_per_question?: number;
   is_active?: boolean;
@@ -72,7 +71,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     shuffle_questions: initialData?.shuffle_questions || false,
     question_shuffle_seed: initialData?.question_shuffle_seed || "",
     academic_year: initialData?.academic_year || "",
-    instruction: initialData?.instruction || "",
     passing_percentage: initialData?.passing_percentage || 50,
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
@@ -256,7 +254,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
-        instruction: formData.instruction || undefined,
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,

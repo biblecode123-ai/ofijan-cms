@@ -52,7 +52,6 @@ interface AssignmentSettings {
     show_results: boolean;
     randomize_questions: boolean;
     prevent_cheating: boolean;
-    instructions: string;
 }
 
 export default function TeacherExamAssignPage() {
@@ -74,7 +73,6 @@ export default function TeacherExamAssignPage() {
         show_results: true,
         randomize_questions: false,
         prevent_cheating: true,
-        instructions: "",
     });
     const [assigning, setAssigning] = useState(false);
 
@@ -197,7 +195,6 @@ export default function TeacherExamAssignPage() {
                 show_results: assignmentSettings.show_results,
                 randomize_questions: assignmentSettings.randomize_questions,
                 prevent_cheating: assignmentSettings.prevent_cheating,
-                instructions: assignmentSettings.instructions,
             };
 
             await examApi.assignToStudents(examId, assignmentData);
@@ -379,17 +376,7 @@ export default function TeacherExamAssignPage() {
                             </div>
                         </div>
 
-                        <div>
-                            <Label htmlFor="instructions">Instructions (Optional)</Label>
-                            <Textarea
-                                id="instructions"
-                                placeholder="Add any special instructions for students..."
-                                value={assignmentSettings.instructions}
-                                onChange={(e) => setAssignmentSettings(prev => ({ ...prev, instructions: e.target.value }))}
-                                rows={3}
-                                className="mt-1"
-                            />
-                        </div>
+
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                             <div className="flex items-center space-x-2">

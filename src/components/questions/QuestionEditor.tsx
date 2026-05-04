@@ -73,18 +73,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [topicName, setTopicName] = useState("");
     const [questionType, setQuestionType] = useState<"multiple_choice" | "true_false" | "essay" | "matching" | "blank">("multiple_choice");
     const [points, setPoints] = useState<number>(1);
-    const [instruction, setInstruction] = useState("");
-
-    const getInstructionDefault = (type: string) => {
-        switch (type) {
-            case "multiple_choice": return "Select the best answer from the given choices.";
-            case "true_false": return "Determine whether the following statement is true or false.";
-            case "essay": return "Write a detailed explanatory answer. Review criteria before submitting.";
-            case "matching": return "Match each item in Column A with the correct corresponding item from Column B.";
-            case "blank": return "Fill in the blanks with the most appropriate word or phrase.";
-            default: return "";
-        }
-    };
 
     // Question Specific Data (Cleared after saving)
     const [questionText, setQuestionText] = useState("");
@@ -216,7 +204,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     if (questionData) {
                         setQuestionText(questionData.question_text);
                         setExplanation(questionData.explanation || "");
-                        setInstruction(questionData.instruction || "");
                         setQuestionType(questionData.question_type as any);
                         setPoints(questionData.points || 1);
                         setImagePreview(questionData.question_image || null);
@@ -340,7 +327,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 { id: 4 as any, option_text: "", is_correct: false, column_a: "", column_b: "" },
             ]);
         }
-        setInstruction(getInstructionDefault(questionType));
+
     }, [questionType]);
 
     // Save settings automatically when they change (SSR-safe)
@@ -754,7 +741,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 { id: (Date.now() + 3) as any, option_text: "", is_correct: false },
             ]);
         }
-        setInstruction(getInstructionDefault(questionType));
+
     };
 
     // NEW: Handler functions for matching question formats
@@ -814,13 +801,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         // Create single question with matching_pairs
         const questionData: any = {
             question_text: "Match the following items with their correct answers",
-            instruction: instruction || "Match each item in Column A with the correct corresponding item from Column B.",
             question_type: "matching",
             exam_id: examId,
             topic_id: resolvedTopicId,
             created_by: user?.id,
             points: points || matchingPairs.length,
-            explanation: explanation || "Match each item correctly.",
+            explanation: explanation || undefined,
             approved: true,
             passage_id: finalPassageId,
             matching_pairs: matchingPairs
@@ -919,7 +905,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             
             let questionData: any = {
                 question_text: matchingQuestion.question_text,
-                instruction: instruction || undefined,
                 question_type: "matching",
                 exam_id: examId,
                 topic_id: resolvedTopicId,
@@ -1109,7 +1094,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                 const questionData: any = {
                     question_text: questionText,
-                    instruction: instruction || undefined,
                     question_type: questionType,
                     exam_id: examId,
                     topic_id: resolvedTopicId,  // CRITICAL: Backend requires this
@@ -1403,22 +1387,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
-
-                                {/* Instruction / Guidelines */}
-                                <div className="space-y-3">
-                                    <Label htmlFor="instruction" className="text-sm font-semibold text-slate-700">
-                                        Instruction (Optional)
-                                    </Label>
-                                    <Textarea
-                                        id="instruction"
-                                        placeholder="Enter guidelines or instructions for this question type..."
-                                        value={instruction}
-                                        onChange={(e) => setInstruction(e.target.value)}
-                                        rows={2}
-                                        className="text-sm border-slate-200 focus-visible:ring-slate-400 bg-slate-50"
-                                    />
-                                    <p className="text-xs text-slate-500">Provide any specific instructions for the student before they answer.</p>
-                                </div>
 
                                 {/* Question Text - Hidden for Matching Questions */}
                                 {questionType !== "matching" && (

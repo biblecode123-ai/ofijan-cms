@@ -233,19 +233,7 @@ export default function AdminQuestionsPage() {
     }
   };
 
-  // Get instruction text for each question type
-  const getQuestionInstruction = (questionType: string): string => {
-    const instructions: Record<string, string> = {
-      multiple_choice: "Select the correct answer from the options below.",
-      true_false: "Determine whether the statement is true or false.",
-      fill_in_the_blank: "Fill in the blank with the correct answer.",
-      essay: "Write a detailed answer to the question below.",
-      short_answer: "Provide a brief answer to the question below.",
-      matching: "Match the items in column A with the corresponding items in column B.",
-      ordering: "Arrange the items in the correct order.",
-    };
-    return instructions[questionType] || "";
-  };
+
 
 
 
@@ -284,11 +272,7 @@ export default function AdminQuestionsPage() {
       header: "Question",
       render: (q) => (
         <div className="max-w-md">
-          {getQuestionInstruction(q.question_type) && (
-            <div className="text-xs text-slate-500 italic mb-1">
-              {getQuestionInstruction(q.question_type)}
-            </div>
-          )}
+
           <div className="truncate font-medium text-slate-900">
             <SafeHTML html={q.question_text} />
           </div>

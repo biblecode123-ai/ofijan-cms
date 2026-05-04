@@ -1218,7 +1218,6 @@ export interface Question {
   points?: number;
   question_image?: string;
   explanation?: string;
-  instruction?: string;
   answer?: string;
   options?: QuestionOption[];
   matching_pairs?: MatchingPair[];
@@ -1368,7 +1367,6 @@ export interface Exam {
   exam_title: string;
   academic_year?: string;
   description?: string;
-  instruction?: string;
   category_id: number;
   category?: ExamCategory;
   department_id?: number;
@@ -1492,7 +1490,6 @@ export const examApi = {
     show_results: boolean;
     randomize_questions: boolean;
     prevent_cheating: boolean;
-    instructions?: string;
   }) => fetchApi<any>(`/exams/${examId}/assign`, {
     method: "POST",
     body: JSON.stringify(data)

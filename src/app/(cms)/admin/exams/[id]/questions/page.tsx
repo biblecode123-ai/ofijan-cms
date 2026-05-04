@@ -451,15 +451,14 @@ export default function ExamQuestionsViewPage() {
         {paginatedQuestions.length > 0 ? (
           <>
             {(() => {
-              const groups: { type: string; instruction: string; items: typeof paginatedQuestions }[] = [];
+              const groups: { type: string; items: typeof paginatedQuestions }[] = [];
               for (const eq of paginatedQuestions) {
                 const qType = eq.question?.question_type || 'unknown';
-                const instruction = eq.question?.instruction || '';
                 const lastGroup = groups[groups.length - 1];
-                if (lastGroup && lastGroup.type === qType && lastGroup.instruction === instruction) {
+                if (lastGroup && lastGroup.type === qType) {
                   lastGroup.items.push(eq);
                 } else {
-                  groups.push({ type: qType, instruction, items: [eq] });
+                  groups.push({ type: qType, items: [eq] });
                 }
               }
               return groups.map((group) => (
@@ -472,12 +471,7 @@ export default function ExamQuestionsViewPage() {
                       <div className="flex-1 h-px bg-slate-200" />
                       <span className="text-xs text-slate-400">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
                     </div>
-                    {group.instruction && (
-                      <div className="flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-100 px-3 py-2 text-xs text-amber-800">
-                        <HelpCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-500" />
-                        <span><span className="font-semibold">Instruction:</span> {group.instruction}</span>
-                      </div>
-                    )}
+
                   </div>
                   
                   {group.type === 'matching' ? (
