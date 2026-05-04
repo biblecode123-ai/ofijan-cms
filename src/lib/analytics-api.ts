@@ -16,6 +16,10 @@ export interface AnalyticsData {
     student_engagement: number;
     total_attempts: number;
   }>;
+  examByCategoryData?: Array<{
+    category: string;
+    count: number;
+  }>;
 }
 
 export interface AnalyticsResponse {
@@ -163,6 +167,14 @@ function getMockAnalyticsData(): AnalyticsData {
         student_engagement: 45,
         total_attempts: 234
       }
+    ],
+    examByCategoryData: [
+      { category: 'Mathematics', count: 12 },
+      { category: 'Science', count: 8 },
+      { category: 'History', count: 6 },
+      { category: 'English', count: 5 },
+      { category: 'Geography', count: 4 },
+      { category: 'Arts', count: 3 }
     ]
   };
 }
