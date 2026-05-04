@@ -140,7 +140,7 @@ export function JobPreferences() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {prefs.departments.map(dept => (
-                    <Badge key={dept} className="bg-purple-50 text-[#59ba41a ]order-none px-3 py-1.5 rounded-lg group cursor-pointer hover:bg-red-50 hover:text-red-700 transition-all font-bold text-xs" onClick={() => removeItem('departments', dept)}>
+                    <Badge key={dept} className="bg-purple-50 text-[#594fb6] border-none px-3 py-1.5 rounded-lg group cursor-pointer hover:bg-red-50 hover:text-red-700 transition-all font-bold text-xs" onClick={() => removeItem('departments', dept)}>
                       {dept}
                       <Trash2 className="h-3 w-3 ml-2 opacity-0 group-hover:opacity-100" />
                     </Badge>
@@ -213,7 +213,7 @@ export function JobPreferences() {
               <div className="flex items-center justify-between p-6 rounded-3xl bg-slate-50 border border-slate-100 transition-all hover:shadow-md group">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Send className="h-4 w-4 text-purple-50/>
+                    <Send className="h-4 w-4 text-[#594fb6]" />
                     <Label className="text-slate-800 font-black text-sm tracking-tight">Telegram Alerts</Label>
                   </div>
                   <p className="text-[10px] font-medium text-slate-500 leading-relaxed max-w-[200px]">Get instant job matches delivered directly to your Telegram bot.</p>
@@ -234,8 +234,8 @@ export function JobPreferences() {
                     value={prefs.telegram_id || ""}
                     onChange={(e) => setPrefs(prev => ({ ...prev, telegram_id: e.target.value }))}
                   />
-                  <div className="p-4 rounded-2xl bg-purple-50/50 border border-r-pu[ple#0 flex items-start gap-3">
-                    <Zap className="h-4 w-4 text-purple-50t-0.5" />
+                  <div className="p-4 rounded-2xl bg-purple-50/50 border border-purple-100 flex items-start gap-3">
+                    <Zap className="h-4 w-4 text-[#594fb6] mt-0.5" />
                     <p className="text-[10px] font-bold text-[#4a41a0] leading-normal">
                       Make sure to start a conversation with our bot <span className="underline cursor-pointer">@OfijanSupportBot</span> first!
                     </p>
