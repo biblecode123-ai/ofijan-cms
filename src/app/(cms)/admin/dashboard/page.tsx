@@ -136,6 +136,7 @@ function groupByDayOfWeek(attempts: any[], dateField: string) {
   return DAY_NAMES.map((day, i) => ({ day, attempts: counts[i] }));
 }
 
+
 // ─── Page Component ───────────────────────────────────────
 export default function AdminDashboard() {
   const { user } = useAuthStore();
