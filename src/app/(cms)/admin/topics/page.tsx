@@ -819,7 +819,7 @@ export default function AdminTopicsPage() {
           {topic.total_exams > 0 ? (
             <>
               <div className="flex items-center gap-1.5">
-                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-blue-50 text-blue-600">
+                <div className="flex items-center justify-center h-6 w-6 rounded-full bg-purple-50 text-[#594fb6]">
                   <FileText className="h-3.5 w-3.5" />
                 </div>
                 <span className="text-sm font-bold text-slate-800">{safeRender(topic.total_exams)}</span>
@@ -833,10 +833,10 @@ export default function AdminTopicsPage() {
                     <button
                       key={exam.id}
                       onClick={() => handleExamClick(exam.id, exam.exam_title)}
-                      className="flex items-center gap-1 bg-blue-50 hover:bg-blue-100 px-1.5 py-0.5 rounded text-[10px] border border-blue-200 transition-colors cursor-pointer group"
+                      className="flex items-center gap-1 bg-purple-50 hover:bg-purple-100 px-1.5 py-0.5 rounded text-[10px] border border-purple-200 transition-colors cursor-pointer group"
                       title={`Click to manage questions in "${exam.exam_title}"`}
                     >
-                      <span className="font-semibold text-blue-700 group-hover:text-blue-800">{safeRender(exam.exam_title)}</span>
+                      <span className="font-semibold text-[#594fb6] group-hover:text-[#4a41a0]">{safeRender(exam.exam_title)}</span>
                       {exam.category_name && (
                         <span className="text-slate-400 font-normal italic border-l border-slate-300 pl-1 ml-1">
                           {safeRender(exam.category_name)}
@@ -1038,14 +1038,14 @@ export default function AdminTopicsPage() {
             </div>
           </CardContent>
         </Card>
-        <Card className="bg-gradient-to-br from-blue-500 to-blue-600 text-white border-0">
+        <Card className="bg-gradient-to-br from-[#594fb6] to-[#7C3AED] text-white border-0">
           <CardContent className="p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-blue-100 text-xs font-medium">Total Questions</p>
+                <p className="text-purple-100 text-xs font-medium">Total Questions</p>
                 <p className="text-2xl font-bold">{safeRender(topicStats.totalQuestions)}</p>
               </div>
-              <FileText className="h-8 w-8 text-blue-200" />
+              <FileText className="h-8 w-8 text-purple-200" />
             </div>
           </CardContent>
         </Card>
@@ -1099,7 +1099,7 @@ export default function AdminTopicsPage() {
                   Questions
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm bg-[#06B6D4]" />
+                  <span className="w-3 h-3 rounded-sm bg-[#8B5CF6]" />
                   Exams
                 </span>
               </div>
@@ -1161,10 +1161,10 @@ export default function AdminTopicsPage() {
                   </Bar>
                   <Bar
                     dataKey="exams"
-                    fill="#06B6D4"
+                    fill="#8B5CF6"
                     radius={[0, 6, 6, 0]}
                     barSize={14}
-                    label={{ position: "right", fill: "#06B6D4", fontSize: 11, fontWeight: 600 }}
+                    label={{ position: "right", fill: "#8B5CF6", fontSize: 11, fontWeight: 600 }}
                   />
                 </RechartsBarChart>
               </ResponsiveContainer>

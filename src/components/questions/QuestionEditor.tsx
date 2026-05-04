@@ -1258,10 +1258,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         <div className="space-y-6 pb-20">
             {/* Exam Info Header */}
             {exam && (
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-100 shadow-sm">
+                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-xl p-4 border border-purple-100 shadow-sm">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
                                 <FileText className="h-6 w-6 text-blue-600" />
                             </div>
                             <div>
@@ -1439,7 +1439,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 <div key={option.id} className="flex items-center gap-3 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
                                                     <button
                                                         type="button"
-                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-blue-400"}`}
+                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-[#594fb6]"}`}
                                                         onClick={() => setCorrectOption(option.id as number)}
                                                     >
                                                         {option.is_correct && <div className="h-2.5 w-2.5 rounded-full bg-white" />}
@@ -1589,7 +1589,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             Enter the correct answer for the blank. Use _______ in the question text to indicate where the blank should appear.
                                         </p>
 
-                                        <div className="flex items-center gap-3 bg-blue-50/50 p-3 rounded-lg border border-blue-200">
+                                        <div className="flex items-center gap-3 bg-purple-50/50 p-3 rounded-lg border border-blue-200">
                                             <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-500 border-blue-500">
                                                 <div className="h-2.5 w-2.5 rounded-full bg-white" />
                                             </div>
@@ -1755,7 +1755,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                         placeholder={`Question ${qIndex + 1} text...`}
                                                                         value={question.question_text}
                                                                         onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                                        className="border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                                                                        className="border-slate-300 focus:border-[#594fb6] focus:ring-2 focus:ring-blue-500"
                                                                     />
                                                                 </div>
                                                                 {/* Image Upload for Column A */}
@@ -2001,7 +2001,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                                     className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                                                                                         isUsed 
                                                                                             ? 'bg-blue-500 border-blue-500' 
-                                                                                            : 'border-gray-300 hover:border-blue-400'
+                                                                                            : 'border-gray-300 hover:border-[#594fb6]'
                                                                                     }`}
                                                                                 >
                                                                                     {isUsed && (
