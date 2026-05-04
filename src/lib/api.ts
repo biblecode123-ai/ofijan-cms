@@ -2518,6 +2518,7 @@ export interface Passage {
 
 export const passageApi = {
   getAll: (page = 1) => fetchApi<any>(`/passages?page=${page}`),
+  getAllSimple: () => fetchApi<any>("/passages/list-all"),
   getById: (id: number) => fetchApi<Passage>(`/passages/${id}`),
   create: (data: { title?: string; content: string; question_ids?: number[] }) =>
     fetchApi<Passage>("/passages", { method: "POST", body: JSON.stringify(data) }),

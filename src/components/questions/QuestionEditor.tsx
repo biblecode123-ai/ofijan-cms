@@ -152,8 +152,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const fetchPassages = async () => {
         try {
             setLoadingPassages(true);
-            const response = await passageApi.getAll();
-            // Handle paginated response
+            const response = await passageApi.getAllSimple();
             const passageList = response.data || response;
             setPassages(Array.isArray(passageList) ? passageList : []);
         } catch (err) {
