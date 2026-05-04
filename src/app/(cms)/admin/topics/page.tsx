@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useMemo, useCallback } from "react";
-import { topicApi, questionApi, type ExamCategory, categoryApi, examApi } from "@/lib/api";
+import { topicApi, questionApi, type ExamCategory, categoryApi, examApi, departmentApi, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -183,15 +183,17 @@ export default function AdminTopicsPage() {
 
   const [isCreateExamDialogOpen, setIsCreateExamDialogOpen] = useState(false);
   const [isCreatingExam, setIsCreatingExam] = useState(false);
-  const [newExam, setNewExam] = useState({
-    exam_title: "",
-    description: "",
-    password: "",
-    total_time: 30,
-    category_id: 0,
-  });
+   const [newExam, setNewExam] = useState({
+     exam_title: "",
+     description: "",
+     password: "",
+     total_time: 30,
+     category_id: 0,
+     department_id: 0,
+   });
 
-  const [popularityCategory, setPopularityCategory] = useState<string>("all");
+   const [popularityCategory, setPopularityCategory] = useState<string>("all");
+   const [departments, setDepartments] = useState<Department[]>([]);
   const [examAttempts, setExamAttempts] = useState<any[]>([]);
   const [scoreDistribution, setScoreDistribution] = useState<any[]>([]);
   const [loadingAttempts, setLoadingAttempts] = useState(false);
@@ -489,11 +491,37 @@ export default function AdminTopicsPage() {
       }
     } finally {
       setLoadingAttempts(false);
-    }
-  }, []);
+     }
+   }, []);
 
-  // Real-time refresh for exam attempts (every 30 seconds)
-  useEffect(() => {
+   const fetchDepartments = useCallback(async () => {
+     try {
+       let departmentsData: Department[] = [];
+       
+       // Try simple fetch first
+       try {
+         const simpleData = await departmentApi.getAllSimple();
+         departmentsData = Array.isArray(simpleData) ? simpleData : 
+                           (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
+       } catch (simpleErr) {
+         console.warn("Simple department fetch failed, trying paginated:", simpleErr);
+         try {
+           const paginatedData = await departmentApi.getAll();
+           departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
+         } catch (pagErr) {
+           console.error("All department fetch attempts failed:", pagErr);
+         }
+       }
+       
+       setDepartments(departmentsData);
+     } catch (err) {
+       console.error("Failed to fetch departments:", err);
+       setDepartments([]);
+     }
+   }, []);
+
+   // Fetch data once on mount
+   useEffect(() => {
     const startPolling = () => {
       const interval = setInterval(() => {
         fetchExamAttempts();
