@@ -24,8 +24,14 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import {
+    Tabs,
+    TabsContent,
+    TabsList,
+    TabsTrigger,
+} from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save, BookOpen as BookOpenIcon } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
 
 export interface QuestionEditorProps {
@@ -2223,6 +2229,64 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 </div>
                                 )}
+                            </CardContent>
+                        </Card>
+                        {/* 3. INSTRUCTIONS MANAGEMENT (NEW) */}
+                        <Card className="border-amber-100 shadow-sm overflow-hidden">
+                            <CardHeader className="pb-3 border-b border-amber-50 bg-amber-50/50">
+                                <CardTitle className="flex items-center gap-2 text-amber-900 text-base font-bold">
+                                    <AlertCircle className="h-5 w-5 text-amber-600" />
+                                    Step 3: Instructions & Guidance
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="pt-4 space-y-6">
+                                <Tabs defaultValue="exam">
+                                    <TabsList className="grid grid-cols-3 w-full bg-amber-50/50">
+                                        <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
+                                        <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
+                                        <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
+                                    </TabsList>
+                                    
+                                    <TabsContent value="exam" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-amber-50 border border-amber-100 rounded-lg text-xs text-amber-800">
+                                                Instructions added here will be shown for <strong>ALL</strong> questions in this exam.
+                                            </div>
+                                            <InstructionManager 
+                                                contextType="exam" 
+                                                contextId={examId as number} 
+                                            />
+                                        </div>
+                                    </TabsContent>
+                                    
+                                    <TabsContent value="passage" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-purple-50 border border-purple-100 rounded-lg text-xs text-purple-800">
+                                                Instructions added here will be shown for <strong>ONLY</strong> questions linked to this passage.
+                                            </div>
+                                            {isPassageBased && typeof selectedPassageId === 'number' && (
+                                                <InstructionManager 
+                                                    contextType="passage" 
+                                                    contextId={selectedPassageId} 
+                                                />
+                                            )}
+                                        </div>
+                                    </TabsContent>
+                                    
+                                    <TabsContent value="question" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-lg text-xs text-indigo-800">
+                                                Instructions added here will be shown <strong>ONLY</strong> for this specific question.
+                                            </div>
+                                            {isEditMode && questionId && (
+                                                <InstructionManager 
+                                                    contextType="question" 
+                                                    contextId={questionId} 
+                                                />
+                                            )}
+                                        </div>
+                                    </TabsContent>
+                                </Tabs>
                             </CardContent>
                         </Card>
                     </div>

@@ -22,6 +22,7 @@ import {
   Presentation,
   FileDown,
   Library,
+  AlertCircle,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -215,6 +216,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Settings",
         items: [
           { title: "System Settings", href: "/admin/settings", icon: Settings },
+          { title: "Global Instructions", href: "/admin/settings/instructions", icon: AlertCircle },
           { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
         ],
       },
