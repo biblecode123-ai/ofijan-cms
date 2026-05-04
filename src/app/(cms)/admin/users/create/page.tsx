@@ -219,31 +219,33 @@ export default function CreateUserPage() {
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-6">
-              <div className="grid gap-3">
-                <Label htmlFor="password" title="Required for Real Exam" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={(e) => handleInputChange("password", e.target.value)}
-                  className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password && "border-red-500")}
-                />
-                {errors.password && <p className="text-xs text-red-500 ml-1">{errors.password}</p>}
-              </div>
+<div className="grid gap-3">
+                 <Label htmlFor="password" title="Required for Real Exam" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Password</Label>
+                 <Input
+                   id="password"
+                   type="password"
+                   placeholder="••••••••"
+                   value={formData.password}
+                   onChange={(e) => handleInputChange("password", e.target.value)}
+                   autoComplete="new-password"
+                   className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password && "border-red-500")}
+                 />
+                 {errors.password && <p className="text-xs text-red-500 ml-1">{errors.password}</p>}
+               </div>
 
-              <div className="grid gap-3">
-                <Label htmlFor="password_confirmation" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Confirm Password</Label>
-                <Input
-                  id="password_confirmation"
-                  type="password"
-                  placeholder="••••••••"
-                  value={formData.password_confirmation}
-                  onChange={(e) => handleInputChange("password_confirmation", e.target.value)}
-                  className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password_confirmation && "border-red-500")}
-                />
-                {errors.password_confirmation && <p className="text-xs text-red-500 ml-1">{errors.password_confirmation}</p>}
-              </div>
+               <div className="grid gap-3">
+                 <Label htmlFor="password_confirmation" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Confirm Password</Label>
+                 <Input
+                   id="password_confirmation"
+                   type="password"
+                   placeholder="••••••••"
+                   value={formData.password_confirmation}
+                   onChange={(e) => handleInputChange("password_confirmation", e.target.value)}
+                   autoComplete="new-password"
+                   className={cn("rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all", errors.password_confirmation && "border-red-500")}
+                 />
+                 {errors.password_confirmation && <p className="text-xs text-red-500 ml-1">{errors.password_confirmation}</p>}
+               </div>
 
               <div className="pt-4">
                 <Button 

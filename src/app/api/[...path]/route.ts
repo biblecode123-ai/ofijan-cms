@@ -254,8 +254,16 @@ const PUBLIC_ROUTES = [
   // TEMP: Allow admin topics without auth for development
   '/admin/topics',
   '/admin/topics/with-questions-count',
-  '/topics'
+  '/topics',
+  '/topics/grouped',
+  '/user-activity-logs/recent',
 ];
+
+// Add GET method support for public routes that may not exist on backend
+const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
+  '/admin/exam-attempts': ['GET'],
+  '/questions': ['GET'],
+};
 
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");

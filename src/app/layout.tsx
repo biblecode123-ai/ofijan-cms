@@ -53,39 +53,63 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Global script to suppress hydration warnings and mock extension APIs to prevent crashes */}
-        <script
-          id="hydration-guard"
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html: `
-              (function() {
-                if (typeof window === 'undefined') return;
-                
-                // 1. Mock extension APIs to prevent "addListener" type errors
-                window.chrome = window.chrome || {};
-                window.chrome.runtime = window.chrome.runtime || {
-                  onMessage: { addListener: function(){}, removeListener: function(){} },
-                  sendMessage: function(){},
-                  connect: function(){ return { onMessage: { addListener: function(){} }, postMessage: function(){} }; }
-                };
-                
-                // 2. Suppress hydration warnings from extension-injected attributes
-                const observer = new MutationObserver((mutations) => {
-                  mutations.forEach((mutation) => {
-                    if (mutation.type === 'attributes' && (
-                      mutation.attributeName === 'bis_skin_checked' || 
-                      mutation.attributeName === 'bis_use' ||
-                      mutation.attributeName?.startsWith('data-bis-')
-                    )) {
-                      // Extension attribute detected
-                    }
-                  });
-                });
-                observer.observe(document.documentElement, { attributes: true, subtree: true });
-              })();
-            `
-          }}
-        />
+<script
+           id="hydration-guard"
+           suppressHydrationWarning
+           dangerouslySetInnerHTML={{
+             __html: `
+               (function() {
+                 if (typeof window === 'undefined') return;
+                 
+                 // 1. Mock extension APIs to prevent "addListener" type errors
+                 // Some browser extensions inject chrome APIs that may be incomplete
+                 if (!window.chrome) {
+                   window.chrome = {};
+                 }
+                 if (!window.chrome.runtime) {
+                   window.chrome.runtime = {
+                     onMessage: { addListener: function(){}, removeListener: function(){} },
+                     sendMessage: function(){},
+                     connect: function(){ 
+                       return { 
+                         onMessage: { addListener: function(){} }, 
+                         postMessage: function(){} 
+                       }; 
+                     },
+                     getURL: function(path) { return path; },
+                     getManifest: function() { return {}; },
+                     onStartup: { addListener: function(){} },
+                     onInstalled: { addListener: function(){} }
+                   };
+                 }
+                 
+                 // Ensure onMessage has addListener in case it exists but is incomplete
+                 if (window.chrome && window.chrome.runtime && window.chrome.runtime.onMessage) {
+                   if (typeof window.chrome.runtime.onMessage.addListener !== 'function') {
+                     window.chrome.runtime.onMessage.addListener = function() {};
+                   }
+                   if (typeof window.chrome.runtime.onMessage.removeListener !== 'function') {
+                     window.chrome.runtime.onMessage.removeListener = function() {};
+                   }
+                 }
+                 
+                 // 2. Suppress hydration warnings from extension-injected attributes
+                 const observer = new MutationObserver((mutations) => {
+                   mutations.forEach((mutation) => {
+                     if (mutation.type === 'attributes' && (
+                       mutation.attributeName === 'bis_skin_checked' || 
+                       mutation.attributeName === 'bis_use' ||
+                       mutation.attributeName?.startsWith('data-bis-')
+                     )) {
+                       // Extension attribute detected
+                     }
+                   });
+                 });
+                 observer.observe(document.documentElement, { attributes: true, subtree: true });
+               })();
+             `
+           }}
+         />
       </head>
       <body
         className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}
