@@ -628,10 +628,10 @@ export default function AnalyticsPage() {
     <DashboardErrorBoundary onRetry={fetchAll}>
       <div className="space-y-10 pb-12 animate-in">
         {/* Premium Hero Section */}
-        <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-dark shadow-2xl">
+        <div className="relative overflow-hidden rounded-[2.5rem] bg-[#0F172A] shadow-2xl">
           {/* Decorative gradients */}
-          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/20 blur-[100px] animate-pulse" />
-          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-indigo-500/10 blur-[100px]" />
+          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/30 blur-[100px] animate-pulse" />
+          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-brand/20 blur-[100px]" />
           
           <div className="relative z-10 px-8 py-12 lg:px-16 lg:py-20">
             <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
@@ -709,7 +709,7 @@ export default function AnalyticsPage() {
             {/* Action Center */}
             <section>
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-black text-brand-dark tracking-tight flex items-center gap-3">
+                <h2 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-3">
                   <div className="h-8 w-8 rounded-xl bg-amber-100 flex items-center justify-center">
                     <Zap className="h-5 w-5 text-amber-600" />
                   </div>
@@ -725,7 +725,7 @@ export default function AnalyticsPage() {
                   { title: "User Control", icon: Users, color: "bg-emerald-600", link: "/admin/users", desc: "Permissions & accounts" },
                   { title: "Flash Quiz", icon: Zap, color: "bg-amber-600", link: "/admin/quizzes", desc: "Daily challenges" },
                   { title: "Inbox", icon: MessageSquare, color: "bg-rose-600", link: "/admin/feedback", desc: "System feedback" },
-                  { title: "Global Intel", icon: BarChart3, color: "bg-brand-dark", link: "/admin/analytics", desc: "Advanced insights" },
+                  { title: "Global Intel", icon: BarChart3, color: "bg-[#0F172A]", link: "/admin/analytics", desc: "Advanced insights" },
                 ].map((action, i) => (
                   <Link key={i} href={action.link} className="group">
                     <div className="dashboard-card h-full p-5 rounded-[2rem] border-none bg-slate-50/50 hover:bg-white flex flex-col justify-between min-h-[140px]">
@@ -746,7 +746,7 @@ export default function AnalyticsPage() {
             <section className="dashboard-card rounded-[2.5rem] border-none bg-white p-8 lg:p-10">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-10">
                 <div>
-                  <h3 className="text-2xl font-black text-brand-dark tracking-tight">Growth Trajectory</h3>
+                  <h3 className="text-2xl font-black text-slate-900 tracking-tight">Growth Trajectory</h3>
                   <p className="text-slate-500 font-medium mt-1">Acquisition patterns over the last 6 months</p>
                 </div>
                 <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-100">
@@ -812,7 +812,7 @@ export default function AnalyticsPage() {
                   <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-none font-black px-3">LIVE FEED</Badge>
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real-time</span>
                 </div>
-                <CardTitle className="text-2xl font-black text-brand-dark tracking-tight">Platform Pulse</CardTitle>
+                <CardTitle className="text-2xl font-black text-slate-900 tracking-tight">Platform Pulse</CardTitle>
               </CardHeader>
               
               <CardContent className="p-0 flex-1">
@@ -839,7 +839,7 @@ export default function AnalyticsPage() {
                         
                         <div className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-black text-brand-dark">{activity.user}</span>
+                            <span className="text-sm font-black text-slate-900">{activity.user}</span>
                             <span className="text-[10px] font-bold text-slate-400 uppercase">{activity.time}</span>
                           </div>
                           <p className="text-xs font-medium text-slate-500 leading-relaxed">{activity.action}</p>
@@ -865,7 +865,7 @@ export default function AnalyticsPage() {
             </Card>
 
             {/* Content Snapshot */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-brand-dark p-8 text-white">
+            <Card className="dashboard-card border-none rounded-[2.5rem] bg-[#0F172A] p-8 text-white">
               <h3 className="text-xl font-black mb-6 tracking-tight flex items-center gap-3">
                 <div className="h-8 w-8 rounded-xl bg-white/10 flex items-center justify-center">
                   <BookOpen className="h-5 w-5 text-white" />
@@ -912,7 +912,7 @@ export default function AnalyticsPage() {
         {/* Secondary Analytics Sections */}
         <section className="space-y-8">
           <div className="flex items-center gap-4">
-            <h2 className="text-2xl font-black text-brand-dark tracking-tight">Distribution Insights</h2>
+            <h2 className="text-2xl font-black text-slate-900 tracking-tight">Distribution Insights</h2>
             <div className="h-px flex-1 bg-slate-100" />
           </div>
 
@@ -921,7 +921,7 @@ export default function AnalyticsPage() {
             <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
               <div className="flex items-center justify-between mb-8">
                 <div>
-                  <h3 className="text-xl font-black text-brand-dark tracking-tight">System Utilization</h3>
+                  <h3 className="text-xl font-black text-slate-900 tracking-tight">System Utilization</h3>
                   <p className="text-sm font-medium text-slate-500">Weekly traffic distribution</p>
                 </div>
                 <div className="h-12 w-12 rounded-2xl bg-emerald-50 flex items-center justify-center">
@@ -954,7 +954,7 @@ export default function AnalyticsPage() {
             <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
               <div className="flex items-center justify-between mb-8">
                 <div>
-                  <h3 className="text-xl font-black text-brand-dark tracking-tight">Inventory Density</h3>
+                  <h3 className="text-xl font-black text-slate-900 tracking-tight">Inventory Density</h3>
                   <p className="text-sm font-medium text-slate-500">Top assessments by data volume</p>
                 </div>
                 <div className="h-12 w-12 rounded-2xl bg-purple-50 flex items-center justify-center">

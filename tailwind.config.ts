@@ -89,7 +89,8 @@ const config: Config = {
           DEFAULT: "hsl(var(--tade-color))",
           hover: "hsl(var(--tade-color-hover))",
           light: "hsl(var(--tade-color-light))",
-          dark: "hsl(252 59% 20%)", // A darker version for backgrounds
+          dark: "hsl(252 59% 10%)",
+          accent: "#4F46E5",
         },
       },
       borderRadius: {

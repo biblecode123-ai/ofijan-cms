@@ -39,7 +39,7 @@ export const StatsCard = memo(function StatsCard({
           <div className="flex-1">
             <p className="text-[13px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{title}</p>
             <div className="flex items-baseline gap-2">
-              <p className="text-3xl font-extrabold text-brand-dark tracking-tight">{value}</p>
+              <p className="text-3xl font-extrabold text-slate-900 tracking-tight">{value}</p>
             </div>
             
             {change !== undefined && (
