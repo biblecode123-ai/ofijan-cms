@@ -579,41 +579,41 @@ export default function AdminTopicsPage() {
           }] : []),
           created_at: q.created_at,
           updated_at: q.updated_at,
-        }));
+         }));
 
-        transformedQuestions.sort((a, b) => a.question_type.localeCompare(b.question_type));
-        setTopicQuestions(transformedQuestions);
+         transformedQuestions.sort((a, b) => (a.question_type || '').localeCompare(b.question_type || ''));
+         setTopicQuestions(transformedQuestions);
       } catch (apiError) {
-        console.warn('New API failed, falling back to topicApi.getQuestions:', apiError);
-        
+         console.warn('New API failed, falling back to topicApi.getQuestions:', apiError);
+         
          // Fallback to original method
          const questionsData = await topicApi.getQuestions(topic.topic_id);
          const questions = (questionsData as any)?.data?.questions || (questionsData as any)?.questions || [];
 
-        const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
-          id: q.id,
-          question_text: q.question_text,
-          question_type: q.question_type,
-          question_image: q.question_image,
-          answer: q.answer,
-          explanation: q.explanation,
-          points: q.points || 1,
-          approved: q.status === 'approved',
-          created_by: q.created_by || { id: 1, name: 'Unknown' },
-          topic: q.topic || { id: topic.topic_id, topic_name: topic.topic_name },
-          options: q.options,
-          student_attempts: q.student_attempts || 0,
-          exams: q.exams || (q.exam ? [{ 
-            id: q.exam.id, 
-            exam_title: q.exam.exam_title || q.exam_title, 
-            category: q.exam.category || (q.exam_category ? { id: 0, category_name: q.exam_category } : undefined)
-          }] : []),
-          created_at: q.created_at,
-          updated_at: q.updated_at,
-        }));
+         const transformedQuestions: TopicQuestion[] = questions.map((q: any) => ({
+           id: q.id,
+           question_text: q.question_text,
+           question_type: q.question_type,
+           question_image: q.question_image,
+           answer: q.answer,
+           explanation: q.explanation,
+           points: q.points || 1,
+           approved: q.status === 'approved',
+           created_by: q.created_by || { id: 1, name: 'Unknown' },
+           topic: q.topic || { id: topic.topic_id, topic_name: topic.topic_name },
+           options: q.options,
+           student_attempts: q.student_attempts || 0,
+           exams: q.exams || (q.exam ? [{ 
+             id: q.exam.id, 
+             exam_title: q.exam.exam_title || q.exam_title, 
+             category: q.exam.category || (q.exam_category ? { id: 0, category_name: q.exam_category } : undefined)
+           }] : []),
+           created_at: q.created_at,
+           updated_at: q.updated_at,
+         }));
 
-        transformedQuestions.sort((a, b) => a.question_type.localeCompare(b.question_type));
-        setTopicQuestions(transformedQuestions);
+         transformedQuestions.sort((a, b) => (a.question_type || '').localeCompare(b.question_type || ''));
+         setTopicQuestions(transformedQuestions);
       }
     } catch (error) {
       console.error("Failed to fetch topic questions:", error);
