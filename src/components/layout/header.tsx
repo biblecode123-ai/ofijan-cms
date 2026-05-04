@@ -240,7 +240,7 @@ export function Header({ className }: HeaderProps) {
         }>
           {typeof user?.role === "string" 
             ? user.role.charAt(0).toUpperCase() + user.role.slice(1) 
-            : (user?.role as any)?.name || (user?.role as any)?.slug || "User"}
+            : safeRender((user?.role as any)?.name || (user?.role as any)?.slug || "User")}
         </Badge>
 
         {/* User Menu */}

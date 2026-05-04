@@ -119,7 +119,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
                     <p className="truncate text-[10px] text-white/40 uppercase tracking-[0.15em] font-black">
                       {typeof user.role === "string" 
                         ? user.role 
-                        : (user.role as any)?.name || (user.role as any)?.slug || "User"}
+                        : safeRender((user.role as any)?.name || (user.role as any)?.slug || "User")}
                     </p>
                   </div>
                 </div>
