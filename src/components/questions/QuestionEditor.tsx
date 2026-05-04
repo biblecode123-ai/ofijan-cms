@@ -2369,7 +2369,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         {/* Question Header */}
                         <div className="border-b pb-4">
                             <div className="flex items-center gap-2 text-sm text-slate-500 mb-2">
-                                <span className="px-2 py-1 bg-blue-100 text-purple-700 rounded text-xs font-medium">
+                                <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
                                     {questionType.replace('_', ' ').toUpperCase()}
                                 </span>
                                 <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
