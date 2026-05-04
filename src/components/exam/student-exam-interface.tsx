@@ -45,6 +45,12 @@ interface Question {
     title: string;
     content: string;
   };
+  merged_instructions?: Array<{
+    id: number;
+    content: string;
+    type: string;
+    order_index: number;
+  }>;
 }
 
 interface StudentExamInterfaceProps {
@@ -364,6 +370,24 @@ export function StudentExamInterface({
                   {currentQuestion.difficulty}
                 </Badge>
               </div>
+              {currentQuestion.merged_instructions && currentQuestion.merged_instructions.length > 0 && (
+                <div className="mb-4 space-y-2 bg-amber-50/50 p-3 rounded-md border border-amber-100">
+                  <h4 className="text-xs font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1">
+                    <AlertCircle className="h-3 w-3" />
+                    Instructions
+                  </h4>
+                  <ul className="list-disc list-inside space-y-1">
+                    {currentQuestion.merged_instructions.map((ins, idx) => (
+                      <li key={ins.id || idx} className="text-sm text-amber-900 leading-relaxed">
+                        <span className="font-semibold text-xs bg-amber-200 px-1.5 py-0.5 rounded mr-1 uppercase">
+                          {ins.type}
+                        </span>
+                        {ins.content}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <CardTitle className="text-lg leading-relaxed">
                 <SafeHTML html={currentQuestion.question_text} />
               </CardTitle>

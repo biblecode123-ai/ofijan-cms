@@ -1053,6 +1053,28 @@ interface ExamType {
   name: string;
   description?: string;
   is_active: boolean;
+  question_groups?: QuestionGroup[];
+  instructions?: Instruction[];
+}
+
+export interface QuestionGroup {
+  id: number;
+  exam_id: number;
+  title: string;
+  description?: string;
+  order_index: number;
+  questions?: Question[];
+  instructions?: Instruction[];
+}
+
+export interface Instruction {
+  id: number;
+  content: string;
+  type: "global" | "exam" | "passage" | "group" | "question";
+  context_type?: string;
+  context_id?: number;
+  order_index: number;
+  is_active: boolean;
 }
 
 // Default exam types (fallback if API doesn't exist)
@@ -1228,6 +1250,15 @@ export interface Question {
     sort_order: number;
   }>;
   difficulty?: string; // Optional difficulty classification (e.g., "easy", "medium", "hard")
+  group_id?: number;
+  group?: QuestionGroup;
+  instructions?: Instruction[];
+  merged_instructions?: Array<{
+    id: number;
+    content: string;
+    type: string;
+    order_index: number;
+  }>;
   passage_id?: number;
   passage?: Passage;
   created_at: string;
@@ -2512,6 +2543,23 @@ export interface Passage {
   created_at?: string;
   updated_at?: string;
 }
+
+export const instructionApi = {
+  getAll: (contextType?: string, contextId?: number) => 
+    fetchApi<Instruction[]>(`/instructions${contextType ? `?context_type=${contextType}&context_id=${contextId}` : ''}`),
+  getById: (id: number) => fetchApi<Instruction>(`/instructions/${id}`),
+  create: (data: Partial<Instruction>) => fetchApi<Instruction>('/instructions', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Instruction>) => fetchApi<Instruction>(`/instructions/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/instructions/${id}`, { method: 'DELETE' }),
+};
+
+export const questionGroupApi = {
+  getAll: (examId?: number) => fetchApi<QuestionGroup[]>(`/question-groups${examId ? `?exam_id=${examId}` : ''}`),
+  getById: (id: number) => fetchApi<QuestionGroup>(`/question-groups/${id}`),
+  create: (data: Partial<QuestionGroup>) => fetchApi<QuestionGroup>('/question-groups', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<QuestionGroup>) => fetchApi<QuestionGroup>(`/question-groups/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/question-groups/${id}`, { method: 'DELETE' }),
+};
 
 export const passageApi = {
   getAll: (page = 1) => fetchApi<any>(`/passages?page=${page}`),
