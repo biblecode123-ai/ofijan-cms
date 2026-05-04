@@ -1,6 +1,6 @@
 import React from "react";
-import RapidQuestionEditor from "@/components/questions/RapidQuestionEditor";
+import QuestionEditor from "@/components/questions/QuestionEditor";
 
 export default function TeacherCreateExamQuestionWrapper() {
-    return <RapidQuestionEditor />;
+    return <QuestionEditor />;
 }

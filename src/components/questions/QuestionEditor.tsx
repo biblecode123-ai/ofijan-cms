@@ -4,9 +4,9 @@ import React, { useState, useRef, useEffect, useCallback, KeyboardEvent } from "
 import { useRouter, useParams } from "next/navigation";
 import { 
   questionApi, 
-  topicApi, 
   examApi, 
-  passageApi, 
+  passageApi,
+  teacherApi,
   type Exam, 
   type Question, 
   type Passage,
@@ -245,9 +245,7 @@ export default function QuestionEditor({
       } else if (isAdmin) {
         await questionApi.create(payload);
       } else {
-        // For teachers
-        const teacherApi = await import("@/lib/api");
-        await teacherApi.teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
+        await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
       }
 
       setAutoSaveStatus("saved");
