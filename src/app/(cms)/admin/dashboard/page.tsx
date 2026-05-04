@@ -1,51 +1,26 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { StatsCard } from "@/components/dashboard/stats-card";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Progress } from "@/components/ui/progress";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
 import {
-  Users,
-  FileQuestion,
-  FileText,
-  GraduationCap,
-  BookOpen,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Loader2,
-  TrendingUp,
-  TrendingDown,
-  ArrowRight,
-  BarChart3,
-  Activity,
-  RefreshCw,
-  Calendar,
-  Crown,
-  Plus,
-  Settings,
-  Search,
-  MessageSquare,
-  Zap,
-  LayoutDashboard,
+  Users, FileQuestion, FileText, GraduationCap, BookOpen, Clock,
+  CheckCircle, XCircle, Loader2, TrendingUp, TrendingDown, ArrowRight,
+  BarChart3, Activity, RefreshCw, Calendar, Crown, Plus, Settings,
+  Search, MessageSquare, Zap, LayoutDashboard, ChevronUp, ChevronDown,
+  MoreHorizontal, Filter, Download, Eye, Edit, Trash2, UserPlus,
+  Award, Target, Layers, Sparkles
 } from "lucide-react";
 import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  AreaChart,
-  Area,
-  PieChart,
-  Pie,
-  Legend,
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  Cell, AreaChart, Area, PieChart, Pie, Legend, LineChart, Line
 } from "@/lib/charts";
 import {
   adminApi,
@@ -81,7 +56,7 @@ interface AnalyticsData {
   examAttemptsData: { day: string; attempts: number }[];
   questionDifficultyData: { difficulty: string; count: number; color: string }[];
   examByCategoryData: { category: string; count: number; color: string }[];
-  questionsPerExamData: { exam: string; questions: number; color: string }[];
+  questionsPerExamData: { exam: string; questions: number; color: string; category?: string }[];
   questionsPerCategoryData: { category: string; questions: number; color: string }[];
   quizParticipationData: { scoreRange: string; count: number; color: string }[];
   monthlySubmissionsData: { month: string; submissions: number }[];
@@ -176,7 +151,7 @@ function groupByDayOfWeek(
 /** Compute questions count per exam */
 function computeQuestionsPerExam(
   exams: any[]
-): { exam: string; questions: number; color: string }[] {
+): { exam: string; questions: number; color: string; category?: string }[] {
   if (exams.length === 0) {
     return [{ exam: "No Exams", questions: 0, color: "#64748B" }];
   }
@@ -185,6 +160,7 @@ function computeQuestionsPerExam(
       exam: e.exam_title || e.title || `Exam ${e.id}`,
       questions: e.exam_questions_count ?? e.exam_questions?.length ?? e.total_questions ?? 0,
       color: CHART_COLORS[i % CHART_COLORS.length],
+      category: e.category_name || e.category || undefined,
     }))
     .sort((a, b) => b.questions - a.questions)
     .slice(0, 15); // Show more exams, up to 15
@@ -575,10 +551,10 @@ export default function AnalyticsPage() {
   // ── Loading state ──
   if (loading) {
     return (
-      <div className="flex h-[400px] items-center justify-center">
+      <div className="flex h-[400px] items-center justify-center bg-slate-50/50 rounded-2xl">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p className="text-sm text-slate-500">Loading analytics data...</p>
+          <Loader2 className="h-10 w-10 animate-spin text-indigo-600" />
+          <p className="text-sm text-slate-500 font-medium">Loading dashboard data...</p>
         </div>
       </div>
     );
@@ -589,14 +565,14 @@ export default function AnalyticsPage() {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="flex flex-col items-center gap-4 max-w-md text-center">
-          <div className="rounded-full bg-red-100 p-4">
+          <div className="rounded-full bg-red-50 p-4 border border-red-100">
             <XCircle className="h-8 w-8 text-red-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-brand-dark">Failed to Load Analytics</h3>
+            <h3 className="text-lg font-semibold text-slate-900">Failed to Load Dashboard</h3>
             <p className="text-sm text-slate-500 mt-2">{error}</p>
           </div>
-          <Button onClick={fetchAll}>
+          <Button onClick={fetchAll} className="bg-indigo-600 hover:bg-indigo-700">
             <RefreshCw className="mr-2 h-4 w-4" /> Retry
           </Button>
         </div>
@@ -609,14 +585,14 @@ export default function AnalyticsPage() {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="flex flex-col items-center gap-4 max-w-md text-center">
-          <div className="rounded-full bg-amber-100 p-4">
+          <div className="rounded-full bg-amber-50 p-4 border border-amber-100">
             <BarChart3 className="h-8 w-8 text-amber-500" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-brand-dark">No Analytics Data</h3>
-            <p className="text-sm text-slate-500 mt-2">No data available to display charts.</p>
+            <h3 className="text-lg font-semibold text-slate-900">No Data Available</h3>
+            <p className="text-sm text-slate-500 mt-2">Dashboard data is not available at the moment.</p>
           </div>
-          <Button onClick={fetchAll}>
+          <Button onClick={fetchAll} className="bg-indigo-600 hover:bg-indigo-700">
             <RefreshCw className="mr-2 h-4 w-4" /> Retry
           </Button>
         </div>
@@ -626,376 +602,513 @@ export default function AnalyticsPage() {
 
   return (
     <DashboardErrorBoundary onRetry={fetchAll}>
-      <div className="space-y-10 pb-12 animate-in">
-        {/* Premium Hero Section */}
-        <div className="relative overflow-hidden rounded-[2.5rem] bg-brand-dark shadow-2xl">
-          {/* Decorative gradients */}
-          <div className="absolute -right-20 -top-20 h-96 w-96 rounded-full bg-primary/20 blur-[100px] animate-pulse" />
-          <div className="absolute -left-20 -bottom-20 h-96 w-96 rounded-full bg-indigo-500/10 blur-[100px]" />
-          
-          <div className="relative z-10 px-8 py-12 lg:px-16 lg:py-20">
-            <div className="flex flex-col gap-10 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-3xl">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 shadow-inner">
-                    <LayoutDashboard className="h-6 w-6 text-white" />
-                  </div>
-                  <div className="h-px w-8 bg-white/20" />
-                  <Badge variant="outline" className="border-primary/50 text-primary-hover bg-primary/10 px-4 py-1 uppercase tracking-[0.2em] text-[10px] font-black">
-                    Platform Overview
-                  </Badge>
+      <div className="space-y-8 pb-8">
+        {/* Clean Header Section */}
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <div className="h-10 w-10 rounded-xl bg-indigo-100 flex items-center justify-center">
+                  <LayoutDashboard className="h-5 w-5 text-indigo-600" />
                 </div>
-                
-                <h1 className="text-5xl font-black text-white tracking-tight sm:text-6xl lg:text-7xl leading-[1.1]">
-                  Greetings, <span className="text-gradient brightness-125">{user?.name?.split(' ')[0] || "Administrator"}</span>
-                </h1>
-                
-                <p className="mt-8 text-xl text-slate-400 leading-relaxed font-medium">
-                  Your platform is thriving. Today we've seen <span className="text-white font-bold">{(data.stats.totalUsers * 0.05).toFixed(0)} new interactions</span> and your question bank has grown to <span className="text-white font-bold">{data.stats.totalQuestions.toLocaleString()}</span> assets.
-                </p>
+                <Badge className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                  Admin Dashboard
+                </Badge>
+              </div>
+              <h1 className="text-3xl font-bold text-slate-900">
+                Welcome back, {user?.name?.split(' ')[0] || "Administrator"}
+              </h1>
+              <p className="text-slate-500 mt-1">
+                Here's what's happening with your platform today
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <Button onClick={fetchAll} variant="outline" className="border-slate-200">
+                <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+              <Link href="/admin/settings">
+                <Button className="bg-indigo-600 hover:bg-indigo-700">
+                  <Settings className="mr-2 h-4 w-4" />
+                  Settings
+                </Button>
+              </Link>
+            </div>
+          </div>
 
-                <div className="mt-12 flex flex-wrap gap-4">
-                  <Button onClick={fetchAll} size="lg" className="rounded-2xl bg-primary hover:bg-primary-hover text-white px-8 shadow-xl shadow-primary/20 transition-all hover:scale-105 active:scale-95">
-                    <RefreshCw className={`mr-3 h-5 w-5 ${loading ? "animate-spin" : ""}`} />
-                    Sync Real-time Data
-                  </Button>
-                  <Link href="/admin/settings">
-                    <Button variant="outline" size="lg" className="rounded-2xl border-white/10 bg-white/5 text-white hover:bg-white/10 backdrop-blur-md px-8">
-                      <Settings className="mr-3 h-5 w-5" />
-                      Configure System
-                    </Button>
-                  </Link>
+          {/* Quick Info Bar */}
+          <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-2 md:grid-cols-4 gap-4">
+            {[
+              { label: "Date", value: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), icon: Calendar },
+              { label: "Role", value: "Super Admin", icon: Crown },
+              { label: "Uptime", value: "99.98%", icon: Activity },
+              { label: "Status", value: "Active", icon: CheckCircle },
+            ].map((item, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="h-8 w-8 rounded-lg bg-slate-50 flex items-center justify-center">
+                  <item.icon className="h-4 w-4 text-slate-500" />
+                </div>
+                <div>
+                  <p className="text-xs text-slate-500">{item.label}</p>
+                  <p className="text-sm font-semibold text-slate-900">{item.value}</p>
                 </div>
               </div>
-            </div>
-            
-            <div className="mt-16 grid grid-cols-2 gap-8 border-t border-white/5 pt-12 sm:grid-cols-4">
-              {[
-                { label: "Today's Date", value: new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }), icon: Calendar },
-                { label: "Admin Role", value: "Super Admin", icon: Crown },
-                { label: "System Uptime", value: "99.98%", icon: Activity },
-                { label: "Database Load", value: "Low", icon: Zap },
-              ].map((item, i) => (
-                <div key={i} className="group">
-                  <div className="flex items-center gap-3 mb-2">
-                    <item.icon className="h-4 w-4 text-slate-500 group-hover:text-primary transition-colors" />
-                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">{item.label}</span>
-                  </div>
-                  <span className="text-lg font-bold text-white tracking-tight">{item.value}</span>
-                </div>
-              ))}
-            </div>
+            ))}
           </div>
         </div>
 
-        {/* Global Key Metrics */}
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          {statsCards.map((stat, i) => (
-            <StatsCard
-              key={i}
-              title={stat.title}
-              value={stat.value}
-              change={stat.change}
-              icon={stat.icon}
-              iconColor={stat.iconColor}
-              className={`animate-in delay-${i * 100}`}
-            />
+        {/* Stats Grid - Modern Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {[
+            { 
+              title: "Total Users", 
+              value: data.stats.totalUsers.toLocaleString(), 
+              change: `+${data.stats.userGrowth}%`,
+              icon: Users, 
+              color: "bg-blue-500",
+              trend: "up"
+            },
+            { 
+              title: "Total Questions", 
+              value: data.stats.totalQuestions.toLocaleString(), 
+              change: `+${data.stats.questionGrowth}%`,
+              icon: FileQuestion, 
+              color: "bg-purple-500",
+              trend: "up"
+            },
+            { 
+              title: "Active Exams", 
+              value: data.stats.activeExams.toLocaleString(), 
+              change: `+${data.stats.examGrowth}%`,
+              icon: FileText, 
+              color: "bg-emerald-500",
+              trend: "up"
+            },
+            { 
+              title: "Premium Users", 
+              value: data.stats.paidUsers.toLocaleString(), 
+              change: `${((data.stats.paidUsers / data.stats.totalUsers) * 100).toFixed(1)}%`,
+              icon: Award, 
+              color: "bg-amber-500",
+              trend: "neutral"
+            },
+          ].map((stat, i) => (
+            <Card key={i} className="border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="p-6">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-slate-500">{stat.title}</p>
+                    <p className="text-2xl font-bold text-slate-900 mt-1">{stat.value}</p>
+                    <div className="flex items-center gap-1 mt-2">
+                      {stat.trend === "up" ? (
+                        <ChevronUp className="h-4 w-4 text-emerald-500" />
+                      ) : stat.trend === "down" ? (
+                        <ChevronDown className="h-4 w-4 text-red-500" />
+                      ) : null}
+                      <span className={`text-sm font-medium ${stat.trend === "up" ? "text-emerald-600" : stat.trend === "down" ? "text-red-600" : "text-slate-600"}`}>
+                        {stat.change}
+                      </span>
+                    </div>
+                  </div>
+                  <div className={`h-12 w-12 rounded-xl ${stat.color}/10 flex items-center justify-center`}>
+                    <stat.icon className={`h-6 w-6 ${stat.color.replace('bg-', 'text-')}`} />
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          {/* Main Content Area */}
-          <div className="lg:col-span-8 space-y-10">
-            {/* Action Center */}
-            <section>
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-black text-brand-dark tracking-tight flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-xl bg-amber-100 flex items-center justify-center">
-                    <Zap className="h-5 w-5 text-amber-600" />
-                  </div>
-                  Action Center
-                </h2>
-                <div className="h-px flex-1 bg-slate-100 mx-6 hidden sm:block" />
-              </div>
-              
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                {[
-                  { title: "New Question", icon: Plus, color: "bg-blue-600", link: "/admin/questions/create", desc: "Expand question bank" },
-                  { title: "Build Exam", icon: FileText, color: "bg-purple-600", link: "/admin/exams/create", desc: "Design assessment" },
-                  { title: "User Control", icon: Users, color: "bg-emerald-600", link: "/admin/users", desc: "Permissions & accounts" },
-                  { title: "Flash Quiz", icon: Zap, color: "bg-amber-600", link: "/admin/quizzes", desc: "Daily challenges" },
-                  { title: "Inbox", icon: MessageSquare, color: "bg-rose-600", link: "/admin/feedback", desc: "System feedback" },
-                  { title: "Global Intel", icon: BarChart3, color: "bg-brand-dark", link: "/admin/analytics", desc: "Advanced insights" },
-                ].map((action, i) => (
-                  <Link key={i} href={action.link} className="group">
-                    <div className="dashboard-card h-full p-5 rounded-[2rem] border-none bg-slate-50/50 hover:bg-white flex flex-col justify-between min-h-[140px]">
-                      <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl text-white shadow-lg shadow-brand/5 transition-all duration-500 group-hover:scale-110 group-hover:rotate-6", action.color)}>
-                        <action.icon className="h-6 w-6" />
-                      </div>
-                      <div className="mt-4">
-                        <h3 className="font-black text-brand-dark text-lg group-hover:text-primary transition-colors">{action.title}</h3>
-                        <p className="text-xs font-medium text-slate-500 mt-1">{action.desc}</p>
-                      </div>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            </section>
-
-            {/* Growth Chart Section */}
-            <section className="dashboard-card rounded-[2.5rem] border-none bg-white p-8 lg:p-10">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-10">
-                <div>
-                  <h3 className="text-2xl font-black text-brand-dark tracking-tight">Growth Trajectory</h3>
-                  <p className="text-slate-500 font-medium mt-1">Acquisition patterns over the last 6 months</p>
-                </div>
-                <div className="flex items-center gap-2 bg-slate-50 p-1.5 rounded-2xl border border-slate-100">
-                  <Button variant="ghost" size="sm" className="rounded-xl px-4 font-bold text-slate-400">Week</Button>
-                  <Button variant="secondary" size="sm" className="rounded-xl px-4 font-bold bg-white shadow-sm border-slate-100">Month</Button>
-                  <Button variant="ghost" size="sm" className="rounded-xl px-4 font-bold text-slate-400">Year</Button>
-                </div>
-              </div>
-              
-              <div className="h-96">
-                {data.userGrowthData.length === 0 ? (
-                  <div className="flex h-full items-center justify-center rounded-[2rem] bg-slate-50 border-2 border-dashed border-slate-200">
-                    <p className="text-slate-400 font-bold italic">Waiting for growth data...</p>
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                      <defs>
-                        <linearGradient id="colorUsersRedesign" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                          <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="month" stroke="#cbd5e1" fontSize={12} fontWeight={700} axisLine={false} tickLine={false} dy={15} />
-                      <YAxis stroke="#cbd5e1" fontSize={12} fontWeight={700} axisLine={false} tickLine={false} dx={-10} />
-                      <Tooltip 
-                        contentStyle={{ 
-                          backgroundColor: "#0f172a", 
-                          border: "none", 
-                          borderRadius: "20px", 
-                          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-                          padding: "16px 20px"
-                        }} 
-                        itemStyle={{ color: "#fff", fontWeight: "800" }}
-                        labelStyle={{ color: "#64748b", fontWeight: "800", marginBottom: "8px", textTransform: "uppercase", fontSize: "10px", letterSpacing: "0.1em" }}
-                        cursor={{ stroke: 'hsl(var(--primary))', strokeWidth: 2, strokeDasharray: '5 5' }}
-                      />
-                      <Area
-                        type="monotone"
-                        dataKey="users"
-                        stroke="hsl(var(--primary))"
-                        strokeWidth={6}
-                        fillOpacity={1}
-                        fill="url(#colorUsersRedesign)"
-                        animationDuration={2000}
-                        dot={{ r: 6, fill: '#fff', stroke: 'hsl(var(--primary))', strokeWidth: 3 }}
-                        activeDot={{ r: 8, fill: 'hsl(var(--primary))', stroke: '#fff', strokeWidth: 4 }}
-                      />
-                    </AreaChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </section>
-          </div>
-
-          {/* Sidebar Area */}
-          <div className="lg:col-span-4 space-y-10">
-            {/* Live Activity Feed */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-white overflow-hidden flex flex-col h-full">
-              <CardHeader className="p-8 pb-4">
-                <div className="flex items-center justify-between mb-2">
-                  <Badge className="bg-primary/10 text-primary hover:bg-primary/10 border-none font-black px-3">LIVE FEED</Badge>
-                  <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Real-time</span>
-                </div>
-                <CardTitle className="text-2xl font-black text-brand-dark tracking-tight">Platform Pulse</CardTitle>
+        {/* Main Dashboard Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          {/* Left Column - Charts & Tables */}
+          <div className="lg:col-span-2 space-y-8">
+            
+            {/* Quick Actions */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-lg font-semibold text-slate-900">Quick Actions</CardTitle>
               </CardHeader>
-              
-              <CardContent className="p-0 flex-1">
-                <div className="px-8 pb-4 space-y-6 max-h-[580px] overflow-y-auto custom-scrollbar">
-                  {data.recentActivity.length === 0 ? (
-                    <div className="py-20 text-center space-y-4">
-                      <div className="h-16 w-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto">
-                        <Activity className="h-8 w-8 text-slate-200" />
+              <CardContent>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {[
+                    { title: "Add Question", icon: Plus, color: "text-blue-600", bg: "bg-blue-50", link: "/admin/questions/create" },
+                    { title: "Create Exam", icon: FileText, color: "text-purple-600", bg: "bg-purple-50", link: "/admin/exams/create" },
+                    { title: "Manage Users", icon: Users, color: "text-emerald-600", bg: "bg-emerald-50", link: "/admin/users" },
+                    { title: "Daily Quiz", icon: Zap, color: "text-amber-600", bg: "bg-amber-50", link: "/admin/quizzes" },
+                    { title: "Feedback", icon: MessageSquare, color: "text-rose-600", bg: "bg-rose-50", link: "/admin/feedback" },
+                    { title: "Analytics", icon: BarChart3, color: "text-indigo-600", bg: "bg-indigo-50", link: "/admin/analytics" },
+                  ].map((action, i) => (
+                    <Link key={i} href={action.link} className="group">
+                      <div className="flex items-center gap-3 p-3 rounded-xl border border-slate-100 hover:border-slate-200 hover:bg-slate-50 transition-all">
+                        <div className={`h-10 w-10 rounded-lg ${action.bg} flex items-center justify-center`}>
+                          <action.icon className={`h-5 w-5 ${action.color}`} />
+                        </div>
+                        <span className="text-sm font-medium text-slate-700 group-hover:text-slate-900">{action.title}</span>
                       </div>
-                      <p className="text-slate-400 font-bold">Silence on the platform...</p>
+                    </Link>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Growth Chart */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <CardTitle className="text-lg font-semibold text-slate-900">User Growth</CardTitle>
+                    <CardDescription>Platform growth over the last 6 months</CardDescription>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" className="text-xs">Week</Button>
+                    <Button size="sm" className="text-xs bg-indigo-600">Month</Button>
+                    <Button variant="outline" size="sm" className="text-xs">Year</Button>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="h-72">
+                  {data.userGrowthData.length === 0 ? (
+                    <div className="flex h-full items-center justify-center rounded-xl bg-slate-50 border border-dashed border-slate-200">
+                      <p className="text-slate-400 text-sm">No growth data available</p>
                     </div>
                   ) : (
-                    data.recentActivity.map((activity, i) => (
-                      <div key={activity.id} className="relative pl-8 group">
-                        {/* Timeline line */}
-                        {i !== data.recentActivity.length - 1 && (
-                          <div className="absolute left-[11px] top-6 bottom-[-24px] w-0.5 bg-slate-100 group-hover:bg-primary/20 transition-colors" />
-                        )}
-                        
-                        {/* Status marker */}
-                        <div className="absolute left-0 top-1.5 h-6 w-6 rounded-full bg-white border-2 border-slate-100 flex items-center justify-center z-10 group-hover:border-primary/50 group-hover:scale-110 transition-all">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                        <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} dy={10} />
+                        <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} dx={-10} />
+                        <Tooltip 
+                          contentStyle={{ 
+                            backgroundColor: "#fff", 
+                            border: "1px solid #e2e8f0", 
+                            borderRadius: "8px", 
+                            boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)"
+                          }}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="users"
+                          stroke="#6366f1"
+                          strokeWidth={3}
+                          fillOpacity={1}
+                          fill="url(#colorUsers)"
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Data Tables Section */}
+            <Tabs defaultValue="users" className="w-full">
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="users">Recent Users</TabsTrigger>
+                <TabsTrigger value="exams">Top Exams</TabsTrigger>
+                <TabsTrigger value="activity">Activity</TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="users" className="mt-4">
+                <Card className="border-slate-200 shadow-sm">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base font-semibold">Recent Users</CardTitle>
+                      <Link href="/admin/users">
+                        <Button variant="ghost" size="sm" className="text-indigo-600">View All</Button>
+                      </Link>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="text-xs">User</TableHead>
+                          <TableHead className="text-xs">Role</TableHead>
+                          <TableHead className="text-xs">Status</TableHead>
+                          <TableHead className="text-xs text-right">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rawUsers.slice(0, 5).map((u: any) => (
+                          <TableRow key={u.id} className="cursor-pointer hover:bg-slate-50">
+                            <TableCell>
+                              <div className="flex items-center gap-3">
+                                <Avatar className="h-8 w-8">
+                                  <AvatarFallback className="bg-indigo-100 text-indigo-600 text-sm">
+                                    {u.name?.charAt(0).toUpperCase() || "?"}
+                                  </AvatarFallback>
+                                </Avatar>
+                                <div>
+                                  <p className="text-sm font-medium text-slate-900">{u.name}</p>
+                                  <p className="text-xs text-slate-500">{u.email}</p>
+                                </div>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="text-xs capitalize">
+                                {u.role || "student"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <span className={`inline-flex items-center text-xs ${u.is_active !== false ? 'text-emerald-600' : 'text-slate-400'}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full mr-1.5 ${u.is_active !== false ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                                {u.is_active !== false ? 'Active' : 'Inactive'}
+                              </span>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                                <MoreHorizontal className="h-4 w-4 text-slate-400" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="exams" className="mt-4">
+                <Card className="border-slate-200 shadow-sm">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base font-semibold">Top Exams by Questions</CardTitle>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <Table>
+                      <TableHeader>
+                        <TableRow className="hover:bg-transparent">
+                          <TableHead className="text-xs">Exam</TableHead>
+                          <TableHead className="text-xs">Category</TableHead>
+                          <TableHead className="text-xs text-right">Questions</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {data.questionsPerExamData.slice(0, 5).map((exam, i) => (
+                          <TableRow key={i}>
+                            <TableCell>
+                              <p className="text-sm font-medium text-slate-900 truncate max-w-[200px]">{exam.exam}</p>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="secondary" className="text-xs">
+                                {exam.category || "General"}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <span className="text-sm font-semibold text-slate-900">{exam.questions}</span>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+
+              <TabsContent value="activity" className="mt-4">
+                <Card className="border-slate-200 shadow-sm">
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base font-semibold">Recent Activity</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {data.recentActivity.slice(0, 5).map((activity, i) => (
+                        <div key={activity.id} className="flex items-start gap-3">
+                          <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0">
+                            {getStatusIcon(activity.status)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-slate-900">{activity.user}</p>
+                            <p className="text-xs text-slate-500 truncate">{activity.action}</p>
+                            <p className="text-xs text-slate-400 mt-0.5">{activity.time}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
+          </div>
+
+          {/* Right Column - Charts & Stats */}
+          <div className="space-y-6">
+            
+            {/* Question Difficulty Distribution */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base font-semibold">Question Difficulty</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="h-48">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={data.questionDifficultyData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={50}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="count"
+                      >
+                        {data.questionDifficultyData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                      <Legend verticalAlign="bottom" height={36} iconType="circle" />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Platform Stats */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base font-semibold">Platform Overview</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {[
+                  { label: "Questions", value: data.stats.totalQuestions, total: 10000, color: "bg-blue-500" },
+                  { label: "Exams", value: data.stats.activeExams, total: 100, color: "bg-emerald-500" },
+                  { label: "Scholarships", value: data.stats.totalScholarships, total: 50, color: "bg-purple-500" },
+                ].map((item, i) => (
+                  <div key={i} className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-slate-600">{item.label}</span>
+                      <span className="font-semibold text-slate-900">{item.value.toLocaleString()}</span>
+                    </div>
+                    <Progress value={(item.value / item.total) * 100} className="h-2" />
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            {/* Recent Activity Feed */}
+            <Card className="border-slate-200 shadow-sm">
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base font-semibold">Live Activity</CardTitle>
+                  <Badge variant="secondary" className="text-xs">Real-time</Badge>
+                </div>
+              </CardHeader>
+              
+              <CardContent>
+                <div className="space-y-4 max-h-[300px] overflow-y-auto">
+                  {data.recentActivity.length === 0 ? (
+                    <div className="py-8 text-center">
+                      <Activity className="h-8 w-8 text-slate-200 mx-auto mb-2" />
+                      <p className="text-slate-400 text-sm">No recent activity</p>
+                    </div>
+                  ) : (
+                    data.recentActivity.slice(0, 6).map((activity) => (
+                      <div key={activity.id} className="flex items-start gap-3 pb-3 border-b border-slate-50 last:border-0">
+                        <div className="h-8 w-8 rounded-full bg-slate-100 flex items-center justify-center flex-shrink-0">
                           {getStatusIcon(activity.status)}
                         </div>
-                        
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-black text-brand-dark">{activity.user}</span>
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">{activity.time}</span>
-                          </div>
-                          <p className="text-xs font-medium text-slate-500 leading-relaxed">{activity.action}</p>
-                          <div className="flex items-center gap-2 mt-2">
-                            <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 group-hover:bg-primary/10 group-hover:text-primary transition-colors">
-                              {activity.type}
-                            </span>
-                          </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-slate-900">{activity.user}</p>
+                          <p className="text-xs text-slate-500 truncate">{activity.action}</p>
+                          <p className="text-xs text-slate-400 mt-0.5">{activity.time}</p>
                         </div>
                       </div>
                     ))
                   )}
                 </div>
-              </CardContent>
-              
-              <div className="p-6 bg-slate-50/50 border-t border-slate-100">
-                <Link href="/admin/activities" className="block">
-                  <Button variant="ghost" className="w-full rounded-2xl font-black text-slate-500 hover:text-primary hover:bg-white shadow-none transition-all">
-                    EXAMINE FULL HISTORY <ArrowRight className="ml-3 h-4 w-4" />
+                <Link href="/admin/activities" className="block mt-4">
+                  <Button variant="ghost" className="w-full text-slate-500 hover:text-indigo-600">
+                    View All Activity <ArrowRight className="ml-2 h-4 w-4" />
                   </Button>
                 </Link>
-              </div>
-            </Card>
-
-            {/* Content Snapshot */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-brand-dark p-8 text-white">
-              <h3 className="text-xl font-black mb-6 tracking-tight flex items-center gap-3">
-                <div className="h-8 w-8 rounded-xl bg-white/10 flex items-center justify-center">
-                  <BookOpen className="h-5 w-5 text-white" />
-                </div>
-                Inventory
-              </h3>
-              
-              <div className="space-y-6">
-                {[
-                  { label: "Total Exams", value: data.stats.activeExams, color: "bg-blue-500", total: 100 },
-                  { label: "Question Assets", value: data.stats.totalQuestions, color: "bg-purple-500", total: 5000 },
-                  { label: "Daily Quizzes", value: data.stats.totalQuizzes, color: "bg-emerald-500", total: 50 },
-                ].map((item, i) => (
-                  <div key={i} className="space-y-2">
-                    <div className="flex items-center justify-between text-xs font-black uppercase tracking-widest text-slate-400">
-                      <span>{item.label}</span>
-                      <span className="text-white">{item.value.toLocaleString()}</span>
-                    </div>
-                    <div className="h-2 w-full bg-white/5 rounded-full overflow-hidden">
-                      <div 
-                        className={cn("h-full rounded-full shadow-lg transition-all duration-1000", item.color)} 
-                        style={{ width: `${Math.min((item.value / item.total) * 100, 100)}%` }} 
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              
-              <div className="mt-8 pt-8 border-t border-white/5">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-2xl bg-white/5 flex items-center justify-center border border-white/10">
-                    <FileQuestion className="h-6 w-6 text-primary-hover" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Question Profile</p>
-                    <p className="text-sm font-bold mt-0.5">High Quality Assets: 84%</p>
-                  </div>
-                </div>
-              </div>
+              </CardContent>
             </Card>
           </div>
         </div>
 
-        {/* Secondary Analytics Sections */}
-        <section className="space-y-8">
-          <div className="flex items-center gap-4">
-            <h2 className="text-2xl font-black text-brand-dark tracking-tight">Distribution Insights</h2>
-            <div className="h-px flex-1 bg-slate-100" />
-          </div>
-
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-            {/* Usage by Day */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
-              <div className="flex items-center justify-between mb-8">
+        {/* Bottom Charts Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Weekly Usage Chart */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-xl font-black text-brand-dark tracking-tight">System Utilization</h3>
-                  <p className="text-sm font-medium text-slate-500">Weekly traffic distribution</p>
+                  <CardTitle className="text-base font-semibold">Weekly Activity</CardTitle>
+                  <CardDescription>Exam attempts by day of week</CardDescription>
                 </div>
-                <div className="h-12 w-12 rounded-2xl bg-emerald-50 flex items-center justify-center">
-                  <BarChart3 className="h-6 w-6 text-emerald-600" />
+                <div className="h-10 w-10 rounded-lg bg-emerald-50 flex items-center justify-center">
+                  <BarChart3 className="h-5 w-5 text-emerald-600" />
                 </div>
               </div>
-              <div className="h-72">
+            </CardHeader>
+            <CardContent>
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.examAttemptsData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                    <XAxis dataKey="day" stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} dy={10} />
-                    <YAxis stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+                    <XAxis dataKey="day" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} dy={10} />
+                    <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
                     <Tooltip 
-                      cursor={{ fill: '#f8fafc', radius: 15 }}
+                      cursor={{ fill: '#f1f5f9' }}
                       contentStyle={{ 
-                        backgroundColor: "#0f172a", 
-                        border: "none", 
-                        borderRadius: "15px", 
-                        padding: "12px",
-                        color: "#fff"
+                        backgroundColor: "#fff", 
+                        border: "1px solid #e2e8f0", 
+                        borderRadius: "8px"
                       }} 
                     />
-                    <Bar dataKey="attempts" fill="#10b981" radius={[10, 10, 0, 0]} barSize={45} />
+                    <Bar dataKey="attempts" fill="#10b981" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
+            </CardContent>
+          </Card>
 
-            {/* Density intel */}
-            <Card className="dashboard-card border-none rounded-[2.5rem] bg-white p-8">
-              <div className="flex items-center justify-between mb-8">
+          {/* Categories Distribution */}
+          <Card className="border-slate-200 shadow-sm">
+            <CardHeader className="pb-2">
+              <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-xl font-black text-brand-dark tracking-tight">Inventory Density</h3>
-                  <p className="text-sm font-medium text-slate-500">Top assessments by data volume</p>
+                  <CardTitle className="text-base font-semibold">Categories</CardTitle>
+                  <CardDescription>Exams by category distribution</CardDescription>
                 </div>
-                <div className="h-12 w-12 rounded-2xl bg-purple-50 flex items-center justify-center">
-                  <FileText className="h-6 w-6 text-purple-600" />
+                <div className="h-10 w-10 rounded-lg bg-blue-50 flex items-center justify-center">
+                  <Layers className="h-5 w-5 text-blue-600" />
                 </div>
               </div>
-              <div className="h-72">
+            </CardHeader>
+            <CardContent>
+              <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.questionsPerExamData} layout="vertical" margin={{ left: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={false} />
-                    <XAxis type="number" stroke="#cbd5e1" fontSize={11} fontWeight={800} axisLine={false} tickLine={false} />
-                    <YAxis 
-                      type="category" 
-                      dataKey="exam" 
-                      stroke="#475569" 
-                      fontSize={10} 
-                      fontWeight="900"
-                      axisLine={false} 
-                      tickLine={false} 
-                      width={120} 
-                      tickFormatter={(value) => value.length > 18 ? value.substring(0, 18) + '..' : value} 
-                    />
+                  <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical">
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
+                    <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                    <YAxis dataKey="category" type="category" stroke="#64748b" fontSize={11} width={80} axisLine={false} tickLine={false} />
                     <Tooltip 
                       contentStyle={{ 
-                        backgroundColor: "#0f172a", 
-                        border: "none", 
-                        borderRadius: "15px", 
-                        color: "#fff"
+                        backgroundColor: "#fff", 
+                        border: "1px solid #e2e8f0", 
+                        borderRadius: "8px"
                       }} 
                     />
-                    <Bar dataKey="questions" radius={[0, 10, 10, 0]} barSize={25}>
-                      {data.questionsPerExamData.map((entry, index) => (
-                        <Cell key={`redesign-eq-${index}`} fill={entry.color} />
+                    <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+                      {data.examByCategoryData.slice(0, 6).map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
-          </div>
-        </section>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </DashboardErrorBoundary>
   );
