@@ -58,6 +58,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAuthStore } from "@/store/auth-store";
 
 const MIN_QUESTIONS_FOR_EXAM = 3;
 
@@ -157,6 +158,7 @@ interface TopicDisplayData {
 
 export default function AdminTopicsPage() {
   const router = useRouter();
+  const { isAuthenticated } = useAuthStore();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [topics, setTopics] = useState<TopicDisplayData[]>([]);
