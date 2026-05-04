@@ -86,11 +86,11 @@ const config: Config = {
           900: "#0F172A",
         },
         brand: {
-          DEFAULT: "hsl(var(--tade-color))",
-          hover: "hsl(var(--tade-color-hover))",
-          light: "hsl(var(--tade-color-light))",
-          dark: "hsl(252 59% 10%)",
-          accent: "#4F46E5",
+          DEFAULT: "#594fb6",
+          hover: "#4a41a0",
+          light: "#e8e6f4",
+          dark: "#3d3578",
+          accent: "#594fb6",
         },
       },
       borderRadius: {

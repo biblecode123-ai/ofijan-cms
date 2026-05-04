@@ -32,24 +32,23 @@
 
     --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
-    --card: 246 41% 30%;
-    /* Matching brand theme */
+    --card: 252 59% 60%;
+    /* #594fb6 - Brand purple */
     --card-foreground: 0 0% 100%;
     /* #FFFFFF */
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
-    --primary: 246 41% 51%;
-    /* #594fb6 */
+    --primary: 252 59% 60%;
+    /* #594fb6 - Brand purple */
     --primary-foreground: 0 0% 100%;
     /* #FFFFFF */
-    --primary-hover: 246 41% 41%;
-    /* #1E40AF */
+    --primary-hover: 252 59% 50%;
+    /* #4a41a0 - Darker purple */
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 96.1%;
     --muted-foreground: 215.4 16.3% 46.9%;
     --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
     --success: 142 76% 36%;
@@ -63,7 +62,8 @@
     --info-foreground: 0 0% 100%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 217 91% 29%;
+    --ring: 252 59% 60%;
+    /* #594fb6 - Brand purple */
     --radius: 0.5rem;
   }
 
@@ -101,7 +101,8 @@
     --info-foreground: 0 0% 100%;
     --border: 217.2 32.6% 17.5%;
     --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --ring: 252 59% 70%;
+    /* Lighter purple for dark mode */
   }
 }
 
@@ -126,12 +127,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #594fb6;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #4a41a0;
 }
 
 /* Animation utilities */

@@ -1258,11 +1258,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         <div className="space-y-6 pb-20">
             {/* Exam Info Header */}
             {exam && (
-                <div className="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-4 border border-blue-100 shadow-sm">
+                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-xl p-4 border border-purple-100 shadow-sm">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-                                <FileText className="h-6 w-6 text-blue-600" />
+                            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
+                                <FileText className="h-6 w-6 text-[#594fb6]" />
                             </div>
                             <div>
                                 <h2 className="text-lg font-bold text-slate-900">{exam.exam_title}</h2>
@@ -1386,10 +1386,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         </Card>
 
                         {/* 1. CORE DETAILS: TOPIC, QUESTION, EXPLANATION & ANSWER */}
-                        <Card className="border-blue-100 shadow-sm">
-                            <CardHeader className="pb-3 border-b border-indigo-50 bg-indigo-50/50">
-                                <CardTitle className="flex items-center gap-2 text-indigo-900 text-base font-bold">
-                                    <HelpCircle className="h-5 w-5 text-indigo-600" />
+                        <Card className="focus:border-[#594fb6] shadow-sm">
+                            <CardHeader className="pb-3 border-b border-purple-50 bg-purple-50/50">
+                                <CardTitle className="flex items-center gap-2 text-purple-900 text-base font-bold">
+                                    <HelpCircle className="h-5 w-5 text-purple-600" />
                                     Step 1: Question Core
                                 </CardTitle>
                             </CardHeader>
@@ -1439,7 +1439,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 <div key={option.id} className="flex items-center gap-3 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
                                                     <button
                                                         type="button"
-                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-blue-400"}`}
+                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-[#594fb6]"}`}
                                                         onClick={() => setCorrectOption(option.id as number)}
                                                     >
                                                         {option.is_correct && <div className="h-2.5 w-2.5 rounded-full bg-white" />}
@@ -1589,8 +1589,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             Enter the correct answer for the blank. Use _______ in the question text to indicate where the blank should appear.
                                         </p>
 
-                                        <div className="flex items-center gap-3 bg-blue-50/50 p-3 rounded-lg border border-blue-200">
-                                            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-blue-500 border-blue-500">
+                                        <div className="flex items-center gap-3 bg-purple-50/50 p-3 rounded-lg border border-purple-200">
+                                            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#594fb6] border-[#594fb6]">
                                                 <div className="h-2.5 w-2.5 rounded-full bg-white" />
                                             </div>
                                             <Input
@@ -1602,7 +1602,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                     );
                                                     setOptions(newOptions);
                                                 }}
-                                                className="flex-1 border-blue-200 bg-blue-50/30"
+                                                className="flex-1 border-purple-200 bg-purple-50/30"
                                             />
                                         </div>
 
@@ -1629,8 +1629,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
 
                                         {/* NEW: Format Choice */}
-                                        <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                                            <Label className="text-sm font-semibold text-blue-800 mb-2 block">
+                                        <div className="p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                                            <Label className="text-sm font-semibold text-purple-800 mb-2 block">
                                                 Question Format (Choose One):
                                             </Label>
                                             <div className="flex items-center gap-4">
@@ -1641,7 +1641,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                         value="frontend_individual"
                                                         checked={matchingFormat === "frontend_individual"}
                                                         onChange={(e) => setMatchingFormat(e.target.value as any)}
-                                                        className="text-blue-600"
+                                                        className="text-[#594fb6]"
                                                     />
                                                     <span className="text-sm">
                                                         <strong>Individual Questions</strong> (Original - creates separate questions)
@@ -1654,14 +1654,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                         value="backend_pairs"
                                                         checked={matchingFormat === "backend_pairs"}
                                                         onChange={(e) => setMatchingFormat(e.target.value as any)}
-                                                        className="text-blue-600"
+                                                        className="text-[#594fb6]"
                                                     />
                                                     <span className="text-sm">
                                                         <strong>Matching Pairs</strong> (Backend format - single question)
                                                     </span>
                                                 </label>
                                             </div>
-                                            <div className="mt-2 text-xs text-blue-700">
+                                            <div className="mt-2 text-xs text-purple-700">
                                                 {matchingFormat === "frontend_individual" ? (
                                                     <p>Creates separate multiple-choice questions for maximum flexibility and reusability.</p>
                                                 ) : (
@@ -1717,7 +1717,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         {matchingStep === "questions" && (
                                             <div className="bg-slate-50 rounded-lg p-6 border border-slate-200">
                                                     <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                                                        <div className="w-8 h-8 bg-blue-500 rounded-full flex items-center justify-center text-white font-medium">
+                                                        <div className="w-8 h-8 bg-[#594fb6] rounded-full flex items-center justify-center text-white font-medium">
                                                             1
                                                         </div>
                                                         Column A Questions
@@ -1730,7 +1730,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                             <div key={question.id} className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
                                                                 <div className="flex items-start justify-between mb-3">
                                                                     <div className="flex items-center gap-3">
-                                                                        <div className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center text-sm font-medium">
+                                                                        <div className="w-8 h-8 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-sm font-medium">
                                                                             {qIndex + 1}
                                                                         </div>
                                                                         <div className="flex-1">
@@ -1755,7 +1755,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                         placeholder={`Question ${qIndex + 1} text...`}
                                                                         value={question.question_text}
                                                                         onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                                        className="border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
+                                                                        className="border-slate-300 focus:border-[#594fb6] focus:ring-2 focus:ring-[#594fb6]"
                                                                     />
                                                                 </div>
                                                                 {/* Image Upload for Column A */}
@@ -1849,9 +1849,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 </p>
 
                                                 <div className="space-y-4">
-                                                    <div className="p-4 bg-blue-50/30 rounded-lg border border-blue-200">
+                                                    <div className="p-4 bg-purple-50/30 rounded-lg border border-purple-200">
                                                         <div className="flex items-center justify-between mb-3">
-                                                            <h4 className="text-sm font-medium text-blue-700">Global Options Pool</h4>
+                                                            <h4 className="text-sm font-medium text-purple-700">Global Options Pool</h4>
                                                             <Button 
                                                                 type="button" 
                                                                 variant="outline" 
@@ -1866,16 +1866,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                         <div className="space-y-2">
                                                             {globalOptions.map((option, oIndex) => (
                                                                 <div key={option.id} className="flex items-center gap-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-blue-500 text-white flex items-center justify-center text-xs font-medium">
+                                                                    <div className="w-6 h-6 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-medium">
                                                                         {String.fromCharCode(65 + oIndex)}
                                                                     </div>
                                                                     <div className="flex-1">
-                                                                        <Label className="text-xs font-medium text-blue-600 mb-1 block">Column B - Option {String.fromCharCode(65 + oIndex)}</Label>
+                                                                        <Label className="text-xs font-medium text-[#594fb6] mb-1 block">Column B - Option {String.fromCharCode(65 + oIndex)}</Label>
                                                                         <Input
                                                                             placeholder={`Enter Column B option ${String.fromCharCode(65 + oIndex)}...`}
                                                                             value={option.option_text}
                                                                             onChange={(e) => updateGlobalOption(option.id, e.target.value)}
-                                                                            className="border-blue-200 bg-blue-50/30"
+                                                                            className="border-purple-200 bg-purple-50/30"
                                                                         />
                                                                     </div>
                                                                     {globalOptions.length > 1 && (
@@ -1913,7 +1913,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                     <Button 
                                                         type="button" 
                                                         onClick={moveToAnswersStep}
-                                                        className="bg-blue-600 hover:bg-blue-700"
+                                                        className="bg-[#594fb6] hover:bg-[#4a41a0]"
                                                         disabled={globalOptions.filter(o => o.option_text.trim()).length === 0}
                                                     >
                                                         Continue to Correct Answers →
@@ -1977,7 +1977,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                         <div
                                                                             key={option.id}
                                                                             className={`p-3 border rounded-lg transition-colors ${
-                                                                                isUsed ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200'
+                                                                                isUsed ? 'bg-purple-50 border-purple-200' : 'bg-white border-gray-200'
                                                                             }`}
                                                                         >
                                                                             <div className="flex items-center gap-3">
@@ -2000,8 +2000,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                                     disabled={isUsed && !questionId}
                                                                                     className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                                                                                         isUsed 
-                                                                                            ? 'bg-blue-500 border-blue-500' 
-                                                                                            : 'border-gray-300 hover:border-blue-400'
+                                                                                            ? 'bg-[#594fb6] border-[#594fb6]' 
+                                                                                            : 'border-gray-300 hover:border-[#594fb6]'
                                                                                     }`}
                                                                                 >
                                                                                     {isUsed && (
@@ -2009,7 +2009,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                                     )}
                                                                                 </button>
                                                                                 <label className={`text-sm cursor-pointer flex-1 ${
-                                                                                    isUsed ? 'text-blue-700 font-medium' : 'text-gray-700'
+                                                                                    isUsed ? 'text-purple-700 font-medium' : 'text-gray-700'
                                                                                 }`}>
                                                                                     {option.letter}. {option.option_text || `Option ${option.letter}`}
                                                                                 </label>
@@ -2028,18 +2028,18 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 </div>
 
                                                 {/* Progress Indicator */}
-                                                <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                                                <div className="mt-4 p-3 bg-purple-50 rounded-lg">
                                                     <div className="flex items-center justify-between mb-2">
-                                                        <span className="text-sm text-blue-800">
+                                                        <span className="text-sm text-purple-800">
                                                             Progress: {correctAnswers.size} / {completedQuestions.length} questions matched
                                                         </span>
                                                         <Badge variant={correctAnswers.size === completedQuestions.length ? "default" : "secondary"}>
                                                             {correctAnswers.size === completedQuestions.length ? "Complete" : "In Progress"}
                                                         </Badge>
                                                     </div>
-                                                    <div className="w-full bg-blue-200 rounded-full h-2">
+                                                    <div className="w-full bg-purple-200 rounded-full h-2">
                                                         <div
-                                                            className="bg-blue-600 h-2 rounded-full transition-all duration-300"
+                                                            className="bg-[#594fb6] h-2 rounded-full transition-all duration-300"
                                                             style={{ width: `${(correctAnswers.size / completedQuestions.length) * 100}%` }}
                                                         />
                                                     </div>
@@ -2050,7 +2050,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                         type="button" 
                                                         variant="outline"
                                                         onClick={backToOptionsStep}
-                                                        className="border-blue-200 text-blue-700 hover:bg-blue-50"
+                                                        className="border-purple-200 text-purple-700 hover:bg-purple-50"
                                                     >
                                                         ← Back to Column B
                                                     </Button>
@@ -2179,7 +2179,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         <Label htmlFor="question_type" className="text-xs text-slate-500">Question Type</Label>
                                         <select
                                             id="question_type"
-                                            className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm focus:ring-blue-500"
+                                            className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm focus:ring-[#594fb6]"
                                             value={questionType}
                                             onChange={(e) => setQuestionType(e.target.value as any)}
                                         >
@@ -2303,7 +2303,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             <CardContent className="pt-4 space-y-3">
                                 <Button
                                     type="button"
-                                    className="w-full bg-blue-600 hover:bg-blue-700"
+                                    className="w-full bg-[#594fb6] hover:bg-[#4a41a0]"
                                     variant="outline"
                                     disabled={saving}
                                     onClick={handlePreview}
@@ -2369,7 +2369,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         {/* Question Header */}
                         <div className="border-b pb-4">
                             <div className="flex items-center gap-2 text-sm text-slate-500 mb-2">
-                                <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium">
+                                <span className="px-2 py-1 bg-blue-100 text-purple-700 rounded text-xs font-medium">
                                     {questionType.replace('_', ' ').toUpperCase()}
                                 </span>
                                 <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
@@ -2443,15 +2443,15 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         {questionType === "blank" && (
                             <div className="space-y-3">
                                 <h3 className="font-semibold text-lg">Answer:</h3>
-                                <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-                                    <p className="text-blue-800 font-medium">
+                                <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
+                                    <p className="text-purple-800 font-medium">
                                         Answer: {options[0]?.option_text || "No answer provided"}
                                     </p>
                                 </div>
                                 {options[0]?.option_text && (
                                     <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
                                         <p className="text-xs text-amber-800">
-                                            <strong>Preview:</strong> "{questionText.replace(/_______/g, `<span class="font-bold text-blue-600">${options[0].option_text}</span>`)}"
+                                            <strong>Preview:</strong> "{questionText.replace(/_______/g, `<span class="font-bold text-[#594fb6]">${options[0].option_text}</span>`)}"
                                         </p>
                                     </div>
                                 )}
@@ -2519,13 +2519,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                 <div
                                                                     key={option.id}
                                                                     className={`p-3 border rounded-lg transition-colors ${
-                                                                        isUsed ? 'bg-blue-50 border-blue-200' : 'bg-white border-gray-200'
+                                                                        isUsed ? 'bg-purple-50 border-purple-200' : 'bg-white border-gray-200'
                                                                     }`}
                                                                 >
                                                                     <div className="flex items-center gap-3">
                                                                         <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
                                                                             isUsed 
-                                                                                ? 'bg-blue-500 border-blue-500' 
+                                                                                ? 'bg-[#594fb6] border-[#594fb6]' 
                                                                                 : 'border-gray-300'
                                                                         }`}>
                                                                             {isUsed && (
@@ -2533,7 +2533,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                             )}
                                                                         </div>
                                                                         <label className={`text-sm flex-1 ${
-                                                                            isUsed ? 'text-blue-700 font-medium' : 'text-gray-700'
+                                                                            isUsed ? 'text-purple-700 font-medium' : 'text-gray-700'
                                                                         }`}>
                                                                             {option.letter}. {option.option_text || `Option ${option.letter}`}
                                                                         </label>
@@ -2552,14 +2552,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
 
                                         {/* Answer Key */}
-                                        <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                                            <p className="text-sm font-semibold text-blue-700 mb-2">Answer Key:</p>
+                                        <div className="mt-4 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+                                            <p className="text-sm font-semibold text-purple-700 mb-2">Answer Key:</p>
                                             <div className="flex flex-wrap gap-2 text-sm">
                                                 {completedQuestions.map((question, qIndex) => {
                                                     const correctLetter = correctAnswers.get(question.id);
                                                     const selectedOption = globalOptions.find(opt => opt.letter === correctLetter);
                                                     return (
-                                                        <span key={question.id} className="px-2 py-1 bg-white border border-blue-300 text-blue-800 rounded">
+                                                        <span key={question.id} className="px-2 py-1 bg-white border border-purple-300 text-purple-800 rounded">
                                                             {qIndex + 1} {'->'} {selectedOption ? `${correctLetter}. ${selectedOption.option_text}` : '?'}
                                                         </span>
                                                     );
@@ -2569,11 +2569,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 ) : matchingStep === "options" ? (
                                     <div className="space-y-4">
-                                        <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                                            <p className="text-blue-800 text-sm font-medium mb-2">Step 2: Global Options Pool</p>
+                                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
+                                            <p className="text-purple-800 text-sm font-medium mb-2">Step 2: Global Options Pool</p>
                                             <div className="space-y-1">
                                                 {globalOptions.filter(o => o.option_text.trim()).map((option) => (
-                                                    <div key={option.id} className="text-sm text-blue-700">
+                                                    <div key={option.id} className="text-sm text-purple-700">
                                                         {option.letter}. {option.option_text}
                                                     </div>
                                                 ))}
@@ -2634,7 +2634,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         {explanation && (
                             <div className="space-y-3 border-t pt-4">
                                 <h3 className="font-semibold text-lg">Explanation:</h3>
-                                <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                                <div className="p-4 bg-purple-50 rounded-lg border border-purple-200">
                                     <p className="text-sm whitespace-pre-wrap">{explanation}</p>
                                 </div>
                             </div>
