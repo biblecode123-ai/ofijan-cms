@@ -77,7 +77,6 @@ export default function QuestionEditor({
   ]);
 
   const questionRef = useRef<HTMLTextAreaElement>(null);
-  const optionRefs = useRef<(HTMLInputElement | null)[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Initialize
@@ -518,22 +517,11 @@ export default function QuestionEditor({
                   </button>
                   <span className="text-xs font-medium text-slate-400 w-4">{String.fromCharCode(65 + idx)}.</span>
                   <Input
-                    ref={el => optionRefs.current[idx] = el}
+                    key={opt.id}
                     value={opt.text}
                     onChange={(e) => setOptions(opts => opts.map(o => o.id === opt.id ? { ...o, text: e.target.value } : o))}
                     placeholder={`Option ${String.fromCharCode(65 + idx)}...`}
                     className="border-none bg-transparent h-8 focus-visible:ring-0 px-0 text-sm font-medium"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Tab' && e.shiftKey) {
-                        e.preventDefault();
-                        const prevIdx = idx > 0 ? idx - 1 : options.length - 1;
-                        optionRefs.current[prevIdx]?.focus();
-                      } else if (e.key === 'Tab') {
-                        e.preventDefault();
-                        const nextIdx = idx < options.length - 1 ? idx + 1 : 0;
-                        optionRefs.current[nextIdx]?.focus();
-                      }
-                    }}
                   />
                 </div>
               ))}
