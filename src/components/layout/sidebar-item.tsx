@@ -45,8 +45,8 @@ export function SidebarItem({
           className={cn(
             "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
             isChildActive
-              ? "bg-[#8B5CF6] text-white shadow-lg"
-              : "text-white/70 hover:bg-[#8B5CF6]/30 hover:text-white",
+              ? "bg-[#594fb6] text-white shadow-lg"
+              : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
@@ -80,8 +80,8 @@ export function SidebarItem({
                   className={cn(
                     "flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200",
                     isChildItemActive
-                      ? "text-white bg-[#8B5CF6]/30"
-                      : "text-white/60 hover:text-white hover:bg-[#8B5CF6]/20"
+                      ? "text-white bg-[#594fb6]/30"
+                      : "text-white/60 hover:text-white hover:bg-[#594fb6]/20"
                   )}
                 >
                   <span>{child.title}</span>
@@ -100,8 +100,8 @@ export function SidebarItem({
       className={cn(
         "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
         isActive
-          ? "bg-[#8B5CF6] text-white shadow-lg"
-          : "text-white/70 hover:bg-[#8B5CF6]/30 hover:text-white",
+          ? "bg-[#594fb6] text-white shadow-lg"
+          : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
         collapsed && "justify-center px-0 w-12 h-12 mx-auto"
       )}
       title={collapsed ? title : undefined}

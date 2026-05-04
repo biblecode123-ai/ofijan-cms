@@ -198,7 +198,7 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
         <Button
           onClick={() => setIsOpen(true)}
           size="lg"
-          className="rounded-full w-14 h-14 shadow-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 border-2 border-white"
+          className="rounded-full w-14 h-14 shadow-lg bg-gradient-to-r from-[#594fb6] to-purple-600 hover:from-[#4a41a0] hover:to-purple-700 border-2 border-white"
         >
           <Bot className="h-6 w-6 text-white" />
         </Button>
@@ -215,7 +215,7 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
     <div className={`fixed bottom-6 right-6 z-50 ${className}`}>
       <Card className={`w-96 shadow-2xl border-0 ${isMinimized ? 'h-14' : 'h-[600px]'} transition-all duration-300 bg-white`}>
         {/* Header */}
-        <CardHeader className="pb-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-t-lg">
+        <CardHeader className="pb-2 bg-gradient-to-r from-[#594fb6] to-purple-600 text-white rounded-t-lg">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               {getContextIcon()}
@@ -297,7 +297,7 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
                           <div
                             className={`max-w-[80%] rounded-lg p-3 ${
                               message.role === "user"
-                                ? "bg-blue-600 text-white"
+                                ? "bg-[#594fb6] text-white"
                                 : "bg-gray-100 text-gray-900"
                             }`}
                           >
@@ -337,7 +337,7 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
                         onClick={handleSendMessage}
                         disabled={isLoading || !input.trim()}
                         size="sm"
-                        className="bg-blue-600 hover:bg-blue-700"
+                        className="bg-[#594fb6] hover:bg-[#4a41a0]"
                       >
                         {isLoading ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -403,9 +403,9 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
                       Analysis and suggestions based on current context
                     </p>
                     <div className="space-y-3">
-                      <div className="bg-blue-50 p-3 rounded-lg">
-                        <h4 className="font-medium text-blue-900 mb-1">Performance Analysis</h4>
-                        <p className="text-sm text-blue-700">
+                      <div className="bg-purple-50 p-3 rounded-lg">
+                        <h4 className="font-medium text-purple-900 mb-1">Performance Analysis</h4>
+                        <p className="text-sm text-purple-700">
                           Your progress is improving! Keep focusing on understanding concepts rather than memorization.
                         </p>
                       </div>

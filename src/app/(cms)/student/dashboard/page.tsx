@@ -287,8 +287,8 @@ export default function StudentDashboardPage() {
                   <p className="text-sm font-medium text-slate-500 mb-1">Exams Taken</p>
                   <p className="text-3xl font-bold text-slate-900">{stats.totalAttempts}</p>
                 </div>
-                <div className="p-3 rounded-xl bg-blue-500 bg-opacity-10">
-                  <BookOpen className="h-6 w-6 text-blue-600" />
+                <div className="p-3 rounded-xl bg-purple-500 bg-opacity-10">
+                  <BookOpen className="h-6 w-6 text-[#594fb6]" />
                 </div>
               </div>
             </CardContent>

@@ -57,7 +57,7 @@ const UserRow = memo(({ user, onToggleStatus }: { user: User; onToggleStatus: (i
     <tr className="border-b border-slate-100 hover:bg-slate-50 transition-colors">
       <td className="px-4 py-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold">
+          <div className="w-10 h-10 rounded-full bg-purple-100 flex items-center justify-center text-[#594fb6] font-semibold">
             {user.name?.charAt(0).toUpperCase() || "?"}
           </div>
           <div>
@@ -70,7 +70,7 @@ const UserRow = memo(({ user, onToggleStatus }: { user: User; onToggleStatus: (i
         <Badge className={`
           ${role === 'admin' ? 'bg-red-100 text-red-700' : ''}
           ${role === 'teacher' ? 'bg-purple-100 text-purple-700' : ''}
-          ${role === 'encoder' ? 'bg-blue-100 text-blue-700' : ''}
+          ${role === 'encoder' ? 'bg-purple-100 text-[#594fb6]' : ''}
           ${role === 'student' ? 'bg-green-100 text-green-700' : ''}
         `}>
           {role.charAt(0).toUpperCase() + role.slice(1)}
@@ -97,7 +97,7 @@ const UserRow = memo(({ user, onToggleStatus }: { user: User; onToggleStatus: (i
           >
             {isActive ? <PowerOff className="w-4 h-4" /> : <Power className="w-4 h-4" />}
           </Button>
-          <Button variant="ghost" size="sm" className="text-slate-400 hover:text-blue-600">
+          <Button variant="ghost" size="sm" className="text-slate-400 hover:text-[#594fb6]">
             <Edit3 className="w-4 h-4" />
           </Button>
         </div>
@@ -410,7 +410,7 @@ export default function AdminUsersPage() {
 
   // Memoized stats cards data
   const statsCards = useMemo(() => [
-    { label: "Total Users", value: stats.total, color: "bg-blue-500", icon: Users },
+    { label: "Total Users", value: stats.total, color: "bg-[#594fb6]", icon: Users },
     { label: "Students", value: stats.byRole?.student || 0, color: "bg-green-500", icon: GraduationCap },
     { label: "Teachers", value: stats.byRole?.teacher || 0, color: "bg-purple-500", icon: Shield },
     { label: "Premium", value: stats.premium, color: "bg-amber-500", icon: Users },
@@ -459,7 +459,7 @@ export default function AdminUsersPage() {
   const rolePieData = useMemo(() => [
     { name: 'Students', value: stats.byRole?.student || 0, color: '#10B981' },
     { name: 'Teachers', value: stats.byRole?.teacher || 0, color: '#8B5CF6' },
-    { name: 'Encoders', value: stats.byRole?.encoder || 0, color: '#3B82F6' },
+    { name: 'Encoders', value: stats.byRole?.encoder || 0, color: '#594fb6' },
     { name: 'Admins', value: stats.byRole?.admin || 0, color: '#EF4444' },
   ].filter(d => d.value > 0), [stats.byRole]);
 

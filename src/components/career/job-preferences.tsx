@@ -107,10 +107,10 @@ export function JobPreferences() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
         {/* Interests Panel */}
         <div className="space-y-8">
-          <Card className="border-none shadow-2xl shadow-blue-500/5 rounded-[2.5rem] overflow-hidden bg-white">
+          <Card className="border-none shadow-2xl shadow-purple-50 rounded-[2.5rem] overflow-hidden bg-white">
             <CardHeader className="bg-slate-50/80 border-b p-8">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 rounded-xl text-blue-600">
+                <div className="p-2 bg-purple-100 rounded-xl text-purple-600">
                   <Target className="h-5 w-5" />
                 </div>
                 <div>
@@ -126,7 +126,7 @@ export function JobPreferences() {
                 <div className="flex gap-2">
                   <Input
                     placeholder="e.g. IT, Finance, HR"
-                    className="rounded-xl border-slate-200 h-11 transition-all focus:ring-4 focus:ring-blue-100"
+                    className="rounded-xl border-slate-200 h-11 transition-all focus:ring-4 focus:ring-purple-100"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         addItem('departments', (e.target as HTMLInputElement).value);
@@ -140,7 +140,7 @@ export function JobPreferences() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {prefs.departments.map(dept => (
-                    <Badge key={dept} className="bg-blue-50 text-blue-700 border-none px-3 py-1.5 rounded-lg group cursor-pointer hover:bg-red-50 hover:text-red-700 transition-all font-bold text-xs" onClick={() => removeItem('departments', dept)}>
+                    <Badge key={dept} className="bg-purple-50 text-[#59ba41a ]order-none px-3 py-1.5 rounded-lg group cursor-pointer hover:bg-red-50 hover:text-red-700 transition-all font-bold text-xs" onClick={() => removeItem('departments', dept)}>
                       {dept}
                       <Trash2 className="h-3 w-3 ml-2 opacity-0 group-hover:opacity-100" />
                     </Badge>
@@ -213,7 +213,7 @@ export function JobPreferences() {
               <div className="flex items-center justify-between p-6 rounded-3xl bg-slate-50 border border-slate-100 transition-all hover:shadow-md group">
                 <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <Send className="h-4 w-4 text-blue-500" />
+                    <Send className="h-4 w-4 text-purple-50/>
                     <Label className="text-slate-800 font-black text-sm tracking-tight">Telegram Alerts</Label>
                   </div>
                   <p className="text-[10px] font-medium text-slate-500 leading-relaxed max-w-[200px]">Get instant job matches delivered directly to your Telegram bot.</p>
@@ -221,7 +221,7 @@ export function JobPreferences() {
                 <Switch
                   checked={prefs.telegram_notifications}
                   onCheckedChange={(checked) => setPrefs(prev => ({ ...prev, telegram_notifications: checked }))}
-                  className="data-[state=checked]:bg-blue-600 scale-125"
+                  className="data-[state=checked]:bg-[#594fb6] scale-125"
                 />
               </div>
 
@@ -234,9 +234,9 @@ export function JobPreferences() {
                     value={prefs.telegram_id || ""}
                     onChange={(e) => setPrefs(prev => ({ ...prev, telegram_id: e.target.value }))}
                   />
-                  <div className="p-4 rounded-2xl bg-blue-50/50 border border-blue-100 flex items-start gap-3">
-                    <Zap className="h-4 w-4 text-blue-500 mt-0.5" />
-                    <p className="text-[10px] font-bold text-blue-700 leading-normal">
+                  <div className="p-4 rounded-2xl bg-purple-50/50 border border-r-pu[ple#0 flex items-start gap-3">
+                    <Zap className="h-4 w-4 text-purple-50t-0.5" />
+                    <p className="text-[10px] font-bold text-[#4a41a0] leading-normal">
                       Make sure to start a conversation with our bot <span className="underline cursor-pointer">@OfijanSupportBot</span> first!
                     </p>
                   </div>

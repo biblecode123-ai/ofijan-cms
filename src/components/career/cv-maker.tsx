@@ -217,9 +217,9 @@ export function CvMaker() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="space-y-2">
           <h1 className="text-4xl font-black text-slate-900 tracking-tight flex items-center gap-4">
-            CV <span className="text-blue-600">Architect</span>
-            <div className="bg-blue-100 p-2 rounded-xl">
-              <Sparkles className="h-6 w-6 text-blue-600" />
+            CV <span className="text-[#594fb6]">Architect</span>
+            <div className="bg-purple-100 p-2 rounded-xl">
+              <Sparkles className="h-6 w-6 text-[#594fb6]" />
             </div>
           </h1>
           <p className="text-slate-500 font-medium">Build a professional Europass-style CV with AI assistance</p>
@@ -247,10 +247,10 @@ export function CvMaker() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start animate-in fade-in slide-in-from-bottom-4 duration-500">
           <div className="lg:col-span-2 space-y-8">
             {/* Personal Info */}
-            <Card className="border-none shadow-xl shadow-blue-500/5 overflow-hidden">
+            <Card className="border-none shadow-xl shadow-purple-500/5 overflow-hidden">
               <CardHeader className="bg-slate-50/80 border-b py-6">
                 <div className="flex items-center gap-3">
-                  <div className="p-2 bg-blue-100 rounded-xl text-blue-600">
+                  <div className="p-2 bg-purple-100 rounded-xl text-[#594fb6]">
                     <User className="h-5 w-5" />
                   </div>
                   <div>
@@ -310,7 +310,7 @@ export function CvMaker() {
                       size="sm" 
                       onClick={() => handleAiRefinement('summary')}
                       disabled={aiLoading || !cvData.personalInfo.summary}
-                      className="h-7 gap-1.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 font-black text-[10px] uppercase tracking-widest rounded-lg"
+                      className="h-7 gap-1.5 text-[#594fb6] hover:text-[#4a41a0] hover:bg-purple-50 font-black text-[10px] uppercase tracking-widest rounded-lg"
                     >
                       <Sparkles className="h-3 w-3" />
                       AI Refine
@@ -328,7 +328,7 @@ export function CvMaker() {
             </Card>
 
             {/* Experience */}
-            <Card className="border-none shadow-xl shadow-blue-500/5">
+            <Card className="border-none shadow-xl shadow-purple-500/5">
               <CardHeader className="bg-slate-50/80 border-b py-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -423,7 +423,7 @@ export function CvMaker() {
             </Card>
 
             {/* Education */}
-            <Card className="border-none shadow-xl shadow-blue-500/5">
+            <Card className="border-none shadow-xl shadow-purple-500/5">
               <CardHeader className="bg-slate-50/80 border-b py-6">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
@@ -516,7 +516,7 @@ export function CvMaker() {
 
                 <div className="space-y-3">
                    <Button 
-                    className="w-full h-14 bg-blue-600 hover:bg-blue-700 text-white font-black uppercase text-xs tracking-widest rounded-2xl shadow-lg ring-4 ring-blue-600/10 active:scale-95 transition-all gap-3"
+                    className="w-full h-14 bg-[#594fb6] hover:bg-[#4a41a0] text-white font-black uppercase text-xs tracking-widest rounded-2xl shadow-lg ring-4 ring-[#594fb6]/10 active:scale-95 transition-all gap-3"
                     onClick={handleSave}
                     disabled={saving}
                   >
@@ -534,7 +534,7 @@ export function CvMaker() {
               </CardContent>
             </Card>
 
-            <Card className="border-none shadow-xl shadow-blue-500/5 rounded-[2.5rem] overflow-hidden">
+            <Card className="border-none shadow-xl shadow-purple-500/5 rounded-[2.5rem] overflow-hidden">
                <CardHeader className="bg-slate-50/80 border-b py-6 text-center">
                  <CardTitle className="text-lg font-black text-slate-800">Skill Engine</CardTitle>
                  <CardDescription className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">What are your superpowers?</CardDescription>
@@ -557,7 +557,7 @@ export function CvMaker() {
                     <Button 
                       size="icon" 
                       variant="outline" 
-                      className="h-11 w-11 rounded-xl hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200"
+                      className="h-11 w-11 rounded-xl hover:bg-purple-50 hover:text-[#594fb6] hover:border-purple-200"
                     >
                       <Plus className="h-5 w-5" />
                     </Button>
@@ -616,37 +616,37 @@ export function CvMaker() {
            {/* Europass Header */}
            <div className="grid grid-cols-1 md:grid-cols-3 min-h-[220px]">
               <div className="bg-slate-900 p-12 text-white flex flex-col justify-center items-center text-center space-y-4">
-                 <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-400 to-indigo-600 flex items-center justify-center shadow-2xl">
+                 <div className="w-24 h-24 rounded-full bg-gradient-to-br from-[#594fb6] to-[#7C3AED] flex items-center justify-center shadow-2xl">
                     <User className="h-12 w-12 text-white" />
                  </div>
                  <div className="space-y-1">
                     <h2 className="text-xl font-black tracking-tight">{cvData.personalInfo.fullName || "Untitled Profile"}</h2>
-                    <Badge className="bg-blue-500/20 text-blue-300 border-none font-black text-[9px] uppercase tracking-widest">Candidate</Badge>
+                    <Badge className="bg-[#594fb6]/20 text-purple-300 border-none font-black text-[9px] uppercase tracking-widest">Candidate</Badge>
                  </div>
               </div>
               
               <div className="md:col-span-2 p-12 bg-white flex flex-col justify-center">
                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-6 gap-x-12">
                     <div className="flex items-center gap-4 group">
-                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-blue-600 transition-colors">
+                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-[#594fb6] transition-colors">
                           <Mail className="h-4 w-4" />
                        </div>
                        <span className="text-sm font-bold text-slate-600">{cvData.personalInfo.email || "No email added"}</span>
                     </div>
                     <div className="flex items-center gap-4 group">
-                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-blue-600 transition-colors">
+                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-[#594fb6] transition-colors">
                           <Phone className="h-4 w-4" />
                        </div>
                        <span className="text-sm font-bold text-slate-600">{cvData.personalInfo.phone || "No phone added"}</span>
                     </div>
                     <div className="flex items-center gap-4 group">
-                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-blue-600 transition-colors">
+                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-[#594fb6] transition-colors">
                           <MapPin className="h-4 w-4" />
                        </div>
                        <span className="text-sm font-bold text-slate-600">{cvData.personalInfo.address || "No address added"}</span>
                     </div>
                     <div className="flex items-center gap-4 group">
-                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-blue-600 transition-colors">
+                       <div className="p-2.5 rounded-xl bg-slate-50 text-slate-400 group-hover:text-[#594fb6] transition-colors">
                           <Globe className="h-4 w-4" />
                        </div>
                        <span className="text-sm font-bold text-slate-600">{cvData.personalInfo.website || "No website added"}</span>
@@ -658,7 +658,7 @@ export function CvMaker() {
            <div className="p-12 space-y-12">
               {/* Summary Section */}
               <div className="space-y-4">
-                 <h3 className="text-xs font-black text-blue-600 uppercase tracking-[0.3em] flex items-center gap-2">
+                 <h3 className="text-xs font-black text-[#594fb6] uppercase tracking-[0.3em] flex items-center gap-2">
                     <Layout className="h-3.5 w-3.5" />
                     About Me
                  </h3>
@@ -728,14 +728,14 @@ export function CvMaker() {
                        </div>
                     </div>
 
-                    <div className="p-8 bg-blue-600 rounded-[2rem] text-white shadow-xl shadow-blue-500/20">
+                    <div className="p-8 bg-[#594fb6] rounded-[2rem] text-white shadow-xl shadow-purple-500/20">
                        <div className="flex items-center gap-3 mb-4">
                           <div className="p-2 bg-white/20 rounded-xl">
                              <Sparkles className="h-5 w-5" />
                           </div>
                           <h4 className="font-black text-lg">AI Ready</h4>
                        </div>
-                       <p className="text-blue-100 text-sm font-medium leading-relaxed opacity-90">
+                       <p className="text-purple-100 text-sm font-medium leading-relaxed opacity-90">
                           This CV is optimized for Applicant Tracking Systems (ATS) and AI screening tools.
                        </p>
                     </div>

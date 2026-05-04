@@ -75,7 +75,7 @@ export function CareerAnalytics() {
     fetchData();
   }, []);
 
-  const COLORS = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
+  const COLORS = ['#594fb6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6'];
 
   return (
     <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
@@ -98,7 +98,7 @@ export function CareerAnalytics() {
 
       {loading && !data ? (
         <div className="flex flex-col items-center justify-center min-h-[300px] space-y-4">
-          <RefreshCw className="h-8 w-8 animate-spin text-blue-600" />
+          <RefreshCw className="h-8 w-8 animate-spin text-[#594fb6]" />
           <p className="text-slate-500 font-bold uppercase tracking-widest text-xs animate-pulse">Synchronizing Intelligence...</p>
         </div>
       ) : data ? (
@@ -106,7 +106,7 @@ export function CareerAnalytics() {
           {/* Overview Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card className="border-0 shadow-sm bg-white rounded-[2rem] overflow-hidden group hover:shadow-xl hover:-translate-y-1 transition-all duration-500 relative">
-              <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
+              <div className="absolute inset-0 bg-gradient-to-br from-[#594fb6]/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
               <CardContent className="p-8">
                 <div className="flex justify-between items-start">
                   <div className="space-y-2 relative z-10">
@@ -117,7 +117,7 @@ export function CareerAnalytics() {
                       Live Data
                     </div>
                   </div>
-                  <div className="bg-gradient-to-br from-blue-50 to-blue-100/50 p-4 rounded-2xl text-blue-600 group-hover:scale-110 group-hover:rotate-3 transition-transform duration-500 shadow-sm border border-blue-100/50 relative z-10">
+                  <div className="bg-gradient-to-br from-purple-50 to-purple-100/50 p-4 rounded-2xl text-[#594fb6] group-hover:scale-110 group-hover:rotate-3 transition-transform duration-500 shadow-sm border border-purple-100/50 relative z-10">
                     <FileText className="h-6 w-6" />
                   </div>
                 </div>
@@ -188,7 +188,7 @@ export function CareerAnalytics() {
               <CardHeader className="bg-slate-50/30 border-b border-slate-100/50 py-6 px-8">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
-                    <div className="p-2.5 bg-blue-100 text-blue-600 rounded-xl group-hover:bg-blue-600 group-hover:text-white transition-colors shadow-sm ring-4 ring-blue-50">
+                    <div className="p-2.5 bg-purple-100 text-[#594fb6] rounded-xl group-hover:bg-[#594fb6] group-hover:text-white transition-colors shadow-sm ring-4 ring-purple-50">
                       <Activity className="h-5 w-5" />
                     </div>
                     <div>
@@ -202,15 +202,15 @@ export function CareerAnalytics() {
                  <div className="h-[340px] w-full relative">
                   {loading && (
                     <div className="absolute inset-0 z-10 bg-white/50 backdrop-blur-sm flex items-center justify-center rounded-xl">
-                      <RefreshCw className="h-6 w-6 animate-spin text-blue-500" />
+                      <RefreshCw className="h-6 w-6 animate-spin text-[#594fb6]" />
                     </div>
                   )}
                   <ResponsiveContainer width="100%" height="100%">
                     <AreaChart data={data.cv_activity_trends} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                       <defs>
                         <linearGradient id="colorCvs" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.25} />
-                          <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
+                          <stop offset="5%" stopColor="#594fb6" stopOpacity={0.25} />
+                          <stop offset="95%" stopColor="#594fb6" stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -225,11 +225,11 @@ export function CareerAnalytics() {
                         type="monotone"
                         dataKey="cvs"
                         name="New Profiles"
-                        stroke="#3B82F6"
+                        stroke="#594fb6"
                         strokeWidth={4}
                         fillOpacity={1}
                         fill="url(#colorCvs)"
-                        activeDot={{ r: 8, strokeWidth: 0, fill: '#3B82F6', filter: 'drop-shadow(0px 4px 6px rgba(59, 130, 246, 0.4))' }}
+                        activeDot={{ r: 8, strokeWidth: 0, fill: '#594fb6', filter: 'drop-shadow(0px 4px 6px rgba(89, 79, 182, 0.4))' }}
                       />
                     </AreaChart>
                   </ResponsiveContainer>
@@ -316,7 +316,7 @@ export function CareerAnalytics() {
                       <TableRow key={activity.id} className="hover:bg-slate-50/30 transition-all border-b border-slate-50/50 group">
                         <TableCell className="py-6 pl-10 border-r border-slate-50/50 whitespace-nowrap">
                           <div className="flex items-center gap-4">
-                             <div className="w-10 h-10 rounded-full bg-slate-100 group-hover:bg-blue-100 flex items-center justify-center font-black text-slate-600 group-hover:text-blue-600 transition-colors shadow-sm uppercase">
+                             <div className="w-10 h-10 rounded-full bg-slate-100 group-hover:bg-purple-100 flex items-center justify-center font-black text-slate-600 group-hover:text-[#594fb6] transition-colors shadow-sm uppercase">
                                 {activity.user_name?.substring(0,2) || 'SY'}
                              </div>
                              <span className="font-black text-slate-700 group-hover:text-slate-900 transition-colors">{activity.user_name}</span>
@@ -332,7 +332,7 @@ export function CareerAnalytics() {
                         </TableCell>
                         <TableCell className="text-right pr-10 whitespace-nowrap">
                           <Button variant="ghost" size="sm" className="h-12 w-12 rounded-2xl hover:bg-slate-100 hover:shadow-inner transition-all border border-transparent hover:border-slate-200 text-slate-400">
-                            <ArrowRight className="h-5 w-5 group-hover:text-blue-600 group-hover:translate-x-1 transition-all" />
+                            <ArrowRight className="h-5 w-5 group-hover:text-[#594fb6] group-hover:translate-x-1 transition-all" />
                           </Button>
                         </TableCell>
                       </TableRow>
