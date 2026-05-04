@@ -451,7 +451,7 @@ export default function AdminTopicsPage() {
       setLoadingAttempts(true);
       const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
       
-      const response = await fetch('/api/admin/exam-attempts', {
+      const response = await fetch('/api/exam-attempts', {
         headers: token ? { 'Authorization': `Bearer ${token}` } : {}
       });
       
