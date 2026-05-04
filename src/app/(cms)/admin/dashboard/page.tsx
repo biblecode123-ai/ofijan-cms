@@ -81,7 +81,7 @@ const MONTH_NAMES = [
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const CHART_COLORS = [
-  "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
+  "#594fb6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
   "#EC4899", "#14B8A6", "#F97316", "#6366F1", "#84CC16", "#06B6D4",
 ];
 
@@ -507,7 +507,7 @@ export default function AnalyticsPage() {
   const statsCards = useMemo(() => {
     if (!data) return [];
     return [
-      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-blue-500" },
+      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, iconColor: "bg-[#594fb6]" },
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, iconColor: "bg-yellow-500" },
       { title: "Encoders", value: (data.stats.encoderUsers || 0).toLocaleString(), change: undefined, icon: Users, iconColor: "bg-indigo-500" },
       { title: "Teachers", value: (data.stats.teacherUsers || 0).toLocaleString(), change: undefined, icon: GraduationCap, iconColor: "bg-emerald-500" },
@@ -698,7 +698,7 @@ export default function AnalyticsPage() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 {[
-                  { title: "New Question", icon: Plus, color: "bg-blue-600", link: "/admin/questions/create", desc: "Expand question bank" },
+                  { title: "New Question", icon: Plus, color: "bg-[#594fb6]", link: "/admin/questions/create", desc: "Expand question bank" },
                   { title: "Build Exam", icon: FileText, color: "bg-purple-600", link: "/admin/exams/create", desc: "Design assessment" },
                   { title: "User Control", icon: Users, color: "bg-emerald-600", link: "/admin/users", desc: "Permissions & accounts" },
                   { title: "Flash Quiz", icon: Zap, color: "bg-amber-600", link: "/admin/quizzes", desc: "Daily challenges" },
@@ -852,7 +852,7 @@ export default function AnalyticsPage() {
               <CardContent className="p-0">
                 <div className="space-y-6">
                 {[
-                  { label: "Total Exams", value: data.stats.activeExams, color: "bg-blue-500", total: 100 },
+                  { label: "Total Exams", value: data.stats.activeExams, color: "bg-[#594fb6]", total: 100 },
                   { label: "Question Assets", value: data.stats.totalQuestions, color: "bg-purple-500", total: 5000 },
                   { label: "Daily Quizzes", value: data.stats.totalQuizzes, color: "bg-emerald-500", total: 50 },
                 ].map((item, i) => (
@@ -961,8 +961,8 @@ export default function AnalyticsPage() {
                   <h3 className="text-xl font-black text-brand-dark tracking-tight">Inventory Density</h3>
                   <p className="text-sm font-medium text-slate-500">Top assessments by data volume</p>
                 </div>
-                <div className="h-10 w-10 rounded-lg bg-blue-50 flex items-center justify-center">
-                  <Layers className="h-5 w-5 text-blue-600" />
+                <div className="h-10 w-10 rounded-lg bg-purple-50 flex items-center justify-center">
+                  <Layers className="h-5 w-5 text-[#594fb6]" />
                 </div>
               </div>
             </CardHeader>
