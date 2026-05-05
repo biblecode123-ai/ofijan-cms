@@ -32,6 +32,10 @@ interface QuestionData {
   options: { id: number; text: string; isCorrect: boolean }[];
   leftItems: string[];
   rightItems: string[];
+  matchingWorkflow: "individual" | "single_pair";
+  matchingQuestions: { id: number; text: string; image: string | null; topic: string; explanation: string }[];
+  matchingOptions: { id: number; text: string }[];
+  matchingCorrectMap: Record<number, number>; // questionId -> optionId
   points: number;
   topicName: string;
   difficulty: "easy" | "medium" | "hard";
@@ -83,6 +87,10 @@ export default function EnhancedQuestionEditor({
     ],
     leftItems: ["", "", ""],
     rightItems: ["", "", ""],
+    matchingWorkflow: "individual",
+    matchingQuestions: [{ id: Date.now(), text: "", image: null, topic: "", explanation: "" }],
+    matchingOptions: [{ id: Date.now() + 100, text: "" }],
+    matchingCorrectMap: {},
     points: 1,
     topicName: "",
     difficulty: "medium",
@@ -142,6 +150,22 @@ export default function EnhancedQuestionEditor({
         })) || [],
         leftItems: q.matching_pairs?.map((p: any) => p.left_item || "") || ["", "", ""],
         rightItems: q.matching_pairs?.map((p: any) => p.right_item || "") || ["", "", ""],
+        matchingWorkflow: "single_pair",
+        matchingQuestions: q.matching_pairs?.map((p: any, idx: number) => ({
+          id: Date.now() + idx,
+          text: p.left_item || "",
+          image: null,
+          topic: "",
+          explanation: ""
+        })) || [{ id: Date.now(), text: "", image: null, topic: "", explanation: "" }],
+        matchingOptions: q.matching_pairs?.map((p: any, idx: number) => ({
+          id: Date.now() + idx + 100,
+          text: p.right_item || ""
+        })) || [{ id: Date.now() + 100, text: "" }],
+        matchingCorrectMap: q.matching_pairs?.reduce((acc: any, p: any, idx: number) => {
+          acc[Date.now() + idx] = Date.now() + idx + 100;
+          return acc;
+        }, {}) || {},
       });
 
       if (q.passage_id) {
@@ -196,25 +220,26 @@ export default function EnhancedQuestionEditor({
     }
   };
 
-  const constructPayload = (status: EditorStatus) => {
+  const constructPayload = (status: EditorStatus, overrideData?: any) => {
+    const data = overrideData || questionData;
     return {
-      question_text: questionData.text,
-      question_type: questionData.type,
+      question_text: data.text,
+      question_type: data.type,
       exam_id: examId ?? undefined,
-      points: questionData.points,
+      points: data.points,
       status: status,
-      difficulty: questionData.difficulty,
-      explanation: questionData.explanation,
-      topic_name: questionData.topicName,
-      question_image: (questionData.showImage && questionData.imagePreview) ? questionData.imagePreview : undefined,
-      options: ((questionData.type === "essay" || questionData.type === "matching") ? [] : questionData.options.map((o, idx) => ({
+      difficulty: data.difficulty,
+      explanation: data.explanation,
+      topic_name: data.topicName,
+      question_image: (data.showImage && data.imagePreview) ? data.imagePreview : undefined,
+      options: ((data.type === "essay" || data.type === "matching") ? [] : data.options.map((o: any, idx: number) => ({
         option_text: o.text,
         is_correct: o.isCorrect,
         order: idx
       }))) as any,
-      matching_pairs: questionData.type === "matching" ? questionData.leftItems.map((left, i) => ({
+      matching_pairs: data.type === "matching" && data.matchingWorkflow === "single_pair" ? data.leftItems.map((left: any, i: number) => ({
         left_item: left,
-        right_item: questionData.rightItems[i] || ""
+        right_item: data.rightItems[i] || ""
       })) : undefined
     };
   };
@@ -240,21 +265,49 @@ export default function EnhancedQuestionEditor({
     
     try {
       setSaving(true);
-      const payload = constructPayload(isFinal ? "published" : "draft");
-      
       const isAdmin = user?.role === "admin" || user?.role === "encoder";
-      
-      if (dbQuestionId) {
-        await questionApi.update(dbQuestionId, payload);
-      } else if (isAdmin) {
-        const res = await questionApi.create(payload);
-        if (res.id) setDbQuestionId(res.id);
+
+      // Special handling for individual matching questions (Bulk Create)
+      if (questionData.type === "matching" && questionData.matchingWorkflow === "individual") {
+        const questionsToCreate = questionData.matchingQuestions.map(q => {
+          const correctOptionId = questionData.matchingCorrectMap[q.id];
+          return {
+            question_text: q.text,
+            question_type: "multiple_choice" as QuestionType,
+            exam_id: examId ?? undefined,
+            points: questionData.points,
+            status: isFinal ? "published" : "draft",
+            difficulty: questionData.difficulty,
+            explanation: q.explanation || questionData.explanation,
+            topic_name: q.topic || questionData.topicName,
+            question_image: q.image,
+            options: questionData.matchingOptions.map((opt, idx) => ({
+              option_text: opt.text,
+              is_correct: opt.id === correctOptionId,
+              order: idx
+            }))
+          };
+        });
+
+        for (const qPayload of questionsToCreate) {
+          if (isAdmin) await questionApi.create(qPayload as any);
+          else await teacherApi.addQuestionsToExam(examId!, { questions: [qPayload] } as any);
+        }
+        
+        toast.success(`Created ${questionsToCreate.length} questions!`);
       } else {
-        await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
+        const payload = constructPayload(isFinal ? "published" : "draft");
+        if (dbQuestionId) {
+          await questionApi.update(dbQuestionId, payload);
+        } else if (isAdmin) {
+          const res = await questionApi.create(payload);
+          if (res.id) setDbQuestionId(res.id);
+        } else {
+          await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
+        }
+        toast.success(isFinal ? "Question published!" : "Draft saved.");
       }
 
-      toast.success(isFinal ? "Question published!" : "Draft saved.");
-      
       if (addAnother) {
         resetForm();
       } else if (isFinal && !inModal) {
@@ -408,122 +461,226 @@ export default function EnhancedQuestionEditor({
   );
 
   const Step3 = () => {
+    const [subStep, setSubStep] = useState(1);
+    
     // Watch options length to focus the newest one
     useEffect(() => {
       if (currentStep === 3 && questionData.type === "multiple_choice") {
         const lastIdx = questionData.options.length - 1;
         const lastInput = document.getElementById(`opt-${lastIdx}`);
-        if (lastInput && document.activeElement?.tagName !== "INPUT") {
-           // Only focus if we aren't already in an input (prevents jumping during typing)
-           // But actually if we just added it via Enter, we DO want to focus.
-        }
-        // Simplified: focus if the last one is empty and we have more than 2
         if (questionData.options[lastIdx]?.text === "" && questionData.options.length > 2) {
           lastInput?.focus();
         }
       }
     }, [questionData.options.length]);
 
+    if (questionData.type === "matching") {
+      return (
+        <div className="space-y-6 animate-in fade-in slide-in-from-top-4 duration-300">
+          <div className="flex bg-slate-100/50 p-1 rounded-2xl w-full sm:w-fit mb-6 border border-slate-200">
+            <button 
+              onClick={() => updateField("matchingWorkflow", "individual")}
+              className={cn("px-4 py-2 rounded-xl text-xs font-bold transition-all", questionData.matchingWorkflow === "individual" ? "bg-white shadow-sm text-indigo-600" : "text-slate-500 hover:text-slate-700")}
+            >
+              Individual Questions (Bulk)
+            </button>
+            <button 
+              onClick={() => updateField("matchingWorkflow", "single_pair")}
+              className={cn("px-4 py-2 rounded-xl text-xs font-bold transition-all", questionData.matchingWorkflow === "single_pair" ? "bg-white shadow-sm text-indigo-600" : "text-slate-500 hover:text-slate-700")}
+            >
+              Matching Pairs (Single)
+            </button>
+          </div>
+
+          {questionData.matchingWorkflow === "single_pair" ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="space-y-3 bg-slate-100/30 p-6 rounded-3xl border border-slate-200">
+                <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Column A (Questions)</Label>
+                {questionData.leftItems.map((it, i) => (
+                  <Input key={i} value={it} onChange={(e) => {
+                    const arr = [...questionData.leftItems]; arr[i] = e.target.value; updateField("leftItems", arr);
+                  }} placeholder="Enter question text..." className="rounded-xl h-12 bg-white border-slate-200 shadow-sm" />
+                ))}
+                <Button variant="ghost" onClick={() => updateField("leftItems", [...questionData.leftItems, ""])} className="w-full border-dashed border-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:border-indigo-200">+ Add Question</Button>
+              </div>
+              <div className="space-y-3 bg-slate-100/30 p-6 rounded-3xl border border-slate-200">
+                <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Column B (Answers)</Label>
+                {questionData.rightItems.map((it, i) => (
+                  <Input key={i} value={it} onChange={(e) => {
+                    const arr = [...questionData.rightItems]; arr[i] = e.target.value; updateField("rightItems", arr);
+                  }} placeholder="Enter answer text..." className="rounded-xl h-12 bg-white border-slate-200 shadow-sm" />
+                ))}
+                <Button variant="ghost" onClick={() => updateField("rightItems", [...questionData.rightItems, ""])} className="w-full border-dashed border-2 rounded-xl text-slate-400 hover:text-indigo-600 hover:border-indigo-200">+ Add Answer</Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              <div className="flex items-center gap-4 border-b border-slate-100 pb-4 overflow-x-auto scrollbar-hide">
+                {[1, 2, 3].map(s => (
+                  <button key={s} onClick={() => setSubStep(s)} className={cn("text-sm font-bold flex items-center gap-2 whitespace-nowrap px-2 py-1 rounded-lg transition-colors", subStep === s ? "text-indigo-600 bg-indigo-50" : "text-slate-400 hover:text-slate-600 hover:bg-slate-50")}>
+                    <span className={cn("h-6 w-6 rounded-full flex items-center justify-center text-[10px]", subStep === s ? "bg-indigo-600 text-white" : "bg-slate-200")}>{s}</span>
+                    {s === 1 && "Questions"}
+                    {s === 2 && "Options"}
+                    {s === 3 && "Mappings"}
+                  </button>
+                ))}
+              </div>
+
+              {subStep === 1 && (
+                <div className="space-y-4 animate-in fade-in slide-in-from-right-4">
+                  {questionData.matchingQuestions.map((q, idx) => (
+                    <Card key={q.id} className="p-6 rounded-3xl border border-slate-200 shadow-sm relative group bg-white">
+                      <Button variant="ghost" size="icon" onClick={() => updateField("matchingQuestions", questionData.matchingQuestions.filter(mq => mq.id !== q.id))} className="absolute top-4 right-4 text-slate-300 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"><X className="h-4 w-4"/></Button>
+                      <Label className="text-[10px] font-bold text-indigo-500 mb-2 block uppercase tracking-wider">Question {idx + 1}</Label>
+                      <Textarea 
+                        value={q.text}
+                        onChange={(e) => {
+                          const arr = [...questionData.matchingQuestions]; arr[idx].text = e.target.value; updateField("matchingQuestions", arr);
+                        }}
+                        placeholder="Question text..."
+                        className="mb-4 border-none bg-slate-50/50 rounded-2xl p-4 text-lg font-medium resize-none min-h-[80px] focus-visible:ring-1 focus-visible:ring-indigo-500"
+                      />
+                      <div className="grid grid-cols-2 gap-4">
+                        <Input value={q.topic} onChange={(e) => {
+                          const arr = [...questionData.matchingQuestions]; arr[idx].topic = e.target.value; updateField("matchingQuestions", arr);
+                        }} placeholder="Topic (optional)" className="rounded-xl h-10 text-xs bg-white" />
+                        <Input value={q.explanation} onChange={(e) => {
+                          const arr = [...questionData.matchingQuestions]; arr[idx].explanation = e.target.value; updateField("matchingQuestions", arr);
+                        }} placeholder="Explanation (optional)" className="rounded-xl h-10 text-xs bg-white" />
+                      </div>
+                    </Card>
+                  ))}
+                  <Button variant="outline" onClick={() => updateField("matchingQuestions", [...questionData.matchingQuestions, { id: Date.now(), text: "", image: null, topic: "", explanation: "" }])} className="w-full h-16 border-dashed border-2 rounded-3xl text-slate-400 font-bold hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition-all">+ Add Item to Column A</Button>
+                </div>
+              )}
+
+              {subStep === 2 && (
+                <div className="space-y-4 animate-in fade-in slide-in-from-right-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {questionData.matchingOptions.map((opt, idx) => (
+                      <div key={opt.id} className="flex items-center gap-2 group/opt">
+                        <span className="text-xs font-bold text-slate-400 w-6">{String.fromCharCode(65 + idx)}.</span>
+                        <Input value={opt.text} onChange={(e) => {
+                          const arr = [...questionData.matchingOptions]; arr[idx].text = e.target.value; updateField("matchingOptions", arr);
+                        }} placeholder={`Option Text`} className="rounded-xl h-12 bg-white" />
+                        <Button variant="ghost" size="icon" onClick={() => updateField("matchingOptions", questionData.matchingOptions.filter(mo => mo.id !== opt.id))} className="text-slate-300 hover:text-red-500 opacity-0 group-hover/opt:opacity-100 transition-opacity"><Trash2 className="h-4 w-4"/></Button>
+                      </div>
+                    ))}
+                  </div>
+                  <Button variant="outline" onClick={() => updateField("matchingOptions", [...questionData.matchingOptions, { id: Date.now(), text: "" }])} className="w-full h-12 border-dashed border-2 rounded-2xl text-slate-400 font-bold hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition-all">+ Add Option to Column B</Button>
+                </div>
+              )}
+
+              {subStep === 3 && (
+                <div className="space-y-4 animate-in fade-in slide-in-from-right-4">
+                  {questionData.matchingQuestions.map((q, qIdx) => (
+                    <div key={q.id} className="p-5 bg-white rounded-3xl border border-slate-100 shadow-sm flex items-center justify-between">
+                      <div className="flex-1 mr-6">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block tracking-wider mb-1">Question {qIdx + 1}</span>
+                        <p className="font-bold text-slate-800 line-clamp-1">{q.text || "(No text)"}</p>
+                      </div>
+                      <select 
+                        value={questionData.matchingCorrectMap[q.id] || ""}
+                        onChange={(e) => updateField("matchingCorrectMap", { ...questionData.matchingCorrectMap, [q.id]: Number(e.target.value) })}
+                        className="rounded-xl border-slate-200 text-sm h-11 px-4 focus:ring-2 focus:ring-indigo-500 bg-slate-50 font-medium"
+                      >
+                        <option value="">Select answer...</option>
+                        {questionData.matchingOptions.map((opt, oIdx) => (
+                          <option key={opt.id} value={opt.id}>({String.fromCharCode(65 + oIdx)}) {opt.text}</option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
         {questionData.type === "multiple_choice" || questionData.type === "true_false" ? (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <Label className="text-base font-bold">Answer Options</Label>
-            <p className="text-xs text-slate-400">Click a row to mark as correct</p>
-          </div>
-          {questionData.options.map((opt, idx) => (
-            <div 
-              key={opt.id} 
-              onClick={() => {
-                const newOptions = questionData.options.map(o => ({ ...o, isCorrect: o.id === opt.id }));
-                updateField("options", newOptions);
-              }}
-              className={cn(
-                "group relative flex items-center gap-4 p-4 rounded-2xl border-2 cursor-pointer transition-all",
-                opt.isCorrect ? "border-emerald-500 bg-emerald-50/30 shadow-md" : "border-slate-100 hover:border-slate-200"
-              )}
-            >
-              <div className={cn(
-                "h-6 w-6 rounded-full border-2 flex items-center justify-center flex-shrink-0",
-                opt.isCorrect ? "bg-emerald-500 border-emerald-500" : "border-slate-300"
-              )}>
-                {opt.isCorrect && <Check className="h-3.5 w-3.5 text-white" />}
-              </div>
-              <div className="flex-1 flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                <span className="text-sm font-bold text-slate-400">{String.fromCharCode(65 + idx)}.</span>
-                <Input 
-                  value={opt.text}
-                  onChange={(e) => {
-                    const newOptions = [...questionData.options];
-                    newOptions[idx].text = e.target.value;
-                    updateField("options", newOptions);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      if (idx < questionData.options.length - 1) {
-                        document.getElementById(`opt-${idx+1}`)?.focus();
-                      } else if (questionData.type === "multiple_choice") {
-                        // Rapid add next option
-                        const nextId = Date.now();
-                        updateField("options", [...questionData.options, { id: nextId, text: "", isCorrect: false }]);
-                        // Focus is handled by the useEffect watching options.length
-                      }
-                    }
-                  }}
-                  id={`opt-${idx}`}
-                  placeholder="Type option text..."
-                  className="border-none bg-transparent h-8 focus-visible:ring-0 px-0 text-base font-medium shadow-none w-full"
-                />
-              </div>
-              <Button 
-                variant="ghost" 
-                size="icon" 
-                onClick={(e) => {
-                  e.stopPropagation();
-                  updateField("options", questionData.options.filter(o => o.id !== opt.id));
-                }}
-                className="h-8 w-8 opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between px-2">
+              <Label className="text-sm font-bold text-slate-600">Answer Options</Label>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Mark Correct</p>
             </div>
-          ))}
-          <Button 
-            variant="ghost" 
-            onClick={() => updateField("options", [...questionData.options, { id: Date.now(), text: "", isCorrect: false }])}
-            className="w-full h-12 rounded-2xl border-dashed border-2 text-slate-400 hover:text-indigo-600 hover:border-indigo-200"
-          >
-            <Plus className="h-4 w-4 mr-2" /> Add Option
-          </Button>
-        </div>
-      ) : questionData.type === "matching" ? (
-        <div className="grid grid-cols-2 gap-6">
-          <div className="space-y-3">
-            <Label className="font-bold text-slate-500 text-xs">LEFT ITEMS</Label>
-            {questionData.leftItems.map((it, i) => (
-              <Input key={i} value={it} onChange={(e) => {
-                const arr = [...questionData.leftItems]; arr[i] = e.target.value; updateField("leftItems", arr);
-              }} className="rounded-xl h-10" />
+            {questionData.options.map((opt, idx) => (
+              <div 
+                key={opt.id} 
+                onClick={() => {
+                  const newOptions = questionData.options.map(o => ({ ...o, isCorrect: o.id === opt.id }));
+                  updateField("options", newOptions);
+                }}
+                className={cn(
+                  "group relative flex items-center gap-4 p-4 rounded-3xl border-2 cursor-pointer transition-all duration-300",
+                  opt.isCorrect ? "border-emerald-500 bg-emerald-50/30 shadow-[0_4px_20px_-4px_rgba(16,185,129,0.1)] transform scale-[1.01]" : "border-slate-100 hover:border-slate-200 hover:bg-slate-50/50"
+                )}
+              >
+                <div className={cn(
+                  "h-7 w-7 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all",
+                  opt.isCorrect ? "bg-emerald-500 border-emerald-500 scale-110" : "border-slate-300 bg-white"
+                )}>
+                  {opt.isCorrect && <Check className="h-4 w-4 text-white" />}
+                </div>
+                <div className="flex-1 flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                  <span className={cn("text-sm font-black transition-colors", opt.isCorrect ? "text-emerald-600" : "text-slate-300")}>
+                    {String.fromCharCode(65 + idx)}.
+                  </span>
+                  <Input 
+                    value={opt.text}
+                    onChange={(e) => {
+                      const newOptions = [...questionData.options];
+                      newOptions[idx].text = e.target.value;
+                      updateField("options", newOptions);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        if (idx < questionData.options.length - 1) {
+                          document.getElementById(`opt-${idx+1}`)?.focus();
+                        } else if (questionData.type === "multiple_choice") {
+                          const nextId = Date.now();
+                          updateField("options", [...questionData.options, { id: nextId, text: "", isCorrect: false }]);
+                        }
+                      }
+                    }}
+                    id={`opt-${idx}`}
+                    placeholder={`Type option ${String.fromCharCode(65 + idx)}...`}
+                    className="border-none bg-transparent h-8 focus-visible:ring-0 px-0 text-base font-semibold shadow-none w-full placeholder:text-slate-300"
+                  />
+                </div>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    updateField("options", questionData.options.filter(o => o.id !== opt.id));
+                  }}
+                  className="h-8 w-8 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-all"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
             ))}
+            <Button 
+              variant="ghost" 
+              onClick={() => updateField("options", [...questionData.options, { id: Date.now(), text: "", isCorrect: false }])}
+              className="w-full h-14 rounded-3xl border-dashed border-2 text-slate-400 hover:text-indigo-600 hover:border-indigo-200 transition-all font-bold"
+            >
+              <Plus className="h-4 w-4 mr-2" /> Add Answer Option
+            </Button>
           </div>
-          <div className="space-y-3">
-            <Label className="font-bold text-slate-500 text-xs">RIGHT ITEMS</Label>
-            {questionData.rightItems.map((it, i) => (
-              <Input key={i} value={it} onChange={(e) => {
-                const arr = [...questionData.rightItems]; arr[i] = e.target.value; updateField("rightItems", arr);
-              }} className="rounded-xl h-10" />
-            ))}
+        ) : (
+          <div className="p-16 text-center border-2 border-dashed border-slate-200 rounded-[2rem] text-slate-400 bg-slate-50/50">
+            <Edit3 className="h-12 w-12 mx-auto mb-4 opacity-20 text-indigo-600" />
+            <p className="font-bold text-slate-500">No additional options required.</p>
+            <p className="text-xs mt-1">This question type uses the primary content area.</p>
           </div>
-        </div>
-      ) : (
-        <div className="p-12 text-center border-2 border-dashed rounded-3xl text-slate-400">
-          <Edit3 className="h-12 w-12 mx-auto mb-4 opacity-20" />
-          <p>This question type uses the main question area for input.</p>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
     );
   };
 
