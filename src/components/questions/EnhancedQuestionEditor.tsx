@@ -58,6 +58,9 @@ export default function EnhancedQuestionEditor({
     { id: 4, text: "", isCorrect: false },
   ]);
   
+  const [leftItems, setLeftItems] = useState<string[]>(["", "", ""]);
+  const [rightItems, setRightItems] = useState<string[]>(["", "", ""]);
+  
   // Advanced Fields
   const [questionType, setQuestionType] = useState<QuestionType>("multiple_choice");
   const [points, setPoints] = useState(1);
@@ -136,6 +139,11 @@ export default function EnhancedQuestionEditor({
           isCorrect: opt.is_correct || false
         })));
       }
+
+      if (q.matching_pairs && q.matching_pairs.length > 0) {
+        setLeftItems(q.matching_pairs.map((p: any) => p.left_item || ""));
+        setRightItems(q.matching_pairs.map((p: any) => p.right_item || ""));
+      }
     } catch (error) {
       toast.error("Failed to load question.");
     } finally {
@@ -172,6 +180,16 @@ export default function EnhancedQuestionEditor({
         return false;
       }
     }
+    if (questionType === "matching") {
+      const validPairsCount = Math.min(
+        leftItems.filter(item => item.trim() !== "").length,
+        rightItems.filter(item => item.trim() !== "").length
+      );
+      if (validPairsCount < 2) {
+        toast.error("Please provide at least 2 matching pairs.");
+        return false;
+      }
+    }
     return true;
   };
 
@@ -187,6 +205,19 @@ export default function EnhancedQuestionEditor({
         passageId = p.id;
       }
 
+      let matching_pairs: any[] = [];
+      if (questionType === "matching") {
+        const maxLength = Math.max(leftItems.length, rightItems.length);
+        for (let i = 0; i < maxLength; i++) {
+          if (leftItems[i] || rightItems[i]) {
+            matching_pairs.push({
+              left_item: leftItems[i] || "",
+              right_item: rightItems[i] || ""
+            });
+          }
+        }
+      }
+
       const payload = {
         question_text: questionText,
         question_type: questionType,
@@ -200,7 +231,8 @@ export default function EnhancedQuestionEditor({
           option_text: o.text,
           is_correct: o.isCorrect,
           order: idx
-        }))) as any
+        }))) as any,
+        matching_pairs: questionType === "matching" ? matching_pairs : undefined
       };
 
       const isAdmin = user?.role === "admin" || user?.role === "encoder";
@@ -242,6 +274,8 @@ export default function EnhancedQuestionEditor({
       { id: Date.now()+2, text: "", isCorrect: false },
       { id: Date.now()+3, text: "", isCorrect: false },
     ]);
+    setLeftItems(["", "", ""]);
+    setRightItems(["", "", ""]);
     setExplanation("");
     setImagePreview(null);
     setPassageContent("");
@@ -367,6 +401,94 @@ export default function EnhancedQuestionEditor({
                 <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/*" className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
               </div>
             )}
+          </div>
+        )}
+
+        {/* Matching Items Section */}
+        {questionType === "matching" && (
+          <div className="space-y-4 pt-2 animate-in fade-in slide-in-from-top-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+              {/* Left Items Column */}
+              <div className="space-y-3 bg-slate-100/50 p-4 rounded-2xl border border-slate-200/60 shadow-sm">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <h3 className="text-xs font-bold text-slate-500 tracking-wider">LEFT ITEMS</h3>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => setLeftItems([...leftItems, ""])}
+                    className="h-7 px-2 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 text-xs rounded-full font-semibold"
+                  >
+                    + Add item
+                  </Button>
+                </div>
+                {leftItems.map((item, idx) => (
+                  <div key={`left-${idx}`} className="flex items-center gap-2 group/item">
+                    <span className="text-xs font-bold text-slate-400 w-4 select-none">{idx + 1}.</span>
+                    <Input
+                      value={item}
+                      onChange={(e) => {
+                        const newItems = [...leftItems];
+                        newItems[idx] = e.target.value;
+                        setLeftItems(newItems);
+                      }}
+                      placeholder={`Left Item ${idx + 1}...`}
+                      className="h-10 bg-white border-slate-200 shadow-sm focus-visible:ring-indigo-500 rounded-xl flex-1 text-sm transition-all"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setLeftItems(leftItems.filter((_, i) => i !== idx))}
+                      className="h-8 w-8 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-full opacity-0 group-hover/item:opacity-100 transition-opacity flex-shrink-0"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+
+              {/* Right Items Column */}
+              <div className="space-y-3 bg-slate-100/50 p-4 rounded-2xl border border-slate-200/60 shadow-sm">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <h3 className="text-xs font-bold text-slate-500 tracking-wider">RIGHT ITEMS</h3>
+                  <Button 
+                    type="button" 
+                    variant="ghost" 
+                    size="sm" 
+                    onClick={() => setRightItems([...rightItems, ""])}
+                    className="h-7 px-2 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 text-xs rounded-full font-semibold"
+                  >
+                    + Add item
+                  </Button>
+                </div>
+                {rightItems.map((item, idx) => (
+                  <div key={`right-${idx}`} className="flex items-center gap-2 group/item">
+                    <span className="text-xs font-bold text-slate-400 w-4 select-none">{String.fromCharCode(65 + idx)}.</span>
+                    <Input
+                      value={item}
+                      onChange={(e) => {
+                        const newItems = [...rightItems];
+                        newItems[idx] = e.target.value;
+                        setRightItems(newItems);
+                      }}
+                      placeholder={`Right Item ${String.fromCharCode(65 + idx)}...`}
+                      className="h-10 bg-white border-slate-200 shadow-sm focus-visible:ring-indigo-500 rounded-xl flex-1 text-sm transition-all"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => setRightItems(rightItems.filter((_, i) => i !== idx))}
+                      className="h-8 w-8 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-full opacity-0 group-hover/item:opacity-100 transition-opacity flex-shrink-0"
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-500 text-center font-medium">Items on the same row will be paired together as correct matches. Extra items will be used as distractors.</p>
           </div>
         )}
 
