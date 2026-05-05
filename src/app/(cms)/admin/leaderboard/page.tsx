@@ -32,7 +32,6 @@ export default function AdminLeaderboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [activePeriod, setActivePeriod] = useState<LeaderboardPeriod>("daily");
   const [refreshing, setRefreshing] = useState(false);
-  const [stats, setStats] = useState<any>(null);
   const [premiumUserIds, setPremiumUserIds] = useState<Set<number>>(new Set());
   const [pagination, setPagination] = useState({ page: 1, limit: 10 });
 
@@ -105,14 +104,6 @@ export default function AdminLeaderboardPage() {
     }
   };
 
-  const fetchStats = async () => {
-    try {
-      const data = await leaderboardApi.getStatistics();
-      setStats(data);
-    } catch {
-      // Non-critical
-    }
-  };
 
   useEffect(() => {
     fetchPremiumUsers();
@@ -126,14 +117,13 @@ export default function AdminLeaderboardPage() {
   }, [activePeriod, premiumUserIds]);
 
   useEffect(() => {
-    fetchStats();
+    // Initial fetch handled by activePeriod effect
   }, []);
 
   const handleRefresh = async () => {
     setRefreshing(true);
     await fetchPremiumUsers();
     await fetchLeaderboard(activePeriod);
-    await fetchStats();
     setRefreshing(false);
   };
 
