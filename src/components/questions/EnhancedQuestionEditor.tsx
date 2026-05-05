@@ -7,7 +7,9 @@ import {
   questionApi,
   passageApi,
   teacherApi,
+  questionGroupApi,
   type Exam,
+  type QuestionGroup,
 } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
@@ -16,11 +18,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Save, X, FileText, Image as ImageIcon, MessageSquare, Settings, Check, 
-  Loader2, Play, ChevronRight, ChevronLeft, Eye, Edit3, Plus, Trash2, HelpCircle
+  Loader2, ChevronRight, ChevronLeft, Eye, Edit3, Plus, Trash2, HelpCircle, GripVertical
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+
+import { InstructionManager } from "@/components/admin/InstructionManager";
 
 // --- Types ---
 type QuestionType = "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
@@ -44,6 +48,8 @@ interface QuestionData {
   imagePreview: string | null;
   showPassage: boolean;
   showImage: boolean;
+  passageId: number | null;
+  groupId: number | null;
 }
 
 interface EnhancedQuestionEditorProps {
@@ -99,6 +105,8 @@ export default function EnhancedQuestionEditor({
     imagePreview: null,
     showPassage: false,
     showImage: false,
+    passageId: null,
+    groupId: null,
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -143,6 +151,8 @@ export default function EnhancedQuestionEditor({
         imagePreview: q.question_image || null,
         showImage: !!q.question_image,
         showPassage: !!q.passage_id,
+        passageId: q.passage_id || null,
+        groupId: q.group_id || null,
         options: q.options?.map((opt: any, idx: number) => ({
           id: opt.id || Date.now() + idx,
           text: opt.option_text || "",
@@ -232,6 +242,8 @@ export default function EnhancedQuestionEditor({
       explanation: data.explanation,
       topic_name: data.topicName,
       question_image: (data.showImage && data.imagePreview) ? data.imagePreview : undefined,
+      passage_id: data.passageId || undefined,
+      group_id: data.groupId || undefined,
       options: ((data.type === "essay" || data.type === "matching") ? [] : data.options.map((o: any, idx: number) => ({
         option_text: o.text,
         is_correct: o.isCorrect,
@@ -281,6 +293,8 @@ export default function EnhancedQuestionEditor({
             explanation: q.explanation || questionData.explanation,
             topic_name: q.topic || questionData.topicName,
             question_image: q.image,
+            passage_id: questionData.passageId || undefined,
+            group_id: questionData.groupId || undefined,
             options: questionData.matchingOptions.map((opt, idx) => ({
               option_text: opt.text,
               is_correct: opt.id === correctOptionId,
@@ -349,53 +363,153 @@ export default function EnhancedQuestionEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [questionData]);
 
-  // --- Render Sections ---
+  // --- Question Groups ---
+  const [groups, setGroups] = useState<QuestionGroup[]>([]);
+  const [showGroupCreator, setShowGroupCreator] = useState(false);
+  const [newGroupTitle, setNewGroupTitle] = useState("");
+
+  const fetchGroups = async () => {
+    if (!examId) return;
+    try {
+      const data = await questionGroupApi.getAll(Number(examId));
+      setGroups(data || []);
+    } catch (e) {
+      console.error("Failed to fetch groups", e);
+    }
+  };
+
+  useEffect(() => {
+    fetchGroups();
+  }, [examId]);
+
+  const handleCreateGroup = async () => {
+    if (!newGroupTitle.trim()) return;
+    try {
+      const res = await questionGroupApi.create({
+        exam_id: Number(examId),
+        title: newGroupTitle,
+        order_index: groups.length
+      });
+      setGroups([...groups, res]);
+      updateField("groupId", res.id);
+      setNewGroupTitle("");
+      setShowGroupCreator(false);
+      toast.success("Group created");
+    } catch (e) {
+      toast.error("Failed to create group");
+    }
+  };
 
   const Step1 = () => (
-    <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-      <div className="space-y-4">
-        <Label className="text-base font-bold">Select Question Context</Label>
-        <div className="grid grid-cols-2 gap-4">
-          <button 
-            onClick={() => updateField("showPassage", false)}
-            className={cn(
-              "p-6 rounded-2xl border-2 text-left transition-all",
-              !questionData.showPassage ? "border-indigo-500 bg-indigo-50/50 shadow-md" : "border-slate-100 hover:border-slate-200"
-            )}
-          >
-            <HelpCircle className={cn("h-8 w-8 mb-3", !questionData.showPassage ? "text-indigo-600" : "text-slate-400")} />
-            <h3 className="font-bold">Standalone</h3>
-            <p className="text-xs text-slate-500">Single independent question</p>
-          </button>
-          <button 
-            onClick={() => updateField("showPassage", true)}
-            className={cn(
-              "p-6 rounded-2xl border-2 text-left transition-all",
-              questionData.showPassage ? "border-indigo-500 bg-indigo-50/50 shadow-md" : "border-slate-100 hover:border-slate-200"
-            )}
-          >
-            <FileText className={cn("h-8 w-8 mb-3", questionData.showPassage ? "text-indigo-600" : "text-slate-400")} />
-            <h3 className="font-bold">Passage-Based</h3>
-            <p className="text-xs text-slate-500">Linked to a reading text</p>
-          </button>
+    <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
+      <div className="grid grid-cols-2 gap-8">
+        <div className="space-y-4">
+          <Label className="text-base font-bold text-slate-800">Question Context</Label>
+          <div className="grid grid-cols-1 gap-3">
+            <button 
+              onClick={() => updateField("showPassage", false)}
+              className={cn(
+                "p-5 rounded-[2rem] border-2 text-left transition-all flex items-center gap-4",
+                !questionData.showPassage ? "border-indigo-500 bg-indigo-50/50 shadow-md" : "border-slate-100 hover:border-slate-200"
+              )}
+            >
+              <div className={cn("h-12 w-12 rounded-2xl flex items-center justify-center", !questionData.showPassage ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-400")}>
+                <HelpCircle className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm">Standalone</h3>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Independent item</p>
+              </div>
+            </button>
+            <button 
+              onClick={() => updateField("showPassage", true)}
+              className={cn(
+                "p-5 rounded-[2rem] border-2 text-left transition-all flex items-center gap-4",
+                questionData.showPassage ? "border-indigo-500 bg-indigo-50/50 shadow-md" : "border-slate-100 hover:border-slate-200"
+              )}
+            >
+              <div className={cn("h-12 w-12 rounded-2xl flex items-center justify-center", questionData.showPassage ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-400")}>
+                <FileText className="h-6 w-6" />
+              </div>
+              <div>
+                <h3 className="font-bold text-sm">Passage-Based</h3>
+                <p className="text-[10px] text-slate-500 uppercase tracking-wider font-bold">Comprehension item</p>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <Label className="text-base font-bold text-slate-800">Question Grouping</Label>
+            <Button variant="ghost" size="sm" onClick={() => setShowGroupCreator(!showGroupCreator)} className="h-8 text-indigo-600 hover:bg-indigo-50 font-bold rounded-xl text-xs">
+              {showGroupCreator ? "Cancel" : "+ New Group"}
+            </Button>
+          </div>
+          
+          {showGroupCreator ? (
+            <div className="p-5 bg-indigo-50/50 rounded-[2rem] border-2 border-dashed border-indigo-200 animate-in zoom-in-95">
+              <Input 
+                value={newGroupTitle} 
+                onChange={e => setNewGroupTitle(e.target.value)}
+                placeholder="e.g. Questions 1-5"
+                className="bg-white rounded-xl mb-3 border-indigo-100"
+              />
+              <Button onClick={handleCreateGroup} className="w-full bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold h-10 shadow-sm">
+                Create & Assign
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 max-h-[160px] overflow-y-auto pr-2 scrollbar-hide">
+              <button 
+                onClick={() => updateField("groupId", null)}
+                className={cn(
+                  "p-4 rounded-2xl border-2 text-left transition-all text-sm font-bold",
+                  questionData.groupId === null ? "border-slate-800 bg-slate-800 text-white" : "border-slate-100 hover:border-slate-200 bg-white"
+                )}
+              >
+                No Group (Default)
+              </button>
+              {groups.map(g => (
+                <button 
+                  key={g.id}
+                  onClick={() => updateField("groupId", g.id)}
+                  className={cn(
+                    "p-4 rounded-2xl border-2 text-left transition-all text-sm font-bold flex items-center justify-between group",
+                    questionData.groupId === g.id ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-100 hover:border-slate-200 bg-white"
+                  )}
+                >
+                  <span>{g.title}</span>
+                  <Settings className={cn("h-4 w-4 opacity-0 group-hover:opacity-100 transition-opacity", questionData.groupId === g.id ? "text-white/50" : "text-slate-300")} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="space-y-4 pt-4">
-        <Label className="text-base font-bold">Question Type</Label>
+      <div className="space-y-4 pt-6 border-t border-slate-100">
+        <Label className="text-base font-bold text-slate-800">Select Question Type</Label>
         <div className="grid grid-cols-3 gap-3">
           {["multiple_choice", "true_false", "matching", "essay", "blank"].map((t) => (
             <button 
               key={t}
               onClick={() => {
                 updateField("type", t);
-                setCurrentStep(2); // Auto-progress to content
+                setCurrentStep(2);
               }}
               className={cn(
-                "p-3 rounded-xl border transition-all text-sm font-medium capitalize",
-                questionData.type === t ? "bg-indigo-600 text-white border-indigo-600 shadow-sm" : "bg-white border-slate-200 hover:bg-slate-50"
+                "p-4 rounded-2xl border-2 transition-all text-sm font-bold capitalize flex flex-col items-center gap-2",
+                questionData.type === t ? "bg-indigo-600 text-white border-indigo-600 shadow-lg scale-[1.02]" : "bg-white border-slate-100 hover:border-slate-200"
               )}
             >
+              <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center", questionData.type === t ? "bg-white/20" : "bg-slate-50")}>
+                {t === "multiple_choice" && <Plus className="h-4 w-4" />}
+                {t === "true_false" && <Check className="h-4 w-4" />}
+                {t === "matching" && <GripVertical className="h-4 w-4" />}
+                {t === "essay" && <FileText className="h-4 w-4" />}
+                {t === "blank" && <HelpCircle className="h-4 w-4" />}
+              </div>
               {t.replace("_", " ")}
             </button>
           ))}
@@ -684,28 +798,90 @@ export default function EnhancedQuestionEditor({
     );
   };
 
-  const Step4 = () => (
-    <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-      <div className="grid grid-cols-2 gap-6">
-        <div className="space-y-2">
-          <Label className="font-bold">Topic / Subject</Label>
+  const Step4 = () => {
+    const [activeTab, setActiveTab] = useState<"exam" | "passage" | "group" | "question">("question");
+    
+    return (
+      <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
+        <div className="bg-white rounded-[2rem] border border-slate-200 shadow-sm overflow-hidden">
+          <div className="flex border-b border-slate-100 bg-slate-50/50 p-2 overflow-x-auto scrollbar-hide">
+            {[
+              { id: "exam", label: "Exam", desc: "For ALL", icon: Save },
+              { id: "passage", label: "Passage", desc: "For text", icon: FileText, disabled: !questionData.showPassage },
+              { id: "group", label: "Group", desc: "For range", icon: Settings, disabled: !questionData.groupId },
+              { id: "question", label: "Question", desc: "Just this", icon: MessageSquare }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                disabled={tab.disabled}
+                onClick={() => setActiveTab(tab.id as any)}
+                className={cn(
+                  "flex-1 flex flex-col items-center py-4 px-2 rounded-2xl transition-all relative",
+                  activeTab === tab.id ? "bg-white shadow-sm text-indigo-600" : "text-slate-400 hover:text-slate-600",
+                  tab.disabled && "opacity-30 cursor-not-allowed grayscale"
+                )}
+              >
+                <tab.icon className={cn("h-5 w-5 mb-1", activeTab === tab.id ? "text-indigo-600" : "text-slate-400")} />
+                <span className="text-xs font-bold">{tab.label}</span>
+                <span className="text-[10px] opacity-60 font-medium">{tab.desc}</span>
+                {activeTab === tab.id && <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-8 h-1 bg-indigo-600 rounded-full" />}
+              </button>
+            ))}
+          </div>
+
+          <div className="p-8">
+            <div className="mb-6">
+              <h3 className="text-lg font-bold text-slate-800">
+                {activeTab === "exam" && "Exam-Wide Instructions"}
+                {activeTab === "passage" && "Passage Instructions"}
+                {activeTab === "group" && "Group Instructions (Range)"}
+                {activeTab === "question" && "Specific Question Instruction"}
+              </h3>
+              <p className="text-sm text-slate-500">
+                {activeTab === "exam" && "Instructions added here will be shown for ALL questions in this exam."}
+                {activeTab === "passage" && "Instructions added here will be shown for ONLY questions linked to this passage."}
+                {activeTab === "group" && "Instructions added here will be shown for ALL questions in this group (e.g. 1-5)."}
+                {activeTab === "question" && "Instructions added here will be shown ONLY for this specific question."}
+              </p>
+            </div>
+
+            <InstructionManager 
+              contextType={activeTab} 
+              contextId={
+                activeTab === "exam" ? (examId || undefined) : 
+                activeTab === "passage" ? (questionData.passageId || undefined) : 
+                activeTab === "group" ? (questionData.groupId || undefined) :
+                (dbQuestionId || undefined)
+              } 
+            />
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const Step5 = () => (
+    <div className="space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
+      <div className="grid grid-cols-2 gap-8">
+        <div className="space-y-3">
+          <Label className="text-sm font-bold text-slate-600">Topic / Subject Area</Label>
           <Input 
             value={questionData.topicName}
             onChange={(e) => updateField("topicName", e.target.value)}
-            placeholder="e.g. Biology"
-            className="rounded-xl h-12"
+            placeholder="e.g. Biology / Genetics"
+            className="rounded-2xl h-14 bg-white border-slate-200 shadow-sm focus:ring-2 focus:ring-indigo-500"
           />
         </div>
-        <div className="space-y-2">
-          <Label className="font-bold">Difficulty</Label>
-          <div className="flex bg-slate-100 p-1 rounded-xl">
+        <div className="space-y-3">
+          <Label className="text-sm font-bold text-slate-600">Complexity Level</Label>
+          <div className="flex bg-slate-100 p-1.5 rounded-2xl border border-slate-200">
             {["easy", "medium", "hard"].map(d => (
               <button
                 key={d}
                 onClick={() => updateField("difficulty", d)}
                 className={cn(
-                  "flex-1 py-2 text-xs font-bold capitalize rounded-lg transition-all",
-                  questionData.difficulty === d ? "bg-white shadow-sm text-indigo-600" : "text-slate-500 hover:text-slate-700"
+                  "flex-1 py-3 text-xs font-black capitalize rounded-xl transition-all",
+                  questionData.difficulty === d ? "bg-white shadow-md text-indigo-600" : "text-slate-500 hover:text-slate-700"
                 )}
               >
                 {d}
@@ -713,29 +889,31 @@ export default function EnhancedQuestionEditor({
             ))}
           </div>
         </div>
-        <div className="space-y-2">
-          <Label className="font-bold">Points</Label>
-          <Input 
-            type="number"
-            value={questionData.points}
-            onChange={(e) => updateField("points", Number(e.target.value))}
-            className="rounded-xl h-12"
-          />
+      </div>
+
+      <div className="grid grid-cols-2 gap-8">
+        <div className="space-y-3">
+          <Label className="text-sm font-bold text-slate-600">Points / Weight</Label>
+          <div className="flex items-center gap-4">
+            <Input 
+              type="number"
+              value={questionData.points}
+              onChange={(e) => updateField("points", Number(e.target.value))}
+              className="rounded-2xl h-14 bg-white border-slate-200 shadow-sm w-32 text-center text-lg font-bold"
+            />
+            <p className="text-xs text-slate-400 font-medium">Higher points make this question more significant in the final score.</p>
+          </div>
         </div>
       </div>
-    </div>
-  );
 
-  const Step5 = () => (
-    <div className="space-y-6 animate-in fade-in slide-in-from-right-4 duration-300">
-      <div className="space-y-2">
-        <Label className="text-base font-bold">Answer Explanation</Label>
-        <p className="text-xs text-slate-500 mb-2">Explain why the correct answer is right. This helps students learn.</p>
+      <div className="space-y-3 pt-4 border-t border-slate-100">
+        <Label className="text-sm font-bold text-slate-600">Answer Explanation (Rationale)</Label>
+        <p className="text-xs text-slate-400">Explain the logic behind the correct answer to help students learn from their mistakes.</p>
         <Textarea 
           value={questionData.explanation}
           onChange={(e) => updateField("explanation", e.target.value)}
-          placeholder="Enter explanation here..."
-          className="min-h-[200px] rounded-2xl border-slate-200 shadow-sm p-6 text-base leading-relaxed"
+          placeholder="Start typing the rationale..."
+          className="min-h-[180px] rounded-[2rem] border-slate-200 shadow-sm p-8 text-base leading-relaxed resize-none focus:ring-2 focus:ring-indigo-500"
         />
       </div>
     </div>
@@ -868,18 +1046,20 @@ export default function EnhancedQuestionEditor({
                     {step === 1 && "Type"}
                     {step === 2 && "Content"}
                     {step === 3 && "Answers"}
-                    {step === 4 && "Metadata"}
-                    {step === 5 && "Explanation"}
+                    {step === 4 && "Instructions"}
+                    {step === 5 && "Metadata & Explanation"}
                   </span>
                 </button>
               ))}
             </div>
 
-            {currentStep === 1 && <Step1 />}
-            {currentStep === 2 && <Step2 />}
-            {currentStep === 3 && <Step3 />}
-            {currentStep === 4 && <Step4 />}
-            {currentStep === 5 && <Step5 />}
+            <div className="space-y-12">
+              {currentStep === 1 && <Step1 />}
+              {currentStep === 2 && <Step2 />}
+              {currentStep === 3 && <Step3 />}
+              {currentStep === 4 && <Step4 />}
+              {currentStep === 5 && <Step5 />}
+            </div>
           </div>
         )}
       </main>
