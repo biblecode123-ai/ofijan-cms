@@ -1235,7 +1235,8 @@ export interface Question {
   exam?: Exam;
   topic?: Topic;
   creator_id: number;
-  status?: "pending" | "approved" | "rejected";
+  status?: "pending" | "approved" | "rejected" | "draft" | "published";
+  is_complete?: boolean;
   approved?: boolean;
   points?: number;
   question_image?: string;
