@@ -462,8 +462,33 @@ export default function AdminDashboard() {
       const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
       const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
-      const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
-      const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
+      
+      // Normalize exams data - convert category objects to category names
+      const rawExams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
+      const exams = rawExams.map((exam: any) => {
+        // Handle category being an object instead of a string
+        let categoryValue = exam.category;
+        let categoryNameValue = exam.category_name;
+        
+        if (categoryValue && typeof categoryValue === 'object' && categoryValue.name) {
+          categoryNameValue = categoryValue.name;
+          categoryValue = categoryNameValue;
+        }
+        
+        return {
+          ...exam,
+          category: categoryValue,
+          category_name: categoryNameValue
+        };
+      });
+      
+      // Normalize categories data to ensure names are strings
+      const rawCategories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
+      const categories = rawCategories.map((cat: any) => ({
+        ...cat,
+        name: typeof cat.name === 'string' ? cat.name : String(cat.name || ''),
+        category_name: typeof cat.category_name === 'string' ? cat.category_name : typeof cat.name === 'string' ? cat.name : String(cat.category_name || '')
+      }));
       const attempts = attemptsRes.status === "fulfilled" 
         ? Array.isArray(attemptsRes.value) ? attemptsRes.value : (attemptsRes.value as any)?.data || []
         : [];
