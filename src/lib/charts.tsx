@@ -85,20 +85,80 @@ export const Cell = dynamic(
   { ssr: false }
 );
 
+export const ComposedChart = dynamic(
+  () => import("recharts").then((mod) => mod.ComposedChart),
+  { ssr: false, loading: LoadingChart }
+);
+
+export const ScatterChart = dynamic(
+  () => import("recharts").then((mod) => mod.ScatterChart),
+  { ssr: false, loading: LoadingChart }
+);
+
+export const Scatter = dynamic(
+  () => import("recharts").then((mod) => mod.Scatter),
+  { ssr: false }
+);
+
+export const ZAxis = dynamic(
+  () => import("recharts").then((mod) => mod.ZAxis),
+  { ssr: false }
+);
+
+export const ReferenceLine = dynamic(
+  () => import("recharts").then((mod) => mod.ReferenceLine),
+  { ssr: false }
+);
+
+export const RadarChart = dynamic(
+  () => import("recharts").then((mod) => mod.RadarChart),
+  { ssr: false, loading: LoadingChart }
+);
+
+export const Radar = dynamic(
+  () => import("recharts").then((mod) => mod.Radar),
+  { ssr: false }
+);
+
+export const PolarGrid = dynamic(
+  () => import("recharts").then((mod) => mod.PolarGrid),
+  { ssr: false }
+);
+
+export const PolarAngleAxis = dynamic(
+  () => import("recharts").then((mod) => mod.PolarAngleAxis),
+  { ssr: false }
+);
+
+export const PolarRadiusAxis = dynamic(
+  () => import("recharts").then((mod) => mod.PolarRadiusAxis),
+  { ssr: false }
+);
+
 export default {
   AreaChart,
   BarChart,
   PieChart,
   LineChart,
+  RadarChart,
+  ComposedChart,
+  ScatterChart,
   Area,
   Bar,
   Pie,
   Line,
+  Radar,
+  Scatter,
   XAxis,
   YAxis,
+  ZAxis,
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
   Legend,
   Cell,
+  ReferenceLine,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
 };
