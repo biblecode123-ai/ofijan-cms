@@ -804,10 +804,7 @@ export default function AdminDashboard() {
       { title: "Active Users", value: data.stats.activeUsers, change: 12, icon: UserCheck, iconColor: "bg-cyan-500", subtitle: "Last 7 days" },
       { title: "Total Questions", value: data.stats.totalQuestions, change: data.stats.questionGrowth, icon: FileQuestion, iconColor: "bg-purple-500", subtitle: "In database" },
       { title: "Active Exams", value: data.stats.activeExams, change: data.stats.examGrowth, icon: FileText, iconColor: "bg-emerald-500", subtitle: "Published exams" },
-      { title: "Avg Exam Score", value: `${data.stats.avgExamScore}%`, change: 5, icon: Target, iconColor: "bg-rose-500", subtitle: "Across all attempts", isPercentage: true },
-      { title: "Completion Rate", value: `${data.stats.completionRate}%`, change: 8, icon: CheckSquare, iconColor: "bg-orange-500", subtitle: "Exams finished", isPercentage: true },
-      { title: "Pending Review", value: data.stats.pendingApprovals, change: -2, icon: AlertCircle, iconColor: "bg-red-500", subtitle: "Awaiting approval" },
-      { title: "Daily Quizzes", value: data.stats.totalQuizzes, change: 15, icon: Zap, iconColor: "bg-yellow-500", subtitle: "Active quizzes" },
+
     ];
   }, [data]);
 
@@ -1286,104 +1283,7 @@ export default function AdminDashboard() {
               </CardContent>
             </Card>
 
-            {/* Question Types - Pie Chart */}
-            <Card className="bg-white border-slate-200">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg font-bold text-slate-900">Question Types</CardTitle>
-                <CardDescription>Distribution by question format</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-56">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={data.questionTypes}
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={80}
-                        paddingAngle={3}
-                        dataKey="count"
-                        nameKey="type"
-                        label={({ type, percent }) => `${(percent * 100).toFixed(0)}%`}
-                        labelLine={false}
-                      >
-                        {data.questionTypes.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex flex-wrap gap-2 mt-4 justify-center">
-                  {data.questionTypes.map((type) => (
-                    <Badge key={type.type} variant="outline" className="text-xs" style={{ borderColor: type.color }}>
-                      <div className="w-2 h-2 rounded-full mr-1" style={{ backgroundColor: type.color }} />
-                      {type.type}: {type.count}
-                    </Badge>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
 
-            {/* Question Difficulty Histogram */}
-            <Card className="bg-white border-slate-200">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-lg font-bold text-slate-900">Question Difficulty</CardTitle>
-                <CardDescription>Distribution and success rates</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-48">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={sanitizedData?.questionDifficulty} layout="vertical" margin={{ left: 20 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
-                      <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                      <YAxis 
-                        dataKey="difficulty" 
-                        type="category" 
-                        stroke="#64748b" 
-                        fontSize={11} 
-                        width={60} 
-                        axisLine={false} 
-                        tickLine={false}
-                        tickFormatter={(value) => safeRender(value)}
-                      />
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}
-                        formatter={(value, name, props) => {
-                          if (props?.payload?.difficulty && typeof props.payload.difficulty === 'object') {
-                            props.payload.difficulty = safeRender(props.payload.difficulty);
-                          }
-                          return [value, name];
-                        }}
-                      />
-                      <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                        {sanitizedData?.questionDifficulty.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={DIFFICULTY_COLORS[safeRender(entry.difficulty).toLowerCase() as keyof typeof DIFFICULTY_COLORS] || "#94a3b8"} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-4 space-y-2">
-                  {sanitizedData?.questionDifficulty.map((d, idx) => (
-                    <div key={safeRender(d.difficulty) || idx} className="flex items-center justify-between text-sm">
-                      <div className="flex items-center gap-2">
-                        <div 
-                          className="w-2 h-2 rounded-full" 
-                          style={{ backgroundColor: DIFFICULTY_COLORS[safeRender(d.difficulty).toLowerCase() as keyof typeof DIFFICULTY_COLORS] }}
-                        />
-                        <span className="text-slate-600">{safeRender(d.difficulty)}</span>
-                      </div>
-                      <div className="flex items-center gap-4">
-                        <span className="text-slate-500">Success: <span className="font-medium text-slate-900">{d.successRate}%</span></span>
-                        <span className="text-slate-500">Avg Attempts: <span className="font-medium text-slate-900">{d.avgAttempts}</span></span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
 
             {/* Recent Users */}
             <Card className="bg-white border-slate-200">
@@ -1527,52 +1427,7 @@ export default function AdminDashboard() {
             </CardContent>
           </Card>
 
-          {/* Performance Summary */}
-          <Card className="bg-gradient-to-br from-[#594fb6] to-[#7c73d4] text-white border-0">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg font-bold text-white">Performance Summary</CardTitle>
-              <CardDescription className="text-white/70">Key metrics at a glance</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-white/20 flex items-center justify-center">
-                      <Target className="h-5 w-5 text-white" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-white/70">Average Score</p>
-                      <p className="text-2xl font-bold">{data.stats.avgExamScore}%</p>
-                    </div>
-                  </div>
-                </div>
-                <Separator className="bg-white/20" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-white/20 flex items-center justify-center">
-                      <CheckSquare className="h-5 w-5 text-white" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-white/70">Completion Rate</p>
-                      <p className="text-2xl font-bold">{data.stats.completionRate}%</p>
-                    </div>
-                  </div>
-                </div>
-                <Separator className="bg-white/20" />
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="h-10 w-10 rounded-lg bg-white/20 flex items-center justify-center">
-                      <Users className="h-5 w-5 text-white" />
-                    </div>
-                    <div>
-                      <p className="text-sm text-white/70">Active (7d)</p>
-                      <p className="text-2xl font-bold">{data.stats.activeUsers}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+
         </section>
       </div>
     </div>
