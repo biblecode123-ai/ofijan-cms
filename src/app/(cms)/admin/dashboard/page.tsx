@@ -762,6 +762,23 @@ export default function AdminDashboard() {
     fetchAll();
   }, []);
 
+  // EMERGENCY: Force all data to be JSON-serializable primitives only
+  const emergencySanitizedData = useMemo(() => {
+    if (!data) return null;
+    
+    try {
+      // Force serialize then deserialize to strip all object references
+      const serialized = JSON.stringify(data);
+      const deserialized = JSON.parse(serialized);
+      
+      console.log('[Dashboard] Emergency sanitization applied ✓');
+      return deserialized;
+    } catch (err) {
+      console.error('[Dashboard] Emergency sanitization failed:', err);
+      return null;
+    }
+  }, [data]);
+
   // Aggressive data sanitization - ensure all category data is strings
   useEffect(() => {
     if (!data) return;
