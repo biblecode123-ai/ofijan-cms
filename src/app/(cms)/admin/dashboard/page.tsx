@@ -350,10 +350,20 @@ function getExamPerformanceRankings(exams: any[], attempts: any[]) {
         ? Math.round((examAttempts.filter((a: any) => (a.score || 0) >= (exam.passing_score || 60)).length / examAttempts.length) * 100)
         : 0;
       
+      // Extract category name safely
+      let categoryName = "Uncategorized";
+      if (exam.category && typeof exam.category === 'object') {
+        categoryName = typeof exam.category.name === 'string' ? exam.category.name : categoryName;
+      } else if (typeof exam.category === 'string') {
+        categoryName = exam.category;
+      } else if (typeof exam.category_name === 'string') {
+        categoryName = exam.category_name;
+      }
+      
       return {
         id: exam.id,
         title: exam.title || exam.exam_name || "Untitled Exam",
-        category: exam.category?.name || exam.category_name || "Uncategorized",
+        category: categoryName,
         attempts: examAttempts.length,
         avgScore,
         passRate,
@@ -385,7 +395,10 @@ export default function AdminDashboard() {
 
   // ─── Helpers ───
   const computeExamsByCategory = (exams: any[], categories: any[], attempts: any[]) => {
-    const categoryMap = new Map(categories.map((c: any) => [c.id, c.name || c.category_name]));
+    const categoryMap = new Map(categories.map((c: any) => {
+      const name = c.name || c.category_name || "Uncategorized";
+      return [c.id, typeof name === 'string' ? name : String(name)];
+    }));
     const counts: Record<string, { count: number; scores: number[] }> = {};
     exams.forEach((e: any) => {
       const catName = categoryMap.get(e.category_id) || "Uncategorized";
@@ -395,7 +408,7 @@ export default function AdminDashboard() {
       examAttempts.forEach((a: any) => counts[catName].scores.push(a.score));
     });
     return Object.entries(counts).map(([category, data]) => ({
-      category,
+      category: String(category),
       count: data.count,
       avgScore: data.scores.length > 0 ? Math.round(data.scores.reduce((a, b) => a + b, 0) / data.scores.length) : 0,
     }));
@@ -558,8 +571,9 @@ export default function AdminDashboard() {
           ? Math.round(catAttempts.reduce((sum: number, a: any) => sum + (a.score || 0), 0) / catAttempts.length)
           : 0;
         
+        const catName = typeof cat.name === 'string' ? cat.name : typeof cat.category_name === 'string' ? cat.category_name : "Unnamed";
         return {
-          name: cat.name || cat.category_name || "Unnamed",
+          name: catName,
           exams: catExams.length,
           questions: catQuestions.length,
           avgScore,
