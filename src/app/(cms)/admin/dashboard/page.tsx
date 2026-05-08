@@ -558,7 +558,10 @@ export default function AdminDashboard() {
       const hourlyActivity = calculateHourlyActivity(attempts);
 
       // Top performing exams
-      const topPerformingExams = getExamPerformanceRankings(exams, attempts);
+      const topPerformingExams = getExamPerformanceRankings(exams, attempts).map(exam => ({
+        ...exam,
+        category: typeof exam.category === 'string' ? exam.category : String(exam.category || 'Uncategorized')
+      }));
 
       // Category stats with questions
       const categoryStats: CategoryStats[] = categories.slice(0, 8).map((cat: any) => {
@@ -573,7 +576,7 @@ export default function AdminDashboard() {
         
         const catName = typeof cat.name === 'string' ? cat.name : typeof cat.category_name === 'string' ? cat.category_name : "Unnamed";
         return {
-          name: catName,
+          name: String(catName),
           exams: catExams.length,
           questions: catQuestions.length,
           avgScore,
@@ -607,7 +610,10 @@ export default function AdminDashboard() {
           scholarshipGrowth: sd?.scholarships?.percentage ?? 0,
         },
         userGrowthData,
-        examByCategoryData: computeExamsByCategory(exams, categories, attempts),
+        examByCategoryData: computeExamsByCategory(exams, categories, attempts).map(item => ({
+          ...item,
+          category: typeof item.category === 'string' ? item.category : String(item.category || 'Uncategorized')
+        })),
         examAttemptsData: attemptsByDay
           ? DAY_NAMES.map((day) => {
               const match = attemptsByDay.find((d: any) => d.day === day);
@@ -949,7 +955,7 @@ export default function AdminDashboard() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className="text-xs">{exam.category}</Badge>
+                              <Badge variant="outline" className="text-xs">{typeof exam.category === 'string' ? exam.category : String(exam.category || 'Uncategorized')}</Badge>
                             </TableCell>
                             <TableCell className="text-right font-medium">{exam.attempts.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
