@@ -794,6 +794,46 @@ export default function AdminDashboard() {
     ];
   }, [data]);
 
+  // Aggressive data sanitization - ensure all fields are strings before rendering
+  const sanitizedData = useMemo(() => {
+    if (!data) return null;
+    
+    return {
+      ...data,
+      examByCategoryData: data.examByCategoryData.map(item => ({
+        ...item,
+        category: safeRender(item.category)
+      })),
+      topPerformingExams: data.topPerformingExams.map(exam => ({
+        ...exam,
+        category: safeRender(exam.category),
+        title: safeRender(exam.title)
+      })),
+      categoryStats: data.categoryStats.map(cat => ({
+        ...cat,
+        name: safeRender(cat.name)
+      })),
+      questionDifficulty: data.questionDifficulty.map(d => ({
+        ...d,
+        difficulty: safeRender(d.difficulty)
+      })),
+      recentUsers: data.recentUsers.map(user => ({
+        ...user,
+        name: safeRender(user.name),
+        email: safeRender(user.email),
+        role: safeRender(user.role),
+        lastActive: safeRender(user.lastActive)
+      })),
+      recentActivity: data.recentActivity.map(activity => ({
+        ...activity,
+        user: safeRender(activity.user),
+        action: safeRender(activity.action),
+        type: safeRender(activity.type),
+        time: safeRender(activity.time)
+      }))
+    };
+  }, [data]);
+
   const secondaryMetrics = useMemo(() => {
     if (!data) return [];
     return [
@@ -968,13 +1008,13 @@ export default function AdminDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="h-72">
-                  {data.userGrowthData.length === 0 ? (
+                  {!sanitizedData || sanitizedData.userGrowthData.length === 0 ? (
                     <div className="flex h-full items-center justify-center bg-slate-50 rounded-lg border-2 border-dashed border-slate-200">
                       <p className="text-slate-400">No growth data available</p>
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <ComposedChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                      <ComposedChart data={sanitizedData.userGrowthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                         <defs>
                           <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1">
                             <stop offset="5%" stopColor="#594fb6" stopOpacity={0.3} />
@@ -1027,14 +1067,14 @@ export default function AdminDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.topPerformingExams.length === 0 ? (
+                      {!sanitizedData || sanitizedData.topPerformingExams.length === 0 ? (
                         <TableRow>
                           <TableCell colSpan={7} className="text-center py-8 text-slate-400">
                             No exam performance data available
                           </TableCell>
                         </TableRow>
                       ) : (
-                        data.topPerformingExams.map((exam, i) => (
+                        sanitizedData.topPerformingExams.map((exam, i) => (
                           <TableRow key={exam.id} className="hover:bg-slate-50/50">
                             <TableCell>
                               <div className={cn(
@@ -1160,7 +1200,7 @@ export default function AdminDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.categoryStats.map((cat, idx) => (
+                      {sanitizedData?.categoryStats.map((cat, idx) => (
                         <TableRow key={safeRender(cat.name) || idx} className="hover:bg-slate-50/50">
                           <TableCell>
                             <div className="flex items-center gap-2">
@@ -1278,13 +1318,30 @@ export default function AdminDashboard() {
               <CardContent>
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.questionDifficulty} layout="vertical" margin={{ left: 20 }}>
+                    <BarChart data={sanitizedData?.questionDifficulty} layout="vertical" margin={{ left: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
                       <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                      <YAxis dataKey="difficulty" type="category" stroke="#64748b" fontSize={11} width={60} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
+                      <YAxis 
+                        dataKey="difficulty" 
+                        type="category" 
+                        stroke="#64748b" 
+                        fontSize={11} 
+                        width={60} 
+                        axisLine={false} 
+                        tickLine={false}
+                        tickFormatter={(value) => safeRender(value)}
+                      />
+                      <Tooltip 
+                        contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}
+                        formatter={(value, name, props) => {
+                          if (props?.payload?.difficulty && typeof props.payload.difficulty === 'object') {
+                            props.payload.difficulty = safeRender(props.payload.difficulty);
+                          }
+                          return [value, name];
+                        }}
+                      />
                       <Bar dataKey="count" radius={[0, 4, 4, 0]}>
-                        {data.questionDifficulty.map((entry, index) => (
+                        {sanitizedData?.questionDifficulty.map((entry, index) => (
                           <Cell key={`cell-${index}`} fill={DIFFICULTY_COLORS[safeRender(entry.difficulty).toLowerCase() as keyof typeof DIFFICULTY_COLORS] || "#94a3b8"} />
                         ))}
                       </Bar>
@@ -1292,7 +1349,7 @@ export default function AdminDashboard() {
                   </ResponsiveContainer>
                 </div>
                 <div className="mt-4 space-y-2">
-                  {data.questionDifficulty.map((d, idx) => (
+                  {sanitizedData?.questionDifficulty.map((d, idx) => (
                     <div key={safeRender(d.difficulty) || idx} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
                         <div 
@@ -1329,7 +1386,7 @@ export default function AdminDashboard() {
               <CardContent className="p-0">
                 <ScrollArea className="h-64">
                   <div className="divide-y divide-slate-100">
-                    {data.recentUsers.map((user) => (
+                    {sanitizedData?.recentUsers.map((user) => (
                       <div key={user.id} className="flex items-center gap-3 p-3 hover:bg-slate-50/50 transition-colors">
                         <Avatar className="h-9 w-9">
                           <AvatarFallback className={cn(
@@ -1365,9 +1422,9 @@ export default function AdminDashboard() {
               <CardContent className="p-0">
                 <ScrollArea className="h-72">
                   <div className="px-4 py-2 space-y-4">
-                    {data.recentActivity.map((activity, i) => (
+                    {sanitizedData?.recentActivity.map((activity, i) => (
                       <div key={activity.id} className="relative pl-6">
-                        {i !== data.recentActivity.length - 1 && (
+                        {i !== sanitizedData?.recentActivity.length - 1 && (
                           <div className="absolute left-[9px] top-5 bottom-[-16px] w-0.5 bg-slate-100" />
                         )}
                         <div className="absolute left-0 top-1 h-5 w-5 rounded-full bg-white border-2 border-slate-100 flex items-center justify-center">
@@ -1423,7 +1480,7 @@ export default function AdminDashboard() {
             <CardContent>
               <div className="h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical" margin={{ left: 20 }}>
+                  <BarChart data={sanitizedData?.examByCategoryData.slice(0, 6)} layout="vertical" margin={{ left: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
                     <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
                     <YAxis 
@@ -1436,7 +1493,16 @@ export default function AdminDashboard() {
                       tickLine={false}
                       tickFormatter={(value) => safeRender(value)}
                     />
-                    <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}
+                      formatter={(value, name, props) => {
+                        // Ensure category name is always a string
+                        if (props?.payload?.category && typeof props.payload.category === 'object') {
+                          props.payload.category = safeRender(props.payload.category);
+                        }
+                        return [value, name];
+                      }}
+                    />
                     <Bar dataKey="count" fill="#594fb6" radius={[0, 4, 4, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
