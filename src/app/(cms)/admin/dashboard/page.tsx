@@ -762,6 +762,24 @@ export default function AdminDashboard() {
     fetchAll();
   }, []);
 
+  // Aggressive data sanitization - ensure all category data is strings
+  useEffect(() => {
+    if (!data) return;
+    
+    // Check and log any object categories that slipped through
+    const badExamByCategory = data.examByCategoryData.find(item => typeof item.category !== 'string');
+    const badTopExams = data.topPerformingExams.find(exam => typeof exam.category !== 'string');
+    const badCatStats = data.categoryStats.find(cat => typeof cat.name !== 'string');
+    
+    if (badExamByCategory || badTopExams || badCatStats) {
+      console.error('[Dashboard] CRITICAL: Object data found in state!', {
+        examByCategory: badExamByCategory,
+        topExams: badTopExams,
+        catStats: badCatStats
+      });
+    }
+  }, [data]);
+
   const kpiCards = useMemo(() => {
     if (!data) return [];
     return [
@@ -1031,7 +1049,7 @@ export default function AdminDashboard() {
                             </TableCell>
                             <TableCell>
                               <div>
-                                <p className="font-medium text-slate-900">{exam.title}</p>
+                                <p className="font-medium text-slate-900">{safeRender(exam.title)}</p>
                                 <p className="text-xs text-slate-500">ID: {exam.id}</p>
                               </div>
                             </TableCell>
@@ -1142,12 +1160,12 @@ export default function AdminDashboard() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.categoryStats.map((cat) => (
-                        <TableRow key={cat.name} className="hover:bg-slate-50/50">
+                      {data.categoryStats.map((cat, idx) => (
+                        <TableRow key={safeRender(cat.name) || idx} className="hover:bg-slate-50/50">
                           <TableCell>
                             <div className="flex items-center gap-2">
                               <div className="w-2 h-2 rounded-full bg-[#594fb6]" />
-                              <span className="font-medium text-slate-900">{cat.name}</span>
+                              <span className="font-medium text-slate-900">{safeRender(cat.name) || 'Unnamed'}</span>
                             </div>
                           </TableCell>
                           <TableCell className="text-right font-medium">{cat.exams}</TableCell>
@@ -1267,21 +1285,21 @@ export default function AdminDashboard() {
                       <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
                       <Bar dataKey="count" radius={[0, 4, 4, 0]}>
                         {data.questionDifficulty.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={DIFFICULTY_COLORS[entry.difficulty.toLowerCase() as keyof typeof DIFFICULTY_COLORS] || "#94a3b8"} />
+                          <Cell key={`cell-${index}`} fill={DIFFICULTY_COLORS[safeRender(entry.difficulty).toLowerCase() as keyof typeof DIFFICULTY_COLORS] || "#94a3b8"} />
                         ))}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
                 <div className="mt-4 space-y-2">
-                  {data.questionDifficulty.map((d) => (
-                    <div key={d.difficulty} className="flex items-center justify-between text-sm">
+                  {data.questionDifficulty.map((d, idx) => (
+                    <div key={safeRender(d.difficulty) || idx} className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
                         <div 
                           className="w-2 h-2 rounded-full" 
-                          style={{ backgroundColor: DIFFICULTY_COLORS[d.difficulty.toLowerCase() as keyof typeof DIFFICULTY_COLORS] }}
+                          style={{ backgroundColor: DIFFICULTY_COLORS[safeRender(d.difficulty).toLowerCase() as keyof typeof DIFFICULTY_COLORS] }}
                         />
-                        <span className="text-slate-600">{d.difficulty}</span>
+                        <span className="text-slate-600">{safeRender(d.difficulty)}</span>
                       </div>
                       <div className="flex items-center gap-4">
                         <span className="text-slate-500">Success: <span className="font-medium text-slate-900">{d.successRate}%</span></span>
@@ -1320,16 +1338,16 @@ export default function AdminDashboard() {
                             user.role === "teacher" ? "bg-emerald-500 text-white" :
                             "bg-slate-200 text-slate-600"
                           )}>
-                            {user.name.charAt(0).toUpperCase()}
+                            {safeRender(user.name).charAt(0).toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
                         <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium text-slate-900 truncate">{user.name}</p>
-                          <p className="text-xs text-slate-500 truncate">{user.email}</p>
+                          <p className="text-sm font-medium text-slate-900 truncate">{safeRender(user.name)}</p>
+                          <p className="text-xs text-slate-500 truncate">{safeRender(user.email)}</p>
                         </div>
                         <div className="text-right">
-                          <Badge variant="outline" className="text-xs mb-1">{user.role}</Badge>
-                          <p className="text-xs text-slate-400">{user.lastActive}</p>
+                          <Badge variant="outline" className="text-xs mb-1">{safeRender(user.role)}</Badge>
+                          <p className="text-xs text-slate-400">{safeRender(user.lastActive)}</p>
                         </div>
                       </div>
                     ))}
@@ -1357,11 +1375,11 @@ export default function AdminDashboard() {
                         </div>
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-slate-900">{activity.user}</span>
-                            <span className="text-xs text-slate-400">{activity.time}</span>
+                            <span className="text-sm font-medium text-slate-900">{safeRender(activity.user)}</span>
+                            <span className="text-xs text-slate-400">{safeRender(activity.time)}</span>
                           </div>
-                          <p className="text-xs text-slate-500 mt-0.5">{activity.action}</p>
-                          <Badge variant="secondary" className="text-[10px] mt-1">{activity.type}</Badge>
+                          <p className="text-xs text-slate-500 mt-0.5">{safeRender(activity.action)}</p>
+                          <Badge variant="secondary" className="text-[10px] mt-1">{safeRender(activity.type)}</Badge>
                         </div>
                       </div>
                     ))}
