@@ -382,6 +382,20 @@ function formatHourLabel(hour: number): string {
   return `${hour - 12} PM`;
 }
 
+// Helper to safely render any value as a string
+function safeRender(value: any): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'boolean') return String(value);
+  if (typeof value === 'object') {
+    // If it's an object with a name property, use that
+    if (value.name && typeof value.name === 'string') return value.name;
+    // Otherwise convert to string (will be "[object Object]" but at least won't crash)
+    return String(value);
+  }
+  return String(value);
+}
 
 
 // ─── Page Component ───────────────────────────────────────
@@ -464,7 +478,20 @@ export default function AdminDashboard() {
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
       
       // Normalize exams data - convert category objects to category names
-      const rawExams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
+      // Handle both direct array and {data: [...]} wrapper formats
+      const rawExamsData = examsRes.status === "fulfilled" ? (examsRes.value as any) : null;
+      const rawExams = Array.isArray(rawExamsData) 
+        ? rawExamsData 
+        : (rawExamsData?.data && Array.isArray(rawExamsData.data)) 
+          ? rawExamsData.data 
+          : [];
+      
+      console.log('[Dashboard] Raw exams count:', rawExams.length);
+      if (rawExams.length > 0) {
+        console.log('[Dashboard] First exam category:', rawExams[0]?.category);
+        console.log('[Dashboard] First exam category type:', typeof rawExams[0]?.category);
+      }
+      
       const exams = rawExams.map((exam: any) => {
         // Handle category being an object instead of a string
         let categoryValue = exam.category;
@@ -483,7 +510,21 @@ export default function AdminDashboard() {
       });
       
       // Normalize categories data to ensure names are strings
-      const rawCategories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
+      // Handle both direct array and {data: [...]} or {categories: [...]} wrapper formats
+      const rawCategoriesData = categoriesRes.status === "fulfilled" ? (categoriesRes.value as any) : null;
+      const rawCategories = Array.isArray(rawCategoriesData)
+        ? rawCategoriesData
+        : (rawCategoriesData?.data && Array.isArray(rawCategoriesData.data))
+          ? rawCategoriesData.data
+          : (rawCategoriesData?.categories && Array.isArray(rawCategoriesData.categories))
+            ? rawCategoriesData.categories
+            : [];
+      
+      console.log('[Dashboard] Raw categories count:', rawCategories.length);
+      if (rawCategories.length > 0) {
+        console.log('[Dashboard] First category:', rawCategories[0]?.name, rawCategories[0]?.category_name);
+      }
+      
       const categories = rawCategories.map((cat: any) => ({
         ...cat,
         name: typeof cat.name === 'string' ? cat.name : String(cat.name || ''),
@@ -607,7 +648,7 @@ export default function AdminDashboard() {
           avgScore,
           growth: Math.floor(Math.random() * 30) - 10,
         };
-      }).sort((a, b) => b.exams - a.exams);
+      }).sort((a: CategoryStats, b: CategoryStats) => b.exams - a.exams);
 
       // Monthly performance
       const monthlyPerformance: MonthlyPerformance[] = userGrowthData.map((m) => ({
@@ -663,6 +704,21 @@ export default function AdminDashboard() {
         questionTypes,
       };
 
+      // Verify all categories are strings before setting data
+      const hasObjectCategories = analyticsData.examByCategoryData.some(item => typeof item.category !== 'string');
+      const hasObjectTopExams = analyticsData.topPerformingExams.some(exam => typeof exam.category !== 'string');
+      const hasObjectCatStats = analyticsData.categoryStats.some(cat => typeof cat.name !== 'string');
+      
+      if (hasObjectCategories || hasObjectTopExams || hasObjectCatStats) {
+        console.error('[Dashboard] ERROR: Found object categories in processed data!', {
+          examByCategoryData: analyticsData.examByCategoryData.find(item => typeof item.category !== 'string'),
+          topPerformingExams: analyticsData.topPerformingExams.find(exam => typeof exam.category !== 'string'),
+          categoryStats: analyticsData.categoryStats.find(cat => typeof cat.name !== 'string')
+        });
+      } else {
+        console.log('[Dashboard] All categories verified as strings ✓');
+      }
+      
       setData(analyticsData);
     } catch (err: any) {
       console.error("Dashboard fetch error:", err);
@@ -980,7 +1036,7 @@ export default function AdminDashboard() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <Badge variant="outline" className="text-xs">{typeof exam.category === 'string' ? exam.category : String(exam.category || 'Uncategorized')}</Badge>
+                              <Badge variant="outline" className="text-xs">{safeRender(exam.category) || 'Uncategorized'}</Badge>
                             </TableCell>
                             <TableCell className="text-right font-medium">{exam.attempts.toLocaleString()}</TableCell>
                             <TableCell className="text-right">
@@ -1352,7 +1408,16 @@ export default function AdminDashboard() {
                   <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical" margin={{ left: 20 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" horizontal={true} vertical={false} />
                     <XAxis type="number" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                    <YAxis dataKey="category" type="category" stroke="#64748b" fontSize={10} width={80} axisLine={false} tickLine={false} />
+                    <YAxis 
+                      dataKey="category" 
+                      type="category" 
+                      stroke="#64748b" 
+                      fontSize={10} 
+                      width={80} 
+                      axisLine={false} 
+                      tickLine={false}
+                      tickFormatter={(value) => safeRender(value)}
+                    />
                     <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }} />
                     <Bar dataKey="count" fill="#594fb6" radius={[0, 4, 4, 0]} />
                   </BarChart>
