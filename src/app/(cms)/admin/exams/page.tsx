@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, categoryApi, examAttemptApi, questionApi, type Exam, type ExamCategory } from "@/lib/api";
+import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
@@ -65,6 +65,9 @@ const [examStats, setExamStats] = useState<any>(null);
     password: "",
     total_time: 60,
   });
+
+  // Departments list for dropdown
+  const [departments, setDepartments] = useState<Department[]>([]);
 
   // Edit exam dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -191,6 +194,10 @@ const [examStats, setExamStats] = useState<any>(null);
     });
     // Data comes from context via useAdminExamsPage()
     refetch();
+    // Fetch departments for the edit dropdown
+    departmentApi.getAllSimple()
+      .then((data) => setDepartments(Array.isArray(data) ? data : []))
+      .catch(() => setDepartments([]));
   }, []);
 
   const handleSearch = (query: string) => {
@@ -515,6 +522,28 @@ const [examStats, setExamStats] = useState<any>(null);
                         {safeRender(cat.name || cat.category_name)}
                       </option>
                     )) : null}
+                  </select>
+                </div>
+                {/* Department */}
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_department">Department (Optional)</Label>
+                  <select
+                    id="edit_department"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={editingExam.department_id ?? ""}
+                    onChange={(e) =>
+                      setEditingExam({
+                        ...editingExam,
+                        department_id: e.target.value === "" ? undefined : Number(e.target.value),
+                      })
+                    }
+                  >
+                    <option value="">No Department</option>
+                    {departments.map((dept) => (
+                      <option key={dept.id} value={dept.id}>
+                        {dept.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
                 {(() => {
