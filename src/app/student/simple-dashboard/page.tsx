@@ -55,14 +55,15 @@ export default function StudentDashboard() {
         try {
             setLoading(true);
             
-            // Fetch all data in parallel
+            // Fetch all available exams (admin endpoint returns all, including inactive)
+            // Filter client-side to match what students should see
             const [
                 examsRes,
                 performanceRes,
                 challengesRes,
                 leaderboardRes,
             ] = await Promise.allSettled([
-                examApi.getPublicExams().catch(() => []),
+                examApi.getAllNoPagination().catch(() => []),
                 studentApi.getMyPerformance().catch(() => null),
                 challengeApi.getChallengeQuestions({ limit: 5 }).catch(() => []),
                 challengeApi.getChallengeLeaderboard(10).catch(() => null),

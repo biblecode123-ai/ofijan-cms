@@ -48,6 +48,7 @@ export default function TeacherExamsPage() {
             setLoading(true);
             console.log('[Teacher Exams] Fetching teacher exams...');
             
+            let allExams: Exam[] = [];
             let teacherExams: Exam[] = [];
             let fetchError = null;
             
@@ -63,23 +64,22 @@ export default function TeacherExamsPage() {
                 console.warn('[Teacher Exams] Primary endpoint failed:', primaryErr);
                 fetchError = primaryErr;
                 
-                // Fallback: Try to get all exams and filter client-side
+                // Fallback: Try to get ALL exams from the admin endpoint and filter client-side
+                // This endpoint does NOT filter by is_active on the backend,
+                // so it returns the complete exam set.
                 try {
-                    console.log('[Teacher Exams] Trying fallback: examApi.getAll()');
-                    const allExamsRes: any = await examApi.getAll();
-                    const allExams = Array.isArray(allExamsRes) ? allExamsRes : 
-                                 Array.isArray(allExamsRes?.data) ? allExamsRes.data : [];
+                    console.log('[Teacher Exams] Trying fallback: examApi.getAllNoPagination()');
+                    allExams = (await examApi.getAllNoPagination()) as any;
+                    console.log('[Teacher Exams] Fallback all-exams loaded:', allExams.length);
                     
-                    // Get current user ID from localStorage
+                    // Filter exams to this teacher's own
                     const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
                     const user = userStr ? JSON.parse(userStr) : null;
                     const userId = user?.id;
-                    
-                    // Filter exams by creator_id
-                    teacherExams = allExams.filter((exam: any) => 
+                    teacherExams = allExams.filter((exam: any) =>
                         exam.creator_id === userId || exam.teacher_id === userId
                     );
-                    console.log('[Teacher Exams] Fallback loaded:', teacherExams.length);
+                    console.log('[Teacher Exams] Fallback teacher-exams filtered:', teacherExams.length);
                 } catch (fallbackErr: any) {
                     console.error('[Teacher Exams] Fallback also failed:', fallbackErr);
                 }

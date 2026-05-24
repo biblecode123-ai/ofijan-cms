@@ -1460,17 +1460,19 @@ export interface ExamStartResponse {
 export const examApi = {
   // ============ BASIC CRUD ============
   getAll: () => fetchApi<Exam[]>("/exams"),
-  getAllNoPagination: async (): Promise<Exam[]> => {
+  getAllNoPagination: async (includeInactive: boolean = true): Promise<Exam[]> => {
     try {
       // Use the dedicated fetchAllPages helper to get ALL records across all pages
       // Using standard /exams endpoint which works with Laravel backend
-      return await fetchAllPages<Exam>("/exams");
+      const endpoint = includeInactive ? "/exams?include_inactive=true" : "/exams";
+      return await fetchAllPages<Exam>(endpoint);
     } catch (error) {
       console.error("[API] getAllNoPagination error:", error);
       
       // Fallback: try one more time with a high per_page just in case
       try {
-        const response = await fetchApi<any>("/exams?per_page=500");
+        const endpoint = includeInactive ? "/exams?per_page=500&include_inactive=true" : "/exams?per_page=500";
+        const response = await fetchApi<any>(endpoint);
         if (Array.isArray(response)) return response;
         if (response?.data && Array.isArray(response.data)) return response.data;
         return [];
