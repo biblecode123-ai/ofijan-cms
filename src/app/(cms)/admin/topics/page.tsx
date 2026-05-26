@@ -375,8 +375,14 @@ export default function AdminTopicsPage() {
       setLoadingTopicQuestions(true);
       setIsQuestionsDialogOpen(true);
 
-      const res = await questionApi.getByTopic(topic.topic_id);
-      const questions = Array.isArray(res) ? res : (res as any)?.data?.questions || (res as any)?.questions || [];
+      let questions: any[] = [];
+      try {
+        const res = await topicApi.getQuestions(topic.topic_id);
+        questions = Array.isArray(res) ? res : (res as any)?.data?.questions || (res as any)?.data || [];
+      } catch {
+        const res = await questionApi.getByTopic(topic.topic_id);
+        questions = Array.isArray(res) ? res : (res as any)?.data?.questions || (res as any)?.questions || (res as any)?.data || [];
+      }
 
       setTopicQuestions(questions.map((q: any) => ({
         id: q.id,
