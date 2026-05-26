@@ -132,9 +132,23 @@ function calculateQuestionTypeStats(questions: any[]) {
   return Object.entries(typeMap).map(([type, count]) => ({ type: typeLabels[type] || type.replace(/_/g, " ").replace(/\b\w/g, l => l.toUpperCase()), count, color: typeColors[type] || THEME.slate }));
 }
 
+function extractArray(raw: any): any[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (raw.data && Array.isArray(raw.data)) return raw.data;
+  if (raw.records && Array.isArray(raw.records)) return raw.records;
+  if (raw.items && Array.isArray(raw.items)) return raw.items;
+  if (raw.results && Array.isArray(raw.results)) return raw.results;
+  if (raw.categories && Array.isArray(raw.categories)) return raw.categories;
+  if (raw.data?.data && Array.isArray(raw.data.data)) return raw.data.data;
+  return [];
+}
+
+const matchId = (a: any, b: any) => Number(a) === Number(b);
+
 function getExamPerformanceRankings(exams: any[], attempts: any[]) {
   return exams.map((exam) => {
-    const examAttempts = attempts.filter((a: any) => a.exam_id === exam.id && a.score !== null);
+    const examAttempts = attempts.filter((a: any) => matchId(a.exam_id, exam.id) && a.score !== null);
     const avgScore = examAttempts.length > 0 ? Math.round(examAttempts.reduce((s: number, a: any) => s + (a.score || 0), 0) / examAttempts.length) : 0;
     const passRate = examAttempts.length > 0 ? Math.round((examAttempts.filter((a: any) => (a.score || 0) >= (exam.passing_score || 60)).length / examAttempts.length) * 100) : 0;
     let categoryName = "Uncategorized";
@@ -172,19 +186,18 @@ export default function AdminDashboard() {
 
       const dashboard = dashboardRes.status === "fulfilled" ? dashboardRes.value : null;
       const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
-      const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
-      const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
-      const rawExamsData: any = examsRes.status === "fulfilled" ? examsRes.value : null;
-      const rawExams = Array.isArray(rawExamsData) ? rawExamsData : rawExamsData?.data && Array.isArray(rawExamsData.data) ? rawExamsData.data : [];
+      const users: any[] = extractArray(usersRes.status === "fulfilled" ? usersRes.value : null);
+      const questions: any[] = extractArray(questionsRes.status === "fulfilled" ? questionsRes.value : null);
+      const rawExams: any[] = extractArray(examsRes.status === "fulfilled" ? examsRes.value : null);
       const exams = rawExams.map((e: any) => ({ ...e, category: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category, category_name: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category_name }));
-      const rawCategoriesData: any = categoriesRes.status === "fulfilled" ? categoriesRes.value : null;
-      const rawCategories = Array.isArray(rawCategoriesData) ? rawCategoriesData : rawCategoriesData?.data && Array.isArray(rawCategoriesData.data) ? rawCategoriesData.data : rawCategoriesData?.categories && Array.isArray(rawCategoriesData.categories) ? rawCategoriesData.categories : [];
+      const rawCategories: any[] = extractArray(categoriesRes.status === "fulfilled" ? categoriesRes.value : null);
       const categories = rawCategories.map((c: any) => ({ ...c, name: typeof c.name === 'string' ? c.name : String(c.name || ''), category_name: typeof c.category_name === 'string' ? c.category_name : typeof c.name === 'string' ? c.name : String(c.category_name || '') }));
-      const attempts = attemptsRes.status === "fulfilled" ? (Array.isArray(attemptsRes.value) ? attemptsRes.value : (attemptsRes.value as any)?.data || []) : [];
-      const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
-      const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
-      const activityLogs = activityRes.status === "fulfilled" && Array.isArray(activityRes.value) ? activityRes.value : [];
-      const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
+      const attempts: any[] = extractArray(attemptsRes.status === "fulfilled" ? attemptsRes.value : null);
+      const scholarships: any[] = extractArray(scholarshipsRes.status === "fulfilled" ? scholarshipsRes.value : null);
+      const quizzes: any[] = extractArray(quizzesRes.status === "fulfilled" ? quizzesRes.value : null);
+      const activityLogs: any[] = extractArray(activityRes.status === "fulfilled" ? activityRes.value : null);
+      const rawAttemptsByDay = extractArray(attemptsByDayRes.status === "fulfilled" ? attemptsByDayRes.value : null);
+      const attemptsByDay = rawAttemptsByDay.length > 0 ? rawAttemptsByDay : null;
       const sd = (statsData as any)?.data || statsData;
 
       const userGrowthData = groupByMonthMulti(users, "created_at", { users: "count", newUsers: "count", activeUsers: "count" }, 6) as { month: string; users: number; newUsers: number; activeUsers: number }[];
@@ -197,11 +210,11 @@ export default function AdminDashboard() {
       const userRolesMap: { [key: string]: number } = {};
       users.forEach((u: any) => { const r = u.role || "student"; userRolesMap[r] = (userRolesMap[r] || 0) + 1; });
       const userRoles: UserRoleDistribution[] = Object.entries(userRolesMap).map(([role, count]) => ({ role: role.charAt(0).toUpperCase() + role.slice(1), count, color: ROLE_COLORS[role] || THEME.slate }));
-      const recentUsers: UserEngagement[] = users.slice(0, 10).map((u: any) => { const ua = attempts.filter((a: any) => a.user_id === u.id || a.user?.id === u.id); return { id: u.id, name: u.name || "Unknown", email: u.email || "", role: u.role || "student", examsTaken: ua.length, avgScore: ua.length > 0 ? Math.round(ua.reduce((s: number, a: any) => s + (a.score || 0), 0) / ua.length) : 0, lastActive: formatTimeAgo(u.last_active_at || u.updated_at || u.created_at), status: u.status || "active" }; });
+      const recentUsers: UserEngagement[] = users.slice(0, 10).map((u: any) => { const ua = attempts.filter((a: any) => matchId(a.user_id, u.id) || matchId(a.user?.id, u.id)); return { id: u.id, name: u.name || "Unknown", email: u.email || "", role: u.role || "student", examsTaken: ua.length, avgScore: ua.length > 0 ? Math.round(ua.reduce((s: number, a: any) => s + (a.score || 0), 0) / ua.length) : 0, lastActive: formatTimeAgo(u.last_active_at || u.updated_at || u.created_at), status: u.status || "active" }; });
       const questionTypes = calculateQuestionTypeStats(questions);
       const hourlyActivity = calculateHourlyActivity(attempts);
       const topPerformingExams = getExamPerformanceRankings(exams, attempts);
-      const categoryStats: CategoryStats[] = categories.slice(0, 8).map((cat: any) => { const cExams = exams.filter((e: any) => e.category_id === cat.id); const cQ = questions.filter((q: any) => q.category_id === cat.id); const cAtt = attempts.filter((a: any) => cExams.some((e: any) => e.id === a.exam_id)); const aS = cAtt.length > 0 ? Math.round(cAtt.reduce((s: number, a: any) => s + (a.score || 0), 0) / cAtt.length) : 0; return { name: String(typeof cat.name === 'string' ? cat.name : cat.category_name || "Unnamed"), exams: cExams.length, questions: cQ.length, avgScore: aS, growth: Math.floor(Math.random() * 30) - 10 }; }).sort((a: CategoryStats, b: CategoryStats) => b.exams - a.exams);
+      const categoryStats: CategoryStats[] = categories.slice(0, 8).map((cat: any) => { const cExams = exams.filter((e: any) => matchId(e.category_id, cat.id)); const cQ = questions.filter((q: any) => matchId(q.category_id, cat.id)); const cAtt = attempts.filter((a: any) => cExams.some((e: any) => matchId(e.id, a.exam_id))); const aS = cAtt.length > 0 ? Math.round(cAtt.reduce((s: number, a: any) => s + (a.score || 0), 0) / cAtt.length) : 0; return { name: String(typeof cat.name === 'string' ? cat.name : cat.category_name || "Unnamed"), exams: cExams.length, questions: cQ.length, avgScore: aS, growth: Math.floor(Math.random() * 30) - 10 }; }).sort((a: CategoryStats, b: CategoryStats) => b.exams - a.exams);
 
       const now2 = new Date();
       const monthCount = 6;
