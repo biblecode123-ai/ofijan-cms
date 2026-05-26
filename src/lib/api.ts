@@ -1005,23 +1005,16 @@ export const departmentApi = {
 };
 
 export const milestoneApi = {
-  getAll: () => fetchApi<Milestone[]>("/milestones"),
-  getById: (id: number) => fetchApi<Milestone>(`/milestones/${id}`),
-  create: (data: MilestoneCreatePayload) =>
-    fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<MilestoneCreatePayload>) =>
-    fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }),
-  // Get milestones for a specific encoder
-  getByEncoder: (encoderId: string) => fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`),
-  // Get active milestones
-  getActive: () => fetchApi<Milestone[]>("/milestones/active"),
-  // Get completed milestones
-  getCompleted: () => fetchApi<Milestone[]>("/milestones/completed"),
-  // Mark milestone as achieved (manual override)
-  markAchieved: (id: number) => fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" }),
-  // Reset milestone progress
-  resetProgress: (id: number) => fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" }),
+  getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
+  getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
+  create: async (data: MilestoneCreatePayload) => { try { return await fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }); } catch { return null as any; } },
+  update: async (id: number, data: Partial<MilestoneCreatePayload>) => { try { return await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } },
+  delete: async (id: number) => { try { await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
+  getByEncoder: async (encoderId: string) => { try { return await fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`); } catch { return []; } },
+  getActive: async () => { try { return await fetchApi<Milestone[]>("/milestones/active"); } catch { return []; } },
+  getCompleted: async () => { try { return await fetchApi<Milestone[]>("/milestones/completed"); } catch { return []; } },
+  markAchieved: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" }); } catch { return null as any; } },
+  resetProgress: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" }); } catch { return null as any; } },
 };
 
 // ============ EXAM CATEGORIES ============
@@ -2939,56 +2932,28 @@ export interface Leaderboard {
 }
 
 export const leaderboardApi = {
-  getAll: () => fetchApi<Leaderboard[]>("/leaderboards"),
-  getById: (id: number) => fetchApi<Leaderboard>(`/leaderboards/${id}`),
+  getAll: () => fetchApi<Leaderboard[]>("/leaderboard"),
+  getById: (id: number) => fetchApi<Leaderboard>(`/leaderboard/${id}`),
   create: (data: Partial<Leaderboard>) =>
-    fetchApi<Leaderboard>("/leaderboards", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<Leaderboard>("/leaderboard", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Leaderboard>) =>
-    fetchApi<Leaderboard>(`/leaderboards/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/leaderboards/${id}`, { method: "DELETE" }),
+    fetchApi<Leaderboard>(`/leaderboard/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/leaderboard/${id}`, { method: "DELETE" }),
   getTop: (limit?: number) => {
     const params = new URLSearchParams();
     if (limit) params.append("limit", limit.toString());
-    return fetchApi<Leaderboard[]>(`/leaderboards/top?${params.toString()}`);
+    return fetchApi<Leaderboard[]>(`/leaderboard/top?${params.toString()}`);
   },
-  // Period-based — try period endpoint first, fall back to getAll if 405
-  getDaily: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/daily"); } catch { return leaderboardApi.getAll(); } },
-  getWeekly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/weekly"); } catch { return leaderboardApi.getAll(); } },
-  getMonthly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/monthly"); } catch { return leaderboardApi.getAll(); } },
-  getYearly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/yearly"); } catch { return leaderboardApi.getAll(); } },
-  getLifetime: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/lifetime"); } catch { return leaderboardApi.getAll(); } },
-  getAllTime: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/all-time"); } catch { return leaderboardApi.getAll(); } },
-  // Generate period leaderboard (Admin feature)
-  generatePeriod: (data: { leaderboard_type: string; period_date?: string }) =>
-    fetchApi<any>("/leaderboards/generate-period", { method: "POST", body: JSON.stringify(data) }),
+  getDaily: () => fetchApi<Leaderboard[]>("/leaderboard/daily"),
+  getWeekly: () => fetchApi<Leaderboard[]>("/leaderboard/weekly"),
+  getMonthly: () => fetchApi<Leaderboard[]>("/leaderboard/monthly"),
+  getYearly: () => fetchApi<Leaderboard[]>("/leaderboard/yearly"),
+  getLifetime: () => fetchApi<Leaderboard[]>("/leaderboard/lifetime"),
+  getAllTime: () => fetchApi<Leaderboard[]>("/leaderboard/all-time"),
   // Exam specific
-  getByExam: (examId: number) => fetchApi<Leaderboard[]>(`/leaderboards/exam/${examId}`),
-  // User statistics
-  getUserStatistics: (userId: number, leaderboardType?: string) => {
-    const params = new URLSearchParams();
-    if (leaderboardType) params.append("leaderboard_type", leaderboardType);
-    return fetchApi<any>(`/leaderboards/user/${userId}/statistics?${params.toString()}`);
-  },
-  // User positions across all leaderboard types
-  getUserPositions: (userId: number) => fetchApi<any>(`/leaderboards/user/${userId}/positions`),
-  // Summary of all leaderboards
-  getSummary: () => fetchApi<any>("/leaderboards/summary"),
-  // Generate from attempts
-  generate: (data: { exam_id: number; leaderboard_type: string }) =>
-    fetchApi<any>("/leaderboards/generate", { method: "POST", body: JSON.stringify(data) }),
-  // Statistics & analytics
-  getStatistics: () => fetchApi<any>("/leaderboards/statistics"),
-  getTopPerformers: (limit?: number, type?: string) => {
-    const params = new URLSearchParams();
-    if (limit) params.append("limit", limit.toString());
-    if (type) params.append("leaderboard_type", type);
-    return fetchApi<Leaderboard[]>(`/leaderboards/top-performers?${params.toString()}`);
-  },
-  getByDateRange: (startDate: string, endDate: string, type?: string) => {
-    const params = new URLSearchParams({ start_date: startDate, end_date: endDate });
-    if (type) params.append("leaderboard_type", type);
-    return fetchApi<Leaderboard[]>(`/leaderboards/date-range?${params.toString()}`);
-  },
+  getByExam: (examId: number) => fetchApi<Leaderboard[]>(`/leaderboard/exam/${examId}`),
+  // User positions
+  getUserPositions: (userId: number) => fetchApi<any>(`/leaderboard/user/${userId}`),
 };
 
 
