@@ -1,75 +1,70 @@
+"use client";
+
 import { memo } from "react";
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
-import { LucideIcon, TrendingUp, TrendingDown } from "lucide-react";
+import { LucideIcon, TrendingUp, TrendingDown, Minus } from "lucide-react";
 
 interface StatsCardProps {
-  key?: React.Key;
   title: string;
   value: string | number;
+  subtitle?: string;
   change?: number;
   changeLabel?: string;
   icon: LucideIcon;
-  iconColor?: string;
+  gradient?: string;
   className?: string;
 }
 
 export const StatsCard = memo(function StatsCard({
   title,
   value,
+  subtitle,
   change,
   changeLabel = "vs last month",
   icon: Icon,
-  iconColor = "bg-primary",
+  gradient = "from-indigo-500 to-violet-500",
   className,
 }: StatsCardProps) {
-  const isPositive = change && change > 0;
-  const isNegative = change && change < 0;
+  const isPositive = change !== undefined && change > 0;
+  const isNegative = change !== undefined && change < 0;
 
   return (
-    <Card className={cn("dashboard-card border-none overflow-hidden group", className)}>
-      <CardContent className="p-6 relative">
-        {/* Background Accent */}
-        <div className={cn(
-          "absolute -right-4 -top-4 w-24 h-24 blur-3xl opacity-10 rounded-full transition-all duration-500 group-hover:opacity-20",
-          iconColor
-        )} />
-        
-        <div className="flex items-center justify-between relative z-10">
-          <div className="flex-1">
-            <p className="text-[13px] font-semibold text-slate-400 uppercase tracking-wider mb-1">{title}</p>
-            <div className="flex items-baseline gap-2">
-              <p className="text-3xl font-extrabold text-slate-900 tracking-tight">{value}</p>
+    <Card className={cn("relative overflow-hidden border-0 bg-white shadow-lg shadow-slate-200/50 group hover:shadow-xl hover:shadow-slate-300/40 transition-all duration-500", className)}>
+      {/* Gradient accent bar */}
+      <div className={cn("absolute top-0 left-0 right-0 h-1 bg-gradient-to-r", gradient)} />
+
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{title}</p>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-extrabold text-slate-900 tracking-tight">{value}</span>
+              {subtitle && <span className="text-xs text-slate-400 font-medium">{subtitle}</span>}
             </div>
-            
             {change !== undefined && (
-              <div className="mt-4 flex items-center gap-2">
+              <div className="flex items-center gap-2 pt-1">
                 <div
                   className={cn(
-                    "flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold",
+                    "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold",
                     isPositive && "bg-emerald-50 text-emerald-600",
                     isNegative && "bg-red-50 text-red-500",
-                    !isPositive && !isNegative && "bg-slate-50 text-slate-500"
+                    !isPositive && !isNegative && "bg-slate-50 text-slate-400"
                   )}
                 >
-                  {isPositive && <TrendingUp className="h-3 w-3" />}
-                  {isNegative && <TrendingDown className="h-3 w-3" />}
-                  {isPositive && "+"}
-                  {change}%
+                  {isPositive ? <TrendingUp className="h-3 w-3" /> : isNegative ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+                  {isPositive && "+"}{change}%
                 </div>
-                <span className="text-[11px] font-medium text-slate-400">{changeLabel}</span>
+                <span className="text-[10px] text-slate-400">{changeLabel}</span>
               </div>
             )}
           </div>
-          
-          <div
-            className={cn(
-              "flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3",
-              iconColor,
-              "bg-opacity-90 backdrop-blur-sm"
-            )}
-          >
-            <Icon className="h-7 w-7 text-white" />
+
+          <div className={cn(
+            "flex h-11 w-11 items-center justify-center rounded-xl shadow-sm transition-all duration-300 group-hover:scale-110 group-hover:shadow-md bg-gradient-to-br",
+            gradient
+          )}>
+            <Icon className="h-5 w-5 text-white" />
           </div>
         </div>
       </CardContent>

@@ -375,17 +375,8 @@ export default function AdminTopicsPage() {
       setLoadingTopicQuestions(true);
       setIsQuestionsDialogOpen(true);
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      const questionsResponse = await fetch(`/api/admin/questions/topic/${topic.topic_id}?page=1&per_page=100&include_unapproved=false&sort_by=created_at&sort_order=desc`, {
-        headers: {
-          'Authorization': token ? `Bearer ${token}` : '',
-          'Content-Type': 'application/json',
-        },
-      });
-      
-      if (!questionsResponse.ok) throw new Error(`API failed`);
-      const questionsData = await questionsResponse.json();
-      const questions = questionsData.data?.questions || [];
+      const res = await questionApi.getTopicQuestions(topic.topic_id, 1, 100, false, "created_at", "desc");
+      const questions = (res as any)?.data?.questions || (Array.isArray(res) ? res : []);
 
       setTopicQuestions(questions.map((q: any) => ({
         id: q.id,
@@ -644,16 +635,14 @@ export default function AdminTopicsPage() {
               <TableHeader className="bg-slate-50/50">
                 <TableRow className="border-none">
                   <TableHead className="py-5 pl-8 font-black text-slate-400 uppercase tracking-widest text-[10px]">Topic Name</TableHead>
-                  <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Category</TableHead>
                   <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Questions</TableHead>
-                  <TableHead className="py-5 font-black text-slate-400 uppercase tracking-widest text-[10px]">Exam Usage</TableHead>
                   <TableHead className="py-5 pr-8 text-right font-black text-slate-400 uppercase tracking-widest text-[10px]">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {topics.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="py-20 text-center">
+                    <TableCell colSpan={3} className="py-20 text-center">
                       <Layers className="h-12 w-12 text-slate-100 mx-auto mb-4" />
                       <p className="text-slate-400 font-bold italic">No topics match your current filters</p>
                     </TableCell>
@@ -670,32 +659,12 @@ export default function AdminTopicsPage() {
                         </div>
                       </TableCell>
                       <TableCell className="py-5">
-                        <Badge className={cn(
-                          "px-3 py-1 rounded-lg border-none font-black text-[10px] uppercase tracking-wider",
-                          topic.category_name && topic.category_name !== "Uncategorized" 
-                            ? "bg-purple-50 text-[#594fb6]" 
-                            : "bg-slate-50 text-slate-400"
-                        )}>
-                          {topic.category_name || "Uncategorized"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="py-5">
                         <div className="flex items-center gap-2">
                           <div className="h-8 w-8 rounded-lg bg-emerald-50 flex items-center justify-center font-black text-emerald-600 text-xs">
                             {topic.total_questions}
                           </div>
                           <div className="flex flex-col gap-1 w-24 text-[10px] font-bold text-slate-400">
                              Questions
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell className="py-5">
-                        <div className="flex items-center gap-2">
-                          <div className={cn(
-                            "px-3 py-1 rounded-lg font-black text-[10px] border",
-                            topic.total_exams > 0 ? "bg-amber-50 text-amber-600 border-amber-100" : "bg-slate-50 text-slate-300 border-slate-100"
-                          )}>
-                            {topic.total_exams} EXAMS
                           </div>
                         </div>
                       </TableCell>

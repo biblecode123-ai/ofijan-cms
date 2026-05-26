@@ -5,6 +5,9 @@ import React, { useEffect } from "react";
 const suppressedWarnings = [
   "must have a valid `as` value",
   "does not conform to the required format",
+  "was preloaded using link preload but not used",
+  "preloaded intentionally",
+  "infird.com",
 ];
 
 export function PolyfillProvider({ children }: { children: React.ReactNode }) {

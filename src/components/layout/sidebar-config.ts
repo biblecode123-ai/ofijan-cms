@@ -6,7 +6,6 @@ import {
   FileQuestion,
   FileText,
   GraduationCap,
-  BookOpen,
   Trophy,
   Zap,
   Megaphone,
@@ -19,7 +18,6 @@ import {
   Target,
   Sparkles,
   MessageSquare,
-  Presentation,
   FileDown,
   Library,
   AlertCircle,
@@ -114,25 +112,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Scholarship Management",
-        items: [
-          {
-            title: "Scholarships",
-            href: "/admin/scholarships",
-            icon: GraduationCap,
-            children: [
-              { title: "Browse Scholarships", href: "/admin/scholarships", icon: List },
-              { title: "Create Scholarship", href: "/admin/scholarships/create", icon: PlusCircle },
-              { title: "Scholarship Preference", href: "/admin/scholarships/preferences", icon: Settings },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Study Management",
         items: [
           {
@@ -144,25 +123,6 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
               { title: "Exam Blueprints", href: "/admin/study-materials?type=blueprint", icon: FileText },
               { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Blog Management",
-        items: [
-          {
-            title: "Blog",
-            href: "/admin/blog",
-            icon: BookOpen,
-            children: [
-              { title: "Browse Posts", href: "/admin/blog", icon: List },
-              { title: "Create Post", href: "/admin/blog/create", icon: PlusCircle },
-              { title: "Manage Categories", href: "/admin/blog/categories", icon: List },
             ],
           },
         ],
@@ -193,30 +153,9 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Template Management",
-        items: [
-          {
-            title: "PPT Templates",
-            href: "/admin/templates",
-            icon: Presentation,
-            children: [
-              { title: "Browse Templates", href: "/admin/templates", icon: List },
-              { title: "Upload Template", href: "/admin/templates/upload", icon: PlusCircle },
-              { title: "Categories", href: "/admin/templates/categories", icon: List },
-              { title: "Download Stats", href: "/admin/templates/stats", icon: BarChart },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Settings",
         items: [
           { title: "System Settings", href: "/admin/settings", icon: Settings },
-          { title: "Global Instructions", href: "/admin/settings/instructions", icon: AlertCircle },
           { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
         ],
       },
@@ -263,61 +202,6 @@ export const encoderSidebarConfig: SidebarConfig = [
             title: "Topics",
             href: "/encoder/topics",
             icon: Library,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Scholarship Management",
-        items: [
-          {
-            title: "Scholarships",
-            href: "/encoder/scholarships",
-            icon: GraduationCap,
-            children: [
-              { title: "Browse Scholarships", href: "/encoder/scholarships", icon: List },
-              { title: "Create Scholarship", href: "/encoder/scholarships/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Blog Management",
-        items: [
-          {
-            title: "Blog",
-            href: "/encoder/blog",
-            icon: BookOpen,
-            children: [
-              { title: "Browse Posts", href: "/encoder/blog", icon: List },
-              { title: "Create Post", href: "/encoder/blog/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Template Management",
-        items: [
-          {
-            title: "PPT Templates",
-            href: "/encoder/templates",
-            icon: Presentation,
-            children: [
-              { title: "Browse Templates", href: "/encoder/templates", icon: List },
-              { title: "Upload Template", href: "/encoder/templates/upload", icon: PlusCircle },
-              { title: "Categories", href: "/encoder/templates/categories", icon: List },
-            ],
           },
         ],
       },
