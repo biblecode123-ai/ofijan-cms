@@ -117,7 +117,7 @@ export default function CreateUserPage() {
       upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
       lower: "abcdefghijklmnopqrstuvwxyz",
       number: "0123456789",
-      symbol: "@$!%*?&"
+      symbol: "!@#$%^&*()_+-=[]{}|;:<>?/~"
     };
     
     let password = "";

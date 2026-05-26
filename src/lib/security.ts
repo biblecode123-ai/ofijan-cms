@@ -4,7 +4,7 @@ import z from 'zod';
 export const patterns = {
   email: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
   phone: /^\+?[\d\s\-\(\)]+$/,
-  password: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]+$/,
+  password: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{}|;:<>?\/~])[A-Za-z\d!@#$%^&*()_+\-=\[\]{}|;:<>?\/~]+$/,
   alphanumeric: /^[a-zA-Z0-9]+$/,
   lettersOnly: /^[a-zA-Z\s]+$/,
   numbersOnly: /^\d+$/,
