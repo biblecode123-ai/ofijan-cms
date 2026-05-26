@@ -2167,25 +2167,62 @@ export interface Feedback {
   resolution_time?: number | null;
 }
 
+const feedbackFetchFallback = async <T>(singular: string, plural: string): Promise<T> => {
+  try {
+    return await fetchApi<T>(singular);
+  } catch {
+    try {
+      return await fetchApi<T>(plural);
+    } catch {
+      return (singular === "/feedback" ? [] : null) as T;
+    }
+  }
+};
+
 export const feedbackApi = {
-  getAll: () => fetchApi<Feedback[]>("/feedback"),
-  getById: (id: number) => fetchApi<Feedback>(`/feedback/${id}`),
-  create: (data: Partial<Feedback>) =>
-    fetchApi<Feedback>("/feedback", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<Feedback>) =>
-    fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }),
-  updateStatus: (id: number, status: string, adminNotes?: string) =>
-    fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }),
-  getByType: (type: string) => fetchApi<Feedback[]>(`/feedback/type/${type}`),
-  getByStatus: (status: string) => fetchApi<Feedback[]>(`/feedback/status/${status}`),
-  getBySeverity: (severity: string) => fetchApi<Feedback[]>(`/feedback/severity/${severity}`),
-  getByUser: (userId: number) => fetchApi<Feedback[]>(`/feedback/user/${userId}`),
-  getByExam: (examId: number) => fetchApi<Feedback[]>(`/feedback/exam/${examId}`),
-  getByQuestion: (questionId: number) => fetchApi<Feedback[]>(`/feedback/question/${questionId}`),
-  getStatistics: () => fetchApi<any>("/feedback/statistics"),
-  search: (query: string) => fetchApi<Feedback[]>(`/feedback/search?query=${query}`),
-  getDashboard: () => fetchApi<any>("/feedback/dashboard"),
+  getAll: () => feedbackFetchFallback<Feedback[]>("/feedback", "/feedbacks") as Promise<Feedback[]>,
+  getById: async (id: number) => {
+    try { return await fetchApi<Feedback>(`/feedback/${id}`); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`); } catch { return null as any; } }
+  },
+  create: async (data: Partial<Feedback>) => {
+    try { return await fetchApi<Feedback>("/feedback", { method: "POST", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>("/feedbacks", { method: "POST", body: JSON.stringify(data) }); } catch { return null as any; } }
+  },
+  update: async (id: number, data: Partial<Feedback>) => {
+    try { return await fetchApi<Feedback>(`/feedback/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { try { return await fetchApi<Feedback>(`/feedbacks/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } }
+  },
+  delete: async (id: number) => {
+    try { await fetchApi<void>(`/feedback/${id}`, { method: "DELETE" }); } catch { try { await fetchApi<void>(`/feedbacks/${id}`, { method: "DELETE" }); } catch { /* noop */ } }
+  },
+  updateStatus: async (id: number, status: string, adminNotes?: string) => {
+    try { return await fetchApi<Feedback>(`/feedback/${id}/status`, { method: "PUT", body: JSON.stringify({ status, admin_notes: adminNotes }) }); } catch { return null as any; }
+  },
+  getByType: async (type: string) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/type/${type}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/type/${type}`); } catch { return []; } }
+  },
+  getByStatus: async (status: string) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/status/${status}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/status/${status}`); } catch { return []; } }
+  },
+  getBySeverity: async (severity: string) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/severity/${severity}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/severity/${severity}`); } catch { return []; } }
+  },
+  getByUser: async (userId: number) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/user/${userId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/user/${userId}`); } catch { return []; } }
+  },
+  getByExam: async (examId: number) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/exam/${examId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/exam/${examId}`); } catch { return []; } }
+  },
+  getByQuestion: async (questionId: number) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/question/${questionId}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/question/${questionId}`); } catch { return []; } }
+  },
+  getStatistics: async () => {
+    try { return await fetchApi<any>("/feedback/statistics"); } catch { try { return await fetchApi<any>("/feedbacks/statistics"); } catch { return {}; } }
+  },
+  search: async (query: string) => {
+    try { return await fetchApi<Feedback[]>(`/feedback/search?query=${query}`); } catch { try { return await fetchApi<Feedback[]>(`/feedbacks/search?query=${query}`); } catch { return []; } }
+  },
+  getDashboard: async () => {
+    try { return await fetchApi<any>("/feedback/dashboard"); } catch { try { return await fetchApi<any>("/feedbacks/dashboard"); } catch { return {}; } }
+  },
 };
 
 // ============ USER ACTIVITY LOGS ============

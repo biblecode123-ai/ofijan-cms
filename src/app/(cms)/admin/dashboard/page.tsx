@@ -33,7 +33,7 @@ import {
   Cell,
   AreaChart,
   Area,
-} from "@/lib/charts";
+} from "recharts";
 import {
   adminApi,
   userApi,
