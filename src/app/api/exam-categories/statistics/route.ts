@@ -25,14 +25,14 @@ export async function GET() {
       fetchFromLaravel('/questions')
     ]);
 
-    const categories = categoriesRes.status === 'fulfilled' && categoriesRes.value.data 
-      ? categoriesRes.value.data 
+    const categories = categoriesRes.status === 'fulfilled' && (categoriesRes.value as any).data 
+      ? (categoriesRes.value as any).data 
       : [];
-    const exams = examsRes.status === 'fulfilled' && examsRes.value.data 
-      ? examsRes.value.data 
+    const exams = examsRes.status === 'fulfilled' && (examsRes.value as any).data 
+      ? (examsRes.value as any).data 
       : [];
-    const questions = questionsRes.status === 'fulfilled' && questionsRes.value.data 
-      ? questionsRes.value.data 
+    const questions = questionsRes.status === 'fulfilled' && (questionsRes.value as any).data 
+      ? (questionsRes.value as any).data 
       : [];
 
     const activeCategories = categories.filter((c: any) => c.is_active).length;

@@ -200,7 +200,7 @@ export async function fetchWithGracefulDegradation<T extends Record<string, any>
     const key = Object.keys(apiCalls)[index] as keyof T;
     
     if (result.status === "fulfilled") {
-      output[key] = result.value.result;
+      output[key] = (result.value as any).result;
     } else {
       console.warn(`[Graceful Degradation] ${String(key)} failed:`, result.reason);
       output[key] = null;
