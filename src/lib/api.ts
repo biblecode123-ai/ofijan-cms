@@ -869,21 +869,8 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: Partial<User> & { password: string }) => {
-    try {
-      const result = await fetchApi<User>("/register", { method: "POST", body: JSON.stringify(data) });
-      console.log("[API] /register succeeded:", result);
-      return result;
-    } catch (registerErr: any) {
-      console.warn("[API] /register failed:", registerErr.message);
-      try {
-        const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
-        console.log("[API] /users succeeded:", result);
-        return result;
-      } catch (usersErr: any) {
-        console.error("[API] /users also failed:", usersErr.message);
-        throw usersErr;
-      }
-    }
+    const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
+    return result;
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
