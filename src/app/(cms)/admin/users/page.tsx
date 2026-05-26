@@ -242,7 +242,7 @@ export default function AdminUsersPage() {
       upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
       lower: "abcdefghijklmnopqrstuvwxyz",
       number: "0123456789",
-      symbol: "!@#$%^&*_+-"
+      symbol: "@$!%*?&"
     };
     let password = "";
     password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
