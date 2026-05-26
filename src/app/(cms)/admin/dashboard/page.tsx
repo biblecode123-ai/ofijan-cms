@@ -215,7 +215,7 @@ export default function AdminDashboard() {
       const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
       const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
-      const rawExamsData = examsRes.status === "fulfilled" ? examsRes.value : null;
+      const rawExamsData: any = examsRes.status === "fulfilled" ? examsRes.value : null;
       const rawExams = Array.isArray(rawExamsData) ? rawExamsData : rawExamsData?.data && Array.isArray(rawExamsData.data) ? rawExamsData.data : [];
       const exams = rawExams.map((e: any) => ({ ...e, category: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category, category_name: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category_name }));
       const rawCategoriesData = categoriesRes.status === "fulfilled" ? categoriesRes.value : null;
