@@ -57,41 +57,123 @@ export default function RootLayout({
            id="hydration-guard"
            suppressHydrationWarning
            dangerouslySetInnerHTML={{
-             __html: `
-               (function() {
-                 if (typeof window === 'undefined') return;
-                 
-                 // 1. Mock extension APIs to prevent "addListener" type errors
-                 // Some browser extensions inject chrome APIs that may be incomplete
-                 if (!window.chrome) {
-                   window.chrome = {};
-                 }
-                 if (!window.chrome.runtime) {
-                   window.chrome.runtime = {
-                     onMessage: { addListener: function(){}, removeListener: function(){} },
-                     sendMessage: function(){},
-                     connect: function(){ 
-                       return { 
-                         onMessage: { addListener: function(){} }, 
-                         postMessage: function(){} 
-                       }; 
-                     },
-                     getURL: function(path) { return path; },
-                     getManifest: function() { return {}; },
-                     onStartup: { addListener: function(){} },
-                     onInstalled: { addListener: function(){} }
-                   };
-                 }
-                 
-                 // Ensure onMessage has addListener in case it exists but is incomplete
-                 if (window.chrome && window.chrome.runtime && window.chrome.runtime.onMessage) {
-                   if (typeof window.chrome.runtime.onMessage.addListener !== 'function') {
-                     window.chrome.runtime.onMessage.addListener = function() {};
-                   }
-                   if (typeof window.chrome.runtime.onMessage.removeListener !== 'function') {
-                     window.chrome.runtime.onMessage.removeListener = function() {};
-                   }
-                 }
+              __html: `
+                (function() {
+                  if (typeof window === 'undefined') return;
+                  
+                  // 1. Mock extension APIs to prevent "addListener" type errors
+                  // Some browser extensions inject chrome APIs that may be incomplete
+                  if (!window.chrome) {
+                    window.chrome = {};
+                  }
+                  
+                  // Helper to create a mock event emitter
+                  function createMockEvent() {
+                    return {
+                      addListener: function(){},
+                      removeListener: function(){},
+                      hasListener: function(){ return false; },
+                      hasListeners: function(){ return false; }
+                    };
+                  }
+                  
+                  // Mock chrome.runtime comprehensively
+                  if (!window.chrome.runtime) {
+                    window.chrome.runtime = {
+                      onMessage: createMockEvent(),
+                      onConnect: createMockEvent(),
+                      onConnectExternal: createMockEvent(),
+                      onStartup: createMockEvent(),
+                      onInstalled: createMockEvent(),
+                      onSuspend: createMockEvent(),
+                      onUpdateAvailable: createMockEvent(),
+                      onBrowserUpdateAvailable: createMockEvent(),
+                      sendMessage: function(){},
+                      connect: function(){ 
+                        return { 
+                          onMessage: createMockEvent(),
+                          onDisconnect: createMockEvent(),
+                          postMessage: function(){} 
+                        }; 
+                      },
+                      connectNative: function(){ return null; },
+                      sendNativeMessage: function(){},
+                      getURL: function(path) { return path; },
+                      getManifest: function() { return {}; },
+                      id: 'mock-extension-id'
+                    };
+                  }
+                  
+                  // Mock chrome.storage
+                  if (!window.chrome.storage) {
+                    window.chrome.storage = {
+                      local: {
+                        get: function(keys, cb) { cb && cb({}); },
+                        set: function(items, cb) { cb && cb(); },
+                        remove: function(keys, cb) { cb && cb(); },
+                        clear: function(cb) { cb && cb(); },
+                        getBytesInUse: function(keys, cb) { cb && cb(0); }
+                      },
+                      sync: {
+                        get: function(keys, cb) { cb && cb({}); },
+                        set: function(items, cb) { cb && cb(); },
+                        remove: function(keys, cb) { cb && cb(); },
+                        clear: function(cb) { cb && cb(); },
+                        getBytesInUse: function(keys, cb) { cb && cb(0); }
+                      },
+                      managed: {
+                        get: function(keys, cb) { cb && cb({}); }
+                      },
+                      session: {
+                        get: function(keys, cb) { cb && cb({}); },
+                        set: function(items, cb) { cb && cb(); },
+                        remove: function(keys, cb) { cb && cb(); },
+                        clear: function(cb) { cb && cb(); }
+                      },
+                      onChanged: createMockEvent()
+                    };
+                  }
+                  
+                  // Mock chrome.tabs
+                  if (!window.chrome.tabs) {
+                    window.chrome.tabs = {
+                      onCreated: createMockEvent(),
+                      onUpdated: createMockEvent(),
+                      onRemoved: createMockEvent(),
+                      onActivated: createMockEvent(),
+                      query: function(queryInfo, cb) { cb && cb([]); },
+                      get: function(tabId, cb) { cb && cb({}); },
+                      create: function(createProperties, cb) { cb && cb({}); },
+                      remove: function(tabIds, cb) { cb && cb(); },
+                      update: function(tabId, updateProperties, cb) { cb && cb({}); },
+                      sendMessage: function(tabId, message, options, cb) { cb && cb(); }
+                    };
+                  }
+                  
+                  // Ensures all chrome event objects have addListener
+                  var chromeKeys = ['runtime', 'storage', 'tabs', 'webNavigation', 'windows', 
+                                    'bookmarks', 'history', 'downloads', 'commands', 'contextMenus',
+                                    'notifications', 'browserAction', 'pageAction', 'action',
+                                    'management', 'sessions', 'topSites', 'omnibox'];
+                  for (var i = 0; i < chromeKeys.length; i++) {
+                    var key = chromeKeys[i];
+                    if (window.chrome[key]) {
+                      patchEvents(window.chrome[key]);
+                    }
+                  }
+                  function patchEvents(obj) {
+                    for (var prop in obj) {
+                      if (obj.hasOwnProperty && !obj.hasOwnProperty(prop)) continue;
+                      if (typeof obj[prop] === 'object' && obj[prop] !== null) {
+                        if (prop.startsWith('on') && typeof obj[prop].addListener !== 'function') {
+                          obj[prop].addListener = function(){};
+                          obj[prop].removeListener = function(){};
+                        } else {
+                          patchEvents(obj[prop]);
+                        }
+                      }
+                    }
+                  }
                  
                  // 2. Suppress hydration warnings from extension-injected attributes
                  const observer = new MutationObserver((mutations) => {

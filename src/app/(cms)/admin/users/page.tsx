@@ -65,6 +65,7 @@ import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
+import { validate } from "@/lib/security";
 
 type UserRole = "admin" | "encoder" | "teacher" | "student";
 
@@ -331,6 +332,11 @@ export default function AdminUsersPage() {
     e.preventDefault();
     if (!newUser.name || !newUser.email || !newUser.password) {
       toast.error("Please fill in all required fields");
+      return;
+    }
+    const passwordValidation = validate.password(newUser.password);
+    if (!passwordValidation.valid) {
+      toast.error(passwordValidation.error || "Password must contain uppercase, lowercase, number, and special character");
       return;
     }
     try {

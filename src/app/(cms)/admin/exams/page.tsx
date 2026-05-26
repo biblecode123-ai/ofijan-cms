@@ -66,13 +66,11 @@ const [examStats, setExamStats] = useState<any>(null);
     total_time: 60,
   });
 
-  // Departments list for dropdown
-  const [departments, setDepartments] = useState<Department[]>([]);
-
   // Edit exam dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingExam, setEditingExam] = useState<Exam | null>(null);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [departments, setDepartments] = useState<Department[]>([]);
 
   // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
@@ -89,6 +87,20 @@ const [examStats, setExamStats] = useState<any>(null);
 
     return result;
   }, [exams, searchQuery, categoryFilter]);
+
+  // Fetch departments for edit dialog
+  useEffect(() => {
+    const fetchDepartments = async () => {
+      try {
+        const data = await departmentApi.getAllSimple();
+        const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
+        setDepartments(list);
+      } catch {
+        console.warn("Failed to fetch departments for edit dialog");
+      }
+    };
+    fetchDepartments();
+  }, []);
 
   // Update pagination when filtered results change
   useEffect(() => {
@@ -194,10 +206,6 @@ const [examStats, setExamStats] = useState<any>(null);
     });
     // Data comes from context via useAdminExamsPage()
     refetch();
-    // Fetch departments for the edit dropdown
-    departmentApi.getAllSimple()
-      .then((data) => setDepartments(Array.isArray(data) ? data : []))
-      .catch(() => setDepartments([]));
   }, []);
 
   const handleSearch = (query: string) => {
@@ -238,6 +246,11 @@ const [examStats, setExamStats] = useState<any>(null);
 
     if (!editingExam.category_id) {
       toast.error("Please select a category");
+      return;
+    }
+
+    if (!editingExam.department_id || editingExam.department_id === 0) {
+      toast.error("Please select a department");
       return;
     }
 
@@ -524,21 +537,16 @@ const [examStats, setExamStats] = useState<any>(null);
                     )) : null}
                   </select>
                 </div>
-                {/* Department */}
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_department">Department (Optional)</Label>
+                  <Label htmlFor="edit_department">Department</Label>
                   <select
                     id="edit_department"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                    value={editingExam.department_id ?? ""}
-                    onChange={(e) =>
-                      setEditingExam({
-                        ...editingExam,
-                        department_id: e.target.value === "" ? undefined : Number(e.target.value),
-                      })
-                    }
+                    value={editingExam.department_id || 0}
+                    onChange={(e) => setEditingExam({ ...editingExam, department_id: Number(e.target.value) })}
+                    required
                   >
-                    <option value="">No Department</option>
+                    <option value={0}>Select a department</option>
                     {departments.map((dept) => (
                       <option key={dept.id} value={dept.id}>
                         {dept.name}

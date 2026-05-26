@@ -331,14 +331,20 @@ export async function fetchApi<T>(
       case 502:
       case 503:
       case 504:
-        // Gateway errors - retry
+      case 522:
+      case 524:
+        // Gateway/timeout errors - retry
         if (retryCount < MAX_RETRIES) {
-          console.log(`[API] Gateway error ${response.status}, retrying ${endpoint}...`);
+          console.log(`[API] Gateway/timeout error ${response.status}, retrying ${endpoint}...`);
           await delay(RETRY_DELAY * (retryCount + 1));
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
         throw new Error(
-          `Server error (${response.status}): The API server is temporarily unavailable. Backend: ${backendUsed}`
+          response.status === 522
+            ? `Connection timeout (522): The API server is not responding. Please try again later.`
+            : response.status === 524
+            ? `Origin timeout (524): The API server took too long to respond. Please try again later.`
+            : `Server error (${response.status}): The API server is temporarily unavailable.`
         );
 
       default:
