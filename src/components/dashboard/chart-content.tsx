@@ -2,7 +2,6 @@
 
 import React from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CheckCircle, XCircle, Clock, TrendingUp, TrendingDown } from "lucide-react";
 
@@ -14,23 +13,19 @@ import {
 export interface ChartData {
   stats: {
     totalUsers: number; paidUsers: number; totalQuestions: number; activeExams: number;
-    totalScholarships: number; totalQuizzes: number;
+    totalQuizzes: number;
     userGrowth: number; questionGrowth: number; examGrowth: number; scholarshipGrowth: number;
   };
   userGrowthData: { month: string; users: number }[];
+  premiumUserGrowthData: { month: string; premiumUsers: number }[];
   examAttemptsData: { day: string; attempts: number }[];
-  questionDifficultyData: { difficulty: string; count: number; color: string }[];
   examByCategoryData: { category: string; count: number; color: string }[];
-  questionsPerExamData: { exam: string; questions: number; color: string }[];
+  topExamsByAttempts: { exam: string; attempts: number; color: string }[];
   questionsPerCategoryData: { category: string; questions: number; color: string }[];
   quizParticipationData: { scoreRange: string; count: number; color: string }[];
   monthlySubmissionsData: { month: string; submissions: number }[];
   recentActivity: { id: number; user: string; action: string; type: string; time: string; status: string }[];
 }
-
-const DIFFICULTY_COLORS: Record<string, string> = {
-  easy: "#22C55E", medium: "#F59E0B", hard: "#EF4444", expert: "#8B5CF6",
-};
 
 const tooltipStyle = {
   backgroundColor: "#fff",
@@ -88,20 +83,20 @@ export function ChartContent({ data }: { data: ChartData }) {
 
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-slate-900">Questions per Exam</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Number of questions in each exam</p>
+            <CardTitle className="text-lg font-semibold text-slate-900">Top Exams by Attempts</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Exams with the most attempts (top 5)</p>
           </CardHeader>
           <CardContent>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.questionsPerExamData} layout="vertical">
+                <BarChart data={data.topExamsByAttempts} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
                   <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={180} tickFormatter={(value) => value.length > 25 ? value.substring(0, 25) + '...' : value} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="questions" radius={[0, 4, 4, 0]} barSize={20} fill="#8B5CF6">
-                    {data.questionsPerExamData.map((entry, index) => (
-                      <Cell key={`eq-${index}`} fill={entry.color} />
+                  <Bar dataKey="attempts" radius={[0, 4, 4, 0]} barSize={20} fill="#F59E0B">
+                    {data.topExamsByAttempts.map((entry, index) => (
+                      <Cell key={`tea-${index}`} fill={entry.color} />
                     ))}
                   </Bar>
                 </BarChart>
@@ -186,23 +181,25 @@ export function ChartContent({ data }: { data: ChartData }) {
 
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-slate-900">Questions by Difficulty</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Distribution of question complexity</p>
+            <CardTitle className="text-lg font-semibold text-slate-900">Premium Users Growth</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Premium user registrations per month (last 6 months)</p>
           </CardHeader>
           <CardContent>
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.questionDifficultyData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-                  <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="difficulty" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} width={70} />
+                <AreaChart data={data.premiumUserGrowthData}>
+                  <defs>
+                    <linearGradient id="colorPremium" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.2} />
+                      <stop offset="95%" stopColor="#F59E0B" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" radius={[0, 4, 4, 0]} barSize={30}>
-                    {data.questionDifficultyData.map((entry, index) => (
-                      <Cell key={`diff-${index}`} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
+                  <Area type="monotone" dataKey="premiumUsers" stroke="#F59E0B" strokeWidth={3} fillOpacity={1} fill="url(#colorPremium)" />
+                </AreaChart>
               </ResponsiveContainer>
             </div>
           </CardContent>

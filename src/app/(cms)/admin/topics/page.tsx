@@ -426,20 +426,12 @@ export default function AdminTopicsPage() {
     if (!selectedTopicForQuestions) return;
     try {
       setIsCreatingExam(true);
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      const examResponse = await fetch(`/api/admin/topics/${selectedTopicForQuestions.topic_id}/create-exam`, {
-        method: 'POST',
-        headers: {
-          'Authorization': token ? `Bearer ${token}` : '',
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          ...newExam,
-          use_all_questions: true,
-          is_active: true,
-        }),
+      await questionApi.createExamFromTopic(selectedTopicForQuestions.topic_id, {
+        ...newExam,
+        exam_type: "practice",
+        use_all_questions: true,
+        is_active: true,
       });
-      if (!examResponse.ok) throw new Error(`Creation failed`);
       toast.success(`Exam created successfully!`);
       setIsCreateExamDialogOpen(false);
       fetchTopics();

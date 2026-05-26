@@ -59,7 +59,11 @@ import {
   Crown,
   Loader2,
   User as UserIcon,
-  FileKey
+  FileKey,
+  Copy,
+  Check,
+  Lock,
+  RotateCcw
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -222,6 +226,7 @@ export default function AdminUsersPage() {
   // Create user dialog
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [newUser, setNewUser] = useState({
     name: "",
     email: "",
@@ -230,6 +235,27 @@ export default function AdminUsersPage() {
     role: "encoder" as UserRole,
     must_change_password: true,
   });
+
+  const generatePassword = () => {
+    const length = 14;
+    const charset = {
+      upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+      lower: "abcdefghijklmnopqrstuvwxyz",
+      number: "0123456789",
+      symbol: "!@#$%^&*()_+-=[]{}|;:<>?/~"
+    };
+    let password = "";
+    password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
+    password += charset.lower.charAt(Math.floor(Math.random() * charset.lower.length));
+    password += charset.number.charAt(Math.floor(Math.random() * charset.number.length));
+    password += charset.symbol.charAt(Math.floor(Math.random() * charset.symbol.length));
+    const allChars = Object.values(charset).join("");
+    for (let i = 0; i < length - 4; i++) {
+      password += allChars.charAt(Math.floor(Math.random() * allChars.length));
+    }
+    password = password.split('').sort(() => 0.5 - Math.random()).join('');
+    setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
+  };
 
   // Debounced search
   const debouncedSetSearch = useMemo(
@@ -329,14 +355,11 @@ export default function AdminUsersPage() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newUser.name || !newUser.email || !newUser.password) {
+    if (!newUser.name || !newUser.email) {
       toast.error("Please fill in all required fields");
       return;
     }
-    if (newUser.password.length < 10) {
-      toast.error("Password must be at least 10 characters");
-      return;
-    }
+    if (!newUser.password) generatePassword();
     try {
       setIsCreating(true);
       await userApi.create({ ...newUser });
@@ -354,6 +377,10 @@ export default function AdminUsersPage() {
       setIsCreating(false);
     }
   };
+
+  useEffect(() => {
+    if (isCreateDialogOpen && !newUser.password) generatePassword();
+  }, [isCreateDialogOpen]);
 
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto">
@@ -651,27 +678,24 @@ export default function AdminUsersPage() {
                   </Label>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="pass" className="text-xs font-bold text-slate-700 ml-0.5">Password</Label>
-                  <Input
-                    id="pass"
-                    type="password"
-                    value={newUser.password}
-                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
-                    className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
-                    required
-                  />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-bold text-slate-700 ml-0.5">Auto-generated Password</Label>
+                  <div className="flex gap-1">
+                    <Button type="button" variant="ghost" size="sm" onClick={generatePassword} className="h-7 text-[#594fb6] hover:bg-[#594fb6]/10 text-xs font-bold px-2">
+                      <RefreshCw className="h-3 w-3 mr-1" />Regenerate
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { navigator.clipboard.writeText(newUser.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="h-7 text-slate-500 hover:bg-slate-100 text-xs font-bold px-2">
+                      {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                    </Button>
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirm" className="text-xs font-bold text-slate-700 ml-0.5">Confirm</Label>
+                <div className="relative">
                   <Input
-                    id="confirm"
-                    type="password"
-                    value={newUser.password_confirmation}
-                    onChange={(e) => setNewUser({ ...newUser, password_confirmation: e.target.value })}
-                    className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
-                    required
+                    type="text"
+                    value={newUser.password}
+                    readOnly
+                    className="h-10 rounded-lg bg-slate-50 border-slate-200 font-mono text-sm text-center tracking-wider"
                   />
                 </div>
               </div>

@@ -46,18 +46,16 @@ interface AnalyticsData {
     paidUsers: number;
     totalQuestions: number;
     activeExams: number;
-    totalScholarships: number;
-    totalQuizzes: number;
-    userGrowth: number;
-    questionGrowth: number;
-    examGrowth: number;
-    scholarshipGrowth: number;
+  totalQuizzes: number;
+  userGrowth: number;
+  questionGrowth: number;
+  examGrowth: number;
   };
   userGrowthData: { month: string; users: number }[];
   examAttemptsData: { day: string; attempts: number }[];
-  questionDifficultyData: { difficulty: string; count: number; color: string }[];
+  premiumUserGrowthData: { month: string; premiumUsers: number }[];
   examByCategoryData: { category: string; count: number; color: string }[];
-  questionsPerExamData: { exam: string; questions: number; color: string }[];
+  topExamsByAttempts: { exam: string; attempts: number; color: string }[];
   questionsPerCategoryData: { category: string; questions: number; color: string }[];
   quizParticipationData: { scoreRange: string; count: number; color: string }[];
   monthlySubmissionsData: { month: string; submissions: number }[];
@@ -146,20 +144,33 @@ function groupByDayOfWeek(
   return DAY_NAMES.map((day, i) => ({ day, attempts: counts[i] }));
 }
 
-function computeQuestionsPerExam(
+function computeTopExamsByAttempts(
+  attempts: any[],
   exams: any[]
-): { exam: string; questions: number; color: string }[] {
-  if (exams.length === 0) {
-    return [{ exam: "No Exams", questions: 0, color: "#64748B" }];
+): { exam: string; attempts: number; color: string }[] {
+  if (attempts.length === 0 || exams.length === 0) {
+    return [{ exam: "No Data", attempts: 0, color: "#64748B" }];
   }
-  return exams
-    .map((e: any, i: number) => ({
-      exam: e.exam_title || e.title || `Exam ${e.id}`,
-      questions: e.exam_questions_count ?? e.exam_questions?.length ?? e.total_questions ?? 0,
+
+  const examMap = new Map<number, string>();
+  exams.forEach((e: any) => {
+    examMap.set(e.id, e.exam_title || e.title || `Exam ${e.id}`);
+  });
+
+  const attemptCounts = new Map<number, number>();
+  attempts.forEach((a: any) => {
+    const id = a.exam_id;
+    if (id) attemptCounts.set(id, (attemptCounts.get(id) || 0) + 1);
+  });
+
+  return [...attemptCounts.entries()]
+    .map(([examId, count], i) => ({
+      exam: examMap.get(examId) || `Exam ${examId}`,
+      attempts: count,
       color: CHART_COLORS[i % CHART_COLORS.length],
     }))
-    .sort((a, b) => b.questions - a.questions)
-    .slice(0, 15);
+    .sort((a, b) => b.attempts - a.attempts)
+    .slice(0, 5);
 }
 
 function computeQuestionsPerCategory(
@@ -176,21 +187,6 @@ function computeQuestionsPerCategory(
     }))
     .sort((a, b) => b.questions - a.questions)
     .slice(0, 10);
-}
-
-function computeDifficulty(
-  questions: any[]
-): { difficulty: string; count: number; color: string }[] {
-  const counts: Record<string, number> = { easy: 0, medium: 0, hard: 0, expert: 0 };
-  questions.forEach((q: any) => {
-    const diff = (q.difficulty || "medium").toLowerCase();
-    if (diff in counts) counts[diff]++;
-  });
-  return Object.entries(counts).map(([d, c]) => ({
-    difficulty: d.charAt(0).toUpperCase() + d.slice(1),
-    count: c,
-    color: DIFFICULTY_COLORS[d] || "#64748B",
-  }));
 }
 
 function computeExamsByCategory(
@@ -327,7 +323,6 @@ export default function AdminDashboard() {
       const userGrowth = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? 0;
       const questionGrowth = sd?.total_questions?.percentage ?? sd?.total_questions?.vs_last_month ?? 0;
       const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
-      const scholarshipGrowth = sd?.scholarships?.percentage ?? sd?.scholarships?.vs_last_month ?? 0;
 
       const getValidCount = (analyticsVal: any, fallback: number) => {
         const num = Number(analyticsVal);
@@ -354,10 +349,6 @@ export default function AdminDashboard() {
             (dashboard as any)?.total_exams,
             exams.filter((e: any) => e.is_active !== false).length
           ),
-          totalScholarships: getValidCount(
-            (dashboard as any)?.total_scholarships,
-            scholarships.length
-          ),
           totalQuizzes: getValidCount(
             (dashboard as any)?.total_quizzes,
             quizzes.length
@@ -365,7 +356,6 @@ export default function AdminDashboard() {
           userGrowth,
           questionGrowth,
           examGrowth,
-          scholarshipGrowth,
         },
         userGrowthData: groupByMonth(users, "created_at", "users", 6),
         examAttemptsData: attemptsByDay
@@ -374,9 +364,12 @@ export default function AdminDashboard() {
               return { day, attempts: match ? match.attempts : 0 };
             })
           : groupByDayOfWeek(attempts, "started_at"),
-        questionDifficultyData: computeDifficulty(questions),
+        premiumUserGrowthData: groupByMonth(
+          users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1'),
+          "created_at", "premiumUsers", 6
+        ),
         examByCategoryData: computeExamsByCategory(exams, categories),
-        questionsPerExamData: computeQuestionsPerExam(exams),
+        topExamsByAttempts: computeTopExamsByAttempts(attempts, exams),
         questionsPerCategoryData: computeQuestionsPerCategory(categories),
         quizParticipationData: computeQuizParticipation(quizzes),
         monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
@@ -411,7 +404,6 @@ export default function AdminDashboard() {
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown },
       { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion },
       { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText },
-      { title: "Scholarships", value: (data.stats.totalScholarships || 0).toString(), change: data.stats.scholarshipGrowth, icon: GraduationCap },
       ...(data.stats.totalQuizzes > 0
         ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen }]
         : []),

@@ -904,7 +904,8 @@ export const userApi = {
     fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
-    const users = await fetchApi<User[]>("/users");
+    const response: any = await fetchApi<any>("/users");
+    const users: User[] = Array.isArray(response) ? response : response?.data || [];
     return users.filter((u) => u.role === "encoder");
   },
 
@@ -994,7 +995,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getAllSimple: () => fetchApi<Department[]>("/departments/list-all"),
+  getAllSimple: async () => { try { return await fetchApi<Department[]>("/departments/list-all"); } catch { return await fetchAllPages<Department>("/departments"); } },
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: (data: Partial<Department>) =>
