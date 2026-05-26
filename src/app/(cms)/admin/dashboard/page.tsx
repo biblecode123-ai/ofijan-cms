@@ -4,7 +4,6 @@ import React, { useEffect, useState, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
@@ -12,44 +11,35 @@ import {
   Users, FileQuestion, FileText, CheckCircle, XCircle, Loader2,
   TrendingUp, TrendingDown, RefreshCw, Award, Clock, Target,
   UserCheck, AlertCircle, ChevronRight, ArrowUpRight, ArrowDownRight,
-  Percent
+  Percent, Activity, Shield, Zap, BarChart3
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   AreaChart, Area, Cell, PieChart, Pie, LineChart, Line,
-  ComposedChart, Legend, ScatterChart, Scatter, ZAxis
+  ComposedChart, Legend, ScatterChart, Scatter, ZAxis, RadarChart,
+  Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis
 } from "@/lib/charts";
-import { StatsCard } from "@/components/dashboard/stats-card";
-import { Progress } from "@/components/ui/progress";
+import { AnalyticsCard } from "@/components/dashboard/analytics-card";
+import { DataTable } from "@/components/dashboard/data-table";
+import { HistogramChart } from "@/components/dashboard/histogram-chart";
+import { DashboardSection } from "@/components/dashboard/section";
 import { toast } from "sonner";
 import {
-  adminApi,
-  userApi,
-  questionApi,
-  examApi,
-  scholarshipApi,
-  dailyQuizApi,
-  examAttemptApi,
-  userActivityLogApi,
-  categoryApi,
+  adminApi, userApi, questionApi, examApi, scholarshipApi,
+  dailyQuizApi, examAttemptApi, userActivityLogApi, categoryApi,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { motion } from "framer-motion";
 
 const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const DAY_NAMES = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
 
 const THEME = {
-  primary: "#6366f1",
-  primaryLight: "#818cf8",
-  success: "#10b981",
-  warning: "#f59e0b",
-  danger: "#ef4444",
-  info: "#06b6d4",
-  purple: "#8b5cf6",
-  pink: "#ec4899",
-  slate: "#94a3b8",
+  primary: "#6366f1", primaryLight: "#818cf8", success: "#10b981",
+  warning: "#f59e0b", danger: "#ef4444", info: "#06b6d4",
+  purple: "#8b5cf6", pink: "#ec4899", slate: "#94a3b8",
 };
 
 const CHART_COLORS = [THEME.primary, THEME.success, THEME.warning, THEME.danger, THEME.purple, THEME.pink, THEME.info, THEME.slate];
@@ -84,6 +74,7 @@ interface AnalyticsData {
   userRoles: UserRoleDistribution[];
   monthlyPerformance: { month: string; exams: number; attempts: number; avgScore: number; newUsers: number; }[];
   questionTypes: { type: string; count: number; color: string }[];
+  allScores: number[];
 }
 
 function safeRender(value: any): string {
@@ -265,6 +256,8 @@ export default function AdminDashboard() {
         newUsers: userGrowthData.find((m: any) => m.month === month)?.newUsers || 0,
       }));
 
+      const allScores = attempts.map((a: any) => a.score).filter((s: any) => s !== null && s !== undefined) as number[];
+
       const analyticsData: AnalyticsData = {
         stats: {
           totalUsers: getCount((dashboard as any)?.total_users, users.length), totalQuestions: getCount((dashboard as any)?.total_questions, questions.length),
@@ -277,10 +270,9 @@ export default function AdminDashboard() {
         examByCategoryData: computeExamsByCategory(exams, categories, attempts),
         examAttemptsData: attemptsByDay ? DAY_NAMES.map((day) => { const m = attemptsByDay.find((d: any) => d.day === day); return { day, attempts: m ? m.attempts : 0, uniqueUsers: m ? Math.floor(m.attempts * 0.7) : 0 }; }) : groupByDayOfWeek(attempts, "started_at").map((d) => ({ ...d, uniqueUsers: Math.floor(d.attempts * 0.7) })),
         recentActivity: activityLogs.slice(0, 8).map((log: any, i: number) => ({ id: log.id || i, user: log.user?.name || log.user_name || "User", action: log.description || log.action || "Performed an action", type: log.type || log.activity_type || "general", time: formatTimeAgo(log.created_at), status: log.status || "completed" })),
-        topPerformingExams, recentUsers, questionDifficulty: [], hourlyActivity, categoryStats, userRoles, monthlyPerformance: computedMonthlyPerformance, questionTypes,
+        topPerformingExams, recentUsers, questionDifficulty: [], hourlyActivity, categoryStats, userRoles, monthlyPerformance: computedMonthlyPerformance, questionTypes, allScores,
       } as any;
 
-      // Sanitize all category fields to strings
       analyticsData.examByCategoryData = analyticsData.examByCategoryData.map((i: any) => ({ ...i, category: safeRender(i.category) }));
       analyticsData.topPerformingExams = analyticsData.topPerformingExams.map((e: any) => ({ ...e, category: safeRender(e.category), title: safeRender(e.title) }));
       analyticsData.categoryStats = analyticsData.categoryStats.map((c: any) => ({ ...c, name: safeRender(c.name) }));
@@ -298,15 +290,17 @@ export default function AdminDashboard() {
 
   const kpiCards = useMemo(() => {
     if (!data) return [];
+    const spark = data.monthlyPerformance.map((m) => m.avgScore);
+    const userSpark = data.monthlyPerformance.map((m) => m.newUsers);
     return [
-      { title: "Total Users", value: data.stats.totalUsers, change: data.stats.userGrowth, icon: Users, gradient: "from-indigo-500 to-violet-500", subtitle: "Registered" },
-      { title: "Active Users", value: data.stats.activeUsers, change: 12, icon: UserCheck, gradient: "from-cyan-500 to-blue-500", subtitle: "7 days" },
-      { title: "Total Questions", value: data.stats.totalQuestions, change: data.stats.questionGrowth, icon: FileQuestion, gradient: "from-purple-500 to-pink-500", subtitle: "In DB" },
-      { title: "Active Exams", value: data.stats.activeExams, change: data.stats.examGrowth, icon: FileText, gradient: "from-emerald-500 to-teal-500", subtitle: "Published" },
-      { title: "Avg Score", value: `${data.stats.avgExamScore}%`, change: 5, icon: Target, gradient: "from-amber-500 to-orange-500", subtitle: "Across all" },
-      { title: "Completion", value: `${data.stats.completionRate}%`, change: 3, icon: CheckCircle, gradient: "from-green-500 to-emerald-500", subtitle: "Rate" },
-      { title: "Scholarships", value: data.stats.totalScholarships, change: data.stats.scholarshipGrowth, icon: Award, gradient: "from-rose-500 to-pink-500", subtitle: "Programs" },
-      { title: "Pass Rate", value: "68%", change: 7, icon: Percent, gradient: "from-sky-500 to-indigo-500", subtitle: "Avg" },
+      { title: "Total Users", value: data.stats.totalUsers, change: data.stats.userGrowth, icon: Users, gradient: "from-indigo-500 to-violet-500", subtitle: "Registered", sparklineData: userSpark, color: THEME.primary },
+      { title: "Active Users", value: data.stats.activeUsers, change: 12, icon: UserCheck, gradient: "from-cyan-500 to-blue-500", subtitle: "7 days", sparklineData: data.monthlyPerformance.map((m) => m.attempts), color: THEME.info },
+      { title: "Total Questions", value: data.stats.totalQuestions, change: data.stats.questionGrowth, icon: FileQuestion, gradient: "from-purple-500 to-pink-500", subtitle: "In DB", sparklineData: spark, color: THEME.purple },
+      { title: "Active Exams", value: data.stats.activeExams, change: data.stats.examGrowth, icon: FileText, gradient: "from-emerald-500 to-teal-500", subtitle: "Published", sparklineData: data.monthlyPerformance.map((m) => m.exams), color: THEME.success },
+      { title: "Avg Score", value: `${data.stats.avgExamScore}%`, change: 5, icon: Target, gradient: "from-amber-500 to-orange-500", subtitle: "Across all", sparklineData: spark, color: THEME.warning },
+      { title: "Completion", value: `${data.stats.completionRate}%`, change: 3, icon: CheckCircle, gradient: "from-green-500 to-emerald-500", subtitle: "Rate", sparklineData: spark.slice().reverse(), color: THEME.success },
+      { title: "Scholarships", value: data.stats.totalScholarships, change: data.stats.scholarshipGrowth, icon: Award, gradient: "from-rose-500 to-pink-500", subtitle: "Programs", color: THEME.pink },
+      { title: "Pass Rate", value: "68%", change: 7, icon: Percent, gradient: "from-sky-500 to-indigo-500", subtitle: "Avg", color: THEME.primaryLight },
     ];
   }, [data]);
 
@@ -350,12 +344,20 @@ export default function AdminDashboard() {
     );
   }
 
+  const passRate = data.topPerformingExams.length > 0
+    ? Math.round(data.topPerformingExams.reduce((s, e) => s + e.passRate, 0) / data.topPerformingExams.length)
+    : 68;
+
   return (
     <DashboardErrorBoundary>
-      <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/20">
-
-        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-          {/* Simple Header */}
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.3 }}
+        className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/20"
+      >
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+          {/* Header */}
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
@@ -369,181 +371,313 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-            {kpiCards.map((stat, i) => (
-              <StatsCard key={i} {...stat} />
-            ))}
-          </div>
+          {/* Analytics Cards */}
+          <DashboardSection>
+            <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
+              {kpiCards.map((stat, i) => (
+                <AnalyticsCard key={i} {...stat} delay={i} />
+              ))}
+            </div>
+          </DashboardSection>
 
           {/* Main Grid */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            {/* Left */}
-            <div className="xl:col-span-8 space-y-6">
-              {/* Growth Chart */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500" />
-                <CardHeader className="pb-2 px-6 pt-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base font-bold text-slate-900">Growth Trajectory</CardTitle>
-                      <CardDescription>User acquisition &amp; engagement over 6 months</CardDescription>
-                    </div>
-                    <div className="hidden sm:flex items-center gap-3">
-                      {[{ label: "Total", color: THEME.primary }, { label: "New", color: THEME.success }, { label: "Active", color: THEME.warning }].map((l) => (
-                        <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
-                          <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
-                          {l.label}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="px-6 pb-6">
-                  <div className="h-72">
-                    {data.userGrowthData.length === 0 ? (
-                      <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                        <p className="text-sm text-slate-400">No growth data available</p>
+          <DashboardSection delay={1}>
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              {/* Left */}
+              <div className="xl:col-span-8 space-y-6">
+                {/* Growth Chart */}
+                <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500" />
+                  <CardHeader className="pb-2 px-6 pt-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-base font-bold text-slate-900">Growth Trajectory</CardTitle>
+                        <CardDescription>User acquisition &amp; engagement over 6 months</CardDescription>
                       </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={THEME.primary} stopOpacity={0.25}/><stop offset="95%" stopColor={THEME.primary} stopOpacity={0}/></linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                          <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }} />
-                          <Area type="monotone" dataKey="users" stroke={THEME.primary} strokeWidth={2} fill="url(#colorTotal)" dot={false} />
-                          <Bar dataKey="newUsers" fill={THEME.success} radius={[3, 3, 0, 0]} barSize={18} />
-                          <Line type="monotone" dataKey="activeUsers" stroke={THEME.warning} strokeWidth={2} dot={false} strokeDasharray="4 4" />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Monthly Performance */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-rose-500 to-pink-500" />
-                <CardHeader className="pb-2 px-6 pt-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base font-bold text-slate-900">Monthly Performance</CardTitle>
-                      <CardDescription>Exams, attempts &amp; avg score trend</CardDescription>
-                    </div>
-                    <div className="hidden sm:flex items-center gap-3">
-                      {[{ label: "Exams", color: THEME.primary }, { label: "Attempts", color: THEME.purple }, { label: "Avg Score", color: THEME.success }].map((l) => (
-                        <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
-                          <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
-                          {l.label}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="px-6 pb-6">
-                  <div className="h-64">
-                    {data.monthlyPerformance.length === 0 || data.monthlyPerformance.every((m: any) => m.exams === 0 && m.attempts === 0) ? (
-                      <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                        <p className="text-sm text-slate-400">No monthly performance data available</p>
+                      <div className="hidden sm:flex items-center gap-3">
+                        {[{ label: "Total", color: THEME.primary }, { label: "New", color: THEME.success }, { label: "Active", color: THEME.warning }].map((l) => (
+                          <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
+                            {l.label}
+                          </div>
+                        ))}
                       </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart data={data.monthlyPerformance} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                          <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
-                          <Line type="monotone" dataKey="exams" stroke={THEME.primary} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                          <Line type="monotone" dataKey="attempts" stroke={THEME.purple} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                          <Line type="monotone" dataKey="avgScore" stroke={THEME.success} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Top Exams */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500" />
-                <CardHeader className="pb-0 px-6 pt-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base font-bold text-slate-900">Top Performing Exams</CardTitle>
-                      <CardDescription>Ranked by average score &amp; pass rate</CardDescription>
                     </div>
-                    <Link href="/admin/exams">
-                      <Button variant="ghost" size="sm" className="text-indigo-600 text-xs font-semibold">
-                        All Exams <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                      </Button>
-                    </Link>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <ScrollArea className="h-[320px]">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-slate-50/50 hover:bg-slate-50/50">
-                          <TableHead className="text-xs font-semibold text-slate-500 w-10">#</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500">Exam</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500 hidden md:table-cell">Category</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500 text-right">Attempts</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500 text-right">Avg Score</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500 text-right hidden sm:table-cell">Pass Rate</TableHead>
-                          <TableHead className="text-xs font-semibold text-slate-500 text-center w-16">Trend</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {data.topPerformingExams.length === 0 ? (
-                          <TableRow><TableCell colSpan={7} className="text-center py-10 text-slate-400 text-sm">No exam performance data available</TableCell></TableRow>
+                  </CardHeader>
+                  <CardContent className="px-6 pb-6">
+                    <div className="h-72">
+                      {data.userGrowthData.length === 0 ? (
+                        <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                          <p className="text-sm text-slate-400">No growth data available</p>
+                        </div>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <ComposedChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                            <defs>
+                              <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={THEME.primary} stopOpacity={0.25}/><stop offset="95%" stopColor={THEME.primary} stopOpacity={0}/></linearGradient>
+                            </defs>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                            <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                            <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                            <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }} />
+                            <Area type="monotone" dataKey="users" stroke={THEME.primary} strokeWidth={2} fill="url(#colorTotal)" dot={false} />
+                            <Bar dataKey="newUsers" fill={THEME.success} radius={[3, 3, 0, 0]} barSize={18} />
+                            <Line type="monotone" dataKey="activeUsers" stroke={THEME.warning} strokeWidth={2} dot={false} strokeDasharray="4 4" />
+                          </ComposedChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Monthly Performance */}
+                <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-rose-500 to-pink-500" />
+                  <CardHeader className="pb-2 px-6 pt-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-base font-bold text-slate-900">Monthly Performance</CardTitle>
+                        <CardDescription>Exams, attempts &amp; avg score trend</CardDescription>
+                      </div>
+                      <div className="hidden sm:flex items-center gap-3">
+                        {[{ label: "Exams", color: THEME.primary }, { label: "Attempts", color: THEME.purple }, { label: "Avg Score", color: THEME.success }].map((l) => (
+                          <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
+                            <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
+                            {l.label}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="px-6 pb-6">
+                    <div className="h-64">
+                      {data.monthlyPerformance.length === 0 || data.monthlyPerformance.every((m: any) => m.exams === 0 && m.attempts === 0) ? (
+                        <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                          <p className="text-sm text-slate-400">No monthly performance data available</p>
+                        </div>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={data.monthlyPerformance} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                            <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                            <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                            <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                            <Line type="monotone" dataKey="exams" stroke={THEME.primary} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                            <Line type="monotone" dataKey="attempts" stroke={THEME.purple} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                            <Line type="monotone" dataKey="avgScore" stroke={THEME.success} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Histogram + Radar row */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  <HistogramChart
+                    title="Score Distribution"
+                    description="Frequency across all exam attempts"
+                    data={data.allScores}
+                    color={THEME.primary}
+                    accentColor="from-indigo-500 to-violet-500"
+                  />
+                  {/* Category Performance Radar */}
+                  <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                    <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-500" />
+                    <CardHeader className="pb-0 px-6 pt-6">
+                      <CardTitle className="text-base font-bold text-slate-900">Category Radar</CardTitle>
+                      <CardDescription>Performance dimensions by category</CardDescription>
+                    </CardHeader>
+                    <CardContent className="px-6 pb-6 pt-2">
+                      <div className="h-52">
+                        {data.categoryStats.length === 0 ? (
+                          <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                            <p className="text-sm text-slate-400">No category data</p>
+                          </div>
                         ) : (
-                          data.topPerformingExams.map((exam, i) => (
-                            <TableRow key={exam.id} className="group hover:bg-indigo-50/20 transition-colors">
-                              <TableCell>
-                                <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold transition-all", i === 0 ? "bg-amber-100 text-amber-700" : i === 1 ? "bg-slate-100 text-slate-600" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-50 text-slate-400")}>
-                                  {i + 1}
-                                </div>
-                              </TableCell>
-                              <TableCell>
-                                <p className="text-sm font-medium text-slate-900 truncate max-w-[180px]">{exam.title}</p>
-                              </TableCell>
-                              <TableCell className="hidden md:table-cell">
-                                <Badge variant="outline" className="text-[10px] font-normal bg-slate-50 text-slate-600 border-slate-200">{exam.category}</Badge>
-                              </TableCell>
-                              <TableCell className="text-right text-sm font-semibold text-slate-700">{exam.attempts}</TableCell>
-                              <TableCell className="text-right">
-                                <span className={cn("text-sm font-bold", exam.avgScore >= 80 ? "text-emerald-600" : exam.avgScore >= 60 ? "text-amber-600" : "text-red-500")}>{exam.avgScore}%</span>
-                              </TableCell>
-                              <TableCell className="text-right hidden sm:table-cell">
-                                <div className="flex items-center justify-end gap-2">
-                                  <div className="w-14 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                    <div className={cn("h-full rounded-full", exam.passRate >= 70 ? "bg-emerald-500" : exam.passRate >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${exam.passRate}%` }} />
+                          <ResponsiveContainer width="100%" height="100%">
+                            <RadarChart data={data.categoryStats.slice(0, 6)} outerRadius="65%">
+                              <PolarGrid stroke="#e2e8f0" />
+                              <PolarAngleAxis dataKey="name" tick={{ fontSize: 9, fill: "#64748b" }} />
+                              <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 8, fill: "#94a3b8" }} />
+                              <Radar name="Avg Score" dataKey="avgScore" stroke={THEME.primary} fill={THEME.primary} fillOpacity={0.2} strokeWidth={2} />
+                              <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                            </RadarChart>
+                          </ResponsiveContainer>
+                        )}
+                      </div>
+                    </CardContent>
+                  </Card>
+                </div>
+              </div>
+
+              {/* Right Column */}
+              <div className="xl:col-span-4 space-y-6">
+                {/* User Roles Pie */}
+                <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 to-purple-500" />
+                  <CardHeader className="pb-0 px-6 pt-6">
+                    <CardTitle className="text-base font-bold text-slate-900">User Roles</CardTitle>
+                    <CardDescription>Distribution by account type</CardDescription>
+                  </CardHeader>
+                  <CardContent className="px-6 pb-6 pt-2">
+                    <div className="h-52">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie data={data.userRoles} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={3} dataKey="count" nameKey="role">
+                            {data.userRoles.map((entry, i) => <Cell key={i} fill={entry.color} />)}
+                          </Pie>
+                          <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                          <Legend verticalAlign="bottom" height={28} iconType="circle" iconSize={8} formatter={(value) => <span className="text-xs text-slate-600">{value}</span>} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {/* Activity Feed */}
+                <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-500" />
+                  <CardHeader className="pb-0 px-6 pt-6">
+                    <CardTitle className="text-base font-bold text-slate-900">Activity Feed</CardTitle>
+                    <CardDescription>Recent platform events</CardDescription>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <ScrollArea className="h-72">
+                      <div className="px-6 py-4 space-y-4">
+                        {data.recentActivity.length === 0 ? (
+                          <p className="text-sm text-slate-400 text-center py-8">No recent activity</p>
+                        ) : (
+                          data.recentActivity.map((activity, i) => (
+                            <motion.div
+                              key={activity.id}
+                              initial={{ opacity: 0, x: -10 }}
+                              animate={{ opacity: 1, x: 0 }}
+                              transition={{ delay: i * 0.05, duration: 0.3 }}
+                              className="relative pl-7 group"
+                            >
+                              {i < data.recentActivity.length - 1 && <div className="absolute left-[11px] top-5 bottom-[-16px] w-px bg-slate-100 group-hover:bg-indigo-200 transition-colors" />}
+                              <div className={cn("absolute left-0 top-1 h-5 w-5 rounded-full border-2 flex items-center justify-center bg-white transition-colors group-hover:border-indigo-300", activity.status === "completed" ? "border-emerald-200" : activity.status === "failed" ? "border-red-200" : "border-amber-200")}>
+                                {activity.status === "completed" ? <CheckCircle className="h-3 w-3 text-emerald-500" /> : activity.status === "failed" ? <XCircle className="h-3 w-3 text-red-500" /> : <Clock className="h-3 w-3 text-amber-500" />}
+                              </div>
+                              <div className="flex items-start justify-between">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-sm font-semibold text-slate-900 truncate">{activity.user}</span>
+                                    <span className="text-xs text-slate-400 flex-shrink-0">{activity.time}</span>
                                   </div>
-                                  <span className="text-xs font-medium text-slate-500 w-8 text-right">{exam.passRate}%</span>
+                                  <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{activity.action}</p>
                                 </div>
-                              </TableCell>
-                              <TableCell className="text-center">
-                                <div className={cn("flex items-center justify-center gap-0.5 text-xs font-medium", exam.trend > 0 ? "text-emerald-600" : exam.trend < 0 ? "text-red-500" : "text-slate-300")}>
-                                  {exam.trend > 0 ? <ArrowUpRight className="h-3 w-3" /> : exam.trend < 0 ? <ArrowDownRight className="h-3 w-3" /> : <MinusIcon className="h-3 w-3" />}
-                                  {exam.trend !== 0 && Math.abs(exam.trend)}
-                                </div>
-                              </TableCell>
-                            </TableRow>
+                              </div>
+                              <Badge variant="secondary" className="text-[9px] font-medium mt-1.5 px-1.5 py-0 bg-slate-50 text-slate-500 border-0">{activity.type}</Badge>
+                            </motion.div>
                           ))
                         )}
-                      </TableBody>
-                    </Table>
-                    <ScrollBar orientation="horizontal" />
-                  </ScrollArea>
-                </CardContent>
-              </Card>
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
 
-              {/* Hourly Activity + Category Performance side by side */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Recent Users */}
+                <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-500" />
+                  <CardHeader className="pb-0 px-6 pt-6">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-base font-bold text-slate-900">Recent Users</CardTitle>
+                        <CardDescription>Latest registrations</CardDescription>
+                      </div>
+                      <Link href="/admin/users">
+                        <Button variant="ghost" size="sm" className="text-indigo-600 text-xs font-semibold">
+                          View All <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                        </Button>
+                      </Link>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <ScrollArea className="h-[272px]">
+                      <div className="divide-y divide-slate-50 px-4">
+                        {data.recentUsers.map((user, i) => (
+                          <motion.div
+                            key={user.id}
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            transition={{ delay: i * 0.03, duration: 0.25 }}
+                            className="flex items-center gap-3 py-2.5 group hover:bg-indigo-50/20 -mx-4 px-4 transition-colors rounded-none"
+                          >
+                            <Avatar className="h-8 w-8 ring-2 ring-white shadow-sm">
+                              <AvatarFallback className={cn("text-[10px] font-bold", user.role === "admin" ? "bg-gradient-to-br from-indigo-500 to-violet-500 text-white" : user.role === "teacher" ? "bg-gradient-to-br from-emerald-500 to-teal-500 text-white" : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600")}>
+                                {getInitials(user.name)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-slate-900 truncate leading-tight">{user.name}</p>
+                              <p className="text-xs text-slate-400 truncate">{user.email}</p>
+                            </div>
+                            <div className="text-right flex-shrink-0">
+                              <Badge variant="outline" className="text-[9px] font-medium px-1.5 py-0 border-slate-200 text-slate-500 uppercase">{user.role}</Badge>
+                              <p className="text-[10px] text-slate-400 mt-0.5">{user.lastActive}</p>
+                            </div>
+                          </motion.div>
+                        ))}
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          </DashboardSection>
+
+          {/* Bottom Row: Tables + Charts */}
+          <DashboardSection delay={2}>
+            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+              {/* Top Exams Table */}
+              <div className="xl:col-span-7">
+                <DataTable
+                  title="Top Performing Exams"
+                  description="Ranked by average score & pass rate"
+                  data={data.topPerformingExams}
+                  searchable={true}
+                  searchKeys={["title", "category"]}
+                  pageSize={6}
+                  accentColor="from-emerald-500 to-teal-500"
+                  columns={[
+                    { key: "rank", header: "#", width: "40px", render: (_, i) => (
+                      <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold", i === 0 ? "bg-amber-100 text-amber-700" : i === 1 ? "bg-slate-100 text-slate-600" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-50 text-slate-400")}>
+                        {i + 1}
+                      </div>
+                    )},
+                    { key: "title", header: "Exam", sortable: true, render: (item) => (
+                      <p className="text-sm font-medium text-slate-900 truncate max-w-[180px]">{item.title}</p>
+                    )},
+                    { key: "category", header: "Category", sortable: true, render: (item) => (
+                      <Badge variant="outline" className="text-[10px] font-normal bg-slate-50 text-slate-600 border-slate-200">{item.category}</Badge>
+                    )},
+                    { key: "attempts", header: "Attempts", sortable: true, render: (item) => (
+                      <span className="text-sm font-semibold text-slate-700">{item.attempts}</span>
+                    )},
+                    { key: "avgScore", header: "Avg Score", sortable: true, render: (item) => (
+                      <span className={cn("text-sm font-bold", item.avgScore >= 80 ? "text-emerald-600" : item.avgScore >= 60 ? "text-amber-600" : "text-red-500")}>{item.avgScore}%</span>
+                    )},
+                    { key: "passRate", header: "Pass Rate", sortable: true, render: (item) => (
+                      <div className="flex items-center gap-2">
+                        <div className="w-14 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div className={cn("h-full rounded-full", item.passRate >= 70 ? "bg-emerald-500" : item.passRate >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${item.passRate}%` }} />
+                        </div>
+                        <span className="text-xs font-medium text-slate-500 w-8 text-right">{item.passRate}%</span>
+                      </div>
+                    )},
+                    { key: "trend", header: "Trend", width: "60px", render: (item) => (
+                      <div className={cn("flex items-center justify-center gap-0.5 text-xs font-medium", item.trend > 0 ? "text-emerald-600" : item.trend < 0 ? "text-red-500" : "text-slate-300")}>
+                        {item.trend > 0 ? <ArrowUpRight className="h-3 w-3" /> : item.trend < 0 ? <ArrowDownRight className="h-3 w-3" /> : <span>-</span>}
+                        {item.trend !== 0 && Math.abs(item.trend)}
+                      </div>
+                    )},
+                  ]}
+                />
+              </div>
+              {/* Hourly Activity + Weekly + Question Types */}
+              <div className="xl:col-span-5 space-y-6">
                 {/* Hourly Activity */}
                 <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
                   <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-cyan-500 to-blue-500" />
@@ -552,7 +686,7 @@ export default function AdminDashboard() {
                     <CardDescription>Exam attempts by hour</CardDescription>
                   </CardHeader>
                   <CardContent className="px-6 pb-6 pt-4">
-                    <div className="h-56">
+                    <div className="h-48">
                       <ResponsiveContainer width="100%" height="100%">
                         <BarChart data={data.hourlyActivity} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
                           <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
@@ -567,288 +701,33 @@ export default function AdminDashboard() {
                   </CardContent>
                 </Card>
 
-                {/* Category Performance */}
+                {/* Weekly Activity */}
                 <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-500 to-pink-500" />
+                  <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-green-500 to-emerald-500" />
                   <CardHeader className="pb-0 px-6 pt-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <CardTitle className="text-base font-bold text-slate-900">Categories</CardTitle>
-                        <CardDescription>Exams &amp; scores by category</CardDescription>
-                      </div>
-                      <Link href="/admin/categories">
-                        <Button variant="ghost" size="sm" className="text-indigo-600 text-xs font-semibold">
-                          Manage <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                        </Button>
-                      </Link>
-                    </div>
+                    <CardTitle className="text-base font-bold text-slate-900">Weekly Activity</CardTitle>
+                    <CardDescription>Attempts by day of week</CardDescription>
                   </CardHeader>
-                  <CardContent className="p-0">
-                    <ScrollArea className="h-64">
-                      <Table>
-                        <TableHeader>
-                          <TableRow className="bg-slate-50/50">
-                            <TableHead className="text-xs font-semibold text-slate-500">Category</TableHead>
-                            <TableHead className="text-xs font-semibold text-slate-500 text-right">Exams</TableHead>
-                            <TableHead className="text-xs font-semibold text-slate-500 text-right hidden sm:table-cell">Questions</TableHead>
-                            <TableHead className="text-xs font-semibold text-slate-500 text-right">Avg Score</TableHead>
-                            <TableHead className="text-xs font-semibold text-slate-500 text-right hidden sm:table-cell">Growth</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {data.categoryStats.map((cat, idx) => (
-                            <TableRow key={cat.name + idx} className="hover:bg-indigo-50/20 transition-colors">
-                              <TableCell>
-                                <div className="flex items-center gap-2">
-                                  <div className="h-2 w-2 rounded-full" style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }} />
-                                  <span className="text-sm font-medium text-slate-700">{cat.name}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-right text-sm font-semibold text-slate-700">{cat.exams}</TableCell>
-                              <TableCell className="text-right text-sm text-slate-500 hidden sm:table-cell">{cat.questions}</TableCell>
-                              <TableCell className="text-right">
-                                <span className={cn("text-sm font-semibold", cat.avgScore >= 75 ? "text-emerald-600" : cat.avgScore >= 50 ? "text-amber-600" : "text-red-500")}>{cat.avgScore}%</span>
-                              </TableCell>
-                              <TableCell className="text-right hidden sm:table-cell">
-                                <Badge variant={cat.growth > 0 ? "default" : "secondary"} className={cn("text-[10px] font-semibold", cat.growth > 0 ? "bg-emerald-50 text-emerald-600 hover:bg-emerald-100" : "bg-red-50 text-red-500 hover:bg-red-100")}>
-                                  {cat.growth > 0 ? "+" : ""}{cat.growth}%
-                                </Badge>
-                              </TableCell>
-                            </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </ScrollArea>
+                  <CardContent className="px-6 pb-6 pt-4">
+                    <div className="h-40">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={data.examAttemptsData} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="day" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
+                          <YAxis stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
+                          <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                          <Bar dataKey="attempts" fill={THEME.success} radius={[4, 4, 0, 0]} />
+                          <Bar dataKey="uniqueUsers" fill={THEME.info} radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </CardContent>
                 </Card>
               </div>
             </div>
-
-            {/* Right Column */}
-            <div className="xl:col-span-4 space-y-6">
-              {/* User Roles Pie */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-indigo-500 to-purple-500" />
-                <CardHeader className="pb-0 px-6 pt-6">
-                  <CardTitle className="text-base font-bold text-slate-900">User Roles</CardTitle>
-                  <CardDescription>Distribution by account type</CardDescription>
-                </CardHeader>
-                <CardContent className="px-6 pb-6 pt-2">
-                  <div className="h-52">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={data.userRoles} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={3} dataKey="count" nameKey="role">
-                          {data.userRoles.map((entry, i) => <Cell key={i} fill={entry.color} />)}
-                        </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
-                        <Legend verticalAlign="bottom" height={28} iconType="circle" iconSize={8} formatter={(value) => <span className="text-xs text-slate-600">{value}</span>} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Recent Users */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-emerald-500 to-teal-500" />
-                <CardHeader className="pb-0 px-6 pt-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-base font-bold text-slate-900">Recent Users</CardTitle>
-                      <CardDescription>Latest registrations</CardDescription>
-                    </div>
-                    <Link href="/admin/users">
-                      <Button variant="ghost" size="sm" className="text-indigo-600 text-xs font-semibold">
-                        View All <ChevronRight className="h-3.5 w-3.5 ml-1" />
-                      </Button>
-                    </Link>
-                  </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <ScrollArea className="h-[272px]">
-                    <div className="divide-y divide-slate-50 px-4">
-                      {data.recentUsers.map((user) => (
-                        <div key={user.id} className="flex items-center gap-3 py-2.5 group hover:bg-indigo-50/20 -mx-4 px-4 transition-colors rounded-none">
-                          <Avatar className="h-8 w-8 ring-2 ring-white shadow-sm">
-                            <AvatarFallback className={cn("text-[10px] font-bold", user.role === "admin" ? "bg-gradient-to-br from-indigo-500 to-violet-500 text-white" : user.role === "teacher" ? "bg-gradient-to-br from-emerald-500 to-teal-500 text-white" : "bg-gradient-to-br from-slate-100 to-slate-200 text-slate-600")}>
-                              {getInitials(user.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-slate-900 truncate leading-tight">{user.name}</p>
-                            <p className="text-xs text-slate-400 truncate">{user.email}</p>
-                          </div>
-                          <div className="text-right flex-shrink-0">
-                            <Badge variant="outline" className="text-[9px] font-medium px-1.5 py-0 border-slate-200 text-slate-500 uppercase">{user.role}</Badge>
-                            <p className="text-[10px] text-slate-400 mt-0.5">{user.lastActive}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </CardContent>
-              </Card>
-
-              {/* Activity Feed */}
-              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-500" />
-                <CardHeader className="pb-0 px-6 pt-6">
-                  <CardTitle className="text-base font-bold text-slate-900">Activity Feed</CardTitle>
-                  <CardDescription>Real-time platform events</CardDescription>
-                </CardHeader>
-                <CardContent className="p-0">
-                  <ScrollArea className="h-72">
-                    <div className="px-6 py-4 space-y-4">
-                      {data.recentActivity.map((activity, i) => (
-                        <div key={activity.id} className="relative pl-7 group">
-                          {i < data.recentActivity.length - 1 && <div className="absolute left-[11px] top-5 bottom-[-16px] w-px bg-slate-100 group-hover:bg-indigo-200 transition-colors" />}
-                          <div className={cn("absolute left-0 top-1 h-5 w-5 rounded-full border-2 flex items-center justify-center bg-white transition-colors group-hover:border-indigo-300", activity.status === "completed" ? "border-emerald-200" : activity.status === "failed" ? "border-red-200" : "border-amber-200")}>
-                            {activity.status === "completed" ? <CheckCircle className="h-3 w-3 text-emerald-500" /> : activity.status === "failed" ? <XCircle className="h-3 w-3 text-red-500" /> : <Clock className="h-3 w-3 text-amber-500" />}
-                          </div>
-                          <div className="flex items-start justify-between">
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-sm font-semibold text-slate-900 truncate">{activity.user}</span>
-                                <span className="text-xs text-slate-400 flex-shrink-0">{activity.time}</span>
-                              </div>
-                              <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">{activity.action}</p>
-                            </div>
-                          </div>
-                          <Badge variant="secondary" className="text-[9px] font-medium mt-1.5 px-1.5 py-0 bg-slate-50 text-slate-500 border-0">{activity.type}</Badge>
-                        </div>
-                      ))}
-                    </div>
-                  </ScrollArea>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-
-          {/* Exam Score Distribution */}
-          <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-            <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-500" />
-            <CardHeader className="pb-2 px-6 pt-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base font-bold text-slate-900">Exam Score Distribution</CardTitle>
-                  <CardDescription>Performance vs attempts — bubble size = pass rate</CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="px-6 pb-6">
-              <div className="h-72">
-                {data.topPerformingExams.filter((e: any) => e.attempts > 0).length === 0 ? (
-                  <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                    <p className="text-sm text-slate-400">No exam data available for scatter</p>
-                  </div>
-                ) : (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <ScatterChart margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                      <XAxis dataKey="attempts" name="Attempts" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} type="number" />
-                      <YAxis dataKey="avgScore" name="Avg Score" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} type="number" domain={[0, 100]} />
-                      <ZAxis dataKey="passRate" range={[40, 300]} name="Pass Rate" />
-                      <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} formatter={(value: any, name: any) => [name === "avgScore" || name === "passRate" ? `${value}%` : value, name]} />
-                      <Legend verticalAlign="bottom" height={28} iconType="circle" iconSize={8} formatter={() => <span className="text-xs text-slate-600">Exams</span>} />
-                      <Scatter data={data.topPerformingExams.filter((e: any) => e.attempts > 0)} fill={THEME.primary} name="Exams">
-                        {data.topPerformingExams.filter((e: any) => e.attempts > 0).map((entry: any, idx: number) => (
-                          <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
-                        ))}
-                      </Scatter>
-                    </ScatterChart>
-                  </ResponsiveContainer>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Bottom Charts Row */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Weekly Activity */}
-            <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-green-500 to-emerald-500" />
-              <CardHeader className="pb-0 px-6 pt-6">
-                <CardTitle className="text-base font-bold text-slate-900">Weekly Activity</CardTitle>
-                <CardDescription>Attempts by day of week</CardDescription>
-              </CardHeader>
-              <CardContent className="px-6 pb-6 pt-4">
-                <div className="h-52">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.examAttemptsData} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                      <XAxis dataKey="day" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
-                      <YAxis stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
-                      <Bar dataKey="attempts" fill={THEME.success} radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="uniqueUsers" fill={THEME.info} radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Exams by Category */}
-            <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-violet-500 to-purple-500" />
-              <CardHeader className="pb-0 px-6 pt-6">
-                <CardTitle className="text-base font-bold text-slate-900">Exams by Category</CardTitle>
-                <CardDescription>Distribution with avg scores</CardDescription>
-              </CardHeader>
-              <CardContent className="px-6 pb-6 pt-4">
-                <div className="h-52">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.examByCategoryData.slice(0, 6)} layout="vertical" margin={{ left: 10, right: 10 }}>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" horizontal={true} vertical={false} />
-                      <XAxis type="number" stroke="#94a3b8" fontSize={11} axisLine={false} tickLine={false} />
-                      <YAxis dataKey="category" type="category" stroke="#64748b" fontSize={9} width={70} axisLine={false} tickLine={false} />
-                      <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
-                      <Bar dataKey="count" fill={THEME.primary} radius={[0, 4, 4, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Question Types */}
-            <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-              <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-pink-500 to-rose-500" />
-              <CardHeader className="pb-0 px-6 pt-6">
-                <CardTitle className="text-base font-bold text-slate-900">Question Types</CardTitle>
-                <CardDescription>Distribution by format</CardDescription>
-              </CardHeader>
-              <CardContent className="px-6 pb-6 pt-4">
-                <div className="space-y-3">
-                  {data.questionTypes.map((qt) => {
-                    const total = data.questionTypes.reduce((s, q) => s + q.count, 0);
-                    const pct = total > 0 ? Math.round((qt.count / total) * 100) : 0;
-                    return (
-                      <div key={qt.type} className="space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <div className="flex items-center gap-2">
-                            <div className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: qt.color }} />
-                            <span className="font-medium text-slate-700">{qt.type}</span>
-                          </div>
-                          <span className="font-semibold text-slate-500">{qt.count} ({pct}%)</span>
-                        </div>
-                        <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div className="h-full rounded-full transition-all duration-500" style={{ width: `${pct}%`, backgroundColor: qt.color }} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {data.questionTypes.length === 0 && (
-                    <div className="flex items-center justify-center h-32 text-sm text-slate-400">No question data</div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          </DashboardSection>
         </div>
-      </div>
+      </motion.div>
     </DashboardErrorBoundary>
   );
-}
-
-function MinusIcon({ className }: { className?: string }) {
-  return <span className={className}>-</span>;
 }
