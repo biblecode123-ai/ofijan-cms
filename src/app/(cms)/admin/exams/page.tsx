@@ -92,7 +92,7 @@ const [examStats, setExamStats] = useState<any>(null);
   useEffect(() => {
     const fetchDepartments = async () => {
       try {
-        const data = await departmentApi.getAllSimple();
+        const data: any = await departmentApi.getAllSimple();
         const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
         setDepartments(list);
       } catch {
