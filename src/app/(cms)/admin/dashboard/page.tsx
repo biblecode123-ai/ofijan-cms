@@ -218,7 +218,7 @@ export default function AdminDashboard() {
       const rawExamsData: any = examsRes.status === "fulfilled" ? examsRes.value : null;
       const rawExams = Array.isArray(rawExamsData) ? rawExamsData : rawExamsData?.data && Array.isArray(rawExamsData.data) ? rawExamsData.data : [];
       const exams = rawExams.map((e: any) => ({ ...e, category: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category, category_name: e.category && typeof e.category === 'object' && e.category.name ? e.category.name : e.category_name }));
-      const rawCategoriesData = categoriesRes.status === "fulfilled" ? categoriesRes.value : null;
+      const rawCategoriesData: any = categoriesRes.status === "fulfilled" ? categoriesRes.value : null;
       const rawCategories = Array.isArray(rawCategoriesData) ? rawCategoriesData : rawCategoriesData?.data && Array.isArray(rawCategoriesData.data) ? rawCategoriesData.data : rawCategoriesData?.categories && Array.isArray(rawCategoriesData.categories) ? rawCategoriesData.categories : [];
       const categories = rawCategories.map((c: any) => ({ ...c, name: typeof c.name === 'string' ? c.name : String(c.name || ''), category_name: typeof c.category_name === 'string' ? c.category_name : typeof c.name === 'string' ? c.name : String(c.category_name || '') }));
       const attempts = attemptsRes.status === "fulfilled" ? (Array.isArray(attemptsRes.value) ? attemptsRes.value : (attemptsRes.value as any)?.data || []) : [];
