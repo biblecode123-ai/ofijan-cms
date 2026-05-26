@@ -19,6 +19,15 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SelectGroup,
+  SelectLabel,
+} from "@/components/ui/select";
 import { toast } from "sonner";
 import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
 
@@ -422,30 +431,43 @@ export default function AdminMilestonesPage() {
             <form onSubmit={handleCreateMilestone}>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="encoder">Assign To</Label>
-                  <select
-                    id="encoder"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={newMilestone.encoder_id}
-                    onChange={(e) => setNewMilestone({ ...newMilestone, encoder_id: e.target.value })}
-                    required
+                  <Label>Assign To</Label>
+                  <Select
+                    value={newMilestone.encoder_id || undefined}
+                    onValueChange={(value) => setNewMilestone({ ...newMilestone, encoder_id: value })}
                   >
-                    <option value="">Select a user...</option>
-                    <optgroup label="Encoders">
-                      {encoders.map((encoder) => (
-                        <option key={encoder.id} value={encoder.id}>
-                          {encoder.name} ({encoder.email})
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Teachers">
-                      {teachers.map((teacher) => (
-                        <option key={teacher.id} value={teacher.id}>
-                          {teacher.name} ({teacher.email})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a user..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Encoders</SelectLabel>
+                        {encoders.length === 0 && (
+                          <SelectItem value="__no_encoders__" disabled>
+                            No encoders available
+                          </SelectItem>
+                        )}
+                        {encoders.map((encoder) => (
+                          <SelectItem key={encoder.id} value={String(encoder.id)}>
+                            {encoder.name} ({encoder.email})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                      <SelectGroup>
+                        <SelectLabel>Teachers</SelectLabel>
+                        {teachers.length === 0 && (
+                          <SelectItem value="__no_teachers__" disabled>
+                            No teachers available
+                          </SelectItem>
+                        )}
+                        {teachers.map((teacher) => (
+                          <SelectItem key={teacher.id} value={String(teacher.id)}>
+                            {teacher.name} ({teacher.email})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="title">Title</Label>
@@ -469,20 +491,23 @@ export default function AdminMilestonesPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="target_type">Target Type</Label>
-                    <select
-                      id="target_type"
-                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    <Label>Target Type</Label>
+                    <Select
                       value={newMilestone.target_type}
-                      onChange={(e) =>
-                        setNewMilestone({ ...newMilestone, target_type: e.target.value as TargetType })
+                      onValueChange={(value) =>
+                        setNewMilestone({ ...newMilestone, target_type: value as TargetType })
                       }
                     >
-                      <option value="questions">Questions</option>
-                      <option value="exams">Exams</option>
-                      <option value="quizzes">Quizzes</option>
-                      <option value="students">Students</option>
-                    </select>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select target type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="questions">Questions</SelectItem>
+                        <SelectItem value="exams">Exams</SelectItem>
+                        <SelectItem value="quizzes">Quizzes</SelectItem>
+                        <SelectItem value="students">Students</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="target_count">Target Count</Label>
@@ -552,30 +577,43 @@ export default function AdminMilestonesPage() {
             <form onSubmit={handleUpdateMilestone}>
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_encoder">Assign To</Label>
-                  <select
-                    id="edit_encoder"
-                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                    value={editForm.encoder_id || ""}
-                    onChange={(e) => setEditForm({ ...editForm, encoder_id: e.target.value })}
-                    required
+                  <Label>Assign To</Label>
+                  <Select
+                    value={editForm.encoder_id || undefined}
+                    onValueChange={(value) => setEditForm({ ...editForm, encoder_id: value })}
                   >
-                    <option value="">Select a user...</option>
-                    <optgroup label="Encoders">
-                      {encoders.map((encoder) => (
-                        <option key={encoder.id} value={encoder.id}>
-                          {encoder.name} ({encoder.email})
-                        </option>
-                      ))}
-                    </optgroup>
-                    <optgroup label="Teachers">
-                      {teachers.map((teacher) => (
-                        <option key={teacher.id} value={teacher.id}>
-                          {teacher.name} ({teacher.email})
-                        </option>
-                      ))}
-                    </optgroup>
-                  </select>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select a user..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Encoders</SelectLabel>
+                        {encoders.length === 0 && (
+                          <SelectItem value="__no_encoders__" disabled>
+                            No encoders available
+                          </SelectItem>
+                        )}
+                        {encoders.map((encoder) => (
+                          <SelectItem key={encoder.id} value={String(encoder.id)}>
+                            {encoder.name} ({encoder.email})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                      <SelectGroup>
+                        <SelectLabel>Teachers</SelectLabel>
+                        {teachers.length === 0 && (
+                          <SelectItem value="__no_teachers__" disabled>
+                            No teachers available
+                          </SelectItem>
+                        )}
+                        {teachers.map((teacher) => (
+                          <SelectItem key={teacher.id} value={String(teacher.id)}>
+                            {teacher.name} ({teacher.email})
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="edit_title">Title</Label>
@@ -599,20 +637,23 @@ export default function AdminMilestonesPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="grid gap-2">
-                    <Label htmlFor="edit_target_type">Target Type</Label>
-                    <select
-                      id="edit_target_type"
-                      className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                    <Label>Target Type</Label>
+                    <Select
                       value={editForm.target_type || "questions"}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, target_type: e.target.value as TargetType })
+                      onValueChange={(value) =>
+                        setEditForm({ ...editForm, target_type: value as TargetType })
                       }
                     >
-                      <option value="questions">Questions</option>
-                      <option value="exams">Exams</option>
-                      <option value="quizzes">Quizzes</option>
-                      <option value="students">Students</option>
-                    </select>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select target type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="questions">Questions</SelectItem>
+                        <SelectItem value="exams">Exams</SelectItem>
+                        <SelectItem value="quizzes">Quizzes</SelectItem>
+                        <SelectItem value="students">Students</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="edit_target_count">Target Count</Label>
