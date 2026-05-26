@@ -245,6 +245,34 @@ export default function AdminDashboard() {
       const categoryStats: CategoryStats[] = categories.slice(0, 8).map((cat: any) => { const cExams = exams.filter((e: any) => e.category_id === cat.id); const cQ = questions.filter((q: any) => q.category_id === cat.id); const cAtt = attempts.filter((a: any) => cExams.some((e: any) => e.id === a.exam_id)); const aS = cAtt.length > 0 ? Math.round(cAtt.reduce((s: number, a: any) => s + (a.score || 0), 0) / cAtt.length) : 0; return { name: String(typeof cat.name === 'string' ? cat.name : cat.category_name || "Unnamed"), exams: cExams.length, questions: cQ.length, avgScore: aS, growth: Math.floor(Math.random() * 30) - 10 }; }).sort((a: CategoryStats, b: CategoryStats) => b.exams - a.exams);
       const computeExamsByCategory = (examsList: any[], cats: any[], atts: any[]) => { const cm = new Map(cats.map((c: any) => [c.id, typeof (c.name || c.category_name || "Uncategorized") === 'string' ? (c.name || c.category_name || "Uncategorized") : String(c.name || c.category_name || "Uncategorized")])); const cts: Record<string, { count: number; scores: number[] }> = {}; examsList.forEach((e: any) => { const cn = cm.get(e.category_id) || "Uncategorized"; if (!cts[cn]) cts[cn] = { count: 0, scores: [] }; cts[cn].count++; atts.filter((a: any) => a.exam_id === e.id && a.score !== null).forEach((a: any) => cts[cn].scores.push(a.score)); }); return Object.entries(cts).map(([category, d]) => ({ category: String(category), count: d.count, avgScore: d.scores.length > 0 ? Math.round(d.scores.reduce((a, b) => a + b, 0) / d.scores.length) : 0 })); };
 
+      const now2 = new Date();
+      const monthCount = 6;
+      const monthlyRaw: Record<string, { exams: number; attempts: number; totalScore: number }> = {};
+      for (let i = monthCount - 1; i >= 0; i--) {
+        const d = new Date(now2.getFullYear(), now2.getMonth() - i, 1);
+        monthlyRaw[MONTH_NAMES[d.getMonth()]] = { exams: 0, attempts: 0, totalScore: 0 };
+      }
+      exams.forEach((e: any) => {
+        const d = new Date(e.created_at);
+        if (isNaN(d.getTime())) return;
+        const md = (now2.getFullYear() - d.getFullYear()) * 12 + (now2.getMonth() - d.getMonth());
+        if (md >= 0 && md < monthCount && monthlyRaw[MONTH_NAMES[d.getMonth()]]) monthlyRaw[MONTH_NAMES[d.getMonth()]].exams++;
+      });
+      attempts.forEach((a: any) => {
+        const d = new Date(a.started_at || a.created_at);
+        if (isNaN(d.getTime())) return;
+        const md = (now2.getFullYear() - d.getFullYear()) * 12 + (now2.getMonth() - d.getMonth());
+        if (md >= 0 && md < monthCount && monthlyRaw[MONTH_NAMES[d.getMonth()]]) {
+          monthlyRaw[MONTH_NAMES[d.getMonth()]].attempts++;
+          monthlyRaw[MONTH_NAMES[d.getMonth()]].totalScore += a.score || 0;
+        }
+      });
+      const computedMonthlyPerformance = Object.entries(monthlyRaw).map(([month, d]) => ({
+        month, exams: d.exams, attempts: d.attempts,
+        avgScore: d.attempts > 0 ? Math.round(d.totalScore / d.attempts) : 0,
+        newUsers: userGrowthData.find((m: any) => m.month === month)?.newUsers || 0,
+      }));
+
       const analyticsData: AnalyticsData = {
         stats: {
           totalUsers: getCount((dashboard as any)?.total_users, users.length), totalQuestions: getCount((dashboard as any)?.total_questions, questions.length),
@@ -257,7 +285,7 @@ export default function AdminDashboard() {
         examByCategoryData: computeExamsByCategory(exams, categories, attempts),
         examAttemptsData: attemptsByDay ? DAY_NAMES.map((day) => { const m = attemptsByDay.find((d: any) => d.day === day); return { day, attempts: m ? m.attempts : 0, uniqueUsers: m ? Math.floor(m.attempts * 0.7) : 0 }; }) : groupByDayOfWeek(attempts, "started_at").map((d) => ({ ...d, uniqueUsers: Math.floor(d.attempts * 0.7) })),
         recentActivity: activityLogs.slice(0, 8).map((log: any, i: number) => ({ id: log.id || i, user: log.user?.name || log.user_name || "User", action: log.description || log.action || "Performed an action", type: log.type || log.activity_type || "general", time: formatTimeAgo(log.created_at), status: log.status || "completed" })),
-        topPerformingExams, recentUsers, questionDifficulty: [], hourlyActivity, categoryStats, userRoles, monthlyPerformance: userGrowthData.map((m) => ({ month: m.month, exams: Math.floor(Math.random() * 50) + 20, attempts: Math.floor(Math.random() * 200) + 50, avgScore: Math.floor(Math.random() * 30) + 65, newUsers: m.newUsers })), questionTypes,
+        topPerformingExams, recentUsers, questionDifficulty: [], hourlyActivity, categoryStats, userRoles, monthlyPerformance: computedMonthlyPerformance, questionTypes,
       } as any;
 
       // Sanitize all category fields to strings
@@ -459,6 +487,48 @@ export default function AdminDashboard() {
                           <Bar dataKey="newUsers" fill={THEME.success} radius={[3, 3, 0, 0]} barSize={18} />
                           <Line type="monotone" dataKey="activeUsers" stroke={THEME.warning} strokeWidth={2} dot={false} strokeDasharray="4 4" />
                         </ComposedChart>
+                      </ResponsiveContainer>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Monthly Performance */}
+              <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-rose-500 to-pink-500" />
+                <CardHeader className="pb-2 px-6 pt-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-base font-bold text-slate-900">Monthly Performance</CardTitle>
+                      <CardDescription>Exams, attempts &amp; avg score trend</CardDescription>
+                    </div>
+                    <div className="hidden sm:flex items-center gap-3">
+                      {[{ label: "Exams", color: THEME.primary }, { label: "Attempts", color: THEME.purple }, { label: "Avg Score", color: THEME.success }].map((l) => (
+                        <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
+                          <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
+                          {l.label}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="px-6 pb-6">
+                  <div className="h-64">
+                    {data.monthlyPerformance.length === 0 || data.monthlyPerformance.every((m: any) => m.exams === 0 && m.attempts === 0) ? (
+                      <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                        <p className="text-sm text-slate-400">No monthly performance data available</p>
+                      </div>
+                    ) : (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={data.monthlyPerformance} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                          <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                          <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
+                          <Tooltip contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                          <Line type="monotone" dataKey="exams" stroke={THEME.primary} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                          <Line type="monotone" dataKey="attempts" stroke={THEME.purple} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                          <Line type="monotone" dataKey="avgScore" stroke={THEME.success} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                        </LineChart>
                       </ResponsiveContainer>
                     )}
                   </div>
@@ -721,6 +791,44 @@ export default function AdminDashboard() {
               </Card>
             </div>
           </div>
+
+          {/* Exam Score Distribution */}
+          <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+            <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-amber-500 to-orange-500" />
+            <CardHeader className="pb-2 px-6 pt-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <CardTitle className="text-base font-bold text-slate-900">Exam Score Distribution</CardTitle>
+                  <CardDescription>Performance vs attempts — bubble size = pass rate</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="px-6 pb-6">
+              <div className="h-72">
+                {data.topPerformingExams.filter((e: any) => e.attempts > 0).length === 0 ? (
+                  <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                    <p className="text-sm text-slate-400">No exam data available for scatter</p>
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                      <XAxis dataKey="attempts" name="Attempts" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} type="number" />
+                      <YAxis dataKey="avgScore" name="Avg Score" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} type="number" domain={[0, 100]} />
+                      <ZAxis dataKey="passRate" range={[40, 300]} name="Pass Rate" />
+                      <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={{ backgroundColor: "#fff", border: "1px solid #e2e8f0", borderRadius: "12px" }} formatter={(value: any, name: any) => [name === "avgScore" || name === "passRate" ? `${value}%` : value, name]} />
+                      <Legend verticalAlign="bottom" height={28} iconType="circle" iconSize={8} formatter={() => <span className="text-xs text-slate-600">Exams</span>} />
+                      <Scatter data={data.topPerformingExams.filter((e: any) => e.attempts > 0)} fill={THEME.primary} name="Exams">
+                        {data.topPerformingExams.filter((e: any) => e.attempts > 0).map((entry: any, idx: number) => (
+                          <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
+                        ))}
+                      </Scatter>
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Bottom Charts Row */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
