@@ -375,8 +375,8 @@ export default function AdminTopicsPage() {
       setLoadingTopicQuestions(true);
       setIsQuestionsDialogOpen(true);
 
-      const res = await questionApi.getTopicQuestions(topic.topic_id, 1, 100, false, "created_at", "desc");
-      const questions = (res as any)?.data?.questions || (Array.isArray(res) ? res : []);
+      const res = await questionApi.getByTopic(topic.topic_id);
+      const questions = Array.isArray(res) ? res : (res as any)?.data?.questions || (res as any)?.questions || [];
 
       setTopicQuestions(questions.map((q: any) => ({
         id: q.id,
