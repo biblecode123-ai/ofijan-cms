@@ -1,27 +1,20 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useRef } from "react";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import React, { useEffect, useState, useRef } from "react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
 import {
-  Users, FileQuestion, FileText, CheckCircle, XCircle, Loader2,
-  TrendingUp, TrendingDown, RefreshCw, Award, Target,
-  UserCheck, AlertCircle, ChevronRight, ArrowUpRight, ArrowDownRight,
-  Percent, Activity, Clock
+  Loader2, RefreshCw, AlertCircle, ArrowUpRight, ArrowDownRight
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  AreaChart, Area, Cell, PieChart, Pie, LineChart, Line,
-  ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Legend
+  AreaChart, Area, LineChart, Line,
+  ComposedChart, RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis
 } from "@/lib/charts";
 import { GlassCard } from "@/components/dashboard/glass-card";
-import { KpiCard } from "@/components/dashboard/kpi-card";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
 import {
   adminApi, userApi, questionApi, examApi, scholarshipApi,
   dailyQuizApi, examAttemptApi, userActivityLogApi, categoryApi,
@@ -266,20 +259,6 @@ export default function AdminDashboard() {
 
   useEffect(() => { fetchAll(); }, []);
 
-  const kpiCards = useMemo(() => {
-    if (!data) return [];
-    return [
-      { title: "Total Users", value: data.stats.totalUsers, change: data.stats.userGrowth, icon: Users, gradient: "from-indigo-500 to-violet-500" },
-      { title: "Active Users", value: data.stats.activeUsers, change: 12, icon: UserCheck, gradient: "from-cyan-500 to-blue-500" },
-      { title: "Questions", value: data.stats.totalQuestions, change: data.stats.questionGrowth, icon: FileQuestion, gradient: "from-purple-500 to-pink-500" },
-      { title: "Active Exams", value: data.stats.activeExams, change: data.stats.examGrowth, icon: FileText, gradient: "from-emerald-500 to-teal-500" },
-      { title: "Avg Score", value: `${data.stats.avgExamScore}%`, change: 5, icon: Target, gradient: "from-amber-500 to-orange-500" },
-      { title: "Completion", value: `${data.stats.completionRate}%`, change: 3, icon: CheckCircle, gradient: "from-green-500 to-emerald-500" },
-      { title: "Scholarships", value: data.stats.totalScholarships, change: data.stats.scholarshipGrowth, icon: Award, gradient: "from-rose-500 to-pink-500" },
-      { title: "Pass Rate", value: data.topPerformingExams.length > 0 ? `${Math.round(data.topPerformingExams.reduce((s, e) => s + e.passRate, 0) / data.topPerformingExams.length)}%` : "0%", change: 7, icon: Percent, gradient: "from-sky-500 to-indigo-500" },
-    ];
-  }, [data]);
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30 flex items-center justify-center">
@@ -338,193 +317,188 @@ export default function AdminDashboard() {
             </div>
           </GlassCard>
 
-          {/* KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-3">
-            {kpiCards.map((kpi, i) => (
-              <KpiCard key={i} {...kpi} delay={i} />
-            ))}
-          </div>
-
-          {/* Growth Chart + Category Radar */}
-          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <div className="xl:col-span-2">
-              <GlassCard gradient="from-indigo-500 to-violet-500" delay={1}>
-                <div className="p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">Growth Trajectory</h3>
-                      <p className="text-xs text-slate-400 mt-0.5">User acquisition &amp; engagement over 6 months</p>
-                    </div>
-                    <div className="hidden sm:flex items-center gap-3">
-                      {[{ label: "Total", color: THEME.primary }, { label: "New", color: THEME.success }, { label: "Active", color: THEME.warning }].map((l) => (
-                        <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
-                          <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
-                          {l.label}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="h-72">
-                    {data.userGrowthData.length === 0 ? (
-                      <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                        <p className="text-sm text-slate-400">No growth data available</p>
-                      </div>
-                    ) : (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <ComposedChart data={data.userGrowthData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                          <defs>
-                            <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={THEME.primary} stopOpacity={0.25}/><stop offset="95%" stopColor={THEME.primary} stopOpacity={0}/></linearGradient>
-                          </defs>
-                          <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                          <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                          <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.9)", backdropFilter: "blur(8px)", border: "1px solid #e2e8f0", borderRadius: "12px", boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }} />
-                          <Area type="monotone" dataKey="users" stroke={THEME.primary} strokeWidth={2} fill="url(#colorTotal)" dot={false} />
-                          <Bar dataKey="newUsers" fill={THEME.success} radius={[3, 3, 0, 0]} barSize={18} />
-                          <Line type="monotone" dataKey="activeUsers" stroke={THEME.warning} strokeWidth={2} dot={false} strokeDasharray="4 4" />
-                        </ComposedChart>
-                      </ResponsiveContainer>
-                    )}
-                  </div>
+          {/* Growth Trajectory — full width */}
+          <GlassCard gradient="from-indigo-500 to-violet-500" delay={1}>
+            <div className="p-6 md:p-8">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Growth Trajectory</h2>
+                  <p className="text-sm text-slate-400 mt-0.5">User acquisition &amp; engagement over 6 months</p>
                 </div>
-              </GlassCard>
+                <div className="hidden sm:flex items-center gap-4">
+                  {[{ label: "Total", color: THEME.primary }, { label: "New", color: THEME.success }, { label: "Active", color: THEME.warning }].map((l) => (
+                    <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
+                      <div className="h-2.5 w-2.5 rounded-full shadow-sm" style={{ backgroundColor: l.color }} />
+                      {l.label}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="h-80 md:h-96">
+                {data.userGrowthData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                    <p className="text-sm text-slate-400">No growth data available</p>
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ComposedChart data={data.userGrowthData} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
+                      <defs>
+                        <linearGradient id="colorTotal" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={THEME.primary} stopOpacity={0.3}/><stop offset="95%" stopColor={THEME.primary} stopOpacity={0}/></linearGradient>
+                        <linearGradient id="colorNew" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={THEME.success} stopOpacity={0.3}/><stop offset="95%" stopColor={THEME.success} stopOpacity={0}/></linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
+                      <XAxis dataKey="month" stroke="#94a3b8" fontSize={13} axisLine={false} tickLine={false} />
+                      <YAxis stroke="#94a3b8" fontSize={13} axisLine={false} tickLine={false} />
+                      <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.95)", backdropFilter: "blur(12px)", border: "1px solid #e2e8f0", borderRadius: "12px", boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }} />
+                      <Area type="monotone" dataKey="users" stroke={THEME.primary} strokeWidth={2.5} fill="url(#colorTotal)" dot={false} />
+                      <Bar dataKey="newUsers" fill={THEME.success} radius={[4, 4, 0, 0]} barSize={24} />
+                      <Line type="monotone" dataKey="activeUsers" stroke={THEME.warning} strokeWidth={2.5} dot={false} strokeDasharray="4 4" />
+                    </ComposedChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
             </div>
+          </GlassCard>
 
-            <GlassCard gradient="from-emerald-500 to-teal-500" delay={1}>
-              <div className="p-6">
-                <h3 className="text-base font-bold text-slate-900 mb-1">Category Radar</h3>
-                <p className="text-xs text-slate-400 mb-4">Performance by category</p>
-                <div className="h-72">
+          {/* Category Radar + Monthly Performance — side by side */}
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <GlassCard gradient="from-emerald-500 to-teal-500" delay={2}>
+              <div className="p-6 md:p-8">
+                <h2 className="text-lg font-bold text-slate-900 mb-1">Category Radar</h2>
+                <p className="text-sm text-slate-400 mb-6">Performance by category</p>
+                <div className="h-72 md:h-80">
                   {data.categoryStats.length === 0 ? (
                     <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
                       <p className="text-sm text-slate-400">No category data</p>
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <RadarChart data={data.categoryStats.slice(0, 6)} outerRadius="70%">
+                      <RadarChart data={data.categoryStats.slice(0, 6)} outerRadius="75%">
                         <PolarGrid stroke="#e2e8f0" />
-                        <PolarAngleAxis dataKey="name" tick={{ fontSize: 10, fill: "#64748b" }} />
-                        <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 8, fill: "#94a3b8" }} />
-                        <Radar name="Avg Score" dataKey="avgScore" stroke={THEME.primary} fill={THEME.primary} fillOpacity={0.2} strokeWidth={2} />
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.9)", backdropFilter: "blur(8px)", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
+                        <PolarAngleAxis dataKey="name" tick={{ fontSize: 11, fill: "#64748b", fontWeight: 500 }} />
+                        <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 9, fill: "#94a3b8" }} />
+                        <Radar name="Avg Score" dataKey="avgScore" stroke={THEME.primary} fill={THEME.primary} fillOpacity={0.2} strokeWidth={2.5} />
+                        <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.95)", backdropFilter: "blur(12px)", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
                       </RadarChart>
                     </ResponsiveContainer>
                   )}
                 </div>
               </div>
             </GlassCard>
-          </div>
 
-          {/* Monthly Performance + Top Exams */}
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
             <GlassCard gradient="from-rose-500 to-pink-500" delay={2}>
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-4">
+              <div className="p-6 md:p-8">
+                <div className="flex items-center justify-between mb-6">
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Monthly Performance</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">Exams, attempts &amp; avg score trend</p>
+                    <h2 className="text-lg font-bold text-slate-900">Monthly Performance</h2>
+                    <p className="text-sm text-slate-400 mt-0.5">Exams, attempts &amp; avg score trend</p>
                   </div>
-                  <div className="hidden sm:flex items-center gap-3">
+                  <div className="hidden sm:flex items-center gap-4">
                     {[{ label: "Exams", color: THEME.primary }, { label: "Attempts", color: THEME.purple }, { label: "Avg Score", color: THEME.success }].map((l) => (
                       <div key={l.label} className="flex items-center gap-1.5 text-xs text-slate-500">
-                        <div className="h-2 w-2 rounded-full" style={{ backgroundColor: l.color }} />
+                        <div className="h-2.5 w-2.5 rounded-full shadow-sm" style={{ backgroundColor: l.color }} />
                         {l.label}
                       </div>
                     ))}
                   </div>
                 </div>
-                <div className="h-64">
+                <div className="h-72 md:h-80">
                   {data.monthlyPerformance.length === 0 || data.monthlyPerformance.every((m: any) => m.exams === 0 && m.attempts === 0) ? (
                     <div className="flex h-full items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
                       <p className="text-sm text-slate-400">No monthly performance data available</p>
                     </div>
                   ) : (
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={data.monthlyPerformance} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                      <LineChart data={data.monthlyPerformance} margin={{ top: 10, right: 20, left: -10, bottom: 0 }}>
                         <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                        <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                        <YAxis stroke="#94a3b8" fontSize={12} axisLine={false} tickLine={false} />
-                        <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.9)", backdropFilter: "blur(8px)", border: "1px solid #e2e8f0", borderRadius: "12px" }} />
-                        <Line type="monotone" dataKey="exams" stroke={THEME.primary} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                        <Line type="monotone" dataKey="attempts" stroke={THEME.purple} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
-                        <Line type="monotone" dataKey="avgScore" stroke={THEME.success} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                        <XAxis dataKey="month" stroke="#94a3b8" fontSize={13} axisLine={false} tickLine={false} />
+                        <YAxis stroke="#94a3b8" fontSize={13} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ backgroundColor: "rgba(255,255,255,0.95)", backdropFilter: "blur(12px)", border: "1px solid #e2e8f0", borderRadius: "12px", boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }} />
+                        <Line type="monotone" dataKey="exams" stroke={THEME.primary} strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                        <Line type="monotone" dataKey="attempts" stroke={THEME.purple} strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
+                        <Line type="monotone" dataKey="avgScore" stroke={THEME.success} strokeWidth={2.5} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                       </LineChart>
                     </ResponsiveContainer>
                   )}
                 </div>
               </div>
             </GlassCard>
+          </div>
 
-            <GlassCard gradient="from-amber-500 to-orange-500" delay={2}>
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Top Performing Exams</h3>
-                    <p className="text-xs text-slate-400 mt-0.5">Ranked by average score</p>
-                  </div>
-                  {data.topPerformingExams.length > 0 && (
-                    <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-500 border-slate-200">
-                      {data.topPerformingExams.length} exams
-                    </Badge>
-                  )}
+          {/* Top Performing Exams — full width table */}
+          <GlassCard gradient="from-amber-500 to-orange-500" delay={3}>
+            <div className="p-6 md:p-8">
+              <div className="flex items-center justify-between mb-6">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900">Top Performing Exams</h2>
+                  <p className="text-sm text-slate-400 mt-0.5">Ranked by average score &amp; pass rate</p>
                 </div>
-                {data.topPerformingExams.length === 0 ? (
-                  <div className="flex h-64 items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
-                    <p className="text-sm text-slate-400">No exam data available</p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-100">
-                          <th className="px-3 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-10">#</th>
-                          <th className="px-3 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Exam</th>
-                          <th className="px-3 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Category</th>
-                          <th className="px-3 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Score</th>
-                          <th className="px-3 py-3 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Pass</th>
-                          <th className="px-3 py-3 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Trend</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-50">
-                        {data.topPerformingExams.map((exam, i) => (
-                          <tr key={exam.id} className="hover:bg-indigo-50/30 transition-colors">
-                            <td className="px-3 py-3">
-                              <div className={cn("w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold", i === 0 ? "bg-amber-100 text-amber-700" : i === 1 ? "bg-slate-100 text-slate-600" : i === 2 ? "bg-orange-100 text-orange-700" : "bg-slate-50 text-slate-400")}>
-                                {i + 1}
-                              </div>
-                            </td>
-                            <td className="px-3 py-3">
-                              <p className="text-sm font-medium text-slate-900 truncate max-w-[200px]">{exam.title}</p>
-                            </td>
-                            <td className="px-3 py-3 hidden md:table-cell">
-                              <Badge variant="outline" className="text-[10px] font-normal bg-slate-50 text-slate-600 border-slate-200">{exam.category}</Badge>
-                            </td>
-                            <td className="px-3 py-3">
-                              <span className={cn("text-sm font-bold", exam.avgScore >= 80 ? "text-emerald-600" : exam.avgScore >= 60 ? "text-amber-600" : "text-red-500")}>{exam.avgScore}%</span>
-                            </td>
-                            <td className="px-3 py-3 hidden sm:table-cell">
-                              <div className="flex items-center gap-2">
-                                <div className="w-12 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                  <div className={cn("h-full rounded-full", exam.passRate >= 70 ? "bg-emerald-500" : exam.passRate >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${exam.passRate}%` }} />
-                                </div>
-                                <span className="text-xs font-medium text-slate-500">{exam.passRate}%</span>
-                              </div>
-                            </td>
-                            <td className="px-3 py-3 text-right hidden lg:table-cell">
-                              <div className={cn("inline-flex items-center gap-0.5 text-xs font-medium", exam.trend > 0 ? "text-emerald-600" : exam.trend < 0 ? "text-red-500" : "text-slate-300")}>
-                                {exam.trend > 0 ? <ArrowUpRight className="h-3 w-3" /> : exam.trend < 0 ? <ArrowDownRight className="h-3 w-3" /> : <span>-</span>}
-                                {exam.trend !== 0 && Math.abs(exam.trend)}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                {data.topPerformingExams.length > 0 && (
+                  <Badge variant="outline" className="text-xs bg-slate-50 text-slate-500 border-slate-200 px-3 py-1">
+                    {data.topPerformingExams.length} exams
+                  </Badge>
                 )}
               </div>
-            </GlassCard>
-          </div>
+              {data.topPerformingExams.length === 0 ? (
+                <div className="flex h-64 items-center justify-center bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+                  <p className="text-sm text-slate-400">No exam data available</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto -mx-6 md:-mx-8">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100">
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider w-12">Rank</th>
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Exam</th>
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden md:table-cell">Category</th>
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Attempts</th>
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Avg Score</th>
+                        <th className="px-6 md:px-8 py-4 text-left text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden sm:table-cell">Pass Rate</th>
+                        <th className="px-6 md:px-8 py-4 text-right text-[11px] font-semibold text-slate-500 uppercase tracking-wider hidden lg:table-cell">Trend</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-50">
+                      {data.topPerformingExams.map((exam, i) => (
+                        <tr key={exam.id} className="hover:bg-indigo-50/40 transition-colors duration-150">
+                          <td className="px-6 md:px-8 py-4">
+                            <div className={cn("w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shadow-sm", i === 0 ? "bg-amber-100 text-amber-700 ring-1 ring-amber-200" : i === 1 ? "bg-slate-100 text-slate-600 ring-1 ring-slate-200" : i === 2 ? "bg-orange-100 text-orange-700 ring-1 ring-orange-200" : "bg-slate-50 text-slate-400")}>
+                              {i + 1}
+                            </div>
+                          </td>
+                          <td className="px-6 md:px-8 py-4">
+                            <p className="text-sm font-semibold text-slate-900 truncate max-w-[240px]">{exam.title}</p>
+                          </td>
+                          <td className="px-6 md:px-8 py-4 hidden md:table-cell">
+                            <Badge variant="outline" className="text-[10px] font-medium bg-slate-50 text-slate-600 border-slate-200">{exam.category}</Badge>
+                          </td>
+                          <td className="px-6 md:px-8 py-4">
+                            <span className="text-sm font-semibold text-slate-700">{exam.attempts}</span>
+                          </td>
+                          <td className="px-6 md:px-8 py-4">
+                            <span className={cn("text-sm font-bold", exam.avgScore >= 80 ? "text-emerald-600" : exam.avgScore >= 60 ? "text-amber-600" : "text-red-500")}>{exam.avgScore}%</span>
+                          </td>
+                          <td className="px-6 md:px-8 py-4 hidden sm:table-cell">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-16 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div className={cn("h-full rounded-full", exam.passRate >= 70 ? "bg-emerald-500" : exam.passRate >= 50 ? "bg-amber-500" : "bg-red-500")} style={{ width: `${exam.passRate}%` }} />
+                              </div>
+                              <span className="text-xs font-semibold text-slate-500 min-w-[32px]">{exam.passRate}%</span>
+                            </div>
+                          </td>
+                          <td className="px-6 md:px-8 py-4 text-right hidden lg:table-cell">
+                            <div className={cn("inline-flex items-center gap-1 text-xs font-semibold", exam.trend > 0 ? "text-emerald-600" : exam.trend < 0 ? "text-red-500" : "text-slate-300")}>
+                              {exam.trend > 0 ? <ArrowUpRight className="h-3.5 w-3.5" /> : exam.trend < 0 ? <ArrowDownRight className="h-3.5 w-3.5" /> : <span>-</span>}
+                              {exam.trend !== 0 && Math.abs(exam.trend)}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </GlassCard>
         </div>
       </div>
     </DashboardErrorBoundary>
