@@ -18,7 +18,7 @@ import {
   FileCheck, UserCheck, AlertTriangle, BarChart3, Eye,
   ArrowUpRight, ArrowDownRight, Circle, CircleCheck,
   FileUp, HelpCircle, Percent, Timer, Shield, Globe,
-  DollarSign, LineChart, PieChart as PieChartIcon
+  DollarSign, PieChart as PieChartIcon
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
