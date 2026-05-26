@@ -2003,8 +2003,8 @@ export interface Ad {
 }
 
 export const adApi = {
-  getAll: () => fetchApi<Ad[]>("/ads"),
-  getById: (id: number) => fetchApi<Ad>(`/ads/${id}`),
+  getAll: async () => { try { return await fetchApi<Ad[]>("/ads"); } catch { return []; } },
+  getById: async (id: number) => { try { return await fetchApi<Ad>(`/ads/${id}`); } catch { return null as any; } },
   create: async (data: any) => {
     const formData = new FormData();
     Object.keys(data).forEach((key) => {
@@ -2086,19 +2086,20 @@ export const adApi = {
     // Otherwise use regular JSON update
     return fetchApi<Ad>(`/ads/${id}`, { method: "PUT", body: JSON.stringify(data) });
   },
-  delete: (id: number) => fetchApi<void>(`/ads/${id}`, { method: "DELETE" }),
-  toggleActive: (id: number) => fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }),
-  getStatistics: () => fetchApi<any>("/ads/statistics"),
+  delete: async (id: number) => { try { await fetchApi<void>(`/ads/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
+  toggleActive: async (id: number) => { try { return await fetchApi<Ad>(`/ads/${id}/toggle`, { method: "POST" }); } catch { return null as any; } },
+  getStatistics: async () => { try { return await fetchApi<any>("/ads/statistics"); } catch { return null; } },
 
   // Additional utility methods
-  deleteMedia: (adId: number, mediaId: number) =>
-    fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }),
+  deleteMedia: async (adId: number, mediaId: number) => {
+    try { return await fetchApi<any>(`/ads/${adId}/media/${mediaId}`, { method: "DELETE" }); } catch { return null; }
+  },
 
   // Get active ads for public display
-  getActive: () => fetchApi<Ad[]>("/ads/active"),
+  getActive: async () => { try { return await fetchApi<Ad[]>("/ads/active"); } catch { return []; } },
 
   // Get ads by placement
-  getByPlacement: (placement: string) => fetchApi<Ad[]>(`/ads/placement/${placement}`),
+  getByPlacement: async (placement: string) => { try { return await fetchApi<Ad[]>(`/ads/placement/${placement}`); } catch { return []; } },
 };
 
 

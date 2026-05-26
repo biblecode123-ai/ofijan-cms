@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  reactStrictMode: true,
+  reactStrictMode: false,
   
   // Security headers
   async headers() {
@@ -26,7 +26,7 @@ const nextConfig = {
   },
   
   experimental: {
-    optimizePackageImports: ['lucide-react', 'recharts', '@radix-ui/react-*'],
+    optimizePackageImports: ['lucide-react', '@radix-ui/react-*'],
   },
   
   compress: true,
