@@ -21,7 +21,7 @@ export const StatsCard = memo(function StatsCard({
   value,
   subtitle,
   change,
-  changeLabel = "vs last month",
+  changeLabel,
   icon: Icon,
   gradient = "from-indigo-500 to-violet-500",
   className,
@@ -55,7 +55,7 @@ export const StatsCard = memo(function StatsCard({
                   {isPositive ? <TrendingUp className="h-3 w-3" /> : isNegative ? <TrendingDown className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
                   {isPositive && "+"}{change}%
                 </div>
-                <span className="text-[10px] text-slate-400">{changeLabel}</span>
+                {changeLabel && <span className="text-[10px] text-slate-400">{changeLabel}</span>}
               </div>
             )}
           </div>

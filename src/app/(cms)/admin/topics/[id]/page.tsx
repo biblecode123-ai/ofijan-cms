@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { topicApi, questionApi, categoryApi, type Topic, type Question } from "@/lib/api";
+import { topicApi, questionApi, categoryApi, type Topic, type Question, type QuestionOption } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,6 +36,7 @@ interface TopicQuestion {
   exam_category?: string;
   status?: string;
   explanation?: string;
+  options?: QuestionOption[];
 }
 
 export default function TopicDetailPage() {
@@ -85,16 +86,17 @@ export default function TopicDetailPage() {
           exam_category: q.exam?.category?.name || q.exam?.category?.category_name,
           status: q.status,
           explanation: q.explanation,
+          options: q.options,
         }));
-        
+
         setQuestions(formattedQuestions);
       } catch (qErr) {
         console.error("Failed to fetch questions from topic API:", qErr);
-        
+
         try {
           const questionsData = await questionApi.getByTopic(topicId!);
           const questionsList = Array.isArray(questionsData) ? questionsData : (questionsData as any)?.data || [];
-          
+
           const formattedQuestions: TopicQuestion[] = questionsList.map((q: any) => ({
             question_id: q.id || q.question_id,
             question_text: q.question_text,
@@ -107,8 +109,9 @@ export default function TopicDetailPage() {
             exam_category: q.exam?.category?.name || q.exam?.category?.category_name,
             status: q.status,
             explanation: q.explanation,
+            options: q.options,
           }));
-          
+
           setQuestions(formattedQuestions);
         } catch (fallbackErr) {
           console.error("Question API also failed:", fallbackErr);
@@ -406,6 +409,17 @@ export default function TopicDetailPage() {
                           ) : (
                             q.question_text
                           )}
+                          {q.options && q.options.length > 0 && (
+                            <div className="mt-1.5 space-y-0.5">
+                              {q.options.map((opt: any, oi: number) => (
+                                <div key={oi} className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                                  <span className="font-mono font-bold text-slate-400 w-4 shrink-0">{String.fromCharCode(65 + oi)}.</span>
+                                  <span className="truncate">{opt.option_text}</span>
+                                  {opt.is_correct && <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />}
+                                </div>
+                              ))}
+                            </div>
+                          )}
                           {q.explanation && (
                             <div className="mt-1 text-xs text-slate-400 truncate max-w-sm" title={q.explanation}>
                               {q.explanation}
@@ -491,6 +505,17 @@ export default function TopicDetailPage() {
                 <p className="text-sm font-medium text-slate-900 line-clamp-3">
                   {q.question_text}
                 </p>
+                {q.options && q.options.length > 0 && (
+                  <div className="space-y-1">
+                    {q.options.map((opt: any, oi: number) => (
+                      <div key={oi} className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                        <span className="font-mono font-bold text-slate-400 w-4 shrink-0">{String.fromCharCode(65 + oi)}.</span>
+                        <span className="truncate">{opt.option_text}</span>
+                        {opt.is_correct && <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />}
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1 text-xs text-slate-500">
                     <Award className="h-3 w-3" />

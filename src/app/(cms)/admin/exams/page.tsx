@@ -96,7 +96,12 @@ const [examStats, setExamStats] = useState<any>(null);
         const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
         setDepartments(list);
       } catch {
-        console.warn("Failed to fetch departments for edit dialog");
+        try {
+          const fallback = await departmentApi.getAll();
+          setDepartments(Array.isArray(fallback) ? fallback : []);
+        } catch (fbErr) {
+          console.warn("Failed to fetch departments for edit dialog", fbErr);
+        }
       }
     };
     fetchDepartments();

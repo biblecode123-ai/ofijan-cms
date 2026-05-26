@@ -345,7 +345,12 @@ export default function AdminTopicsPage() {
                         (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
       setDepartments(departmentsData);
     } catch (err) {
-      console.error("Failed to fetch departments:", err);
+      try {
+        const fallback = await departmentApi.getAll();
+        setDepartments(Array.isArray(fallback) ? fallback : []);
+      } catch (fallbackErr) {
+        console.error("Failed to fetch departments:", fallbackErr);
+      }
     }
   }, []);
 
@@ -758,7 +763,18 @@ export default function AdminTopicsPage() {
                     </span>
                     <div className="flex-1 space-y-3">
                       <p className="font-bold text-slate-800 leading-relaxed">{question.question_text}</p>
-                      <div className="flex flex-wrap gap-2">
+                      {question.options && question.options.length > 0 && (
+                        <div className="space-y-0.5 mt-1">
+                          {question.options.map((opt: any, oi: number) => (
+                            <div key={oi} className="flex items-center gap-2 text-xs text-slate-500">
+                              <span className="font-mono font-bold text-slate-400 w-4 shrink-0">{String.fromCharCode(65 + oi)}.</span>
+                              <span>{opt.option_text}</span>
+                              {opt.is_correct && <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex flex-wrap gap-2 mt-2">
                         <Badge variant="outline" className="bg-white text-[10px] font-black uppercase tracking-widest">{question.question_type}</Badge>
                         <Badge className={cn(
                           "text-[10px] font-black uppercase tracking-widest border-none",

@@ -9,16 +9,10 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import Link from "next/link";
 import { useAuthStore } from "@/store/auth-store";
 import {
-  Users, FileQuestion, FileText, GraduationCap, BookOpen,
-  CheckCircle, XCircle, Loader2, TrendingUp, TrendingDown, ArrowRight,
-  Activity, RefreshCw, Calendar, Plus, UserPlus,
-  Award, LayoutGrid, Zap, MessageSquare, Layers, Clock,
-  Target, Star, AlertCircle, Hash, MoreHorizontal, ChevronRight,
-  Sparkles, Database, Crown, Rocket, BookMarked,
-  FileCheck, UserCheck, AlertTriangle, BarChart3, Eye,
-  ArrowUpRight, ArrowDownRight, Circle, CircleCheck,
-  FileUp, HelpCircle, Percent, Timer, Shield, Globe,
-  DollarSign, PieChart as PieChartIcon
+  Users, FileQuestion, FileText, CheckCircle, XCircle, Loader2,
+  TrendingUp, TrendingDown, RefreshCw, Award, Clock, Target,
+  UserCheck, AlertCircle, ChevronRight, ArrowUpRight, ArrowDownRight,
+  Percent
 } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
@@ -42,7 +36,6 @@ import {
 import { cn } from "@/lib/utils";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
 
 const MONTH_NAMES = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const DAY_NAMES = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
@@ -194,7 +187,6 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
-  const [activatingAll, setActivatingAll] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => { return () => { mounted.current = false; }; }, []);
@@ -302,21 +294,6 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleActivateAllExams = async () => {
-    if (!confirm("Are you sure you want to activate ALL exams?")) return;
-    try {
-      setActivatingAll(true);
-      const allExams = await examApi.getAllNoPagination();
-      const inactive = allExams.filter(e => !e.is_active);
-      if (inactive.length === 0) { toast.info("All exams are already active."); return; }
-      toast.info(`Activating ${inactive.length} exams...`);
-      for (const exam of inactive) await examApi.update(exam.id, { is_active: true });
-      toast.success("All exams have been activated!");
-      fetchAll();
-    } catch (err: any) { toast.error("Failed to activate all exams: " + (err.message || "Unknown error")); }
-    finally { setActivatingAll(false); }
-  };
-
   useEffect(() => { fetchAll(); }, []);
 
   const kpiCards = useMemo(() => {
@@ -332,15 +309,6 @@ export default function AdminDashboard() {
       { title: "Pass Rate", value: "68%", change: 7, icon: Percent, gradient: "from-sky-500 to-indigo-500", subtitle: "Avg" },
     ];
   }, [data]);
-
-  const quickActions = [
-    { label: "Add Question", icon: Plus, href: "/admin/questions/create", gradient: "from-indigo-500 to-violet-500", desc: "Create" },
-    { label: "Create Exam", icon: FileText, href: "/admin/exams/create", gradient: "from-emerald-500 to-teal-500", desc: "Build" },
-    { label: "Manage Users", icon: UserPlus, href: "/admin/users", gradient: "from-cyan-500 to-blue-500", desc: "Admin" },
-    { label: "Upload", icon: FileUp, href: "/admin/questions/upload", gradient: "from-purple-500 to-pink-500", desc: "Bulk import" },
-    { label: "Analytics", icon: BarChart3, href: "/admin/analytics", gradient: "from-amber-500 to-orange-500", desc: "Reports" },
-    { label: "Settings", icon: LayoutGrid, href: "/admin/settings", gradient: "from-slate-500 to-slate-600", desc: "Config" },
-  ];
 
   if (loading) {
     return (
@@ -382,59 +350,23 @@ export default function AdminDashboard() {
     );
   }
 
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
-
   return (
     <DashboardErrorBoundary>
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/20">
-        {/* Premium Header */}
-        <div className="sticky top-0 z-30 bg-white/80 backdrop-blur-xl border-b border-slate-200/60">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between py-4">
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-200">
-                  <LayoutGrid className="h-5 w-5 text-white" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-xl font-bold text-slate-900">Dashboard</h1>
-                    <Badge variant="outline" className="text-[10px] border-emerald-200 text-emerald-600 bg-emerald-50 rounded-full px-2">
-                      <Circle className="h-1.5 w-1.5 fill-emerald-500 mr-1" />
-                      Live
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-400">{today} &middot; System operational</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <Button variant="ghost" size="sm" onClick={fetchAll} disabled={loading} className="text-slate-400 hover:text-indigo-600">
-                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-                </Button>
-                <Button onClick={handleActivateAllExams} disabled={activatingAll} size="sm" className="bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white shadow-md shadow-emerald-200">
-                  {activatingAll ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Rocket className="mr-1.5 h-3.5 w-3.5" />}
-                  {activatingAll ? "Activating..." : "Activate All"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
 
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
-          {/* Quick Actions */}
-          <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-            {quickActions.map((action, i) => (
-              <Link key={i} href={action.href} className="group">
-                <Card className="border-0 shadow-sm hover:shadow-md transition-all duration-300 group-hover:-translate-y-0.5 bg-white/80 backdrop-blur-sm">
-                  <CardContent className="p-3 flex flex-col items-center text-center gap-1.5">
-                    <div className={cn("h-8 w-8 rounded-lg bg-gradient-to-br flex items-center justify-center shadow-sm transition-transform duration-300 group-hover:scale-110", action.gradient)}>
-                      <action.icon className="h-4 w-4 text-white" />
-                    </div>
-                    <p className="text-[11px] font-semibold text-slate-700">{action.label}</p>
-                    <p className="text-[9px] text-slate-400">{action.desc}</p>
-                  </CardContent>
-                </Card>
-              </Link>
-            ))}
+          {/* Simple Header */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-slate-900">Dashboard</h1>
+              <p className="text-sm text-slate-400 mt-0.5">Platform overview</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={fetchAll} disabled={loading} className="text-slate-500">
+                <RefreshCw className={`h-4 w-4 mr-1.5 ${loading ? "animate-spin" : ""}`} />
+                Refresh
+              </Button>
+            </div>
           </div>
 
           {/* KPI Cards */}

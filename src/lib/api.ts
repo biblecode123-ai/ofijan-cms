@@ -2023,7 +2023,7 @@ export const adApi = {
           });
         }
       } else if (data[key] !== undefined && data[key] !== null) {
-        formData.append(key, data[key]);
+        formData.append(key, typeof data[key] === "boolean" ? (data[key] ? "1" : "0") : data[key]);
       }
     });
 
