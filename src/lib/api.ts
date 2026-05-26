@@ -878,8 +878,8 @@ export const userApi = {
     } catch (registerErr: any) {
       console.warn("[API] /register failed:", registerErr.message);
       
-      // If register fails with 404, 405, or 500, try /users endpoint (admin user creation)
-      if (registerErr.status === 404 || registerErr.status === 405 || registerErr.status === 500) {
+      // If register fails with 404, 405, 422, or 500, try /users endpoint (admin user creation)
+      if (registerErr.status === 404 || registerErr.status === 405 || registerErr.status === 422 || registerErr.status === 500) {
         console.log("[API] Trying /users endpoint as fallback...");
         try {
           const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
