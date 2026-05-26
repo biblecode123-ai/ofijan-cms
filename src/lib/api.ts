@@ -868,9 +868,20 @@ export const userApi = {
   },
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
-  create: async (data: Partial<User> & { password: string }) => {
-    const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
-    return result;
+  create: async (data: any) => {
+    const { password_confirmation, ...clean } = data;
+    try {
+      const result = await fetchApi<User>("/register", { method: "POST", body: JSON.stringify(clean) });
+      return result;
+    } catch {
+      try {
+        const result = await fetchApi<User>("/admin/users", { method: "POST", body: JSON.stringify(clean) });
+        return result;
+      } catch {
+        const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(clean) });
+        return result;
+      }
+    }
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),

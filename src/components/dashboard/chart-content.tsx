@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CheckCircle, XCircle, Clock, TrendingUp, TrendingDown } from "lucide-react";
@@ -43,6 +43,9 @@ function getStatusIcon(status: string) {
 }
 
 export function ChartContent({ data }: { data: ChartData }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return <div className="h-96 bg-slate-50 rounded-xl animate-pulse" />;
   return (
     <>
       {/* Row 1: User Growth + Questions per Exam */}
