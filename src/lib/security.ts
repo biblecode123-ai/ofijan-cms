@@ -4,7 +4,7 @@ import z from 'zod';
 export const patterns = {
   email: /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/,
   phone: /^\+?[\d\s\-\(\)]+$/,
-  password: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{}|;:<>?\/~])[A-Za-z\d!@#$%^&*()_+\-=\[\]{}|;:<>?\/~]+$/,
+  password: /^[\s\S]+$/,
   alphanumeric: /^[a-zA-Z0-9]+$/,
   lettersOnly: /^[a-zA-Z\s]+$/,
   numbersOnly: /^\d+$/,
@@ -64,8 +64,7 @@ export const schemas = {
   email: z.string().email('Invalid email address').max(255),
   password: z.string()
     .min(8, 'Password must be at least 8 characters')
-    .max(128, 'Password must be less than 128 characters')
-    .regex(patterns.password, 'Password must contain uppercase, lowercase, number, and special character'),
+    .max(128, 'Password must be less than 128 characters'),
   
   // Exam data
   examTitle: z.string()

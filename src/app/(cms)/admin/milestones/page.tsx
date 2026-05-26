@@ -110,11 +110,7 @@ export default function AdminMilestonesPage() {
     try {
       setLoading(true);
       setError(null);
-      // Get current month as default period
-      const now = new Date();
-      const periodStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split("T")[0];
-      const periodEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split("T")[0];
-      const data = await milestoneApi.getAll(periodStart, periodEnd);
+      const data = await milestoneApi.getAll();
       let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
       setMilestones(safeData);

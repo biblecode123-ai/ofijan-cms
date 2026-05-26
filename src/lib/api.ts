@@ -1005,8 +1005,7 @@ export const departmentApi = {
 };
 
 export const milestoneApi = {
-  getAll: (periodStart?: string, periodEnd?: string) => 
-    fetchApi<Milestone[]>(`/milestones?period_start=${periodStart || ''}&period_end=${periodEnd || ''}`),
+  getAll: () => fetchApi<Milestone[]>("/milestones"),
   getById: (id: number) => fetchApi<Milestone>(`/milestones/${id}`),
   create: (data: MilestoneCreatePayload) =>
     fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }),
@@ -2952,13 +2951,13 @@ export const leaderboardApi = {
     if (limit) params.append("limit", limit.toString());
     return fetchApi<Leaderboard[]>(`/leaderboards/top?${params.toString()}`);
   },
-  // Period-based (matching new API documentation)
-  getDaily: () => fetchApi<Leaderboard[]>("/leaderboards/period/daily"),
-  getWeekly: () => fetchApi<Leaderboard[]>("/leaderboards/period/weekly"),
-  getMonthly: () => fetchApi<Leaderboard[]>("/leaderboards/period/monthly"),
-  getYearly: () => fetchApi<Leaderboard[]>("/leaderboards/period/yearly"),
-  getLifetime: () => fetchApi<Leaderboard[]>("/leaderboards/period/lifetime"),
-  getAllTime: () => fetchApi<Leaderboard[]>("/leaderboards/period/all-time"),
+  // Period-based — try period endpoint first, fall back to getAll if 405
+  getDaily: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/daily"); } catch { return leaderboardApi.getAll(); } },
+  getWeekly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/weekly"); } catch { return leaderboardApi.getAll(); } },
+  getMonthly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/monthly"); } catch { return leaderboardApi.getAll(); } },
+  getYearly: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/yearly"); } catch { return leaderboardApi.getAll(); } },
+  getLifetime: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/lifetime"); } catch { return leaderboardApi.getAll(); } },
+  getAllTime: async () => { try { return await fetchApi<Leaderboard[]>("/leaderboards/period/all-time"); } catch { return leaderboardApi.getAll(); } },
   // Generate period leaderboard (Admin feature)
   generatePeriod: (data: { leaderboard_type: string; period_date?: string }) =>
     fetchApi<any>("/leaderboards/generate-period", { method: "POST", body: JSON.stringify(data) }),

@@ -14,7 +14,6 @@ import {
   Copy, Check, Lock, RotateCcw, Info
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { validate } from "@/lib/security";
 
 export default function CreateUserPage() {
   const router = useRouter();
@@ -49,11 +48,6 @@ export default function CreateUserPage() {
       newErrors.password = "Password is required";
     } else if (formData.password.length < 10) {
       newErrors.password = "Password must be at least 10 characters";
-    } else {
-      const passwordValidation = validate.password(formData.password);
-      if (!passwordValidation.valid) {
-        newErrors.password = passwordValidation.error || "Password must contain uppercase, lowercase, number, and special character";
-      }
     }
 
     if (formData.password !== formData.password_confirmation) {
