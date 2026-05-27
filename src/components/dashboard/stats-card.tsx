@@ -30,20 +30,21 @@ export const StatsCard = memo(function StatsCard({
   const isNegative = change !== undefined && change < 0;
 
   return (
-    <Card className={cn("relative overflow-hidden border-0 bg-white shadow-lg shadow-slate-200/50 group hover:shadow-xl hover:shadow-slate-300/40 transition-all duration-500", className)}>
-      {/* Gradient accent bar */}
+    <Card className={cn("relative overflow-hidden border-0 bg-white shadow-lg shadow-slate-200/50 group hover:shadow-xl hover:shadow-slate-300/40 hover:-translate-y-0.5 transition-all duration-300", className)}>
       <div className={cn("absolute top-0 left-0 right-0 h-1 bg-gradient-to-r", gradient)} />
+      <div className={cn("absolute -top-6 -right-6 h-20 w-20 rounded-full opacity-[0.04] bg-gradient-to-br", gradient)} />
+      <div className={cn("absolute -bottom-4 -left-4 h-16 w-16 rounded-full opacity-[0.03] bg-gradient-to-br", gradient)} />
 
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{title}</p>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.1em]">{title}</p>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-2xl font-extrabold text-slate-900 tracking-tight">{value}</span>
+              <span className="text-3xl font-black text-slate-900 tracking-tight">{value}</span>
               {subtitle && <span className="text-xs text-slate-400 font-medium">{subtitle}</span>}
             </div>
             {change !== undefined && (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex items-center gap-2 pt-0.5">
                 <div
                   className={cn(
                     "flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold",
@@ -61,7 +62,7 @@ export const StatsCard = memo(function StatsCard({
           </div>
 
           <div className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-xl shadow-sm transition-all duration-300 group-hover:scale-110 group-hover:shadow-md bg-gradient-to-br",
+            "flex h-12 w-12 items-center justify-center rounded-xl shadow-sm transition-all duration-300 group-hover:scale-110 group-hover:shadow-md bg-gradient-to-br",
             gradient
           )}>
             <Icon className="h-5 w-5 text-white" />

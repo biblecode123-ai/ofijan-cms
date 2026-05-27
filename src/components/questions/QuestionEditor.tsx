@@ -1258,27 +1258,25 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         <div className="space-y-6 pb-20">
             {/* Exam Info Header */}
             {exam && (
-                <div className="bg-gradient-to-r from-purple-50 to-indigo-50 rounded-xl p-4 border border-purple-100 shadow-sm">
+                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-[0_1px_3px_0_rgba(0,0,0,0.04)]">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-                                <FileText className="h-6 w-6 text-blue-600" />
+                            <div className="w-12 h-12 bg-[#594fb6]/10 rounded-xl flex items-center justify-center">
+                                <FileText className="h-6 w-6 text-[#594fb6]" />
                             </div>
                             <div>
                                 <h2 className="text-lg font-bold text-slate-900">{exam.exam_title}</h2>
-                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-                                    <span>Category: {exam.category?.name || "N/A"}</span>
-                                    <span className="hidden md:inline">â¢</span>
-                                    <span>Duration: {exam.total_time}min</span>
-                                    <span className="hidden md:inline">â¢</span>
-                                    <span>Status: {exam.is_active ? "Active" : "Inactive"}</span>
+                                <div className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
+                                    <span>{exam.category?.name || "N/A"}</span>
+                                    <span className="hidden md:inline text-slate-300">·</span>
+                                    <span>{exam.total_time}min</span>
                                 </div>
                             </div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <Badge className={exam.is_active ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-700"}>
+                            <div className={`text-xs font-semibold px-2.5 py-1 rounded-full ${exam.is_active ? "bg-emerald-50 text-emerald-600" : "bg-slate-100 text-slate-500"}`}>
                                 {exam.is_active ? "Active" : "Inactive"}
-                            </Badge>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1290,12 +1288,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         if (typeof window !== 'undefined') {
                             router.back();
                         }
-                    }}>
+                    }} className="border-slate-200 bg-white hover:bg-slate-50 hover:text-slate-900">
                         <ArrowLeft className="h-4 w-4" />
                     </Button>
                     <div>
                         <h1 className="text-2xl font-bold text-slate-900">Rapid Add Question</h1>
-                        <p className="text-slate-500">Adding questions effortlessly to: {exam?.exam_title}</p>
+                        <p className="text-slate-500">Adding questions to <span className="font-medium text-slate-700">{exam?.exam_title}</span></p>
                     </div>
                 </div>
             </div>
@@ -1304,38 +1302,40 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="lg:col-span-2 space-y-6">
 
-                        {/* PASSAGE SELECTION (NEW) */}
-                        <Card className="border-purple-100 shadow-sm overflow-hidden">
-                            <CardHeader className="pb-3 border-b border-purple-50 bg-purple-50/50">
-                                <CardTitle className="flex items-center justify-between text-purple-900 text-base font-bold">
+                        {/* PASSAGE SELECTION */}
+                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)] overflow-hidden">
+                            <CardHeader className="pb-3 border-b border-slate-100">
+                                <CardTitle className="flex items-center justify-between text-slate-900 text-sm font-semibold">
                                     <div className="flex items-center gap-2">
-                                        <FileText className="h-5 w-5 text-purple-600" />
-                                        Step 0: Question Context
+                                        <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
+                                            <FileText className="h-3.5 w-3.5 text-slate-500" />
+                                        </div>
+                                        Question Context
                                     </div>
-                                    <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border border-purple-200 shadow-sm">
-                                        <span className="text-xs font-semibold text-purple-700">Passage-Based?</span>
+                                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                                        <span className="text-xs text-slate-500 font-medium">Passage-based</span>
                                         <input 
                                             type="checkbox" 
                                             checked={isPassageBased} 
                                             onChange={(e) => setIsPassageBased(e.target.checked)}
-                                            className="h-4 w-4 text-purple-600 rounded border-purple-300 focus:ring-purple-500"
+                                            className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20"
                                         />
-                                    </div>
+                                    </label>
                                 </CardTitle>
                             </CardHeader>
                             {isPassageBased && (
-                                <CardContent className="pt-4 space-y-4 bg-purple-50/10">
+                                <CardContent className="pt-4 space-y-4">
                                     <div className="space-y-2">
-                                        <Label className="text-sm font-semibold text-slate-700">Select Existing Passage or Create New</Label>
+                                        <Label className="text-sm font-medium text-slate-700">Select Existing Passage or Create New</Label>
                                         <Select 
                                             value={selectedPassageId?.toString() || ""} 
                                             onValueChange={(val) => setSelectedPassageId(val === "new" ? "new" : parseInt(val))}
                                         >
-                                            <SelectTrigger className="w-full bg-white border-purple-200">
-                                                <SelectValue placeholder="-- Select a Passage --" />
+                                            <SelectTrigger className="w-full bg-white">
+                                                <SelectValue placeholder="Select a passage" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="new" className="text-purple-600 font-bold">+ Create New Passage</SelectItem>
+                                                <SelectItem value="new" className="font-semibold text-[#594fb6]">+ Create New Passage</SelectItem>
                                                 {passages.map((p) => (
                                                     <SelectItem key={p.id} value={p.id.toString()}>
                                                         {p.title || `Passage #${p.id}`} ({p.questions_count || 0} questions)
@@ -1346,33 +1346,31 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
 
                                     {selectedPassageId === "new" && (
-                                        <div className="space-y-4 p-4 bg-white rounded-xl border border-purple-100 shadow-sm animate-in fade-in slide-in-from-top-2 duration-300">
+                                        <div className="space-y-4 p-4 bg-slate-50 rounded-xl border border-slate-200 animate-in fade-in slide-in-from-top-2 duration-300">
                                             <div className="space-y-2">
-                                                <Label htmlFor="passage_title" className="text-xs font-bold text-purple-700">Passage Title (Optional)</Label>
+                                                <Label htmlFor="passage_title" className="text-xs font-medium text-slate-600">Passage Title (Optional)</Label>
                                                 <Input 
                                                     id="passage_title"
                                                     placeholder="e.g., Reading Comprehension: The Solar System"
                                                     value={newPassageTitle}
                                                     onChange={(e) => setNewPassageTitle(e.target.value)}
-                                                    className="border-purple-100 focus:ring-purple-500"
                                                 />
                                             </div>
                                             <div className="space-y-2">
-                                                <Label htmlFor="passage_content" className="text-xs font-bold text-purple-700">Passage Content <span className="text-red-500">*</span></Label>
+                                                <Label htmlFor="passage_content" className="text-xs font-medium text-slate-600">Passage Content <span className="text-red-500">*</span></Label>
                                                 <Textarea 
                                                     id="passage_content"
                                                     placeholder="Paste the passage text here..."
                                                     value={newPassageContent}
                                                     onChange={(e) => setNewPassageContent(e.target.value)}
                                                     rows={8}
-                                                    className="border-purple-100 focus:ring-purple-500"
                                                 />
                                             </div>
                                         </div>
                                     )}
 
                                     {selectedPassageId && selectedPassageId !== "new" && (
-                                        <div className="p-3 bg-white rounded-lg border border-purple-100 text-xs text-slate-600 italic line-clamp-3">
+                                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500 italic line-clamp-3">
                                             {passages.find(p => p.id === selectedPassageId)?.content}
                                         </div>
                                     )}
@@ -1380,27 +1378,28 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             )}
                             {!isPassageBased && (
                                 <CardContent className="py-4 text-center">
-                                    <p className="text-sm text-slate-500">Standalone question mode. Toggle to add a passage for comprehension questions.</p>
+                                    <p className="text-xs text-slate-400">Standalone question mode. Toggle for passage-based comprehension questions.</p>
                                 </CardContent>
                             )}
                         </Card>
 
-                        {/* 1. CORE DETAILS: TOPIC, QUESTION, EXPLANATION & ANSWER */}
-                        <Card className="focus:border-[#594fb6] shadow-sm">
-                            <CardHeader className="pb-3 border-b border-purple-50 bg-purple-50/50">
-                                <CardTitle className="flex items-center gap-2 text-purple-900 text-base font-bold">
-                                    <HelpCircle className="h-5 w-5 text-purple-600" />
-                                    Step 1: Question Core
+                        {/* CORE DETAILS: QUESTION, ANSWERS, TOPIC, EXPLANATION */}
+                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
+                            <CardHeader className="pb-3 border-b border-slate-100">
+                                <CardTitle className="flex items-center gap-2 text-slate-900 text-sm font-semibold">
+                                    <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
+                                        <HelpCircle className="h-3.5 w-3.5 text-slate-500" />
+                                    </div>
+                                    Question Details
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
 
                                 {/* Question Text - Hidden for Matching Questions */}
                                 {questionType !== "matching" && (
-                                    <div className="space-y-3">
-                                        <Label htmlFor="question_text" className="text-sm font-semibold flex items-center gap-2">
-                                            <FileText className="h-4 w-4 text-indigo-500" />
-                                            1. Question Content <span className="text-red-500">*</span>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="question_text" className="text-sm font-medium text-slate-700">
+                                            Question <span className="text-red-500">*</span>
                                         </Label>
                                         <Textarea
                                             id="question_text"
@@ -1409,7 +1408,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             onChange={(e) => setQuestionText(e.target.value)}
                                             required
                                             rows={4}
-                                            className="text-base border-slate-200 focus-visible:ring-indigo-500 bg-white shadow-sm rounded-xl transition-all"
+                                            className="text-base border-slate-200 focus-visible:ring-[#594fb6]/20 bg-white rounded-xl transition-all resize-y"
                                         />
                                     </div>
                                 )}
@@ -1420,46 +1419,51 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 {(questionType === "multiple_choice" || questionType === "true_false") && (
                                     <div className="space-y-3 pt-4 border-t border-slate-100">
                                         <div className="flex items-center justify-between">
-                                            <Label className="text-sm font-semibold flex items-center gap-2">
-                                                2. Answers *
+                                            <Label className="text-sm font-medium text-slate-700">
+                                                Answer Options <span className="text-red-500">*</span>
                                             </Label>
                                             {questionType === "multiple_choice" && (
-                                                <Button type="button" variant="outline" size="sm" onClick={addOption} className="h-8 text-xs bg-white hover:bg-slate-50">
+                                                <Button type="button" variant="ghost" size="sm" onClick={addOption} className="h-7 text-xs text-[#594fb6] hover:text-[#594fb6] hover:bg-[#594fb6]/5">
                                                     <Plus className="h-3 w-3 mr-1" /> Add Option
                                                 </Button>
                                             )}
                                         </div>
 
-                                        <p className="text-xs text-slate-500 mb-2">
-                                            Type an answer and select its radio button to mark it correct.
+                                        <p className="text-xs text-slate-400">
+                                            Click the circle to mark the correct answer.
                                         </p>
 
-                                        <div className="space-y-3">
+                                        <div className="space-y-2">
                                             {options.map((option, index) => (
-                                                <div key={option.id} className="flex items-center gap-3 bg-slate-50/50 p-2 rounded-lg border border-slate-100">
+                                                <div key={option.id} className={`flex items-center gap-3 p-2.5 rounded-xl border transition-all ${option.is_correct ? "bg-emerald-50/50 border-emerald-200" : "bg-white border-slate-200 hover:border-slate-300"}`}>
                                                     <button
                                                         type="button"
-                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors ${option.is_correct ? "bg-emerald-500 border-emerald-500" : "border-slate-300 hover:border-[#594fb6]"}`}
+                                                        className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-all ${option.is_correct ? "bg-emerald-500 border-emerald-500 shadow-sm" : "border-slate-300 hover:border-[#594fb6]"}`}
                                                         onClick={() => setCorrectOption(option.id as number)}
                                                     >
-                                                        {option.is_correct && <div className="h-2.5 w-2.5 rounded-full bg-white" />}
+                                                        {option.is_correct && <div className="h-2 w-2 rounded-full bg-white" />}
                                                     </button>
 
-                                                    <Input
-                                                        placeholder={questionType === "true_false" ? option.option_text || "" : `Option ${index + 1} text...`}
-                                                        value={option.option_text || ""}
-                                                        onChange={(e) => {
-                                                            if (questionType === "true_false") return;
-                                                            const newOptions = options.map((opt) => opt.id === option.id ? { ...opt, option_text: e.target.value } : opt);
-                                                            setOptions(newOptions);
-                                                        }}
-                                                        readOnly={questionType === "true_false"}
-                                                        className={`flex-1 border-slate-200 ${questionType === "true_false" ? "bg-slate-100 cursor-not-allowed text-slate-700 font-medium" : "bg-white"} ${option.is_correct ? "border-emerald-200 bg-emerald-50/30" : ""}`}
-                                                    />
+                                                    <div className="flex-1 flex items-center gap-2">
+                                                        <span className={`text-xs font-medium w-5 text-slate-400 ${option.is_correct ? "text-emerald-600" : ""}`}>
+                                                            {String.fromCharCode(65 + index)}.
+                                                        </span>
+                                                        <Input
+                                                            placeholder={questionType === "true_false" ? option.option_text || "" : `Option ${index + 1}`}
+                                                            value={option.option_text || ""}
+                                                            onChange={(e) => {
+                                                                if (questionType === "true_false") return;
+                                                                const newOptions = options.map((opt) => opt.id === option.id ? { ...opt, option_text: e.target.value } : opt);
+                                                                setOptions(newOptions);
+                                                            }}
+                                                            readOnly={questionType === "true_false"}
+                                                            className={`flex-1 border-0 bg-transparent px-0 py-1 text-sm h-auto shadow-none focus-visible:ring-0 ${option.is_correct ? "text-emerald-800 font-medium" : "text-slate-900"}`}
+                                                        />
+                                                    </div>
 
                                                     {questionType !== "true_false" && (
-                                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(option.id as number)} disabled={options.length <= 2} className="text-slate-400 hover:text-red-500">
-                                                            <Trash2 className="h-4 w-4" />
+                                                        <Button type="button" variant="ghost" size="icon" onClick={() => removeOption(option.id as number)} disabled={options.length <= 2} className="h-7 w-7 text-slate-300 hover:text-red-400">
+                                                            <Trash2 className="h-3.5 w-3.5" />
                                                         </Button>
                                                     )}
                                                 </div>
@@ -1580,18 +1584,18 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                 {/* Fill in the Blank */}
                                 {questionType === "blank" && (
-                                    <div className="space-y-3 pt-4 border-t border-slate-100">
-                                        <Label className="text-sm font-semibold flex items-center gap-2">
-                                            2. Correct Answer *
+                                    <div className="space-y-2 pt-4 border-t border-slate-100">
+                                        <Label className="text-sm font-medium text-slate-700">
+                                            Correct Answer <span className="text-red-500">*</span>
                                         </Label>
 
-                                        <p className="text-xs text-slate-500 mb-2">
-                                            Enter the correct answer for the blank. Use _______ in the question text to indicate where the blank should appear.
+                                        <p className="text-xs text-slate-400">
+                                            Enter the correct answer. Use <code className="text-[#594fb6] bg-[#594fb6]/5 px-1 rounded">_______</code> in the question text to indicate where the blank appears.
                                         </p>
 
-                                        <div className="flex items-center gap-3 bg-purple-50/50 p-3 rounded-lg border border-purple-200">
-                                            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#594fb6] border-[#594fb6]">
-                                                <div className="h-2.5 w-2.5 rounded-full bg-white" />
+                                        <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                                            <div className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-emerald-500">
+                                                <div className="h-2 w-2 rounded-full bg-white" />
                                             </div>
                                             <Input
                                                 placeholder="Enter the correct answer..."
@@ -1602,15 +1606,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                     );
                                                     setOptions(newOptions);
                                                 }}
-                                                className="flex-1 border-purple-200 bg-blue-50/30"
+                                                className="flex-1 bg-white"
                                             />
                                         </div>
 
-                                        <div className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                                            <p className="text-xs text-amber-800">
-                                                <strong>Example:</strong> "The capital of France is _______" and the answer would be "Paris"
-                                            </p>
-                                        </div>
+                                        <p className="text-xs text-slate-400">
+                                            Example: <span className="text-slate-500">"The capital of France is _______" — answer: "Paris"</span>
+                                        </p>
                                     </div>
                                 )}
 
@@ -1628,215 +1630,176 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             )}
                                         </div>
 
-                                        {/* NEW: Format Choice */}
-                                        <div className="p-3 bg-blue-50 border border-purple-200 rounded-lg">
-                                            <Label className="text-sm font-semibold text-purple-800 mb-2 block">
-                                                Question Format (Choose One):
+                                        {/* Format Choice */}
+                                        <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <Label className="text-xs font-medium text-slate-600 mb-3 block">
+                                                Question Format
                                             </Label>
-                                            <div className="flex items-center gap-4">
-                                                <label className="flex items-center gap-2 cursor-pointer">
+                                            <div className="flex items-center gap-3">
+                                                <label className="flex-1 flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all has-[:checked]:border-[#594fb6] has-[:checked]:bg-[#594fb6]/5 border-slate-200 hover:border-slate-300">
                                                     <input
                                                         type="radio"
                                                         name="matchingFormat"
                                                         value="frontend_individual"
                                                         checked={matchingFormat === "frontend_individual"}
                                                         onChange={(e) => setMatchingFormat(e.target.value as any)}
-                                                        className="text-blue-600"
+                                                        className="h-4 w-4 text-[#594fb6] border-slate-300 focus:ring-[#594fb6]/20"
                                                     />
-                                                    <span className="text-sm">
-                                                        <strong>Individual Questions</strong> (Original - creates separate questions)
-                                                    </span>
+                                                    <div className="text-xs">
+                                                        <span className="font-medium text-slate-800">Individual</span>
+                                                        <p className="text-slate-400 mt-0.5">Separate MCQ per question</p>
+                                                    </div>
                                                 </label>
-                                                <label className="flex items-center gap-2 cursor-pointer">
+                                                <label className="flex-1 flex items-center gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-all has-[:checked]:border-[#594fb6] has-[:checked]:bg-[#594fb6]/5 border-slate-200 hover:border-slate-300">
                                                     <input
                                                         type="radio"
                                                         name="matchingFormat"
                                                         value="backend_pairs"
                                                         checked={matchingFormat === "backend_pairs"}
                                                         onChange={(e) => setMatchingFormat(e.target.value as any)}
-                                                        className="text-blue-600"
+                                                        className="h-4 w-4 text-[#594fb6] border-slate-300 focus:ring-[#594fb6]/20"
                                                     />
-                                                    <span className="text-sm">
-                                                        <strong>Matching Pairs</strong> (Backend format - single question)
-                                                    </span>
+                                                    <div className="text-xs">
+                                                        <span className="font-medium text-slate-800">Matching Pairs</span>
+                                                        <p className="text-slate-400 mt-0.5">Single matching question</p>
+                                                    </div>
                                                 </label>
-                                            </div>
-                                            <div className="mt-2 text-xs text-purple-700">
-                                                {matchingFormat === "frontend_individual" ? (
-                                                    <p>Creates separate multiple-choice questions for maximum flexibility and reusability.</p>
-                                                ) : (
-                                                    <p>Creates one matching question with pairs for traditional matching interface.</p>
-                                                )}
                                             </div>
                                         </div>
 
                                         {/* Step Indicator */}
-                                        <div className="flex items-center gap-2 mb-4">
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "questions" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : "bg-green-100 text-green-700 border-green-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "questions" ? "bg-purple-500" : "bg-green-500"
-                                                }`}>
-                                                    {matchingStep === "questions" ? "1" : "✓"}
-                                                </div>
-                                                Step 1: Column A (Questions)
-                                            </div>
-                                            <div className="w-8 h-0.5 bg-slate-300"></div>
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "options" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : matchingStep === "answers"
-                                                    ? "bg-green-100 text-green-700 border-green-200"
-                                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "options" ? "bg-purple-500" : matchingStep === "answers" ? "bg-green-500" : "bg-slate-300"
-                                                }`}>
-                                                    {matchingStep === "options" ? "2" : matchingStep === "answers" ? "✓" : "2"}
-                                                </div>
-                                                Step 2: Column B (Options)
-                                            </div>
-                                            <div className="w-8 h-0.5 bg-slate-300"></div>
-                                            <div className={`flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium ${
-                                                matchingStep === "answers" 
-                                                    ? "bg-purple-100 text-purple-700 border-purple-200" 
-                                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                            }`}>
-                                                <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                                                    matchingStep === "answers" ? "bg-purple-500" : "bg-slate-300"
-                                                }`}>
-                                                    {matchingStep === "answers" ? "3" : "3"}
-                                                </div>
-                                                Step 3: Correct Answers
-                                            </div>
+                                        <div className="flex items-center gap-0 mb-4">
+                                            {[
+                                                { key: "questions", label: "Column A", sub: "Questions" },
+                                                { key: "options", label: "Column B", sub: "Options" },
+                                                { key: "answers", label: "Answers", sub: "Correct" },
+                                            ].map((step, i) => {
+                                                const isActive = matchingStep === step.key;
+                                                const isDone = step.key === "questions" ? matchingStep !== "questions" : 
+                                                    step.key === "options" ? matchingStep === "answers" : false;
+                                                return (
+                                                    <React.Fragment key={step.key}>
+                                                        {i > 0 && <div className="flex-1 h-px mx-2 bg-slate-200" />}
+                                                        <div className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                                                            isActive ? "bg-[#594fb6] text-white shadow-sm" : 
+                                                            isDone ? "bg-emerald-50 text-emerald-600" : "bg-slate-50 text-slate-400"
+                                                        }`}>
+                                                            <div className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                                                                isActive ? "bg-white/20" : 
+                                                                isDone ? "bg-emerald-500 text-white" : "bg-slate-200 text-slate-400"
+                                                            }`}>
+                                                                {isDone ? "✓" : i + 1}
+                                                            </div>
+                                                            <span className="hidden sm:inline">{step.label}</span>
+                                                        </div>
+                                                    </React.Fragment>
+                                                );
+                                            })}
                                         </div>
 
                                         {matchingStep === "questions" && (
-                                            <div className="bg-slate-50 rounded-lg p-6 border border-slate-200">
-                                                    <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                                                        <div className="w-8 h-8 bg-[#594fb6] rounded-full flex items-center justify-center text-white font-medium">
-                                                            1
-                                                        </div>
-                                                        Column A Questions
-                                                    </h3>
-                                                    <p className="text-sm text-slate-600 mb-4">
-                                                        Enter your questions for Column A. Each will be converted to a separate question.
-                                                    </p>
-                                                    <div className="space-y-3">
-                                                        {matchingQuestions.map((question, qIndex) => (
-                                                            <div key={question.id} className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-                                                                <div className="flex items-start justify-between mb-3">
-                                                                    <div className="flex items-center gap-3">
-                                                                        <div className="w-8 h-8 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-sm font-medium">
-                                                                            {qIndex + 1}
-                                                                        </div>
-                                                                        <div className="flex-1">
-                                                                            <Label className="text-sm font-medium text-slate-700">Question {qIndex + 1}</Label>
-                                                                        </div>
+                                            <div className="bg-white rounded-xl border border-slate-200 p-5">
+                                                <p className="text-xs text-slate-500 mb-4">
+                                                    Enter your questions for Column A. Each will be converted to a separate question.
+                                                </p>
+                                                <div className="space-y-3">
+                                                    {matchingQuestions.map((question, qIndex) => (
+                                                        <div key={question.id} className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+                                                            <div className="flex items-start justify-between mb-3">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <div className="w-7 h-7 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-bold">
+                                                                        {qIndex + 1}
                                                                     </div>
-                                                                    {matchingQuestions.length > 1 && (
-                                                                        <Button 
-                                                                            type="button" 
-                                                                            variant="outline" 
-                                                                            size="sm" 
-                                                                            onClick={() => removeMatchingQuestion(question.id)}
-                                                                            className="text-red-500 hover:text-red-700"
-                                                                        >
-                                                                            <Trash2 className="h-4 w-4 mr-2" />
-                                                                            Remove
-                                                                        </Button>
-                                                                    )}
+                                                                    <Label className="text-sm font-medium text-slate-700">Question {qIndex + 1}</Label>
                                                                 </div>
-                                                                <div className="mt-3">
+                                                                {matchingQuestions.length > 1 && (
+                                                                    <Button 
+                                                                        type="button" 
+                                                                        variant="ghost" 
+                                                                        size="sm" 
+                                                                        onClick={() => removeMatchingQuestion(question.id)}
+                                                                        className="h-7 text-xs text-slate-400 hover:text-red-400"
+                                                                    >
+                                                                        <Trash2 className="h-3.5 w-3.5 mr-1" />
+                                                                        Remove
+                                                                    </Button>
+                                                                )}
+                                                            </div>
+                                                            <Input
+                                                                placeholder={`Question ${qIndex + 1} text...`}
+                                                                value={question.question_text}
+                                                                onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
+                                                            />
+                                                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                                                                <input
+                                                                    type="file"
+                                                                    accept="image/*"
+                                                                    onChange={(e) => handleMatchingImageChange(question.id, e)}
+                                                                    className="hidden"
+                                                                    id={`matching-image-${question.id}`}
+                                                                />
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    onClick={() => document.getElementById(`matching-image-${question.id}`)?.click()}
+                                                                    className="h-7 text-xs text-slate-400 hover:text-slate-600"
+                                                                >
+                                                                    <ImageIcon className="h-3.5 w-3.5 mr-1" />
+                                                                    {question.image_preview ? 'Change Image' : 'Add Image'}
+                                                                </Button>
+                                                                {question.image_preview && (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        onClick={() => removeMatchingImage(question.id)}
+                                                                        className="h-7 text-xs text-red-400 hover:text-red-500"
+                                                                    >
+                                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                                    </Button>
+                                                                )}
+                                                                {question.image_preview && (
+                                                                    <img 
+                                                                        src={question.image_preview} 
+                                                                        alt={`Column A item ${qIndex + 1}`}
+                                                                        className="h-10 w-10 object-cover rounded-lg border border-slate-200"
+                                                                    />
+                                                                )}
+                                                            </div>
+                                                            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                                <div>
+                                                                    <Label className="text-xs text-slate-400">Topic (optional)</Label>
                                                                     <Input
-                                                                        placeholder={`Question ${qIndex + 1} text...`}
-                                                                        value={question.question_text}
-                                                                        onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                                        className="border-slate-300 focus:border-[#594fb6] focus:ring-2 focus:ring-[#594fb6]"
+                                                                        placeholder={`Topic for item ${qIndex + 1}`}
+                                                                        value={question.topic_name || ""}
+                                                                        onChange={(e) => updateMatchingTopic(question.id, e.target.value)}
+                                                                        className="mt-1 h-8 text-sm"
                                                                     />
                                                                 </div>
-                                                                {/* Image Upload for Column A */}
-                                                                <div className="space-y-2">
-                                                                    <Label className="text-xs font-medium text-purple-600">Optional Image</Label>
-                                                                    <div className="flex items-center gap-2">
-                                                                        <input
-                                                                            type="file"
-                                                                            accept="image/*"
-                                                                            onChange={(e) => handleMatchingImageChange(question.id, e)}
-                                                                            className="hidden"
-                                                                            id={`matching-image-${question.id}`}
-                                                                        />
-                                                                        <Button
-                                                                            type="button"
-                                                                            variant="outline"
-                                                                            size="sm"
-                                                                            onClick={() => document.getElementById(`matching-image-${question.id}`)?.click()}
-                                                                            className="h-8 text-xs border-purple-200 text-purple-700 hover:bg-purple-50"
-                                                                        >
-                                                                            <ImageIcon className="h-3 w-3 mr-1" />
-                                                                            {question.image_preview ? 'Change Image' : 'Add Image'}
-                                                                        </Button>
-                                                                        {question.image_preview && (
-                                                                            <Button
-                                                                                type="button"
-                                                                                variant="ghost"
-                                                                                size="sm"
-                                                                                onClick={() => removeMatchingImage(question.id)}
-                                                                                className="h-8 text-xs text-red-500 hover:text-red-700"
-                                                                            >
-                                                                                <Trash2 className="h-3 w-3" />
-                                                                            </Button>
-                                                                        )}
-                                                                    </div>
-                                                                    
-                                                                    {question.image_preview && (
-                                                                        <div className="mt-2">
-                                                                            <img 
-                                                                                src={question.image_preview} 
-                                                                                alt={`Column A item ${qIndex + 1}`}
-                                                                                className="h-20 w-20 object-cover rounded-lg border border-purple-200"
-                                                                            />
-                                                                        </div>
-                                                                    )}
-                                                                    
-                                                                    {/* Topic input for individual question */}
-                                                                    <div className="space-y-2">
-                                                                        <Label className="text-xs font-medium text-purple-600">Optional Topic</Label>
-                                                                        <Input
-                                                                            placeholder={`Enter topic for item ${qIndex + 1}...`}
-                                                                            value={question.topic_name || ""}
-                                                                            onChange={(e) => updateMatchingTopic(question.id, e.target.value)}
-                                                                            className="border-purple-200 bg-purple-50/30 text-sm"
-                                                                        />
-                                                                    </div>
-                                                                    
-                                                                    {/* Explanation input for individual question */}
-                                                                    <div className="space-y-2">
-                                                                        <Label className="text-xs font-medium text-purple-600">Optional Explanation</Label>
-                                                                        <Textarea
-                                                                            placeholder={`Enter explanation for item ${qIndex + 1}...`}
-                                                                            value={question.explanation || ""}
-                                                                            onChange={(e) => updateMatchingExplanation(question.id, e.target.value)}
-                                                                            rows={2}
-                                                                            className="border-purple-200 bg-purple-50/30 text-sm resize-none"
-                                                                        />
-                                                                    </div>
+                                                                <div>
+                                                                    <Label className="text-xs text-slate-400">Explanation (optional)</Label>
+                                                                    <Textarea
+                                                                        placeholder={`Explanation for item ${qIndex + 1}`}
+                                                                        value={question.explanation || ""}
+                                                                        onChange={(e) => updateMatchingExplanation(question.id, e.target.value)}
+                                                                        rows={1}
+                                                                        className="mt-1 text-sm resize-none"
+                                                                    />
                                                                 </div>
                                                             </div>
-                                                        ))}
+                                                        </div>
+                                                    ))}
                                                 </div>
 
                                                 <div className="flex justify-center mt-6">
                                                     <Button 
                                                         type="button" 
                                                         onClick={moveToOptionsStep}
-                                                        className="bg-purple-600 hover:bg-purple-700"
+                                                        className="bg-[#594fb6] hover:bg-[#4a41a0] text-sm shadow-sm"
                                                         disabled={matchingQuestions.filter(q => q.question_text.trim()).length === 0}
                                                     >
-                                                        Continue to Column B (Options) →
+                                                        Continue to Column B →
                                                     </Button>
                                                 </div>
                                             </div>
@@ -1844,76 +1807,67 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                         {matchingStep === "options" && (
                                             <>
-                                                <p className="text-xs text-slate-500 mb-2">
-                                                    Add all possible options that will be available for all questions. These options will be used for every question.
+                                                <p className="text-xs text-slate-400 mb-3">
+                                                    Add all possible options that will be shared across every question.
                                                 </p>
 
                                                 <div className="space-y-4">
-                                                    <div className="p-4 bg-blue-50/30 rounded-lg border border-purple-200">
+                                                    <div className="bg-white rounded-xl border border-slate-200 p-4">
                                                         <div className="flex items-center justify-between mb-3">
-                                                            <h4 className="text-sm font-medium text-purple-700">Global Options Pool</h4>
+                                                            <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Global Options Pool</h4>
                                                             <Button 
                                                                 type="button" 
-                                                                variant="outline" 
+                                                                variant="ghost" 
                                                                 size="sm" 
                                                                 onClick={addGlobalOption}
-                                                                className="h-6 text-xs bg-white hover:bg-slate-50"
+                                                                className="h-7 text-xs text-[#594fb6] hover:text-[#594fb6] hover:bg-[#594fb6]/5"
                                                             >
-                                                                <Plus className="h-2 w-2 mr-1" /> Add Option
+                                                                <Plus className="h-3 w-3 mr-1" /> Add Option
                                                             </Button>
                                                         </div>
                                                         
                                                         <div className="space-y-2">
                                                             {globalOptions.map((option, oIndex) => (
-                                                                <div key={option.id} className="flex items-center gap-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-medium">
+                                                                <div key={option.id} className="flex items-center gap-2.5">
+                                                                    <div className="w-6 h-6 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-bold flex-shrink-0">
                                                                         {String.fromCharCode(65 + oIndex)}
                                                                     </div>
-                                                                    <div className="flex-1">
-                                                                        <Label className="text-xs font-medium text-blue-600 mb-1 block">Column B - Option {String.fromCharCode(65 + oIndex)}</Label>
-                                                                        <Input
-                                                                            placeholder={`Enter Column B option ${String.fromCharCode(65 + oIndex)}...`}
-                                                                            value={option.option_text}
-                                                                            onChange={(e) => updateGlobalOption(option.id, e.target.value)}
-                                                                            className="border-purple-200 bg-blue-50/30"
-                                                                        />
-                                                                    </div>
+                                                                    <Input
+                                                                        placeholder={`Option ${String.fromCharCode(65 + oIndex)}`}
+                                                                        value={option.option_text}
+                                                                        onChange={(e) => updateGlobalOption(option.id, e.target.value)}
+                                                                        className="flex-1"
+                                                                    />
                                                                     {globalOptions.length > 1 && (
                                                                         <Button 
                                                                             type="button" 
                                                                             variant="ghost" 
                                                                             size="sm" 
                                                                             onClick={() => removeGlobalOption(option.id)}
-                                                                            className="text-red-500 hover:text-red-700 h-6 w-6 p-0"
+                                                                            className="h-7 w-7 p-0 text-slate-300 hover:text-red-400"
                                                                         >
-                                                                            <Trash2 className="h-3 w-3" />
+                                                                            <Trash2 className="h-3.5 w-3.5" />
                                                                         </Button>
                                                                     )}
                                                                 </div>
                                                             ))}
                                                         </div>
                                                     </div>
-
-                                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
-                                                        <p className="text-xs text-amber-800">
-                                                            <strong>Note:</strong> These options will be available for ALL questions. In the next step, you'll assign the correct answer for each question.
-                                                        </p>
-                                                    </div>
                                                 </div>
 
-                                                <div className="flex justify-between mt-6">
+                                                <div className="flex justify-between items-center mt-6">
                                                     <Button 
                                                         type="button" 
                                                         variant="outline"
                                                         onClick={backToQuestionsStep}
-                                                        className="border-purple-200 text-purple-700 hover:bg-purple-50"
+                                                        className="border-slate-200 text-slate-600 hover:bg-slate-50 text-sm"
                                                     >
                                                         ← Back to Column A
                                                     </Button>
                                                     <Button 
                                                         type="button" 
                                                         onClick={moveToAnswersStep}
-                                                        className="bg-[#594fb6] hover:bg-[#4a41a0]"
+                                                        className="bg-[#594fb6] hover:bg-[#4a41a0] text-sm"
                                                         disabled={globalOptions.filter(o => o.option_text.trim()).length === 0}
                                                     >
                                                         Continue to Correct Answers →
@@ -1924,16 +1878,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                         {matchingStep === "answers" && (
                                             <>
-                                                <p className="text-xs text-slate-500 mb-2">
+                                                <p className="text-xs text-slate-400 mb-3">
                                                     Match each Column A item with the correct answer from Column B. Each option can only be used once.
                                                 </p>
 
                                                 {/* Two-Column Matching Interface */}
-                                                <div className="border rounded-lg overflow-hidden">
-                                                    <div className="grid grid-cols-2 divide-x">
+                                                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                                    <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
                                                         {/* Column A - Questions */}
-                                                        <div className="bg-gray-50 p-4">
-                                                            <h4 className="font-semibold text-sm text-gray-700 mb-3">Questions</h4>
+                                                        <div className="bg-slate-50 p-4">
+                                                            <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Questions</h4>
                                                             <div className="space-y-2">
                                                                 {completedQuestions.map((question, qIndex) => {
                                                                     const selectedLetter = correctAnswers.get(question.id);
@@ -1942,16 +1896,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                     return (
                                                                         <div
                                                                             key={question.id}
-                                                                            className={`p-3 border rounded-lg transition-colors ${
-                                                                                selectedLetter ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'
+                                                                            className={`p-3 rounded-xl border transition-all ${
+                                                                                selectedLetter ? 'bg-emerald-50/50 border-emerald-200' : 'bg-white border-slate-200'
                                                                             }`}
                                                                         >
                                                                             <div className="flex items-start gap-2">
-                                                                                <span className="font-medium text-sm">{qIndex + 1}.</span>
-                                                                                <div className="flex-1">
-                                                                                    <p className="text-sm">{question.question_text}</p>
+                                                                                <span className="text-xs font-semibold text-slate-400 w-4 mt-0.5">{qIndex + 1}.</span>
+                                                                                <div className="flex-1 min-w-0">
+                                                                                    <p className="text-sm text-slate-800">{question.question_text}</p>
                                                                                     {selectedOption && (
-                                                                                        <div className="mt-2 flex items-center gap-1 text-green-700">
+                                                                                        <div className="mt-1.5 flex items-center gap-1 text-emerald-600">
                                                                                             <CheckCircle2 className="h-3 w-3" />
                                                                                             <span className="text-xs font-medium">{selectedOption.letter}. {selectedOption.option_text}</span>
                                                                                         </div>
@@ -1966,7 +1920,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                                         {/* Column B - Options */}
                                                         <div className="bg-white p-4">
-                                                            <h4 className="font-semibold text-sm text-gray-700 mb-3">Options</h4>
+                                                            <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Options</h4>
                                                             <div className="space-y-2">
                                                                 {globalOptions.map((option) => {
                                                                     const isUsed = Array.from(correctAnswers.values()).includes(option.letter);
@@ -1976,47 +1930,39 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                     return (
                                                                         <div
                                                                             key={option.id}
-                                                                            className={`p-3 border rounded-lg transition-colors ${
-                                                                                isUsed ? 'bg-blue-50 border-purple-200' : 'bg-white border-gray-200'
+                                                                            className={`p-2.5 rounded-xl border transition-all cursor-pointer ${
+                                                                                isUsed ? 'bg-[#594fb6]/5 border-[#594fb6]/20' : 'bg-white border-slate-200 hover:border-slate-300'
                                                                             }`}
+                                                                            onClick={() => {
+                                                                                if (isUsed && questionId) {
+                                                                                    const newAnswers = new Map(correctAnswers);
+                                                                                    newAnswers.delete(questionId);
+                                                                                    setCorrectAnswers(newAnswers);
+                                                                                } else if (!isUsed) {
+                                                                                    const unansweredQuestion = completedQuestions.find(q => !correctAnswers.has(q.id));
+                                                                                    if (unansweredQuestion) {
+                                                                                        setCorrectAnswer(unansweredQuestion.id, option.letter);
+                                                                                    }
+                                                                                }
+                                                                            }}
                                                                         >
-                                                                            <div className="flex items-center gap-3">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => {
-                                                                                        if (isUsed && questionId) {
-                                                                                            // Clear selection
-                                                                                            const newAnswers = new Map(correctAnswers);
-                                                                                            newAnswers.delete(questionId);
-                                                                                            setCorrectAnswers(newAnswers);
-                                                                                        } else if (!isUsed) {
-                                                                                            // Find first unanswered question
-                                                                                            const unansweredQuestion = completedQuestions.find(q => !correctAnswers.has(q.id));
-                                                                                            if (unansweredQuestion) {
-                                                                                                setCorrectAnswer(unansweredQuestion.id, option.letter);
-                                                                                            }
-                                                                                        }
-                                                                                    }}
-                                                                                    disabled={isUsed && !questionId}
-                                                                                    className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
-                                                                                        isUsed 
-                                                                                            ? 'bg-[#594fb6] border-[#594fb6]' 
-                                                                                            : 'border-gray-300 hover:border-[#594fb6]'
-                                                                                    }`}
-                                                                                >
-                                                                                    {isUsed && (
-                                                                                        <div className="w-2 h-2 rounded-full bg-white"></div>
-                                                                                    )}
-                                                                                </button>
-                                                                                <label className={`text-sm cursor-pointer flex-1 ${
-                                                                                    isUsed ? 'text-purple-700 font-medium' : 'text-gray-700'
+                                                                            <div className="flex items-center gap-2.5">
+                                                                                <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
+                                                                                    isUsed 
+                                                                                        ? 'bg-[#594fb6] border-[#594fb6]' 
+                                                                                        : 'border-slate-300'
+                                                                                }`}>
+                                                                                    {isUsed && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                                                                </div>
+                                                                                <span className={`text-sm flex-1 ${
+                                                                                    isUsed ? 'text-[#594fb6] font-medium' : 'text-slate-700'
                                                                                 }`}>
                                                                                     {option.letter}. {option.option_text || `Option ${option.letter}`}
-                                                                                </label>
+                                                                                </span>
                                                                                 {isUsed && questionIndex >= 0 && (
-                                                                                    <Badge variant="secondary" className="text-xs">
+                                                                                    <span className="text-[10px] bg-[#594fb6]/10 text-[#594fb6] px-1.5 py-0.5 rounded font-medium">
                                                                                         Q{questionIndex + 1}
-                                                                                    </Badge>
+                                                                                    </span>
                                                                                 )}
                                                                             </div>
                                                                         </div>
@@ -2028,29 +1974,33 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                 </div>
 
                                                 {/* Progress Indicator */}
-                                                <div className="mt-4 p-3 bg-blue-50 rounded-lg">
+                                                <div className="mt-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
                                                     <div className="flex items-center justify-between mb-2">
-                                                        <span className="text-sm text-purple-800">
-                                                            Progress: {correctAnswers.size} / {completedQuestions.length} questions matched
+                                                        <span className="text-sm font-medium text-slate-700">
+                                                            {correctAnswers.size} of {completedQuestions.length} matched
                                                         </span>
-                                                        <Badge variant={correctAnswers.size === completedQuestions.length ? "default" : "secondary"}>
+                                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
+                                                            correctAnswers.size === completedQuestions.length 
+                                                                ? "bg-emerald-100 text-emerald-700" 
+                                                                : "bg-slate-200 text-slate-500"
+                                                        }`}>
                                                             {correctAnswers.size === completedQuestions.length ? "Complete" : "In Progress"}
-                                                        </Badge>
+                                                        </span>
                                                     </div>
-                                                    <div className="w-full bg-blue-200 rounded-full h-2">
+                                                    <div className="w-full bg-slate-200 rounded-full h-1.5">
                                                         <div
-                                                            className="bg-[#594fb6] h-2 rounded-full transition-all duration-300"
+                                                            className="bg-[#594fb6] h-1.5 rounded-full transition-all duration-300"
                                                             style={{ width: `${(correctAnswers.size / completedQuestions.length) * 100}%` }}
                                                         />
                                                     </div>
                                                 </div>
 
-                                                <div className="flex justify-between mt-6">
+                                                <div className="flex justify-between items-center mt-6">
                                                     <Button 
                                                         type="button" 
                                                         variant="outline"
                                                         onClick={backToOptionsStep}
-                                                        className="border-purple-200 text-purple-700 hover:bg-blue-50"
+                                                        className="border-slate-200 text-slate-600 hover:bg-slate-50 text-sm"
                                                     >
                                                         ← Back to Column B
                                                     </Button>
@@ -2063,34 +2013,33 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                 const shuffled = [...globalOptions].sort(() => Math.random() - 0.5);
                                                                 setGlobalOptions(shuffled);
                                                             }}
-                                                            className="border-purple-200 text-purple-700 hover:bg-purple-50"
+                                                            className="border-slate-200 text-slate-600 hover:bg-slate-50 text-xs"
                                                         >
-                                                            <Shuffle className="h-4 w-4 mr-2" />
-                                                            Shuffle Options
+                                                            <Shuffle className="h-3.5 w-3.5 mr-1.5" />
+                                                            Shuffle
                                                         </Button>
                                                         <Button
                                                             type="button"
                                                             variant="outline"
                                                             size="sm"
                                                             onClick={() => setCorrectAnswers(new Map())}
-                                                            className="border-orange-200 text-orange-700 hover:bg-orange-50"
+                                                            className="border-slate-200 text-slate-600 hover:bg-slate-50 text-xs"
                                                         >
-                                                            <RotateCcw className="h-4 w-4 mr-2" />
-                                                            Clear All
+                                                            <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                                                            Clear
                                                         </Button>
                                                     </div>
                                                 </div>
                                             </>
                                         )}
 
-                                        <div className="mt-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-xs text-purple-800">
-                                                <strong>Sequential Workflow:</strong> 
+                                        <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-xs text-slate-500">
                                                 {matchingStep === "questions" 
-                                                    ? " First, enter all your questions in Column A. Each question will become a separate multiple-choice question."
+                                                    ? "Enter questions in Column A. Each will become a separate multiple-choice question."
                                                     : matchingStep === "options"
-                                                    ? " Now add all possible options that will be available for every question."
-                                                    : " Finally, assign the correct answer for each question from the global options pool."
+                                                    ? "Add all possible options. They will be available for every question."
+                                                    : "Assign the correct answer for each question from the global options pool."
                                                 }
                                             </p>
                                         </div>
@@ -2099,52 +2048,45 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                 {/* Essay */}
                                 {questionType === "essay" && (
-                                    <div className="space-y-3 pt-4 border-t border-slate-100">
-                                        <Label className="text-sm font-semibold flex items-center gap-2">
-                                            2. Essay Settings
+                                    <div className="space-y-2 pt-4 border-t border-slate-100">
+                                        <Label className="text-sm font-medium text-slate-700">
+                                            Essay Settings
                                         </Label>
 
-                                        <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                                            <p className="text-sm text-green-800 mb-2">
-                                                <strong>Essay Question:</strong> Students will provide written answers.
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-sm text-slate-700 mb-1">
+                                                Essay Question
                                             </p>
-                                            <p className="text-xs text-green-700">
-                                                No answer options needed. Students will type their response during the exam.
+                                            <p className="text-xs text-slate-400">
+                                                Students will provide written answers. No answer options needed.
                                             </p>
                                         </div>
                                     </div>
                                 )}
 
-                                {/* Topic field - Hidden for matching questions since topics are set per question */}
+                                {/* Topic field - Hidden for matching questions */}
                                 {questionType !== "matching" && (
                                     <div className="pt-4 border-t border-slate-100">
-                                        <div className="space-y-3">
-                                            <Label htmlFor="topic" className="text-sm font-semibold flex items-center gap-2">
-                                                <div className="w-5 h-5 rounded-md bg-indigo-100 flex items-center justify-center">
-                                                    <Plus className="h-3 w-3 text-indigo-600" />
-                                                </div>
-                                                2. Subject / Topic <span className="text-red-500">*</span>
+                                        <div className="space-y-2">
+                                            <Label htmlFor="topic" className="text-sm font-medium text-slate-700">
+                                                Subject / Topic <span className="text-red-500">*</span>
                                             </Label>
                                             <Input
                                                 id="topic"
                                                 placeholder="e.g. Mathematics, Biology, History..."
                                                 value={topicName}
                                                 onChange={(e) => setTopicName(e.target.value)}
-                                                className="h-11 border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
                                             />
-                                            <p className="text-xs text-slate-500">Categorize this question under a specific academic topic.</p>
+                                            <p className="text-xs text-slate-400">Categorize this question under a specific academic topic.</p>
                                         </div>
                                     </div>
                                 )}
 
                                 {/* Explanation field - Hidden for matching questions */}
                                 {questionType !== "matching" && (
-                                    <div className="space-y-3 pt-6 border-t border-slate-100">
-                                        <Label htmlFor="explanation" className="text-sm font-semibold flex items-center gap-2">
-                                            <div className="w-5 h-5 rounded-md bg-emerald-100 flex items-center justify-center">
-                                                <CheckCircle2 className="h-3 w-3 text-emerald-600" />
-                                            </div>
-                                            3. Explanation / Solution *
+                                    <div className="space-y-2 pt-4 border-t border-slate-100">
+                                        <Label htmlFor="explanation" className="text-sm font-medium text-slate-700">
+                                            Explanation / Solution <span className="text-red-500">*</span>
                                         </Label>
                                         <Textarea
                                             id="explanation"
@@ -2152,23 +2094,20 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             value={explanation}
                                             onChange={(e) => setExplanation(e.target.value)}
                                             rows={3}
-                                            className="border-slate-200 focus-visible:ring-indigo-500 bg-white rounded-xl shadow-sm"
                                         />
-                                        <p className="text-xs text-slate-500">Explain why this answer is correct. This is shown to students during review.</p>
+                                        <p className="text-xs text-slate-400">Explain why this answer is correct. Shown to students during review.</p>
                                     </div>
                                 )}
 
                             </CardContent>
                         </Card>
 
-                        {/* 2. OPTIONAL SETTINGS (REMEMBERED & MISC) */}
-                        <Card className="border-slate-200 shadow-sm opacity-90 hover:opacity-100 transition-opacity">
+                        {/* EXTRA SETTINGS */}
+                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
                             <CardHeader className="pb-3 border-b border-slate-100">
-                                <CardTitle className="flex items-center justify-between text-slate-700 text-sm font-medium">
-                                    <div className="flex items-center gap-2">
-                                        <Settings className="h-4 w-4 text-slate-500" />
-                                        Extra Settings (Auto-Saved)
-                                    </div>
+                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
+                                    <Settings className="h-4 w-4 text-slate-400" />
+                                    Settings
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
@@ -2176,10 +2115,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 {/* Auto-Saved Defaults */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="question_type" className="text-xs text-slate-500">Question Type</Label>
+                                        <Label htmlFor="question_type" className="text-xs font-medium text-slate-500">Question Type</Label>
                                         <select
                                             id="question_type"
-                                            className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm focus:ring-[#594fb6]"
+                                            className="flex h-9 w-full rounded-lg border border-slate-200 bg-white px-3 py-1 text-sm text-slate-800 focus:ring-2 focus:ring-[#594fb6]/20 focus:border-[#594fb6] outline-none"
                                             value={questionType}
                                             onChange={(e) => setQuestionType(e.target.value as any)}
                                         >
@@ -2191,14 +2130,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </select>
                                     </div>
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="points" className="text-xs text-slate-500">Weight / Points</Label>
+                                        <Label htmlFor="points" className="text-xs font-medium text-slate-500">Weight / Points</Label>
                                         <Input
                                             id="points"
                                             type="number"
                                             min={1}
                                             value={points}
                                             onChange={(e) => setPoints(Number(e.target.value))}
-                                            className="h-9 bg-white text-sm focus-visible:ring-blue-500"
+                                            className="h-9 bg-white text-sm"
                                         />
                                     </div>
                                 </div>
@@ -2207,19 +2146,21 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 {questionType !== "matching" && (
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="space-y-2">
-                                        <Label className="text-xs text-slate-500">Question Image (Optional)</Label>
-                                        <div className="border border-dashed border-slate-300 rounded-lg p-3 bg-slate-50">
+                                        <Label className="text-xs font-medium text-slate-500">Question Image (Optional)</Label>
+                                        <div className="border border-dashed border-slate-200 rounded-xl p-4 bg-slate-50/50">
                                             {imagePreview ? (
-                                                <div className="relative">
-                                                    <img src={imagePreview} alt="Preview" className="max-h-24 mx-auto rounded-md" />
-                                                    <Button type="button" variant="destructive" size="sm" className="absolute -top-2 -right-2 h-6 w-6 p-0 rounded-full shadow-sm" onClick={removeImage}>×</Button>
+                                                <div className="relative inline-block">
+                                                    <img src={imagePreview} alt="Preview" className="max-h-24 rounded-lg border border-slate-200" />
+                                                    <Button type="button" variant="ghost" size="icon" className="absolute -top-2 -right-2 h-6 w-6 rounded-full bg-white border border-slate-200 shadow-sm hover:bg-red-50 hover:text-red-500" onClick={removeImage}>
+                                                        <Trash2 className="h-3 w-3" />
+                                                    </Button>
                                                 </div>
                                             ) : (
                                                 <div className="text-center">
-                                                    <Upload className="h-5 w-5 mx-auto text-slate-400 mb-1" />
-                                                    <div className="text-xs text-slate-600">
-                                                        <label htmlFor="image-upload" className="cursor-pointer text-primary hover:underline font-medium">
-                                                            Upload
+                                                    <Upload className="h-5 w-5 mx-auto text-slate-300 mb-1.5" />
+                                                    <div className="text-xs text-slate-500">
+                                                        <label htmlFor="image-upload" className="cursor-pointer text-[#594fb6] hover:text-[#594fb6]/80 font-medium">
+                                                            Upload image
                                                             <input ref={fileInputRef} id="image-upload" type="file" accept="image/*" className="sr-only" onChange={handleImageChange} />
                                                         </label>
                                                     </div>
@@ -2231,17 +2172,19 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 )}
                             </CardContent>
                         </Card>
-                        {/* 3. INSTRUCTIONS MANAGEMENT (NEW) */}
-                        <Card className="border-amber-100 shadow-sm overflow-hidden">
-                            <CardHeader className="pb-3 border-b border-amber-50 bg-amber-50/50">
-                                <CardTitle className="flex items-center gap-2 text-amber-900 text-base font-bold">
-                                    <AlertCircle className="h-5 w-5 text-amber-600" />
-                                    Step 3: Instructions & Guidance
+                        {/* INSTRUCTIONS MANAGEMENT */}
+                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
+                            <CardHeader className="pb-3 border-b border-slate-100">
+                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
+                                    <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
+                                        <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                                    </div>
+                                    Instructions & Guidance
                                 </CardTitle>
                             </CardHeader>
                             <CardContent className="pt-4 space-y-6">
                                 <Tabs defaultValue="exam">
-                                    <TabsList className="grid grid-cols-3 w-full bg-amber-50/50">
+                                    <TabsList className="grid grid-cols-3 w-full bg-slate-100">
                                         <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
                                         <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
                                         <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
@@ -2249,8 +2192,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     
                                     <TabsContent value="exam" className="mt-4">
                                         <div className="space-y-3">
-                                            <div className="p-3 bg-amber-50 border border-amber-100 rounded-lg text-xs text-amber-800">
-                                                Instructions added here will be shown for <strong>ALL</strong> questions in this exam.
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown for <strong>ALL</strong> questions in this exam.
                                             </div>
                                             <InstructionManager 
                                                 contextType="exam" 
@@ -2261,8 +2204,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     
                                     <TabsContent value="passage" className="mt-4">
                                         <div className="space-y-3">
-                                            <div className="p-3 bg-purple-50 border border-purple-100 rounded-lg text-xs text-purple-800">
-                                                Instructions added here will be shown for <strong>ONLY</strong> questions linked to this passage.
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown <strong>ONLY</strong> for questions linked to this passage.
                                             </div>
                                             {isPassageBased && typeof selectedPassageId === 'number' && (
                                                 <InstructionManager 
@@ -2275,8 +2218,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     
                                     <TabsContent value="question" className="mt-4">
                                         <div className="space-y-3">
-                                            <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-lg text-xs text-indigo-800">
-                                                Instructions added here will be shown <strong>ONLY</strong> for this specific question.
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown <strong>ONLY</strong> for this specific question.
                                             </div>
                                             {isEditMode && questionId && (
                                                 <InstructionManager 
@@ -2293,27 +2236,32 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                     {/* SIDEBAR: ACTIONS */}
                     <div className="space-y-6">
-                        <Card className="border-green-100 shadow-sm sticky top-6">
-                            <CardHeader className="pb-3 border-b border-green-50 bg-green-50/30">
-                                <CardTitle className="flex items-center gap-2 text-green-800 text-base">
-                                    <CheckCircle2 className="h-5 w-5 text-green-600" />
-                                    Save Question
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-4 space-y-3">
+                        <div className="bg-white rounded-xl border border-slate-200 shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08)] sticky top-6 overflow-hidden">
+                            <div className="px-5 py-4 border-b border-slate-100">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-8 h-8 rounded-lg bg-[#594fb6]/10 flex items-center justify-center">
+                                        <CheckCircle2 className="h-4 w-4 text-[#594fb6]" />
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-semibold text-slate-900">Save Question</p>
+                                        <p className="text-[11px] text-slate-400">All fields validated</p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div className="px-5 py-4 space-y-2.5">
                                 <Button
                                     type="button"
-                                    className="w-full bg-[#594fb6] hover:bg-[#4a41a0]"
                                     variant="outline"
+                                    className="w-full border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 h-9 text-sm"
                                     disabled={saving}
                                     onClick={handlePreview}
                                 >
-                                    <Eye className="mr-2 h-4 w-4" />
-                                    Preview Question
+                                    <Eye className="mr-2 h-3.5 w-3.5" />
+                                    Preview
                                 </Button>
                                 <Button
                                     type="button"
-                                    className="w-full bg-green-600 hover:bg-green-700"
+                                    className="w-full bg-[#594fb6] hover:bg-[#4a41a0] h-9 text-sm shadow-sm"
                                     disabled={saving}
                                     onClick={(e) => handleSubmit(e, false)}
                                 >
@@ -2323,17 +2271,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    className="w-full border-green-200 text-green-700 hover:bg-green-50"
+                                    className="w-full border-[#594fb6]/20 text-[#594fb6] hover:bg-[#594fb6]/5 h-9 text-sm font-semibold"
                                     disabled={saving}
                                     onClick={(e) => handleSubmit(e, true)}
                                 >
-                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+                                    {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-3.5 w-3.5" />}
                                     Save & Add Another
                                 </Button>
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    className="w-full text-slate-500"
+                                    className="w-full text-slate-400 hover:text-slate-600 h-8 text-xs"
                                     onClick={() => {
                                         if (typeof window !== 'undefined') {
                                             router.back();
@@ -2342,8 +2290,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 >
                                     Cancel
                                 </Button>
-                            </CardContent>
-                        </Card>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </form>
@@ -2354,10 +2302,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 onOpenChange={setIsPreviewDialogOpen}
                 key={`${questionType}-${matchingStep}-${matchingQuestions.length}-${globalOptions.length}-${correctAnswers.size}`}
             >
-                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+                <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto [&>button]:top-4 [&>button]:right-4">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2">
-                            <Eye className="h-5 w-5" />
+                        <DialogTitle className="flex items-center gap-2 text-lg">
+                            <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center">
+                                <Eye className="h-4 w-4 text-slate-500" />
+                            </div>
                             Question Preview
                         </DialogTitle>
                         <DialogDescription>
@@ -2367,33 +2317,33 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     
                     <div className="space-y-6">
                         {/* Question Header */}
-                        <div className="border-b pb-4">
-                            <div className="flex items-center gap-2 text-sm text-slate-500 mb-2">
-                                <span className="px-2 py-1 bg-blue-100 text-purple-700 rounded text-xs font-medium">
+                        <div className="border-b border-slate-100 pb-4">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-[11px] font-semibold">
                                     {questionType.replace('_', ' ').toUpperCase()}
                                 </span>
-                                <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs font-medium">
+                                <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-[11px] font-semibold">
                                     {points} {points === 1 ? 'Point' : 'Points'}
                                 </span>
                                 {topicName && (
-                                    <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded text-xs font-medium">
-                                        Topic: {topicName}
+                                    <span className="px-2.5 py-1 bg-[#594fb6]/5 text-[#594fb6] rounded-md text-[11px] font-semibold">
+                                        {topicName}
                                     </span>
                                 )}
                             </div>
                         </div>
 
                         {/* Question Text */}
-                        <div className="space-y-3">
-                            <h3 className="font-semibold text-lg">Question:</h3>
-                            <div className="p-4 bg-slate-50 rounded-lg border">
-                                <p className="text-base whitespace-pre-wrap">{questionText || "No question text provided"}</p>
+                        <div className="space-y-2">
+                            <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Question</Label>
+                            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                <p className="text-base whitespace-pre-wrap">{questionText || <span className="text-slate-300 italic">No question text provided</span>}</p>
                                 {imagePreview && (
                                     <div className="mt-3">
                                         <img 
                                             src={imagePreview} 
                                             alt="Question image" 
-                                            className="max-w-full h-auto rounded border"
+                                            className="max-w-full h-auto rounded-lg border border-slate-200"
                                         />
                                     </div>
                                 )}
@@ -2402,35 +2352,35 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                         {/* Answer Options */}
                         {(questionType === "multiple_choice" || questionType === "true_false") && (
-                            <div className="space-y-3">
-                                <h3 className="font-semibold text-lg">Answer Options:</h3>
+                            <div className="space-y-2">
+                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Answer Options</Label>
                                 <div className="space-y-2">
                                     {options.filter(o => o.option_text && o.option_text.trim()).map((option, index) => (
                                         <div 
                                             key={option.id} 
-                                            className={`p-3 rounded-lg border flex items-center gap-3 ${
+                                            className={`p-3 rounded-xl border flex items-center gap-3 ${
                                                 option.is_correct 
-                                                    ? 'bg-green-50 border-green-200' 
+                                                    ? 'bg-emerald-50/50 border-emerald-200' 
                                                     : 'bg-white border-slate-200'
                                             }`}
                                         >
-                                            <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
                                                 option.is_correct 
-                                                    ? 'bg-green-500 border-green-500' 
+                                                    ? 'bg-emerald-500 border-emerald-500' 
                                                     : 'border-slate-300'
                                             }`}>
                                                 {option.is_correct && (
-                                                    <div className="w-2 h-2 rounded-full bg-white" />
+                                                    <div className="w-1.5 h-1.5 rounded-full bg-white" />
                                                 )}
                                             </div>
-                                            <span className={`flex-1 ${
-                                                option.is_correct ? 'font-medium text-green-800' : 'text-slate-700'
+                                            <span className={`flex-1 text-sm ${
+                                                option.is_correct ? 'font-medium text-emerald-800' : 'text-slate-700'
                                             }`}>
                                                 {String.fromCharCode(65 + index)}. {option.option_text || ""}
                                             </span>
                                             {option.is_correct && (
-                                                <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
-                                                    Correct Answer
+                                                <span className="text-[10px] bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-semibold">
+                                                    Correct
                                                 </span>
                                             )}
                                         </div>
@@ -2441,15 +2391,15 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                         {/* Fill in the Blank */}
                         {questionType === "blank" && (
-                            <div className="space-y-3">
-                                <h3 className="font-semibold text-lg">Answer:</h3>
-                                <div className="p-4 bg-blue-50 rounded-lg border border-purple-200">
-                                    <p className="text-purple-800 font-medium">
-                                        Answer: {options[0]?.option_text || "No answer provided"}
+                            <div className="space-y-2">
+                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Answer</Label>
+                                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                    <p className="text-slate-800 font-medium">
+                                        {options[0]?.option_text || <span className="text-slate-300 italic">No answer provided</span>}
                                     </p>
                                 </div>
                                 {options[0]?.option_text && (
-                                    <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                                    <div className="p-3 bg-amber-50 rounded-xl border border-amber-200">
                                         <p className="text-xs text-amber-800">
                                             <strong>Preview:</strong> "{questionText.replace(/_______/g, `<span class="font-bold text-blue-600">${options[0].option_text}</span>`)}"
                                         </p>
@@ -2466,16 +2416,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 {/* Show side-by-side matching interface */}
                                 {matchingStep === "answers" && completedQuestions.length > 0 ? (
                                     <div className="space-y-4">
-                                        <p className="text-sm text-slate-600 mb-3">
+                                        <p className="text-xs text-slate-400 mb-3">
                                             Match each item in Column A with the correct corresponding item from Column B:
                                         </p>
 
                                         {/* Two-Column Matching Interface Preview */}
-                                        <div className="border rounded-lg overflow-hidden">
-                                            <div className="grid grid-cols-2 divide-x">
+                                        <div className="border border-slate-200 rounded-xl overflow-hidden">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
                                                 {/* Column A - Questions */}
-                                                <div className="bg-gray-50 p-4">
-                                                    <h4 className="font-semibold text-sm text-gray-700 mb-3">Questions</h4>
+                                                <div className="bg-slate-50 p-4">
+                                                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Questions</h4>
                                                     <div className="space-y-2">
                                                         {completedQuestions.map((question, qIndex) => {
                                                             const selectedLetter = correctAnswers.get(question.id);
@@ -2484,16 +2434,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                             return (
                                                                 <div
                                                                     key={question.id}
-                                                                    className={`p-3 border rounded-lg transition-colors ${
-                                                                        selectedLetter ? 'bg-green-50 border-green-200' : 'bg-white border-gray-200'
+                                                                    className={`p-3 rounded-xl border transition-all ${
+                                                                        selectedLetter ? 'bg-emerald-50/50 border-emerald-200' : 'bg-white border-slate-200'
                                                                     }`}
                                                                 >
                                                                     <div className="flex items-start gap-2">
-                                                                        <span className="font-medium text-sm">{qIndex + 1}.</span>
-                                                                        <div className="flex-1">
-                                                                            <p className="text-sm">{question.question_text}</p>
+                                                                        <span className="text-xs font-semibold text-slate-400 w-4 mt-0.5">{qIndex + 1}.</span>
+                                                                        <div className="flex-1 min-w-0">
+                                                                            <p className="text-sm text-slate-800">{question.question_text}</p>
                                                                             {selectedOption && (
-                                                                                <div className="mt-2 flex items-center gap-1 text-green-700">
+                                                                                <div className="mt-1.5 flex items-center gap-1 text-emerald-600">
                                                                                     <CheckCircle2 className="h-3 w-3" />
                                                                                     <span className="text-xs font-medium">{selectedOption.letter}. {selectedOption.option_text}</span>
                                                                                 </div>
@@ -2508,7 +2458,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                                 {/* Column B - Options */}
                                                 <div className="bg-white p-4">
-                                                    <h4 className="font-semibold text-sm text-gray-700 mb-3">Options</h4>
+                                                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Options</h4>
                                                     <div className="space-y-2">
                                                         {globalOptions.map((option) => {
                                                             const isUsed = Array.from(correctAnswers.values()).includes(option.letter);
@@ -2518,29 +2468,27 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                             return (
                                                                 <div
                                                                     key={option.id}
-                                                                    className={`p-3 border rounded-lg transition-colors ${
-                                                                        isUsed ? 'bg-blue-50 border-purple-200' : 'bg-white border-gray-200'
+                                                                    className={`p-2.5 rounded-xl border transition-all ${
+                                                                        isUsed ? 'bg-[#594fb6]/5 border-[#594fb6]/20' : 'bg-white border-slate-200'
                                                                     }`}
                                                                 >
-                                                                    <div className="flex items-center gap-3">
-                                                                        <div className={`w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
+                                                                    <div className="flex items-center gap-2.5">
+                                                                        <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-all ${
                                                                             isUsed 
                                                                                 ? 'bg-[#594fb6] border-[#594fb6]' 
-                                                                                : 'border-gray-300'
+                                                                                : 'border-slate-300'
                                                                         }`}>
-                                                                            {isUsed && (
-                                                                                <div className="w-2 h-2 rounded-full bg-white"></div>
-                                                                            )}
+                                                                            {isUsed && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                                                                         </div>
-                                                                        <label className={`text-sm flex-1 ${
-                                                                            isUsed ? 'text-purple-700 font-medium' : 'text-gray-700'
+                                                                        <span className={`text-sm flex-1 ${
+                                                                            isUsed ? 'text-[#594fb6] font-medium' : 'text-slate-700'
                                                                         }`}>
                                                                             {option.letter}. {option.option_text || `Option ${option.letter}`}
-                                                                        </label>
+                                                                        </span>
                                                                         {isUsed && questionIndex >= 0 && (
-                                                                            <Badge variant="secondary" className="text-xs">
+                                                                            <span className="text-[10px] bg-[#594fb6]/10 text-[#594fb6] px-1.5 py-0.5 rounded font-medium">
                                                                                 Q{questionIndex + 1}
-                                                                            </Badge>
+                                                                            </span>
                                                                         )}
                                                                     </div>
                                                                 </div>
@@ -2552,15 +2500,15 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                         </div>
 
                                         {/* Answer Key */}
-                                        <div className="mt-4 p-3 bg-blue-50 border border-purple-200 rounded-lg">
-                                            <p className="text-sm font-semibold text-purple-700 mb-2">Answer Key:</p>
-                                            <div className="flex flex-wrap gap-2 text-sm">
+                                        <div className="mt-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wider">Answer Key</p>
+                                            <div className="flex flex-wrap gap-2">
                                                 {completedQuestions.map((question, qIndex) => {
                                                     const correctLetter = correctAnswers.get(question.id);
                                                     const selectedOption = globalOptions.find(opt => opt.letter === correctLetter);
                                                     return (
-                                                        <span key={question.id} className="px-2 py-1 bg-white border border-blue-300 text-purple-800 rounded">
-                                                            {qIndex + 1} {'->'} {selectedOption ? `${correctLetter}. ${selectedOption.option_text}` : '?'}
+                                                        <span key={question.id} className="px-2.5 py-1 bg-white border border-slate-200 text-slate-700 rounded-md text-xs font-medium">
+                                                            {qIndex + 1} → {selectedOption ? `${correctLetter}. ${selectedOption.option_text}` : '?'}
                                                         </span>
                                                     );
                                                 })}
@@ -2569,50 +2517,48 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 ) : matchingStep === "options" ? (
                                     <div className="space-y-4">
-                                        <div className="p-4 bg-blue-50 border border-purple-200 rounded-lg">
-                                            <p className="text-purple-800 text-sm font-medium mb-2">Step 2: Global Options Pool</p>
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wider">Step 2: Global Options Pool</p>
                                             <div className="space-y-1">
                                                 {globalOptions.filter(o => o.option_text.trim()).map((option) => (
-                                                    <div key={option.id} className="text-sm text-purple-700">
+                                                    <div key={option.id} className="text-sm text-slate-700">
                                                         {option.letter}. {option.option_text}
                                                     </div>
                                                 ))}
                                             </div>
                                         </div>
-                                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-purple-800 text-sm font-medium mb-2">Questions Added:</p>
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wider">Questions Added</p>
                                             <div className="space-y-1">
                                                 {matchingQuestions.filter(q => q.question_text.trim()).map((question, qIndex) => (
-                                                    <div key={question.id} className="text-sm text-purple-700">
+                                                    <div key={question.id} className="text-sm text-slate-700">
                                                         {qIndex + 1}. {question.question_text}
                                                     </div>
                                                 ))},
                                             </div>
                                         </div>
-                                        <p className="text-sm text-slate-600 italic">
+                                        <p className="text-sm text-slate-400 italic">
                                             Proceed to Step 3 to assign correct answers and see the complete preview.
                                         </p>
                                     </div>
                                 ) : (
                                     <div className="space-y-4">
-                                        <div className="p-4 bg-purple-50 border border-purple-200 rounded-lg">
-                                            <p className="text-purple-800 text-sm font-medium mb-2">Step 1: Column A (Questions)</p>
+                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                            <p className="text-xs font-medium text-slate-500 mb-2 uppercase tracking-wider">Step 1: Column A (Questions)</p>
                                             <div className="space-y-1">
                                                 {matchingQuestions.filter(q => q.question_text.trim()).map((question, qIndex) => (
-                                                    <div key={question.id} className="text-sm text-purple-700">
+                                                    <div key={question.id} className="text-sm text-slate-700">
                                                         {qIndex + 1}. {question.question_text}
                                                     </div>
                                                 ))}
                                             </div>
                                         </div>
-                                        <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
-                                            <p className="text-amber-800 text-sm">
-                                                <strong>Current Progress:</strong> Step 1 of 3 completed
-                                            </p>
-                                            <ul className="text-amber-700 text-sm mt-2 space-y-1">
+                                        <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
+                                            <p className="text-amber-800 text-sm font-medium">Progress: Step 1 of 3</p>
+                                            <ul className="text-amber-700 text-xs mt-2 space-y-0.5">
                                                 <li>✓ Step 1: Add questions in Column A</li>
-                                                <li>⏳ Step 2: Create options in Column B</li>
-                                                <li>⏳ Step 3: Assign correct answers</li>
+                                                <li className="text-slate-400">⏳ Step 2: Create options in Column B</li>
+                                                <li className="text-slate-400">⏳ Step 3: Assign correct answers</li>
                                             </ul>
                                         </div>
                                     </div>
@@ -2622,20 +2568,20 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                         {/* Essay Type */}
                         {questionType === "essay" && (
-                            <div className="space-y-3">
-                                <h3 className="font-semibold text-lg">Answer:</h3>
-                                <div className="p-4 bg-slate-50 rounded-lg border">
-                                    <p className="text-slate-500 italic">Student will provide a written answer...</p>
+                            <div className="space-y-2">
+                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Answer</Label>
+                                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                    <p className="text-slate-400 italic text-sm">Student will provide a written answer...</p>
                                 </div>
                             </div>
                         )}
 
                         {/* Explanation */}
                         {explanation && (
-                            <div className="space-y-3 border-t pt-4">
-                                <h3 className="font-semibold text-lg">Explanation:</h3>
-                                <div className="p-4 bg-blue-50 rounded-lg border border-purple-200">
-                                    <p className="text-sm whitespace-pre-wrap">{explanation}</p>
+                            <div className="space-y-2 border-t border-slate-100 pt-4">
+                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Explanation</Label>
+                                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                    <p className="text-sm whitespace-pre-wrap text-slate-700">{explanation}</p>
                                 </div>
                             </div>
                         )}
@@ -2649,14 +2595,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             questionType === "blank" &&
                             !options.some(o => o.option_text && o.option_text.trim())
                         ) ? (
-                            <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-                                <p className="text-sm text-yellow-800">
-                                    <strong>Note:</strong> Some required fields are missing. Complete all fields before saving.
+                            <div className="flex items-center gap-2 p-3 bg-amber-50 rounded-xl border border-amber-200">
+                                <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
+                                <p className="text-xs text-amber-700">
+                                    Some required fields are missing. Complete all fields before saving.
                                 </p>
                             </div>
                         ) : (
-                            <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                                <p className="text-sm text-green-800">
+                            <div className="flex items-center gap-2 p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                                <CheckCircle2 className="h-4 w-4 text-emerald-500 flex-shrink-0" />
+                                <p className="text-xs text-emerald-700">
                                     <strong>Ready to save!</strong> This question looks complete.
                                 </p>
                             </div>

@@ -868,20 +868,23 @@ export const userApi = {
   },
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
-  create: async (data: any) => {
+  create: async (data: any): Promise<User> => {
     const { role, must_change_password, ...registerPayload } = data;
-    try {
-      const result = await fetchApi<User>("/register", { method: "POST", body: JSON.stringify(registerPayload) });
-      return result;
-    } catch {
+    const payloads = [
+      { endpoint: "/register", body: { ...registerPayload, password_confirmation: data.password } },
+      { endpoint: "/register", body: registerPayload },
+      { endpoint: "/admin/users", body: data },
+      { endpoint: "/users", body: data },
+    ];
+    let lastErr: any;
+    for (const p of payloads) {
       try {
-        const result = await fetchApi<User>("/admin/users", { method: "POST", body: JSON.stringify(data) });
-        return result;
-      } catch {
-        const result = await fetchApi<User>("/users", { method: "POST", body: JSON.stringify(data) });
-        return result;
+        return await fetchApi<User>(p.endpoint, { method: "POST", body: JSON.stringify(p.body) });
+      } catch (err: any) {
+        lastErr = err;
       }
     }
+    throw lastErr || new Error("All user creation endpoints failed");
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -892,9 +895,19 @@ export const userApi = {
     fetchApi<User>(`/users/${id}/change-password`, { method: "PUT", body: JSON.stringify(data) }),
   // Get all users with role info
   getEncoders: async (): Promise<User[]> => {
-    const response: any = await fetchApi<any>("/users");
-    const users: User[] = Array.isArray(response) ? response : response?.data || [];
-    return users.filter((u) => u.role === "encoder");
+    try {
+      const response: any = await fetchApi<any>("/users");
+      const users: User[] = Array.isArray(response) ? response : response?.data || [];
+      return users.filter((u) => u.role === "encoder");
+    } catch {
+      try {
+        const paged = await userApi.getAll({ role: "encoder", limit: 500 });
+        const list: User[] = Array.isArray(paged) ? paged : paged?.data || [];
+        return list;
+      } catch {
+        return [];
+      }
+    }
   },
 
   // CV & Career Features

@@ -31,7 +31,7 @@ import {
   userActivityLogApi,
   categoryApi,
 } from "@/lib/api";
-import { DashboardErrorBoundary } from "@/components/error-boundary";
+import { DashboardErrorBoundary, ErrorBoundary } from "@/components/error-boundary";
 import type { ChartData } from "@/components/dashboard/chart-content";
 
 const ChartSection = dynamic(
@@ -387,7 +387,7 @@ export default function AdminDashboard() {
       setLastUpdated(new Date());
     } catch (err: any) {
       console.error("Dashboard fetch error:", err);
-      setError(err?.message || "Failed to load dashboard data.");
+      if (!data) setError("Some data failed to load. Dashboard showing partial results.");
     } finally {
       setLoading(false);
     }
@@ -479,7 +479,11 @@ export default function AdminDashboard() {
         ))}
       </div>
 
-      {data && <ChartSection data={data as unknown as ChartData} />}
+      {data && (
+        <ErrorBoundary fallback={<div className="h-96 bg-slate-50 rounded-xl flex items-center justify-center text-sm text-slate-400">Charts unavailable</div>}>
+          <ChartSection data={data as unknown as ChartData} />
+        </ErrorBoundary>
+      )}
       </div>
     </DashboardErrorBoundary>
   );
