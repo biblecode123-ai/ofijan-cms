@@ -83,35 +83,50 @@ export default function AdminMilestonesPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editForm, setEditForm] = useState<Partial<MilestoneCreatePayload>>({});
 
-  const fetchEncoders = async () => {
-    try {
-      console.log("[Milestones] Fetching encoders using getEncoders API...");
-      const encoders = await userApi.getEncoders();
-      console.log("[Milestones] Encoders:", encoders);
-      setEncoders(encoders);
-    } catch (err) {
-      console.error("[Milestones] Failed to fetch encoders:", err);
-      // Fallback: try getAll
-      try {
-        const response = await userApi.getAll();
-        let allUsers: User[] = Array.isArray(response) ? response : (response as any)?.data || [];
-        const encoderUsers = allUsers.filter((u) => u.role === "encoder");
-        setEncoders(encoderUsers);
-      } catch (fallbackErr) {
-        console.error("[Milestones] Fallback also failed:", fallbackErr);
+  const fetchUsersFromMilestones = (milestonesData: Milestone[]) => {
+    const encoderMap = new Map<number, User>();
+    milestonesData.forEach((m) => {
+      if (m.encoder_id && m.encoder_name) {
+        const id = Number(m.encoder_id);
+        if (!encoderMap.has(id)) {
+          encoderMap.set(id, { id, name: m.encoder_name || "", email: m.encoder_email || "", role: "encoder" } as unknown as User);
+        }
       }
+    });
+    return Array.from(encoderMap.values());
+  };
+
+  const fetchEncoders = async (milestonesData?: Milestone[]) => {
+    try {
+      const users = await userApi.getEncoders();
+      if (users.length > 0) { setEncoders(users); return; }
+    } catch { /* fall through */ }
+    try {
+      const all = await userApi.getAllNoPagination();
+      const filtered = all.filter((u) => u.role === "encoder");
+      if (filtered.length > 0) { setEncoders(filtered); return; }
+    } catch { /* fall through */ }
+    if (milestonesData && milestonesData.length > 0) {
+      const extracted = fetchUsersFromMilestones(milestonesData);
+      if (extracted.length > 0) { setEncoders(extracted); return; }
     }
   };
 
-  const fetchTeachers = async () => {
+  const fetchTeachers = async (milestonesData?: Milestone[]) => {
     try {
-      console.log("[Milestones] Fetching teachers...");
       const response = await userApi.getAll();
       let allUsers: User[] = Array.isArray(response) ? response : (response as any)?.data || [];
       const teacherUsers = allUsers.filter((u) => u.role === "teacher");
-      setTeachers(teacherUsers);
-    } catch (err) {
-      console.error("[Milestones] Failed to fetch teachers:", err);
+      if (teacherUsers.length > 0) { setTeachers(teacherUsers); return; }
+    } catch { /* fall through */ }
+    try {
+      const all = await userApi.getAllNoPagination();
+      const filtered = all.filter((u) => u.role === "teacher");
+      if (filtered.length > 0) { setTeachers(filtered); return; }
+    } catch { /* fall through */ }
+    if (milestonesData && milestonesData.length > 0) {
+      const extracted = fetchUsersFromMilestones(milestonesData);
+      if (extracted.length > 0) { setTeachers(extracted); return; }
     }
   };
 
@@ -123,20 +138,24 @@ export default function AdminMilestonesPage() {
       let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
       setMilestones(safeData);
+      return safeData;
     } catch (err: any) {
       console.error("Failed to fetch milestones:", err);
       const errorMessage = err?.message || "Failed to load milestones. Please check your connection.";
       setError(errorMessage);
       setMilestones([]);
+      return [];
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchMilestones();
-    fetchEncoders();
-    fetchTeachers();
+    (async () => {
+      const data = await fetchMilestones();
+      fetchEncoders(data);
+      fetchTeachers(data);
+    })();
   }, []);
 
   const getMilestonesByStatus = (status: MilestoneStatus | "all") => {
@@ -432,6 +451,13 @@ export default function AdminMilestonesPage() {
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
+                  {encoders.length === 0 && teachers.length === 0 ? (
+                    <Input
+                      placeholder="Enter user ID manually..."
+                      value={newMilestone.encoder_id}
+                      onChange={(e) => setNewMilestone({ ...newMilestone, encoder_id: e.target.value })}
+                    />
+                  ) : (
                   <Select
                     value={newMilestone.encoder_id || undefined}
                     onValueChange={(value) => setNewMilestone({ ...newMilestone, encoder_id: value })}
@@ -440,34 +466,29 @@ export default function AdminMilestonesPage() {
                       <SelectValue placeholder="Select a user..." />
                     </SelectTrigger>
                     <SelectContent>
+                      {encoders.length > 0 && (
                       <SelectGroup>
                         <SelectLabel>Encoders</SelectLabel>
-                        {encoders.length === 0 && (
-                          <SelectItem value="__no_encoders__" disabled>
-                            No encoders available
-                          </SelectItem>
-                        )}
                         {encoders.map((encoder) => (
                           <SelectItem key={encoder.id} value={String(encoder.id)}>
                             {encoder.name} ({encoder.email})
                           </SelectItem>
                         ))}
                       </SelectGroup>
+                      )}
+                      {teachers.length > 0 && (
                       <SelectGroup>
                         <SelectLabel>Teachers</SelectLabel>
-                        {teachers.length === 0 && (
-                          <SelectItem value="__no_teachers__" disabled>
-                            No teachers available
-                          </SelectItem>
-                        )}
                         {teachers.map((teacher) => (
                           <SelectItem key={teacher.id} value={String(teacher.id)}>
                             {teacher.name} ({teacher.email})
                           </SelectItem>
                         ))}
                       </SelectGroup>
+                      )}
                     </SelectContent>
                   </Select>
+                  )}
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="title">Title</Label>

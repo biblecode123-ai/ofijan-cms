@@ -1009,7 +1009,15 @@ export const departmentApi = {
 export const milestoneApi = {
   getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
   getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
-  create: async (data: MilestoneCreatePayload) => { try { return await fetchApi<Milestone>("/milestones", { method: "POST", body: JSON.stringify(data) }); } catch { return null as any; } },
+  create: async (data: MilestoneCreatePayload) => {
+    const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Milestone>(ep, { method: "POST", body: JSON.stringify(data) });
+      } catch { /* try next */ }
+    }
+    return null as any;
+  },
   update: async (id: number, data: Partial<MilestoneCreatePayload>) => { try { return await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } },
   delete: async (id: number) => { try { await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
   getByEncoder: async (encoderId: string) => { try { return await fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`); } catch { return []; } },
