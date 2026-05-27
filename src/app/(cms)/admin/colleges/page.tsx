@@ -46,6 +46,10 @@ export default function AdminCollegesPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+
+  const PAGE_SIZE = 10;
+
   useEffect(() => {
     fetchColleges();
   }, []);
@@ -76,6 +80,7 @@ export default function AdminCollegesPage() {
       }
 
       setColleges(filtered);
+      setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
     } catch (err: any) {
       console.error("Failed to fetch colleges:", err);
       setError("Failed to load colleges. Please check your connection or try again.");
@@ -91,6 +96,15 @@ export default function AdminCollegesPage() {
     setSearchQuery(query);
     fetchColleges(1, query);
   };
+
+  const handlePageChange = (newPage: number) => {
+    setPagination((prev) => ({ ...prev, page: newPage }));
+  };
+
+  const paginatedColleges = colleges.slice(
+    (pagination.page - 1) * pagination.limit,
+    pagination.page * pagination.limit
+  );
 
   const handleCreate = async () => {
     try {
@@ -345,10 +359,12 @@ export default function AdminCollegesPage() {
         <AdminDataTable
           title="All Colleges"
           description="View and manage all colleges in the system."
-          data={colleges}
+          data={paginatedColleges}
           columns={columns}
           loading={loading}
           error={error}
+          pagination={pagination}
+          onPageChange={handlePageChange}
           onRetry={() => fetchColleges(1, searchQuery)}
           onSearch={handleSearch}
           onAdd={openCreateDialog}

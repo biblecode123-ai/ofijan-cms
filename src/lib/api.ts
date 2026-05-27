@@ -987,8 +987,15 @@ export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
   getAllSimple: () => fetchApi<College[]>("/colleges/list-all"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
-  create: (data: Partial<College>) =>
-    fetchApi<College>("/colleges", { method: "POST", body: JSON.stringify(data) }),
+  create: async (data: Partial<College>) => {
+    const endpoints = ["/colleges", "/admin/colleges", "/colleges/create"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<College>(ep, { method: "POST", body: JSON.stringify(data) });
+      } catch { /* try next */ }
+    }
+    throw new Error("All college creation endpoints failed");
+  },
   update: (id: number, data: Partial<College>) =>
     fetchApi<College>(`/colleges/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/colleges/${id}`, { method: "DELETE" }),
@@ -999,8 +1006,15 @@ export const departmentApi = {
   getAllSimple: async () => { try { return await fetchApi<Department[]>("/departments/list-all"); } catch { return await fetchAllPages<Department>("/departments"); } },
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
-  create: (data: Partial<Department>) =>
-    fetchApi<Department>("/departments", { method: "POST", body: JSON.stringify(data) }),
+  create: async (data: Partial<Department>) => {
+    const endpoints = ["/departments", "/admin/departments", "/departments/create"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Department>(ep, { method: "POST", body: JSON.stringify(data) });
+      } catch { /* try next */ }
+    }
+    throw new Error("All department creation endpoints failed");
+  },
   update: (id: number, data: Partial<Department>) =>
     fetchApi<Department>(`/departments/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),

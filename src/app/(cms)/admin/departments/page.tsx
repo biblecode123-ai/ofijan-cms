@@ -60,6 +60,10 @@ export default function AdminDepartmentsPage() {
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+
+  const PAGE_SIZE = 10;
+
   useEffect(() => {
     fetchInitialData();
   }, []);
@@ -82,7 +86,9 @@ export default function AdminDepartmentsPage() {
         return [];
       };
 
-      setDepartments(extractArray(depsRes));
+      const deps = extractArray(depsRes);
+      setDepartments(deps);
+      setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
       setColleges(extractArray(collegesRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
@@ -115,6 +121,7 @@ export default function AdminDepartmentsPage() {
       }
 
       setDepartments(filtered);
+      setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
       toast.error("Failed to load departments.");
@@ -129,6 +136,15 @@ export default function AdminDepartmentsPage() {
     setSearchQuery(query);
     fetchDepartments(1, query);
   };
+
+  const handlePageChange = (newPage: number) => {
+    setPagination((prev) => ({ ...prev, page: newPage }));
+  };
+
+  const paginatedDepartments = departments.slice(
+    (pagination.page - 1) * pagination.limit,
+    pagination.page * pagination.limit
+  );
 
   const handleCreate = async () => {
     try {
@@ -316,10 +332,12 @@ export default function AdminDepartmentsPage() {
       <AdminDataTable
         title="Departments"
         description="Manage departments within colleges."
-        data={departments}
+        data={paginatedDepartments}
         columns={columns}
         loading={loading}
         error={error}
+        pagination={pagination}
+        onPageChange={handlePageChange}
         onRetry={() => fetchInitialData()}
         onSearch={handleSearch}
         onAdd={openCreateDialog}
