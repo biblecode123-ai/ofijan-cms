@@ -31,7 +31,7 @@ import {
     TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, Image as ImageIcon, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
 
 export interface QuestionEditorProps {
@@ -86,6 +86,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [explanation, setExplanation] = useState("");
     const [questionImage, setQuestionImage] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
+    const [expectedAnswer, setExpectedAnswer] = useState("");
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Matching questions structure: Column A questions with global options pool
@@ -504,56 +505,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     };
 
     // Image handling functions for matching questions
-    const handleMatchingImageChange = async (questionId: number, e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            if (!file.type.startsWith("image/")) {
-                toast.error("Please select an image file");
-                return;
-            }
-            if (file.size > 5 * 1024 * 1024) {
-                toast.error("Image size must be less than 5MB");
-                return;
-            }
-
-            try {
-                // Compress image to reduce base64 size
-                const compressedImage = await compressImage(file, 800, 0.7);
-                setMatchingQuestions(matchingQuestions.map(q => 
-                    q.id === questionId ? { 
-                        ...q, 
-                        question_image: file, // Keep original for reference
-                        image_preview: compressedImage // Store compressed base64
-                    } : q
-                ));
-            } catch (error) {
-                console.error("Image compression failed:", error);
-                // Fallback to original
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                    setMatchingQuestions(matchingQuestions.map(q => 
-                        q.id === questionId ? { 
-                            ...q, 
-                            question_image: file, 
-                            image_preview: reader.result as string 
-                        } : q
-                    ));
-                };
-                reader.readAsDataURL(file);
-            }
-        }
-    };
-
-    const removeMatchingImage = (questionId: number) => {
-        setMatchingQuestions(matchingQuestions.map(q => 
-            q.id === questionId ? { 
-                ...q, 
-                question_image: null, 
-                image_preview: null 
-            } : q
-        ));
-    };
-
     // Global options management functions
     const addGlobalOption = () => {
         const nextLetter = String.fromCharCode(65 + globalOptions.length); // A, B, C, D, E, etc.
@@ -1109,7 +1060,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     explanation: explanation || undefined,
                     approved: true,
                     passage_id: finalPassageId,
-                    options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined
+                    options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined,
+                    answer: questionType === "essay" ? (expectedAnswer?.trim() || undefined) : undefined
                 };
 
                 // Use compressed image from preview (already base64)
@@ -1301,6 +1253,67 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             <form>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="lg:col-span-2 space-y-6">
+
+                        {/* INSTRUCTIONS & GUIDANCE */}
+                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
+                            <CardHeader className="pb-3 border-b border-slate-100">
+                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
+                                    <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
+                                        <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                                    </div>
+                                    Instructions & Guidance
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="pt-4 space-y-6">
+                                <Tabs defaultValue="exam">
+                                    <TabsList className="grid grid-cols-3 w-full bg-slate-100">
+                                        <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
+                                        <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
+                                        <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
+                                    </TabsList>
+                                    
+                                    <TabsContent value="exam" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown for <strong>ALL</strong> questions in this exam.
+                                            </div>
+                                            <InstructionManager 
+                                                contextType="exam" 
+                                                contextId={examId as number} 
+                                            />
+                                        </div>
+                                    </TabsContent>
+                                    
+                                    <TabsContent value="passage" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown <strong>ONLY</strong> for questions linked to this passage.
+                                            </div>
+                                            {isPassageBased && typeof selectedPassageId === 'number' && (
+                                                <InstructionManager 
+                                                    contextType="passage" 
+                                                    contextId={selectedPassageId} 
+                                                />
+                                            )}
+                                        </div>
+                                    </TabsContent>
+                                    
+                                    <TabsContent value="question" className="mt-4">
+                                        <div className="space-y-3">
+                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                                Instructions shown <strong>ONLY</strong> for this specific question.
+                                            </div>
+                                            {isEditMode && questionId && (
+                                                <InstructionManager 
+                                                    contextType="question" 
+                                                    contextId={questionId} 
+                                                />
+                                            )}
+                                        </div>
+                                    </TabsContent>
+                                </Tabs>
+                            </CardContent>
+                        </Card>
 
                         {/* PASSAGE SELECTION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)] overflow-hidden">
@@ -1699,100 +1712,45 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                         {matchingStep === "questions" && (
                                             <div className="bg-white rounded-xl border border-slate-200 p-5">
-                                                <p className="text-xs text-slate-500 mb-4">
-                                                    Enter your questions for Column A. Each will be converted to a separate question.
-                                                </p>
-                                                <div className="space-y-3">
+                                                <div className="flex items-center justify-between mb-4">
+                                                    <p className="text-xs text-slate-500">
+                                                        Enter questions for Column A. Each becomes a separate question.
+                                                    </p>
+                                                    <Button type="button" variant="ghost" size="sm" onClick={addMatchingQuestion} className="h-7 text-xs text-[#594fb6] hover:text-[#594fb6] hover:bg-[#594fb6]/5">
+                                                        <Plus className="h-3.5 w-3.5 mr-1" /> Add
+                                                    </Button>
+                                                </div>
+                                                <div className="space-y-2.5">
                                                     {matchingQuestions.map((question, qIndex) => (
-                                                        <div key={question.id} className="bg-slate-50 rounded-xl border border-slate-200 p-4">
-                                                            <div className="flex items-start justify-between mb-3">
-                                                                <div className="flex items-center gap-2.5">
-                                                                    <div className="w-7 h-7 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-bold">
-                                                                        {qIndex + 1}
-                                                                    </div>
-                                                                    <Label className="text-sm font-medium text-slate-700">Question {qIndex + 1}</Label>
+                                                        <div key={question.id} className="flex items-start gap-3 bg-slate-50 rounded-xl border border-slate-200 p-3.5">
+                                                            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                                                                <div className="w-7 h-7 rounded-full bg-[#594fb6] text-white flex items-center justify-center text-xs font-bold flex-shrink-0">
+                                                                    {qIndex + 1}
                                                                 </div>
+                                                                <Input
+                                                                    placeholder={`Question ${qIndex + 1} text...`}
+                                                                    value={question.question_text}
+                                                                    onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
+                                                                />
+                                                            </div>
+                                                            <div className="flex items-center gap-1 flex-shrink-0">
                                                                 {matchingQuestions.length > 1 && (
                                                                     <Button 
                                                                         type="button" 
                                                                         variant="ghost" 
                                                                         size="sm" 
                                                                         onClick={() => removeMatchingQuestion(question.id)}
-                                                                        className="h-7 text-xs text-slate-400 hover:text-red-400"
-                                                                    >
-                                                                        <Trash2 className="h-3.5 w-3.5 mr-1" />
-                                                                        Remove
-                                                                    </Button>
-                                                                )}
-                                                            </div>
-                                                            <Input
-                                                                placeholder={`Question ${qIndex + 1} text...`}
-                                                                value={question.question_text}
-                                                                onChange={(e) => updateMatchingQuestion(question.id, e.target.value)}
-                                                            />
-                                                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                                                <input
-                                                                    type="file"
-                                                                    accept="image/*"
-                                                                    onChange={(e) => handleMatchingImageChange(question.id, e)}
-                                                                    className="hidden"
-                                                                    id={`matching-image-${question.id}`}
-                                                                />
-                                                                <Button
-                                                                    type="button"
-                                                                    variant="ghost"
-                                                                    size="sm"
-                                                                    onClick={() => document.getElementById(`matching-image-${question.id}`)?.click()}
-                                                                    className="h-7 text-xs text-slate-400 hover:text-slate-600"
-                                                                >
-                                                                    <ImageIcon className="h-3.5 w-3.5 mr-1" />
-                                                                    {question.image_preview ? 'Change Image' : 'Add Image'}
-                                                                </Button>
-                                                                {question.image_preview && (
-                                                                    <Button
-                                                                        type="button"
-                                                                        variant="ghost"
-                                                                        size="sm"
-                                                                        onClick={() => removeMatchingImage(question.id)}
-                                                                        className="h-7 text-xs text-red-400 hover:text-red-500"
+                                                                        className="h-7 w-7 p-0 text-slate-300 hover:text-red-400"
                                                                     >
                                                                         <Trash2 className="h-3.5 w-3.5" />
                                                                     </Button>
                                                                 )}
-                                                                {question.image_preview && (
-                                                                    <img 
-                                                                        src={question.image_preview} 
-                                                                        alt={`Column A item ${qIndex + 1}`}
-                                                                        className="h-10 w-10 object-cover rounded-lg border border-slate-200"
-                                                                    />
-                                                                )}
-                                                            </div>
-                                                            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                                <div>
-                                                                    <Label className="text-xs text-slate-400">Topic (optional)</Label>
-                                                                    <Input
-                                                                        placeholder={`Topic for item ${qIndex + 1}`}
-                                                                        value={question.topic_name || ""}
-                                                                        onChange={(e) => updateMatchingTopic(question.id, e.target.value)}
-                                                                        className="mt-1 h-8 text-sm"
-                                                                    />
-                                                                </div>
-                                                                <div>
-                                                                    <Label className="text-xs text-slate-400">Explanation (optional)</Label>
-                                                                    <Textarea
-                                                                        placeholder={`Explanation for item ${qIndex + 1}`}
-                                                                        value={question.explanation || ""}
-                                                                        onChange={(e) => updateMatchingExplanation(question.id, e.target.value)}
-                                                                        rows={1}
-                                                                        className="mt-1 text-sm resize-none"
-                                                                    />
-                                                                </div>
                                                             </div>
                                                         </div>
                                                     ))}
                                                 </div>
 
-                                                <div className="flex justify-center mt-6">
+                                                <div className="flex justify-center mt-5">
                                                     <Button 
                                                         type="button" 
                                                         onClick={moveToOptionsStep}
@@ -2048,19 +2006,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                                 {/* Essay */}
                                 {questionType === "essay" && (
-                                    <div className="space-y-2 pt-4 border-t border-slate-100">
+                                    <div className="space-y-3 pt-4 border-t border-slate-100">
                                         <Label className="text-sm font-medium text-slate-700">
-                                            Essay Settings
+                                            Correct Answer (Expected Answer)
                                         </Label>
-
-                                        <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                            <p className="text-sm text-slate-700 mb-1">
-                                                Essay Question
-                                            </p>
-                                            <p className="text-xs text-slate-400">
-                                                Students will provide written answers. No answer options needed.
-                                            </p>
-                                        </div>
+                                        <Textarea
+                                            placeholder="Enter the expected answer or marking guide..."
+                                            value={expectedAnswer}
+                                            onChange={(e) => setExpectedAnswer(e.target.value)}
+                                            className="min-h-[100px] text-sm"
+                                        />
                                     </div>
                                 )}
 
@@ -2142,8 +2097,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </div>
                                 </div>
 
-                                {/* Optional Media - Hidden for matching questions */}
-                                {questionType !== "matching" && (
+                                {/* Optional Media - Hidden for matching and true/false questions */}
+                                {questionType !== "matching" && questionType !== "true_false" && (
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="space-y-2">
                                         <Label className="text-xs font-medium text-slate-500">Question Image (Optional)</Label>
@@ -2172,66 +2127,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 )}
                             </CardContent>
                         </Card>
-                        {/* INSTRUCTIONS MANAGEMENT */}
-                        <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
-                            <CardHeader className="pb-3 border-b border-slate-100">
-                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
-                                    <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
-                                        <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
-                                    </div>
-                                    Instructions & Guidance
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="pt-4 space-y-6">
-                                <Tabs defaultValue="exam">
-                                    <TabsList className="grid grid-cols-3 w-full bg-slate-100">
-                                        <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
-                                        <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
-                                        <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
-                                    </TabsList>
-                                    
-                                    <TabsContent value="exam" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown for <strong>ALL</strong> questions in this exam.
-                                            </div>
-                                            <InstructionManager 
-                                                contextType="exam" 
-                                                contextId={examId as number} 
-                                            />
-                                        </div>
-                                    </TabsContent>
-                                    
-                                    <TabsContent value="passage" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown <strong>ONLY</strong> for questions linked to this passage.
-                                            </div>
-                                            {isPassageBased && typeof selectedPassageId === 'number' && (
-                                                <InstructionManager 
-                                                    contextType="passage" 
-                                                    contextId={selectedPassageId} 
-                                                />
-                                            )}
-                                        </div>
-                                    </TabsContent>
-                                    
-                                    <TabsContent value="question" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown <strong>ONLY</strong> for this specific question.
-                                            </div>
-                                            {isEditMode && questionId && (
-                                                <InstructionManager 
-                                                    contextType="question" 
-                                                    contextId={questionId} 
-                                                />
-                                            )}
-                                        </div>
-                                    </TabsContent>
-                                </Tabs>
-                            </CardContent>
-                        </Card>
+
                     </div>
 
                     {/* SIDEBAR: ACTIONS */}
@@ -2569,10 +2465,16 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         {/* Essay Type */}
                         {questionType === "essay" && (
                             <div className="space-y-2">
-                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Answer</Label>
-                                <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-                                    <p className="text-slate-400 italic text-sm">Student will provide a written answer...</p>
-                                </div>
+                                <Label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Expected Answer</Label>
+                                {expectedAnswer ? (
+                                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                        <p className="text-sm whitespace-pre-wrap text-slate-700">{expectedAnswer}</p>
+                                    </div>
+                                ) : (
+                                    <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                                        <p className="text-slate-400 italic text-sm">No expected answer set...</p>
+                                    </div>
+                                )}
                             </div>
                         )}
 
