@@ -704,7 +704,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     // NEW: Handler functions for matching question formats
     const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // BACKEND FORMAT: Create single question with matching_pairs
-        let resolvedTopicId = 1;
+        let resolvedTopicId: number | undefined = undefined;
         if (finalTopicName) {
         try {
             const existingTopics = await topicApi.getAll();
@@ -725,11 +725,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     is_active: true
                 });
                 resolvedTopicId = newTopic.id;
-                console.log("Created new topic for backend matching:", newTopic);
             }
         } catch (topicErr) {
             console.error("Topic resolution failed for backend matching:", topicErr);
-            resolvedTopicId = 1;
         }
         }
         
@@ -810,7 +808,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
     const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
-        let resolvedTopicId = 1;
+        let resolvedTopicId: number | undefined = undefined;
         if (finalTopicName) {
         try {
             const existingTopics = await topicApi.getAll();
@@ -831,11 +829,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     is_active: true
                 });
                 resolvedTopicId = newTopic.id;
-                console.log("Created new topic for frontend matching:", newTopic);
             }
         } catch (topicErr) {
             console.error("Topic resolution failed for frontend matching:", topicErr);
-            resolvedTopicId = 1;
         }
         }
         
@@ -970,8 +966,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // NON-MATCHING QUESTION HANDLING - Single question creation
                 const finalTopicName = topicName.trim();
                 
-                // Handle topic resolution - CRITICAL: Backend requires valid topic_id
-                let resolvedTopicId = 1; // Default to 1 to satisfy backend requirement
+                // Handle topic resolution
+                let resolvedTopicId: number | undefined = undefined;
                 if (finalTopicName) {
                 try {
                     console.log('[QuestionEditor] Resolving topic:', finalTopicName);
@@ -986,10 +982,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         : null;
                     if (existingTopic) {
                         resolvedTopicId = existingTopic.id;
-                        console.log('[QuestionEditor] Found existing topic:', existingTopic);
                     } else {
-                        // Create new topic first before creating question
-                        console.log('[QuestionEditor] Creating new topic:', finalTopicName);
                         const categoryId = exam?.category_id || 1;
                         const topicPayload = {
                             topic_name: finalTopicName,
@@ -997,21 +990,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             difficulty_level: "intermediate" as const,
                             is_active: true
                         };
-                        console.log('[QuestionEditor] Topic payload:', topicPayload);
-                        
                         const newTopic = await topicApi.create(topicPayload);
-                        resolvedTopicId = newTopic?.id || 1;
-                        console.log('[QuestionEditor] Created new topic:', newTopic);
+                        resolvedTopicId = newTopic?.id;
                     }
                 } catch (topicErr: any) {
                     console.error('[QuestionEditor] Topic resolution failed:', topicErr);
-                    resolvedTopicId = 1;
                 }
-                }
-                
-                // CRITICAL: Backend requires topic_id to exist
-                if (!resolvedTopicId || resolvedTopicId === 0) {
-                    resolvedTopicId = 1; // Final fallback
                 }
                 
                 // 1. Create/Update Question
@@ -1026,7 +1010,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     question_text: questionText,
                     question_type: questionType,
                     exam_id: examId,
-                    topic_id: resolvedTopicId,  // CRITICAL: Backend requires this
+                    topic_id: resolvedTopicId,
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
