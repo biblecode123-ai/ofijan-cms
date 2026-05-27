@@ -87,7 +87,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [questionImage, setQuestionImage] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [expectedAnswer, setExpectedAnswer] = useState("");
-    const [showAdvancedFields, setShowAdvancedFields] = useState(false);
+    const [showInstructions, setShowInstructions] = useState(false);
+    const [showPassage, setShowPassage] = useState(false);
+    const [showTopic, setShowTopic] = useState(false);
+    const [showExplanation, setShowExplanation] = useState(false);
+    const [showSettings, setShowSettings] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Matching questions structure: Column A questions with global options pool
@@ -1244,35 +1248,26 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }} className="border-slate-200 bg-white hover:bg-slate-50 hover:text-slate-900">
                         <ArrowLeft className="h-4 w-4" />
                     </Button>
-                    <div>
-                        <h1 className="text-2xl font-bold text-slate-900">Rapid Add Question</h1>
-                        <p className="text-slate-500">Adding questions to <span className="font-medium text-slate-700">{exam?.exam_title}</span></p>
-                    </div>
                 </div>
             </div>
 
             <form>
-                <div className="flex items-center gap-2 px-4 py-2.5 mb-4 bg-slate-50 rounded-xl border border-slate-200">
-                    <button type="button" onClick={() => setShowAdvancedFields(!showAdvancedFields)} className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors">
-                        <Settings className="h-3.5 w-3.5" />
-                        {showAdvancedFields ? "Hide" : "Show"} Advanced Fields
-                    </button>
-                    <span className="text-[10px] text-slate-400 ml-1">(instructions, passage, type, points, topic, explanation, image)</span>
-                </div>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="lg:col-span-2 space-y-6">
 
-                        {showAdvancedFields && (<>
-                        {/* INSTRUCTIONS & GUIDANCE */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
-                            <CardHeader className="pb-3 border-b border-slate-100">
-                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
-                                    <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
-                                        <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                            <CardHeader className="pb-3 border-b border-slate-100 cursor-pointer select-none" onClick={() => setShowInstructions(!showInstructions)}>
+                                <CardTitle className="flex items-center justify-between text-slate-700 text-sm font-medium">
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
+                                            <AlertCircle className="h-3.5 w-3.5 text-slate-500" />
+                                        </div>
+                                        Instructions & Guidance
                                     </div>
-                                    Instructions & Guidance
+                                    <span className="text-[10px] text-slate-400 font-normal">{showInstructions ? "▲" : "▼"} {showInstructions ? "Hide" : "Show"}</span>
                                 </CardTitle>
                             </CardHeader>
+                            {showInstructions && (
                             <CardContent className="pt-4 space-y-6">
                                 <Tabs defaultValue="exam">
                                     <TabsList className="grid grid-cols-3 w-full bg-slate-100">
@@ -1322,32 +1317,34 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     </TabsContent>
                                 </Tabs>
                             </CardContent>
+                            )}
                         </Card>
-                        </>)}
 
-                        {showAdvancedFields && (<>
-                        {/* PASSAGE SELECTION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)] overflow-hidden">
-                            <CardHeader className="pb-3 border-b border-slate-100">
+                            <CardHeader className="pb-3 border-b border-slate-100 cursor-pointer select-none" onClick={() => setShowPassage(!showPassage)}>
                                 <CardTitle className="flex items-center justify-between text-slate-900 text-sm font-semibold">
                                     <div className="flex items-center gap-2">
                                         <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center">
                                             <FileText className="h-3.5 w-3.5 text-slate-500" />
                                         </div>
                                         Question Context
+                                        <span className="text-[10px] text-slate-400 ml-2">{showPassage ? "▲" : "▼"}</span>
                                     </div>
-                                    <label className="flex items-center gap-2 cursor-pointer select-none">
-                                        <span className="text-xs text-slate-500 font-medium">Passage-based</span>
-                                        <input 
-                                            type="checkbox" 
-                                            checked={isPassageBased} 
-                                            onChange={(e) => setIsPassageBased(e.target.checked)}
-                                            className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20"
-                                        />
-                                    </label>
+                                    <div className="flex items-center gap-3">
+                                        <label className="flex items-center gap-2 cursor-pointer select-none" onClick={(e) => e.stopPropagation()}>
+                                            <span className="text-xs text-slate-500 font-medium">Passage-based</span>
+                                            <input 
+                                                type="checkbox" 
+                                                checked={isPassageBased} 
+                                                onChange={(e) => setIsPassageBased(e.target.checked)}
+                                                className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20"
+                                            />
+                                        </label>
+                                        <span className="text-[10px] text-slate-400 font-normal">{showPassage ? "Hide" : "Show"}</span>
+                                    </div>
                                 </CardTitle>
                             </CardHeader>
-                            {isPassageBased && (
+                            {showPassage && isPassageBased && (
                                 <CardContent className="pt-4 space-y-4">
                                     <div className="space-y-2">
                                         <Label className="text-sm font-medium text-slate-700">Select Existing Passage or Create New</Label>
@@ -1400,13 +1397,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                     )}
                                 </CardContent>
                             )}
-                            {!isPassageBased && (
+                            {showPassage && !isPassageBased && (
                                 <CardContent className="py-4 text-center">
                                     <p className="text-xs text-slate-400">Standalone question mode. Toggle for passage-based comprehension questions.</p>
                                 </CardContent>
                             )}
                         </Card>
-                        </>)}
 
                         {/* CORE DETAILS: QUESTION, ANSWERS, TOPIC, EXPLANATION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
@@ -2028,16 +2024,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             onChange={(e) => setExpectedAnswer(e.target.value)}
                                             className="min-h-[100px] text-sm"
                                         />
-                                    </div>
+                                                                    </div>
                                 )}
 
                                 {/* Topic field - Hidden for matching questions */}
-                                {showAdvancedFields && questionType !== "matching" && (
-                                    <div className="pt-4 border-t border-slate-100">
+                                <div className="pt-4 border-t border-slate-100">
+                                    <div className="flex items-center justify-between cursor-pointer select-none mb-2" onClick={() => setShowTopic(!showTopic)}>
+                                        <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Subject / Topic</span>
+                                        <span className="text-[10px] text-slate-400">{showTopic ? "▲ Hide" : "▼ Show"}</span>
+                                    </div>
+                                    {showTopic && questionType !== "matching" && (
                                         <div className="space-y-2">
-                                            <Label htmlFor="topic" className="text-sm font-medium text-slate-700">
-                                                Subject / Topic <span className="text-red-500">*</span>
-                                            </Label>
                                             <Input
                                                 id="topic"
                                                 placeholder="e.g. Mathematics, Biology, History..."
@@ -2046,38 +2043,43 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                             />
                                             <p className="text-xs text-slate-400">Categorize this question under a specific academic topic.</p>
                                         </div>
-                                    </div>
-                                )}
+                                    )}
+                                </div>
 
                                 {/* Explanation field - Hidden for matching questions */}
-                                {showAdvancedFields && questionType !== "matching" && (
-                                    <div className="space-y-2 pt-4 border-t border-slate-100">
-                                        <Label htmlFor="explanation" className="text-sm font-medium text-slate-700">
-                                            Explanation / Solution <span className="text-red-500">*</span>
-                                        </Label>
-                                        <Textarea
-                                            id="explanation"
-                                            placeholder="Provide a detailed explanation of the correct answer..."
-                                            value={explanation}
-                                            onChange={(e) => setExplanation(e.target.value)}
-                                            rows={3}
-                                        />
-                                        <p className="text-xs text-slate-400">Explain why this answer is correct. Shown to students during review.</p>
+                                <div className="pt-4 border-t border-slate-100">
+                                    <div className="flex items-center justify-between cursor-pointer select-none mb-2" onClick={() => setShowExplanation(!showExplanation)}>
+                                        <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Explanation / Solution</span>
+                                        <span className="text-[10px] text-slate-400">{showExplanation ? "▲ Hide" : "▼ Show"}</span>
                                     </div>
-                                )}
+                                    {showExplanation && questionType !== "matching" && (
+                                        <div className="space-y-2">
+                                            <Textarea
+                                                id="explanation"
+                                                placeholder="Provide a detailed explanation of the correct answer..."
+                                                value={explanation}
+                                                onChange={(e) => setExplanation(e.target.value)}
+                                                rows={3}
+                                            />
+                                            <p className="text-xs text-slate-400">Explain why this answer is correct. Shown to students during review.</p>
+                                        </div>
+                                    )}
+                                </div>
 
                             </CardContent>
                         </Card>
 
-                        {showAdvancedFields && (<>
-                        {/* EXTRA SETTINGS */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
-                            <CardHeader className="pb-3 border-b border-slate-100">
-                                <CardTitle className="flex items-center gap-2 text-slate-700 text-sm font-medium">
-                                    <Settings className="h-4 w-4 text-slate-400" />
-                                    Settings
+                            <CardHeader className="pb-3 border-b border-slate-100 cursor-pointer select-none" onClick={() => setShowSettings(!showSettings)}>
+                                <CardTitle className="flex items-center justify-between text-slate-700 text-sm font-medium">
+                                    <div className="flex items-center gap-2">
+                                        <Settings className="h-4 w-4 text-slate-400" />
+                                        Settings
+                                    </div>
+                                    <span className="text-[10px] text-slate-400 font-normal">{showSettings ? "▲ Hide" : "▼ Show"}</span>
                                 </CardTitle>
                             </CardHeader>
+                            {showSettings && (
                             <CardContent className="pt-4 space-y-6">
 
                                 {/* Auto-Saved Defaults */}
@@ -2139,8 +2141,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 </div>
                                 )}
                             </CardContent>
+                            )}
                         </Card>
-                        </>)}
 
                     </div>
 
