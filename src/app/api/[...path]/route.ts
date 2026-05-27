@@ -259,6 +259,17 @@ const PUBLIC_ROUTES = [
   '/user-activity-logs/recent',
 ];
 
+// Routes that the backend doesn't support — return empty data directly from proxy
+const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
+  '/feedback': { data: [] },
+  '/feedbacks': { data: [] },
+  '/feedbacks/all': { data: [] },
+  '/admin/feedbacks': { data: [] },
+  '/admin/feedback': { data: [] },
+  '/ads': { data: { data: [] } },
+  '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
+};
+
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
   '/admin/exam-attempts': ['GET'],
@@ -273,6 +284,12 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
     fullPath === route || fullPath.startsWith(route + '/')
   );
+
+  // Return empty data for routes known to be missing on backend (never forward)
+  const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
+  if (emptyRoute) {
+    return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
+  }
 
   // Determine which backend to use - some routes exist only in Node.js backend
   let backendUrl = LARAVEL_API_URL;

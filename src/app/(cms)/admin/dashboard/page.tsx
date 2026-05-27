@@ -184,17 +184,24 @@ function computeTopExamsByAttempts(
 }
 
 function computeQuestionsPerCategory(
+  questions: any[],
   categories: any[]
 ): { category: string; questions: number; color: string }[] {
   if (categories.length === 0) {
     return [{ category: "No Categories", questions: 0, color: "#64748B" }];
   }
+  const countByCategory: Record<number, number> = {};
+  questions.forEach((q: any) => {
+    const catId = q.category_id;
+    if (catId != null) countByCategory[catId] = (countByCategory[catId] || 0) + 1;
+  });
   return categories
     .map((c: any, i: number) => ({
       category: c.name || c.category_name || "Unnamed",
-      questions: c.questions_count ?? 0,
+      questions: countByCategory[c.id] ?? 0,
       color: CHART_COLORS[i % CHART_COLORS.length],
     }))
+    .filter((c) => c.questions > 0)
     .sort((a, b) => b.questions - a.questions)
     .slice(0, 10);
 }
@@ -398,7 +405,7 @@ export default function AdminDashboard() {
         ),
         examByCategoryData: computeExamsByCategory(exams, categories),
         topExamsByAttempts: computeTopExamsByAttempts(attempts, exams),
-        questionsPerCategoryData: computeQuestionsPerCategory(categories),
+        questionsPerCategoryData: computeQuestionsPerCategory(questions, categories),
         quizParticipationData: computeQuizParticipation(quizzes),
         monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
         recentActivity: activityLogs.map((log: any, i: number) => ({
