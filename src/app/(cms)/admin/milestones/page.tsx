@@ -65,7 +65,7 @@ export default function AdminMilestonesPage() {
   // Create milestone dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
-  const [newMilestone, setNewMilestone] = useState<MilestoneCreatePayload>({
+  const [newMilestone, setNewMilestone] = useState<MilestoneCreatePayload & { encoder_name?: string; encoder_email?: string }>({
     encoder_id: "",
     title: "",
     description: "",
@@ -75,6 +75,8 @@ export default function AdminMilestonesPage() {
     end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
     period_start: new Date().toISOString().split("T")[0],
     period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+    encoder_name: "",
+    encoder_email: "",
   });
 
   // Edit milestone dialog state
@@ -222,6 +224,8 @@ export default function AdminMilestonesPage() {
         end_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
         period_start: new Date().toISOString().split("T")[0],
         period_end: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0],
+        encoder_name: "",
+        encoder_email: "",
       });
       fetchMilestones();
     } catch (err: any) {
@@ -452,11 +456,18 @@ export default function AdminMilestonesPage() {
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
                   {encoders.length === 0 && teachers.length === 0 ? (
-                    <Input
-                      placeholder="Enter user ID manually..."
-                      value={newMilestone.encoder_id}
-                      onChange={(e) => setNewMilestone({ ...newMilestone, encoder_id: e.target.value })}
-                    />
+                    <div className="space-y-2">
+                      <Input
+                        placeholder="Encoder name..."
+                        value={newMilestone.encoder_name || ""}
+                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_name: e.target.value, encoder_id: e.target.value })}
+                      />
+                      <Input
+                        placeholder="Encoder email (optional)"
+                        value={newMilestone.encoder_email || ""}
+                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_email: e.target.value })}
+                      />
+                    </div>
                   ) : (
                   <Select
                     value={newMilestone.encoder_id || undefined}
