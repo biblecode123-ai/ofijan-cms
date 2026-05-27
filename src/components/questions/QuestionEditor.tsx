@@ -87,6 +87,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [questionImage, setQuestionImage] = useState<File | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [expectedAnswer, setExpectedAnswer] = useState("");
+    const [showAdvancedFields, setShowAdvancedFields] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     // Matching questions structure: Column A questions with global options pool
@@ -1251,9 +1252,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             </div>
 
             <form>
+                <div className="flex items-center gap-2 px-4 py-2.5 mb-4 bg-slate-50 rounded-xl border border-slate-200">
+                    <button type="button" onClick={() => setShowAdvancedFields(!showAdvancedFields)} className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-700 transition-colors">
+                        <Settings className="h-3.5 w-3.5" />
+                        {showAdvancedFields ? "Hide" : "Show"} Advanced Fields
+                    </button>
+                    <span className="text-[10px] text-slate-400 ml-1">(instructions, passage, type, points, topic, explanation, image)</span>
+                </div>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="lg:col-span-2 space-y-6">
 
+                        {showAdvancedFields && (<>
                         {/* INSTRUCTIONS & GUIDANCE */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
                             <CardHeader className="pb-3 border-b border-slate-100">
@@ -1314,7 +1323,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 </Tabs>
                             </CardContent>
                         </Card>
+                        </>)}
 
+                        {showAdvancedFields && (<>
                         {/* PASSAGE SELECTION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)] overflow-hidden">
                             <CardHeader className="pb-3 border-b border-slate-100">
@@ -1395,6 +1406,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 </CardContent>
                             )}
                         </Card>
+                        </>)}
 
                         {/* CORE DETAILS: QUESTION, ANSWERS, TOPIC, EXPLANATION */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
@@ -2020,7 +2032,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 )}
 
                                 {/* Topic field - Hidden for matching questions */}
-                                {questionType !== "matching" && (
+                                {showAdvancedFields && questionType !== "matching" && (
                                     <div className="pt-4 border-t border-slate-100">
                                         <div className="space-y-2">
                                             <Label htmlFor="topic" className="text-sm font-medium text-slate-700">
@@ -2038,7 +2050,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 )}
 
                                 {/* Explanation field - Hidden for matching questions */}
-                                {questionType !== "matching" && (
+                                {showAdvancedFields && questionType !== "matching" && (
                                     <div className="space-y-2 pt-4 border-t border-slate-100">
                                         <Label htmlFor="explanation" className="text-sm font-medium text-slate-700">
                                             Explanation / Solution <span className="text-red-500">*</span>
@@ -2057,6 +2069,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             </CardContent>
                         </Card>
 
+                        {showAdvancedFields && (<>
                         {/* EXTRA SETTINGS */}
                         <Card className="border-0 shadow-[0_1px_3px_0_rgba(0,0,0,0.06),0_1px_2px_-1px_rgba(0,0,0,0.04)]">
                             <CardHeader className="pb-3 border-b border-slate-100">
@@ -2127,6 +2140,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 )}
                             </CardContent>
                         </Card>
+                        </>)}
 
                     </div>
 
