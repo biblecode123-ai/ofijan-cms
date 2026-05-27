@@ -4,10 +4,11 @@ import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { safeRender } from "@/lib/utils/safe-render";
 import { CheckCircle, XCircle, Clock, TrendingUp, TrendingDown } from "lucide-react";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
-  AreaChart, Area,
+  AreaChart, Area, PieChart, Pie,
 } from "recharts";
 
 export interface ChartData {
@@ -15,6 +16,10 @@ export interface ChartData {
     totalUsers: number; paidUsers: number; totalQuestions: number; activeExams: number;
     totalQuizzes: number;
     userGrowth: number; questionGrowth: number; examGrowth: number; scholarshipGrowth: number;
+  };
+  attemptStats: {
+    totalAttempts: number; completedAttempts: number; ongoingAttempts: number;
+    abandonedAttempts: number; monthlyAttempts: number;
   };
   userGrowthData: { month: string; users: number }[];
   premiumUserGrowthData: { month: string; premiumUsers: number }[];
@@ -31,8 +36,12 @@ const tooltipStyle = {
   backgroundColor: "#fff",
   border: "1px solid #E2E8F0",
   borderRadius: "8px",
-  boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
+  boxShadow: "0 8px 24px -4px rgb(0 0 0 / 0.12)",
+  padding: "10px 14px",
+  fontSize: "13px",
 };
+
+const DONUT_COLORS = ["#22C55E", "#F59E0B", "#EF4444"];
 
 function getStatusIcon(status: string) {
   switch (status) {
@@ -48,7 +57,7 @@ export function ChartContent({ data }: { data: ChartData }) {
   if (!mounted) return <div className="h-96 bg-slate-50 rounded-xl animate-pulse" />;
   return (
     <>
-      {/* Row 1: User Growth + Questions per Exam */}
+      {/* Row 1: User Growth + Premium Users Growth */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
@@ -64,12 +73,12 @@ export function ChartContent({ data }: { data: ChartData }) {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="h-72">
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data.userGrowthData}>
                   <defs>
                     <linearGradient id="colorUsersAnalytics" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.2} />
+                      <stop offset="5%" stopColor="#3B82F6" stopOpacity={0.25} />
                       <stop offset="95%" stopColor="#3B82F6" stopOpacity={0} />
                     </linearGradient>
                   </defs>
@@ -77,83 +86,8 @@ export function ChartContent({ data }: { data: ChartData }) {
                   <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Area type="monotone" dataKey="users" stroke="#3B82F6" strokeWidth={3} fillOpacity={1} fill="url(#colorUsersAnalytics)" />
+                  <Area type="monotone" dataKey="users" stroke="#3B82F6" strokeWidth={3} fillOpacity={1} fill="url(#colorUsersAnalytics)" dot={{ r: 3, fill: "#3B82F6" }} />
                 </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-      </div>
-
-      {/* Row 2 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="shadow-sm border-slate-200/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-slate-900">Questions per Category</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Number of questions in each exam category</p>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.questionsPerCategoryData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} tickFormatter={(value) => value.length > 15 ? value.substring(0, 15) + '...' : value} />
-                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="questions" radius={[4, 4, 0, 0]} maxBarSize={50}>
-                    {data.questionsPerCategoryData.map((entry, index) => (
-                      <Cell key={`cq-${index}`} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm border-slate-200/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-slate-900">Quiz Participation</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Number of quizzes by participant count</p>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.quizParticipationData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="scoreRange" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={60}>
-                    {data.quizParticipationData.map((entry, index) => (
-                      <Cell key={`qp-${index}`} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Row 3 */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card className="shadow-sm border-slate-200/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg font-semibold text-slate-900">Exam Attempts</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Distribution by day of week</p>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data.examAttemptsData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="day" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="attempts" fill="#3B82F6" radius={[4, 4, 0, 0]} />
-                </BarChart>
               </ResponsiveContainer>
             </div>
           </CardContent>
@@ -170,7 +104,7 @@ export function ChartContent({ data }: { data: ChartData }) {
                 <AreaChart data={data.premiumUserGrowthData}>
                   <defs>
                     <linearGradient id="colorPremium" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.2} />
+                      <stop offset="5%" stopColor="#F59E0B" stopOpacity={0.25} />
                       <stop offset="95%" stopColor="#F59E0B" stopOpacity={0} />
                     </linearGradient>
                   </defs>
@@ -178,7 +112,7 @@ export function ChartContent({ data }: { data: ChartData }) {
                   <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Area type="monotone" dataKey="premiumUsers" stroke="#F59E0B" strokeWidth={3} fillOpacity={1} fill="url(#colorPremium)" />
+                  <Area type="monotone" dataKey="premiumUsers" stroke="#F59E0B" strokeWidth={3} fillOpacity={1} fill="url(#colorPremium)" dot={{ r: 3, fill: "#F59E0B" }} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -186,22 +120,93 @@ export function ChartContent({ data }: { data: ChartData }) {
         </Card>
       </div>
 
-      {/* Row 4: Top Exams by Attempts */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      {/* Row 2: Questions per Category + Quiz Participation + Exam Attempts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Questions per Category</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Number of questions in each exam category</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.questionsPerCategoryData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={10} axisLine={false} tickLine={false} tickFormatter={(value) => value.length > 12 ? value.substring(0, 12) + '...' : value} />
+                  <YAxis stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="questions" radius={[4, 4, 0, 0]} maxBarSize={40}>
+                    {data.questionsPerCategoryData.map((entry, index) => (
+                      <Cell key={`cq-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Quiz Participation</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Quizzes by participant count</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.quizParticipationData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="scoreRange" stroke="#64748B" fontSize={10} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="count" fill="#F59E0B" radius={[4, 4, 0, 0]} maxBarSize={50}>
+                    {data.quizParticipationData.map((entry, index) => (
+                      <Cell key={`qp-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Exam Attempts</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Distribution by day of week</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-56">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.examAttemptsData}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="day" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="attempts" fill="#3B82F6" radius={[4, 4, 0, 0]} maxBarSize={40} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 3: Top Exams by Attempts + Attempt Status Donut */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-2 shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-slate-900">Top Exams by Attempts</CardTitle>
             <p className="text-sm text-slate-500 mt-1">Exams with the most student attempts</p>
           </CardHeader>
           <CardContent>
-            <div className="h-72">
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.topExamsByAttempts} layout="vertical">
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-                  <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={140} tickFormatter={(value) => value.length > 20 ? value.substring(0, 20) + '...' : value} />
+                  <XAxis type="number" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={10} axisLine={false} tickLine={false} width={130} tickFormatter={(value) => value.length > 18 ? value.substring(0, 18) + '...' : value} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="attempts" radius={[0, 4, 4, 0]} maxBarSize={30}>
+                  <Bar dataKey="attempts" radius={[0, 4, 4, 0]} maxBarSize={24}>
                     {data.topExamsByAttempts.map((entry, index) => (
                       <Cell key={`tea-${index}`} fill={entry.color} />
                     ))}
@@ -214,18 +219,60 @@ export function ChartContent({ data }: { data: ChartData }) {
 
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Attempt Status</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Breakdown of all exam attempts</p>
+          </CardHeader>
+          <CardContent>
+            <ErrorBoundary fallback={<div className="h-64 flex items-center justify-center text-sm text-slate-400">Chart unavailable</div>}>
+              <div className="h-64 flex items-center justify-center">
+                {data.attemptStats.totalAttempts > 0 ? (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: "Completed", value: Math.max(data.attemptStats.completedAttempts, 0), color: "#22C55E" },
+                          { name: "Ongoing", value: Math.max(data.attemptStats.ongoingAttempts, 0), color: "#F59E0B" },
+                          { name: "Abandoned", value: Math.max(data.attemptStats.abandonedAttempts, 0), color: "#EF4444" },
+                        ]}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={50}
+                        outerRadius={85}
+                        paddingAngle={4}
+                        dataKey="value"
+                      >
+                        {DONUT_COLORS.map((color, i) => (
+                          <Cell key={`donut-${i}`} fill={color} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={tooltipStyle} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                ) : (
+                  <p className="text-sm text-slate-400">No attempt data available</p>
+                )}
+              </div>
+            </ErrorBoundary>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 4: Exams by Category */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-slate-900">Exams by Category</CardTitle>
             <p className="text-sm text-slate-500 mt-1">Distribution of exams across all categories</p>
           </CardHeader>
           <CardContent>
-            <div className="h-72">
+            <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.examByCategoryData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} interval={0} angle={-45} textAnchor="end" height={80} />
-                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="category" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} interval={0} angle={-35} textAnchor="end" height={70} />
+                  <YAxis stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={50}>
+                  <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={45}>
                     {data.examByCategoryData.map((entry, index) => (
                       <Cell key={`cat-${index}`} fill={entry.color} />
                     ))}
@@ -235,38 +282,8 @@ export function ChartContent({ data }: { data: ChartData }) {
             </div>
           </CardContent>
         </Card>
-      </div>
 
-      {/* Row 5: Recent Activity + Monthly Submissions */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1 shadow-sm border-slate-200/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-semibold text-slate-900">Recent Activity</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Latest actions</p>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-              {data.recentActivity.length === 0 ? (
-                <p className="text-sm text-slate-400 text-center py-8">No recent activity</p>
-              ) : (
-                data.recentActivity.map((activity) => (
-                  <div key={activity.id} className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-white/50 hover:bg-slate-50 transition-colors">
-                    <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
-                        <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
-                        <span className="text-slate-600 font-normal">{safeRender(activity.action)}</span>
-                      </p>
-                      <p className="text-xs text-slate-400">{activity.time}</p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="lg:col-span-2 shadow-sm border-slate-200/60">
+        <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <div>
@@ -284,12 +301,42 @@ export function ChartContent({ data }: { data: ChartData }) {
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.monthlySubmissionsData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                  <XAxis dataKey="month" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
-                  <YAxis stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <XAxis dataKey="month" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Bar dataKey="submissions" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="submissions" fill="#8B5CF6" radius={[4, 4, 0, 0]} maxBarSize={45} />
                 </BarChart>
               </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Row 5: Recent Activity */}
+      <div className="grid grid-cols-1">
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg font-semibold text-slate-900">Recent Activity</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Latest actions across the platform</p>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[260px] overflow-y-auto pr-1">
+              {data.recentActivity.length === 0 ? (
+                <p className="text-sm text-slate-400 text-center py-8 col-span-full">No recent activity</p>
+              ) : (
+                data.recentActivity.map((activity) => (
+                  <div key={activity.id} className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-white/50 hover:bg-slate-50 hover:border-slate-200 transition-all duration-200">
+                    <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-900 truncate">
+                        <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
+                        <span className="text-slate-600 font-normal">{safeRender(activity.action)}</span>
+                      </p>
+                      <p className="text-xs text-slate-400">{activity.time}</p>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </CardContent>
         </Card>

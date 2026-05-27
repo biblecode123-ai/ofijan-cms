@@ -428,16 +428,16 @@ export default function AdminDashboard() {
   const statsCards = useMemo(() => {
     if (!data) return [];
     return [
-      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users },
-      { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown },
-      { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion },
-      { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText },
-      { title: "Total Attempts", value: (data.attemptStats.totalAttempts || 0).toLocaleString(), change: undefined, icon: ClipboardCheck },
-      { title: "Completed", value: (data.attemptStats.completedAttempts || 0).toLocaleString(), change: undefined, icon: CheckCircle2 },
-      { title: "Ongoing", value: (data.attemptStats.ongoingAttempts || 0).toLocaleString(), change: undefined, icon: Clock },
-      { title: "This Month", value: (data.attemptStats.monthlyAttempts || 0).toLocaleString(), change: undefined, icon: TrendingUp },
+      { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, gradient: "from-blue-600 to-indigo-500" },
+      { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, gradient: "from-amber-500 to-orange-500" },
+      { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion, gradient: "from-emerald-500 to-teal-500" },
+      { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText, gradient: "from-violet-500 to-purple-600" },
+      { title: "Total Attempts", value: (data.attemptStats.totalAttempts || 0).toLocaleString(), change: undefined, icon: ClipboardCheck, gradient: "from-cyan-500 to-blue-500" },
+      { title: "Completed", value: (data.attemptStats.completedAttempts || 0).toLocaleString(), change: undefined, icon: CheckCircle2, gradient: "from-green-500 to-emerald-500" },
+      { title: "Ongoing", value: (data.attemptStats.ongoingAttempts || 0).toLocaleString(), change: undefined, icon: Clock, gradient: "from-amber-400 to-yellow-500" },
+      { title: "This Month", value: (data.attemptStats.monthlyAttempts || 0).toLocaleString(), change: undefined, icon: TrendingUp, gradient: "from-rose-500 to-pink-500" },
       ...(data.stats.totalQuizzes > 0
-        ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen }]
+        ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen, gradient: "from-sky-500 to-cyan-500" }]
         : []),
     ];
   }, [data]);
@@ -507,6 +507,7 @@ export default function AdminDashboard() {
             value={stat.value}
             change={stat.change}
             icon={stat.icon}
+            gradient={stat.gradient}
           />
         ))}
       </div>

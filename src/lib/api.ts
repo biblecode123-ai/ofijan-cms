@@ -2179,15 +2179,15 @@ export interface Feedback {
 }
 
 const feedbackFetchFallback = async <T>(singular: string, plural: string): Promise<T> => {
-  try {
-    return await fetchApi<T>(singular);
-  } catch {
+  const endpoints = [singular, plural, "/feedbacks/all", "/admin/feedbacks", "/admin/feedback"];
+  for (const ep of endpoints) {
     try {
-      return await fetchApi<T>(plural);
+      return await fetchApi<T>(ep);
     } catch {
-      return (singular === "/feedback" ? [] : null) as T;
+      continue;
     }
   }
+  return (singular === "/feedback" ? [] : null) as T;
 };
 
 export const feedbackApi = {
