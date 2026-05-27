@@ -469,10 +469,18 @@ export default function AdminMilestonesPage() {
                       />
                     </div>
                   ) : (
-                  <Select
-                    value={newMilestone.encoder_id || undefined}
-                    onValueChange={(value) => setNewMilestone({ ...newMilestone, encoder_id: value })}
-                  >
+                    <Select
+                        value={newMilestone.encoder_id || undefined}
+                        onValueChange={(value) => {
+                          const selected = [...encoders, ...teachers].find(u => String(u.id) === value);
+                          setNewMilestone({
+                            ...newMilestone,
+                            encoder_id: value,
+                            encoder_name: selected?.name || "",
+                            encoder_email: selected?.email || "",
+                          });
+                        }}
+                    >
                     <SelectTrigger>
                       <SelectValue placeholder="Select a user..." />
                     </SelectTrigger>
