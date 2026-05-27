@@ -578,12 +578,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     };
 
     const validateForm = (): boolean => {
-        // Topic validation - required for all
-        if (!topicName.trim()) {
-            toast.error("Please enter a Topic name");
-            return false;
-        }
-
         if (questionType === "matching") {
             // For matching questions, ensure at least one question and one option exist
             const hasValidQuestion = matchingQuestions.some(q => q.question_text.trim());
@@ -710,7 +704,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     // NEW: Handler functions for matching question formats
     const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // BACKEND FORMAT: Create single question with matching_pairs
-        let resolvedTopicId = 0;
+        let resolvedTopicId = 1;
+        if (finalTopicName) {
         try {
             const existingTopics = await topicApi.getAll();
             const existingTopic = Array.isArray(existingTopics)
@@ -734,17 +729,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
         } catch (topicErr) {
             console.error("Topic resolution failed for backend matching:", topicErr);
-            toast.error("Failed to resolve topic for matching question. Please check topic name and try again.");
-            setSaving(false);
-            return;
+            resolvedTopicId = 1;
+        }
         }
         
-        if (!resolvedTopicId || resolvedTopicId === 0) {
-            toast.error("Topic ID is required for matching questions. Please enter a valid topic name.");
-            setSaving(false);
-            return;
-        }
-
         // Create matching pairs from current data
         const matchingPairs = completedQuestions.map(q => {
             const correctLetter = correctAnswers.get(q.id);
@@ -822,7 +810,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
     const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
         // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
-        let resolvedTopicId = 0;
+        let resolvedTopicId = 1;
+        if (finalTopicName) {
         try {
             const existingTopics = await topicApi.getAll();
             const existingTopic = Array.isArray(existingTopics)
@@ -846,17 +835,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
         } catch (topicErr) {
             console.error("Topic resolution failed for frontend matching:", topicErr);
-            toast.error("Failed to resolve topic for matching questions. Please check topic name and try again.");
-            setSaving(false);
-            return;
+            resolvedTopicId = 1;
+        }
         }
         
-        if (!resolvedTopicId || resolvedTopicId === 0) {
-            toast.error("Topic ID is required for matching questions. Please enter a valid topic name.");
-            setSaving(false);
-            return;
-        }
-
         // Create multiple questions from Column A items using new bulk endpoint
         const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
         
@@ -974,12 +956,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // MATCHING QUESTION HANDLING - Support both formats
                 const finalTopicName = topicName.trim();
                 
-                if (!finalTopicName) {
-                    toast.error("Please enter a topic name");
-                    setSaving(false);
-                    return;
-                }
-                
                 // Handle format choice
                 if (matchingFormat === "backend_pairs") {
                     // BACKEND FORMAT: Create single question with matching_pairs
@@ -994,14 +970,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // NON-MATCHING QUESTION HANDLING - Single question creation
                 const finalTopicName = topicName.trim();
                 
-                if (!finalTopicName) {
-                    toast.error("Please enter a topic name");
-                    setSaving(false);
-                    return;
-                }
-                
                 // Handle topic resolution - CRITICAL: Backend requires valid topic_id
                 let resolvedTopicId = 1; // Default to 1 to satisfy backend requirement
+                if (finalTopicName) {
                 try {
                     console.log('[QuestionEditor] Resolving topic:', finalTopicName);
                     const existingTopics = await topicApi.getAll();
@@ -1034,12 +1005,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }
                 } catch (topicErr: any) {
                     console.error('[QuestionEditor] Topic resolution failed:', topicErr);
-                    console.error('[QuestionEditor] Topic error details:', {
-                        message: topicErr.message,
-                        status: topicErr.status,
-                        statusText: topicErr.statusText
-                    });
-                    // Fallback to 1 is already set
+                    resolvedTopicId = 1;
+                }
                 }
                 
                 // CRITICAL: Backend requires topic_id to exist
@@ -2505,7 +2472,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         )}
 
                         {/* Missing Fields Warning */}
-                        {!topicName.trim() || !explanation.trim() || (
+                        {!explanation.trim() || (
                             questionType !== "essay" && 
                             questionType !== "blank" &&
                             !options.some(o => o.is_correct && o.option_text && o.option_text.trim())
