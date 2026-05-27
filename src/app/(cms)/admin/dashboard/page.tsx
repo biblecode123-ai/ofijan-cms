@@ -19,6 +19,9 @@ import {
   RefreshCw,
   Calendar,
   Crown,
+  ClipboardCheck,
+  Clock,
+  CheckCircle2,
 } from "lucide-react";
 import {
   adminApi,
@@ -50,6 +53,13 @@ interface AnalyticsData {
   userGrowth: number;
   questionGrowth: number;
   examGrowth: number;
+  };
+  attemptStats: {
+    totalAttempts: number;
+    completedAttempts: number;
+    ongoingAttempts: number;
+    abandonedAttempts: number;
+    monthlyAttempts: number;
   };
   userGrowthData: { month: string; users: number }[];
   examAttemptsData: { day: string; attempts: number }[];
@@ -334,6 +344,17 @@ export default function AdminDashboard() {
         users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
       );
 
+      const now = new Date();
+      const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+      const monthlyAttempts = attempts.filter((a: any) => {
+        const d = new Date(a.started_at || a.created_at);
+        return d >= currentMonthStart;
+      }).length;
+
+      const completedAttempts = attempts.filter((a: any) => a.status === "submitted").length;
+      const ongoingAttempts = attempts.filter((a: any) => a.status === "ongoing").length;
+      const abandonedAttempts = attempts.filter((a: any) => a.status === "abandoned").length;
+
       const analyticsData: AnalyticsData = {
         stats: {
           totalUsers: getValidCount(
@@ -356,6 +377,13 @@ export default function AdminDashboard() {
           userGrowth,
           questionGrowth,
           examGrowth,
+        },
+        attemptStats: {
+          totalAttempts: attempts.length,
+          completedAttempts,
+          ongoingAttempts,
+          abandonedAttempts,
+          monthlyAttempts,
         },
         userGrowthData: groupByMonth(users, "created_at", "users", 6),
         examAttemptsData: attemptsByDay
@@ -404,6 +432,10 @@ export default function AdminDashboard() {
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown },
       { title: "Total Questions", value: (data.stats.totalQuestions || 0).toLocaleString(), change: data.stats.questionGrowth, icon: FileQuestion },
       { title: "Active Exams", value: (data.stats.activeExams || 0).toString(), change: data.stats.examGrowth, icon: FileText },
+      { title: "Total Attempts", value: (data.attemptStats.totalAttempts || 0).toLocaleString(), change: undefined, icon: ClipboardCheck },
+      { title: "Completed", value: (data.attemptStats.completedAttempts || 0).toLocaleString(), change: undefined, icon: CheckCircle2 },
+      { title: "Ongoing", value: (data.attemptStats.ongoingAttempts || 0).toLocaleString(), change: undefined, icon: Clock },
+      { title: "This Month", value: (data.attemptStats.monthlyAttempts || 0).toLocaleString(), change: undefined, icon: TrendingUp },
       ...(data.stats.totalQuizzes > 0
         ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen }]
         : []),
@@ -467,7 +499,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
         {statsCards.map((stat, i) => (
           <StatsCard
             key={i}

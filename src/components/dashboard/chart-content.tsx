@@ -186,8 +186,32 @@ export function ChartContent({ data }: { data: ChartData }) {
         </Card>
       </div>
 
-      {/* Row 4: Exams by Category */}
-      <div className="grid grid-cols-1 gap-6">
+      {/* Row 4: Top Exams by Attempts */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card className="shadow-sm border-slate-200/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-lg font-semibold text-slate-900">Top Exams by Attempts</CardTitle>
+            <p className="text-sm text-slate-500 mt-1">Exams with the most student attempts</p>
+          </CardHeader>
+          <CardContent>
+            <div className="h-72">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.topExamsByAttempts} layout="vertical">
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                  <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} />
+                  <YAxis type="category" dataKey="exam" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={140} tickFormatter={(value) => value.length > 20 ? value.substring(0, 20) + '...' : value} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Bar dataKey="attempts" radius={[0, 4, 4, 0]} maxBarSize={30}>
+                    {data.topExamsByAttempts.map((entry, index) => (
+                      <Cell key={`tea-${index}`} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </CardContent>
+        </Card>
+
         <Card className="shadow-sm border-slate-200/60">
           <CardHeader className="pb-2">
             <CardTitle className="text-lg font-semibold text-slate-900">Exams by Category</CardTitle>
