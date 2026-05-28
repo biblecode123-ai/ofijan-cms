@@ -257,6 +257,9 @@ const PUBLIC_ROUTES = [
   '/topics',
   '/topics/grouped',
   '/user-activity-logs/recent',
+  // Academic data (public GET routes matching Laravel backend)
+  '/colleges',
+  '/departments',
 ];
 
 // Routes that the backend doesn't support — return empty data directly from proxy
