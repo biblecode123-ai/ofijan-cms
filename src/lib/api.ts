@@ -2680,7 +2680,14 @@ export const adminApi = {
   deletePaymentSetting: (id: number) => fetchApi<void>(`/admin/payment-settings/${id}`, { method: "DELETE" }),
 
   // Payment Approval
-  getAllPayments: () => fetchApi<any>("/admin/payments"),
+  getAllPayments: (query?: { page?: number; limit?: number; status?: string }) => {
+    const params = new URLSearchParams();
+    if (query?.page) params.append('page', query.page.toString());
+    if (query?.limit) params.append('limit', query.limit.toString());
+    if (query?.status && query.status !== 'all') params.append('status', query.status);
+    const qs = params.toString();
+    return fetchApi<any>(`/admin/payments${qs ? '?' + qs : ''}`);
+  },
   getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
   approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
   rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),

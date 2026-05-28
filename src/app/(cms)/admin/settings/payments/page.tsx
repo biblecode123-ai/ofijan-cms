@@ -101,38 +101,26 @@ export default function PaymentsPage() {
   const fetchPayments = async (page = 1, status = 'all') => {
     try {
       setLoading(true);
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: '10',
-        ...(status !== 'all' && { status })
-      });
+      const data = await adminApi.getAllPayments({ page, limit: 10, status });
       
-      const response = await fetch(`/api/admin/payments?${params}`);
-      const data = await response.json();
+      console.log('[Payments] API Raw Response:', data);
       
-      console.log('[Payments] API Raw Response:', data); // Debug log
-      
-      // The backend returns { success: true, data: paginateObj } or { payments: [...] }
-      if (data.data && data.data.data) {
-        // Standard Laravel pagination: { data: { data: [...], current_page: 1, ... } }
-        setPayments(data.data.data);
+      if (data && (data as any).data && (data as any).data.data) {
+        setPayments((data as any).data.data);
         setPagination({
-          page: data.data.current_page,
-          limit: data.data.per_page,
-          total: data.data.total,
-          totalPages: data.data.last_page
+          page: (data as any).data.current_page,
+          limit: (data as any).data.per_page,
+          total: (data as any).data.total,
+          totalPages: (data as any).data.last_page
         });
-      } else if (data.payments) {
-        // Simple response: { payments: [...] }
-        setPayments(data.payments);
+      } else if (data && (data as any).payments) {
+        setPayments((data as any).payments);
         setPagination(undefined);
       } else if (Array.isArray(data)) {
-        // Array response: [...]
         setPayments(data);
         setPagination(undefined);
-      } else if (data.data && Array.isArray(data.data)) {
-        // Nested array: { data: [...] }
-        setPayments(data.data);
+      } else if (data && (data as any).data && Array.isArray((data as any).data)) {
+        setPayments((data as any).data);
         setPagination(undefined);
       } else {
         console.warn("[Payments] Unexpected data format:", data);
