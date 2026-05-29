@@ -2071,49 +2071,192 @@ app.post('/api/ai/generate-hint', async (req, res) => {
     }
 });
 
+// ============ AI EXPLANATION CACHE ============
+// In-memory cache: Map<questionId, { explanation: string, source: string, timestamp: number }>
+const aiExplanationCache = new Map();
+const AI_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+
+// Simple rate limiter: Map<ip, { count, resetTime }>
+const aiRateLimiter = new Map();
+const AI_RATE_LIMIT = 30; // requests per window
+const AI_RATE_WINDOW = 60 * 1000; // 1 minute
+
+function checkRateLimit(ip) {
+    const now = Date.now();
+    const entry = aiRateLimiter.get(ip);
+    if (!entry || now > entry.resetTime) {
+        aiRateLimiter.set(ip, { count: 1, resetTime: now + AI_RATE_WINDOW });
+        return true;
+    }
+    if (entry.count >= AI_RATE_LIMIT) return false;
+    entry.count++;
+    return true;
+}
+
 app.post('/api/ai/explain-question', async (req, res) => {
     try {
-        const { question, answer, options, level, context } = req.body;
-        
-        if (!question || question.trim().length < 10) {
-            return res.json({
+        const clientIp = req.ip || req.connection?.remoteAddress || 'unknown';
+        if (!checkRateLimit(clientIp)) {
+            return res.status(429).json({
                 success: false,
-                error: "Question too short to explain."
+                message: 'Too many requests. Please wait a moment before trying again.'
             });
         }
 
-        const explanation = await callGemini(`
-            Provide a ${level || 'brief'} explanation for this question:
-            
-            Question: "${question}"
-            ${answer ? `Correct Answer: "${answer}"` : ''}
-            ${options ? `Options: ${JSON.stringify(options)}` : ''}
-            Level: ${level || 'brief'}
-            Subject: ${context?.subject || 'general'}
-            
-            The explanation should:
-            1. Clarify the underlying concepts
-            2. Explain why the correct answer is right
-            3. Address common misconceptions
-            4. Be appropriate for ${level || 'brief'} detail level
-            5. Include helpful examples if relevant
-            
-            ${level === 'detailed' ? 'Provide comprehensive explanation with examples.' : ''}
-            ${level === 'step-by-step' ? 'Break down the solution process step by step.' : ''}
-            
-            Return only the explanation text.
-        `);
+        const { question_id, student_answer, prompt_template, question, answer, options, level, context } = req.body;
+
+        // Support both old format (question/answer) and new format (question_id/student_answer)
+        const qId = question_id ? String(question_id) : null;
+
+        // ── STEP 1: Check in-memory cache ──
+        if (qId && aiExplanationCache.has(qId)) {
+            const cached = aiExplanationCache.get(qId);
+            if (Date.now() - cached.timestamp < AI_CACHE_TTL) {
+                console.log(`[AI Explain] Cache hit for question ${qId}`);
+                return res.json({
+                    success: true,
+                    ai_explanation: cached.explanation,
+                    explanation: cached.explanation,
+                    explanation_source: cached.source,
+                    level: level || 'detailed'
+                });
+            }
+            // Expired — remove
+            aiExplanationCache.delete(qId);
+        }
+
+        // ── STEP 2: Try to fetch manual explanation from Laravel ──
+        if (qId) {
+            try {
+                const laravelRes = await axios.get(
+                    `${LARAVEL_API_URL}/questions/${qId}`,
+                    {
+                        timeout: 3000,
+                        headers: {
+                            'Accept': 'application/json',
+                            ...(req.headers.authorization ? { 'Authorization': req.headers.authorization } : {})
+                        }
+                    }
+                );
+                const qData = laravelRes.data?.data || laravelRes.data;
+                if (qData && qData.explanation && qData.explanation.trim().length > 10) {
+                    console.log(`[AI Explain] Manual explanation found for question ${qId}`);
+                    // Cache it
+                    aiExplanationCache.set(qId, {
+                        explanation: qData.explanation,
+                        source: 'manual',
+                        timestamp: Date.now()
+                    });
+                    return res.json({
+                        success: true,
+                        ai_explanation: qData.explanation,
+                        explanation: qData.explanation,
+                        explanation_source: 'manual',
+                        level: level || 'detailed'
+                    });
+                }
+            } catch (laravelErr) {
+                // Laravel unavailable or question not found — proceed to AI generation
+                console.log(`[AI Explain] Laravel lookup failed for question ${qId}: ${laravelErr.message}`);
+            }
+        }
+
+        // ── STEP 3: Generate AI explanation ──
+        const questionText = question || '';
+        const correctAnswer = answer || '';
+
+        // Validate we have enough info
+        if (!qId && (!questionText || questionText.trim().length < 5)) {
+            return res.json({
+                success: false,
+                message: 'Question text or question_id is required.'
+            });
+        }
+
+        // Build prompt — use custom template if provided, otherwise default
+        let aiPrompt;
+        if (prompt_template) {
+            // Replace placeholders in the custom template
+            aiPrompt = prompt_template
+                .replace(/\{\{question\}\}/gi, questionText || 'N/A')
+                .replace(/\{\{options\}\}/gi, options ? JSON.stringify(options) : 'N/A')
+                .replace(/\{\{correct_answer\}\}/gi, correctAnswer || 'N/A')
+                .replace(/\{\{student_answer\}\}/gi, student_answer || 'N/A')
+                .replace(/\{\{subject\}\}/gi, context?.subject || 'General')
+                .replace(/\{\{difficulty\}\}/gi, context?.difficulty || 'Medium')
+                .replace(/\{\{grade_level\}\}/gi, context?.grade_level || 'High School');
+        } else {
+            aiPrompt = `Provide a ${level || 'detailed'} explanation for this question:
+
+Question: "${questionText}"
+${correctAnswer ? `Correct Answer: "${correctAnswer}"` : ''}
+${student_answer ? `Student's Answer: "${student_answer}"` : ''}
+${options ? `Options: ${JSON.stringify(options)}` : ''}
+Level: ${level || 'detailed'}
+Subject: ${context?.subject || 'general'}
+
+The explanation should:
+1. Explain why the correct answer is correct
+2. If the student answered incorrectly, explain why their answer is wrong
+3. Use simple, beginner-friendly language
+4. Keep the explanation educational and encouraging
+5. Include a memory trick or real-world example if applicable
+6. Keep under 150 words
+7. Format in clean markdown
+
+Return only the explanation text.`;
+        }
+
+        // Use failover: try Gemini first, then OpenAI, then Groq
+        let aiResult = null;
+        let provider = null;
+        const providers = [
+            { call: callGemini, name: 'gemini' },
+            { call: callOpenAI, name: 'openai' },
+            { call: callGroq, name: 'groq' }
+        ];
+
+        for (const p of providers) {
+            try {
+                aiResult = await p.call(aiPrompt);
+                provider = p.name;
+                break;
+            } catch (err) {
+                console.error(`[AI Explain] ${p.name} failed: ${err.message}`);
+            }
+        }
+
+        if (!aiResult) {
+            return res.status(503).json({
+                success: false,
+                message: 'All AI providers are currently unavailable. Please try again later.'
+            });
+        }
+
+        const trimmedExplanation = aiResult.trim();
+
+        // Cache the result
+        if (qId) {
+            aiExplanationCache.set(qId, {
+                explanation: trimmedExplanation,
+                source: 'ai_generated',
+                timestamp: Date.now()
+            });
+        }
 
         return res.json({
             success: true,
-            explanation: explanation.trim(),
-            level: level || 'brief'
+            ai_explanation: trimmedExplanation,
+            explanation: trimmedExplanation,
+            explanation_source: 'ai_generated',
+            level: level || 'detailed'
         });
+
     } catch (error) {
         console.error('[AI Explain Question] Error:', error);
         res.status(500).json({
             success: false,
-            error: "Failed to generate explanation. Please try again."
+            message: 'Failed to generate explanation. Please try again.'
         });
     }
 });
