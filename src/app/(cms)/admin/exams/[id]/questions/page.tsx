@@ -125,8 +125,12 @@ export default function ExamQuestionsViewPage() {
             examWithQuestions = mainRes;
             console.log(`Ã¢Å“â€¦ Exam questions loaded via main endpoint:`, examWithQuestions);
           }
-        } catch (questionsError) {
+        } catch (questionsError: any) {
           console.warn(`Ã¢Å¡Â Ã¯Â¸Â Main exam questions endpoint failed, using basic data:`, questionsError);
+          // Check if it's a 500 error
+          if (questionsError?.status === 500) {
+            setError("The exam questions endpoint is currently unavailable. Please try again later or contact support if the issue persists.");
+          }
           examWithQuestions = { ...examData, exam_questions: [] };
         }
       } else {

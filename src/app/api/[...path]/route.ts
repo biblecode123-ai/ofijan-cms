@@ -236,6 +236,7 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
+  '/exams/',  // Allow exam questions endpoint for admin access
   '/tutors/marketplace',
   '/tutors',
   '/posts',
@@ -277,6 +278,7 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
   '/admin/exam-attempts': ['GET'],
   '/questions': ['GET'],
+  '/exams': ['GET'],
 };
 
 async function proxyRequest(request: NextRequest, path: string[]) {
@@ -483,6 +485,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Debug: Log outgoing request in development
     if (process.env.NODE_ENV === 'development') {
       console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
+      console.log(`[API Proxy] Full path: ${fullPath}`);
+      console.log(`[API Proxy] Auth header present: ${!!authHeader}`);
 
       if (body) {
         if (body instanceof FormData) {
@@ -547,6 +551,28 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         body: responseText.substring(0, 200),
         parsed: errorData
       });
+
+      // For 500 errors on specific endpoints, provide helpful error messages
+      if (response.status === 500) {
+        if (fullPath.startsWith('/exams/') && fullPath.includes('/questions')) {
+          console.error(`[API Proxy] Exam questions endpoint failed for exam ID: ${pathString.split('/')[1]}`);
+          // Return a more specific error for exam questions
+          return NextResponse.json({
+            error: "Failed to load exam questions",
+            message: "The exam questions endpoint is currently unavailable. This may be due to a server error or the exam may not exist.",
+            status: 500,
+            exam_id: pathString.split('/')[1]
+          }, { status: 500 });
+        }
+        if (fullPath === '/questions') {
+          console.error(`[API Proxy] Questions endpoint failed`);
+          return NextResponse.json({
+            error: "Failed to load questions",
+            message: "The questions endpoint is currently unavailable. This may be due to a server error.",
+            status: 500
+          }, { status: 500 });
+        }
+      }
 
       // SECURITY: Don't expose internal errors
       const sanitizedError = {

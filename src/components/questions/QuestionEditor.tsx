@@ -969,33 +969,33 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 // Handle topic resolution
                 let resolvedTopicId: number | undefined = undefined;
                 if (finalTopicName) {
-                try {
-                    console.log('[QuestionEditor] Resolving topic:', finalTopicName);
-                    const existingTopics = await topicApi.getAll();
-                    console.log('[QuestionEditor] Existing topics fetched:', existingTopics?.length || 0);
-                    
-                    const existingTopic = Array.isArray(existingTopics) 
-                        ? existingTopics.find((t: any) => 
-                            t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                            t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                        )
-                        : null;
-                    if (existingTopic) {
-                        resolvedTopicId = existingTopic.id;
-                    } else {
-                        const categoryId = exam?.category_id || 1;
-                        const topicPayload = {
-                            topic_name: finalTopicName,
-                            category_id: categoryId,
-                            difficulty_level: "intermediate" as const,
-                            is_active: true
-                        };
-                        const newTopic = await topicApi.create(topicPayload);
-                        resolvedTopicId = newTopic?.id;
+                    try {
+                        console.log('[QuestionEditor] Resolving topic:', finalTopicName);
+                        const existingTopics = await topicApi.getAll();
+                        console.log('[QuestionEditor] Existing topics fetched:', existingTopics?.length || 0);
+                        
+                        const existingTopic = Array.isArray(existingTopics) 
+                            ? existingTopics.find((t: any) => 
+                                t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
+                                t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
+                            )
+                            : null;
+                        if (existingTopic) {
+                            resolvedTopicId = existingTopic.id;
+                        } else {
+                            const categoryId = exam?.category_id || 1;
+                            const topicPayload = {
+                                topic_name: finalTopicName,
+                                category_id: categoryId,
+                                difficulty_level: "intermediate" as const,
+                                is_active: true
+                            };
+                            const newTopic = await topicApi.create(topicPayload);
+                            resolvedTopicId = newTopic?.id;
+                        }
+                    } catch (topicErr: any) {
+                        console.error('[QuestionEditor] Topic resolution failed:', topicErr);
                     }
-                } catch (topicErr: any) {
-                    console.error('[QuestionEditor] Topic resolution failed:', topicErr);
-                }
                 }
                 
                 // 1. Create/Update Question
@@ -1087,7 +1087,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }
                 }
             }
-        } catch (error: any) {
+} catch (error: any) {
             console.error('[QuestionEditor] Error saving question:', error);
             console.error('[QuestionEditor] Error details:', {
                 message: error.message,
