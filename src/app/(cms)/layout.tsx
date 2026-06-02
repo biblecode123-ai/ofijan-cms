@@ -89,8 +89,8 @@ export default function CMSLayout({
   // Show loading while initializing
   if (!initialized || isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="flex flex-col items-center gap-3">
+      <div className="min-h-screen flex items-center justify-center bg-slate-50" suppressHydrationWarning>
+        <div className="flex flex-col items-center gap-3" suppressHydrationWarning>
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-sm text-slate-500">Loading...</p>
         </div>
@@ -107,7 +107,7 @@ export default function CMSLayout({
     <ReactQueryProvider>
       <AIProvider defaultRole={userRole as "admin" | "encoder" | "teacher" | "student"}>
         <AdminDataProvider>
-          <div className="min-h-screen bg-slate-50 flex">
+          <div className="min-h-screen bg-slate-50 flex" suppressHydrationWarning>
             <Sidebar />
             <div className="flex-1 lg:pl-64 xl:pl-60 flex flex-col min-h-screen">
               <Header />
