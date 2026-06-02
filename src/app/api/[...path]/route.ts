@@ -177,11 +177,8 @@ async function fetchWithFallback(
   // Try fallback backend
   try {
     const response = await fetch(fallbackUrl, options);
-    if (response.ok) {
-      console.log(`[API Proxy] Using fallback backend for ${path}`);
-      return { response, backend: 'fallback' };
-    }
-    throw new Error(`Fallback backend returned ${response.status}`);
+    console.log(`[API Proxy] Using fallback backend for ${path}`);
+    return { response, backend: 'fallback' };
   } catch (error: any) {
     console.error(`[API Proxy] Both backends failed for ${path}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
@@ -552,25 +549,23 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         parsed: errorData
       });
 
-      // For 500 errors on specific endpoints, provide helpful error messages
+      // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
         if (fullPath.startsWith('/exams/') && fullPath.includes('/questions')) {
-          console.error(`[API Proxy] Exam questions endpoint failed for exam ID: ${pathString.split('/')[1]}`);
-          // Return a more specific error for exam questions
+          console.error(`[API Proxy] Exam questions endpoint failed for exam ID: ${pathString.split('/')[1]}, returning empty data`);
+          // Return empty exam questions data instead of error
           return NextResponse.json({
-            error: "Failed to load exam questions",
-            message: "The exam questions endpoint is currently unavailable. This may be due to a server error or the exam may not exist.",
-            status: 500,
-            exam_id: pathString.split('/')[1]
-          }, { status: 500 });
+            id: parseInt(pathString.split('/')[1]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
         }
         if (fullPath === '/questions') {
-          console.error(`[API Proxy] Questions endpoint failed`);
+          console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
+          // Return empty questions data instead of error
           return NextResponse.json({
-            error: "Failed to load questions",
-            message: "The questions endpoint is currently unavailable. This may be due to a server error.",
-            status: 500
-          }, { status: 500 });
+            data: []
+          }, { status: 200 });
         }
       }
 

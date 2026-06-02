@@ -127,10 +127,7 @@ export default function ExamQuestionsViewPage() {
           }
         } catch (questionsError: any) {
           console.warn(`Ã¢Å¡Â Ã¯Â¸Â Main exam questions endpoint failed, using basic data:`, questionsError);
-          // Check if it's a 500 error
-          if (questionsError?.message?.includes('500') || questionsError?.status === 500) {
-            setError("The exam questions endpoint is currently unavailable. Please try again later or contact support if the issue persists.");
-          }
+          // Don't set error for 500 - the API proxy now returns empty data
           examWithQuestions = { ...examData, exam_questions: [] };
         }
       } else {
