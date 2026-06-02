@@ -1099,7 +1099,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             // Check for specific error types
             let errorMsg = error.message || (isEditMode ? "Failed to update question" : "Failed to create question");
             
-            if (error.status === 500) {
+            if (error.message?.includes('500') || error.status === 500) {
                 errorMsg = "Server error (500): The backend encountered an error. Please check the server logs or contact support.";
             } else if (error.status === 405) {
                 errorMsg = `Method not allowed (405): The API endpoint doesn't support this operation.`;
