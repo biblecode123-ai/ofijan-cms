@@ -134,11 +134,7 @@ export default function ExamQuestionsViewPage() {
 
       // Guarantee exam_questions is always an array
       if (!Array.isArray(examWithQuestions?.exam_questions)) {
-        if (examWithQuestions && Array.isArray(examWithQuestions.questions)) {
-          examWithQuestions.exam_questions = examWithQuestions.questions;
-        } else {
-          examWithQuestions.exam_questions = [];
-        }
+        examWithQuestions.exam_questions = [];
       }
       
       console.log(`📊 Final: ${examWithQuestions.exam_questions.length} questions`);

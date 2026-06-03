@@ -76,6 +76,10 @@ const [examStats, setExamStats] = useState<any>(null);
   const filteredExams = useMemo(() => {
     let result = [...exams];
 
+    console.log("[AdminExams] Raw exams from context:", exams.length, exams);
+    console.log("[AdminExams] Search query:", searchQuery);
+    console.log("[AdminExams] Category filter:", categoryFilter);
+
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       result = result.filter((e) => e.exam_title?.toLowerCase().includes(query));
@@ -85,6 +89,7 @@ const [examStats, setExamStats] = useState<any>(null);
       result = result.filter((e) => e.category_id === categoryFilter);
     }
 
+    console.log("[AdminExams] Filtered exams:", result.length, result);
     return result;
   }, [exams, searchQuery, categoryFilter]);
 
@@ -491,7 +496,7 @@ const [examStats, setExamStats] = useState<any>(null);
         onEdit={handleEdit}
         onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
         onDelete={handleDelete}
-        emptyMessage="No exams found matching your filters"
+        emptyMessage={error.hasError ? "Unable to load exams. Backend server error." : "No exams found matching your filters"}
       />
 
       {/* Edit Exam Dialog */}
