@@ -624,6 +624,37 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         }
       }
 
+      // Handle 520/522/524 timeout errors gracefully for paginated and resource-intensive endpoints
+      // Return empty data instead of exposing timeout error to UI
+      if ([520, 522, 524].includes(response.status)) {
+        const isPaginated = fullPath.includes('?') && (queryString.includes('page=') || queryString.includes('limit='));
+        const isResourceIntensive = [
+          '/exams', '/users', '/topics', '/questions', 
+          '/admin/exams', '/admin/users', '/admin/topics',
+          '/admin/premium-users', '/admin/revenue', '/admin/stats',
+          '/exam-attempts'
+        ].some(route => fullPath.startsWith(route));
+
+        if (isPaginated || isResourceIntensive) {
+          console.warn(`[API Proxy] Timeout ${response.status} on ${fullPath}, returning safe fallback`);
+          
+          // Determine response structure based on endpoint pattern
+          if (fullPath.match(/\/exam-attempts\/exam\/\d+/)) {
+            // Exam attempts endpoint
+            return NextResponse.json([], { status: 200 });
+          }
+          
+          // Standard paginated response
+          return NextResponse.json({
+            data: [],
+            current_page: 1,
+            per_page: 10,
+            total: 0,
+            last_page: 1
+          }, { status: 200 });
+        }
+      }
+
       // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
         if (fullPath === '/questions') {

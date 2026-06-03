@@ -21,6 +21,10 @@ import {
   FileDown,
   Library,
   AlertCircle,
+  BookOpen,
+  BrainCircuit,
+  Stethoscope,
+  ClipboardList,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -103,6 +107,42 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Colleges", href: "/admin/colleges", icon: List },
               { title: "Departments", href: "/admin/departments", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Curriculum",
+        items: [
+          {
+            title: "Curriculum",
+            href: "/admin/curriculum",
+            icon: BookOpen,
+            children: [
+              { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
+              { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Blueprint",
+        items: [
+          {
+            title: "Blueprints",
+            href: "/admin/blueprints",
+            icon: BrainCircuit,
+            children: [
+              { title: "All Blueprints", href: "/admin/blueprints", icon: List },
+              { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
             ],
           },
         ],
@@ -310,10 +350,23 @@ export const teacherSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Curriculum",
+        items: [
+          { title: "Curriculum", href: "/teacher/curriculum", icon: BookOpen },
+          { title: "Blueprints", href: "/teacher/blueprints", icon: BrainCircuit },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "Analytics",
         items: [
           { title: "Student Results", href: "/teacher/results", icon: BarChart },
           { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion },
+          { title: "Weakness Analysis", href: "/teacher/weaknesses", icon: Stethoscope },
+          { title: "Prescriptions", href: "/teacher/prescriptions", icon: ClipboardList },
         ],
       },
     ],
