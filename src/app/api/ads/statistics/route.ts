@@ -7,9 +7,56 @@ const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.
 const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
 const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
+export async function fetchWithTimeout(
+  url: string,
+  options: RequestInit,
+  timeout: number = 5000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+async function fetchWithFallback(
+  primaryUrl: string,
+  fallbackUrl: string,
+  options: RequestInit,
+  path: string
+): Promise<{ response: Response; backend: string }> {
+  try {
+    const response = await fetchWithTimeout(primaryUrl, options, 3000);
+    if (response.ok) {
+      return { response, backend: 'primary' };
+    }
+    console.warn(`[Ads Proxy] Primary backend failed (${response.status}) for ${path}, trying fallback...`);
+  } catch (error: any) {
+    console.warn(`[Ads Proxy] Primary backend unreachable for ${path}, trying fallback:`, error.message);
+  }
+
+  try {
+    const response = await fetchWithTimeout(fallbackUrl, options, 5000);
+    return { response, backend: 'fallback' };
+  } catch (error: any) {
+    console.error(`[Ads Proxy] Both backends failed for ${path}:`, error);
+    throw error;
+  }
+}
+
 export async function GET(request: NextRequest) {
   try {
     const url = `${LARAVEL_API_URL}/api/ads/statistics`;
+    const fallbackUrl = `${PRODUCTION_API_URL}/api/ads/statistics`;
     
     // Get headers from original request
     const headers: HeadersInit = {
@@ -24,18 +71,18 @@ export async function GET(request: NextRequest) {
 
     console.log(`[Ads Proxy] GET ${url}`);
     
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
-      credentials: 'include',
-    });
+    const fetchResult = (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL)
+      ? await fetchWithFallback(url, fallbackUrl, { method: 'GET', headers, credentials: 'include' }, '/ads/statistics')
+      : { response: await fetchWithTimeout(url, { method: 'GET', headers, credentials: 'include' }, 5000), backend: 'primary' };
+
+    const response = fetchResult.response;
     
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
       console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
-      if (response.status >= 500) {
-        console.warn('[Ads Proxy] Backend failed for ads statistics, returning default stats');
+      if (response.status === 401 || response.status >= 500) {
+        console.warn('[Ads Proxy] Ads statistics request failed, returning default stats');
         return NextResponse.json(
           { total_ads: 0, active_ads: 0, total_clicks: 0 },
           { status: 200 }
@@ -51,8 +98,8 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error("[GET Ads Stats] Error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch ad statistics" },
-      { status: 500 }
+      { total_ads: 0, active_ads: 0, total_clicks: 0 },
+      { status: 200 }
     );
   }
 }

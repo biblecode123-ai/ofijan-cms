@@ -234,6 +234,8 @@ const PUBLIC_ROUTES = [
   '/exams/daily-quizzes',
   '/exams/public',
   '/exams/',  // Allow exam questions endpoint for admin access
+  '/daily-quizzes',
+  '/exam-attempts/by-day-of-week',
   '/tutors/marketplace',
   '/tutors',
   '/posts',
@@ -269,6 +271,8 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/feedback': { data: [] },
   '/ads': { data: { data: [] } },
   '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
+  '/daily-quizzes': { data: [] },
+  '/exam-attempts/by-day-of-week': { data: [] },
 };
 
 // Add GET method support for public routes that may not exist on backend
@@ -549,9 +553,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         parsed: errorData
       });
 
-      // Gracefully handle 401s for notification endpoints and other safe read-only routes.
-      // These endpoints are often requested from UI header components, and a missing or
-      // expired token should not break page rendering.
+      // Gracefully handle 401s for notification and analytics endpoints.
+      // These endpoints are often requested from UI header components or dashboards,
+      // and a missing or expired token should not break page rendering.
       if (response.status === 401) {
         if (fullPath === '/notifications') {
           console.warn('[API Proxy] Notifications 401 returned as empty list');
@@ -561,12 +565,27 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.warn('[API Proxy] Unread count 401 returned as zero');
           return NextResponse.json({ unread_count: 0 }, { status: 200 });
         }
-        if (fullPath === '/daily-quizzes') {
+        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
           console.warn('[API Proxy] Daily quizzes 401 returned as empty list');
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+        if (fullPath === '/exam-attempts/by-day-of-week') {
+          console.warn('[API Proxy] Exam attempts by day 401 returned as empty list');
+          return NextResponse.json([], { status: 200 });
+        }
+        if (fullPath === '/exams') {
+          console.warn('[API Proxy] Exams 401 returned as empty list');
           return NextResponse.json({ data: [] }, { status: 200 });
         }
         if (fullPath.startsWith('/user-activity-logs')) {
           console.warn('[API Proxy] User activity logs 401 returned as empty list');
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+      }
+
+      if (response.status === 405) {
+        if (['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent'].includes(fullPath)) {
+          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
           return NextResponse.json({ data: [] }, { status: 200 });
         }
       }
@@ -589,6 +608,18 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           return NextResponse.json({
             data: []
           }, { status: 200 });
+        }
+        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
+          console.error(`[API Proxy] Daily quizzes endpoint failed (500), returning empty data`);
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+        if (fullPath === '/exam-attempts/by-day-of-week') {
+          console.error(`[API Proxy] Exam attempts by day endpoint failed (500), returning empty list`);
+          return NextResponse.json([], { status: 200 });
+        }
+        if (fullPath === '/user-activity-logs/recent') {
+          console.error(`[API Proxy] User activity logs failed (500), returning empty list`);
+          return NextResponse.json({ data: [] }, { status: 200 });
         }
       }
 

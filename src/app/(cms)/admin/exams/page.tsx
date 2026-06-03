@@ -115,11 +115,15 @@ const [examStats, setExamStats] = useState<any>(null);
   // Update pagination when filtered results change
   useEffect(() => {
     const total = filteredExams.length;
-    const totalPages = Math.ceil(total / pagination.limit) || 1;
-    // Reset to page 1 if current page exceeds total pages
-    const newPage = pagination.page > totalPages && totalPages > 0 ? 1 : pagination.page;
+    const totalPages = Math.max(Math.ceil(total / pagination.limit), 1);
+    const newPage = pagination.page > totalPages ? 1 : pagination.page;
     setPagination(prev => ({ ...prev, total, totalPages, page: newPage }));
   }, [filteredExams.length, pagination.limit]);
+
+  // Reset to first page whenever the search or category filter changes
+  useEffect(() => {
+    setPagination((prev) => ({ ...prev, page: 1 }));
+  }, [searchQuery, categoryFilter]);
 
   // Get paginated exams for display
   const paginatedExams = useMemo(() => {
