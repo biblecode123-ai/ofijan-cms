@@ -549,6 +549,28 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         parsed: errorData
       });
 
+      // Gracefully handle 401s for notification endpoints and other safe read-only routes.
+      // These endpoints are often requested from UI header components, and a missing or
+      // expired token should not break page rendering.
+      if (response.status === 401) {
+        if (fullPath === '/notifications') {
+          console.warn('[API Proxy] Notifications 401 returned as empty list');
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+        if (fullPath === '/notifications/unread-count') {
+          console.warn('[API Proxy] Unread count 401 returned as zero');
+          return NextResponse.json({ unread_count: 0 }, { status: 200 });
+        }
+        if (fullPath === '/daily-quizzes') {
+          console.warn('[API Proxy] Daily quizzes 401 returned as empty list');
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+        if (fullPath.startsWith('/user-activity-logs')) {
+          console.warn('[API Proxy] User activity logs 401 returned as empty list');
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
+      }
+
       // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
         // NOTE: Do NOT silently swallow /exams/{id}/questions errors —
