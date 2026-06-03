@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Backend API configuration
-const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
+const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
+  'https://ofijan.barakaagroplc.com';
+const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
+const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
+const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
 async function proxyToBackend(
   request: NextRequest,
@@ -9,7 +13,8 @@ async function proxyToBackend(
   body?: any
 ) {
   try {
-    const url = `${LARAVEL_API_URL}/api/ads`;
+    const queryString = request.nextUrl.search;
+    const url = `${LARAVEL_API_URL}/api/ads${queryString}`;
     
     // Get headers from original request
     const headers: HeadersInit = {
@@ -44,6 +49,10 @@ async function proxyToBackend(
 
     if (!response.ok) {
       console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
+      if (request.method === 'GET' && response.status >= 500) {
+        console.warn('[Ads Proxy] Backend failed for ads GET, returning empty ads list');
+        return NextResponse.json({ data: [] }, { status: 200 });
+      }
       return NextResponse.json(
         { error: data?.message || `Backend error: ${response.status}` },
         { status: response.status }

@@ -124,16 +124,15 @@ export async function GET(request: NextRequest) {
         parsed: errorData
       });
 
-      // Handle 401 gracefully
+      // Handle 401 gracefully by returning an empty notification list.
+      // Notifications are often non-essential and should not break the UI.
       if (response.status === 401) {
-        return NextResponse.json(
-          { error: "Authentication failed", message: "Invalid or expired token" },
-          { status: 401 }
-        );
+        console.warn('[Notifications API] Authentication failed, returning empty notifications');
+        return NextResponse.json([], { status: 200 });
       }
 
       return NextResponse.json(
-        { 
+        {
           error: "Failed to get notifications", 
           message: errorData.message || errorData.error || `Server error (${response.status})`,
           backend: backendUsed

@@ -124,16 +124,14 @@ export async function GET(request: NextRequest) {
         parsed: errorData
       });
 
-      // Handle 401 gracefully
+      // Handle 401 gracefully by returning a zero unread count.
       if (response.status === 401) {
-        return NextResponse.json(
-          { error: "Authentication failed", message: "Invalid or expired token" },
-          { status: 401 }
-        );
+        console.warn('[Unread Count API] Authentication failed, returning unread_count=0');
+        return NextResponse.json({ unread_count: 0 }, { status: 200 });
       }
 
       return NextResponse.json(
-        { 
+        {
           error: "Failed to get unread count", 
           message: errorData.message || errorData.error || `Server error (${response.status})`,
           backend: backendUsed

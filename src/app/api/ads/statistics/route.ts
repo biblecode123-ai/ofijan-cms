@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Backend API configuration
-const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
+const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
+  'https://ofijan.barakaagroplc.com';
+const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
+const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
+const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
 export async function GET(request: NextRequest) {
   try {
@@ -30,6 +34,13 @@ export async function GET(request: NextRequest) {
 
     if (!response.ok) {
       console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
+      if (response.status >= 500) {
+        console.warn('[Ads Proxy] Backend failed for ads statistics, returning default stats');
+        return NextResponse.json(
+          { total_ads: 0, active_ads: 0, total_clicks: 0 },
+          { status: 200 }
+        );
+      }
       return NextResponse.json(
         { error: data?.message || `Backend error: ${response.status}` },
         { status: response.status }
