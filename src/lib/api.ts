@@ -3198,12 +3198,17 @@ export const studyMaterialApi = {
   },
   update: async (id: number, data: FormData) => {
     const token = getToken();
-    const response = await fetch(`/api/study-materials/${id}?_method=PUT`, {
+    if (!data.has("_method")) {
+      data.append("_method", "PUT");
+    }
+    const response = await fetch(`/api/study-materials/${id}`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "X-HTTP-Method-Override": "PUT"
       },
       body: data,
+      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3281,12 +3286,17 @@ export const templateApi = {
   },
   update: async (id: number, data: FormData) => {
     const token = getToken();
-    const response = await fetch(`/api/templates/${id}?_method=PUT`, {
+    if (!data.has("_method")) {
+      data.append("_method", "PUT");
+    }
+    const response = await fetch(`/api/templates/${id}`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "X-HTTP-Method-Override": "PUT"
       },
       body: data,
+      credentials: "include",
     });
     
     if (!response.ok) {

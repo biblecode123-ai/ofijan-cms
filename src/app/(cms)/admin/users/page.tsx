@@ -282,7 +282,7 @@ export default function AdminUsersPage() {
       });
 
       const userList = Array.isArray(response?.data) ? response.data : [];
-      const total = response?.total ?? response?.meta?.total ?? userList.length;
+      const total = response?.total ?? userList.length;
       const lastPage = response?.last_page ?? (Math.ceil(total / pageSize) || 1);
 
       setUsers(userList);

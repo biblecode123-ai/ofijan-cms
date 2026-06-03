@@ -469,6 +469,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     "X-Requested-With": "XMLHttpRequest",
   };
 
+  // Preserve method override headers for Laravel's method spoofing
+  const forwardedOverride =
+    request.headers.get("x-http-method-override") ||
+    request.headers.get("X-HTTP-Method-Override");
+  const overrideMethod = request.nextUrl.searchParams.get("_method")?.toUpperCase();
+  if (forwardedOverride) {
+    headers["X-HTTP-Method-Override"] = forwardedOverride;
+  } else if (request.method === "POST" && overrideMethod && ["PUT", "PATCH", "DELETE"].includes(overrideMethod)) {
+    headers["X-HTTP-Method-Override"] = overrideMethod;
+  }
+
   // Only set Content-Type for non-FormData requests (FormData sets its own with boundary)
   if (!isFormData) {
     headers["Content-Type"] = "application/json";
@@ -584,7 +595,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       }
 
       if (response.status === 405) {
-        if (['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent'].includes(fullPath)) {
+        if (
+          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/scholarship-types', '/study-materials'].includes(fullPath)
+        ) {
           console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
           return NextResponse.json({ data: [] }, { status: 200 });
         }
