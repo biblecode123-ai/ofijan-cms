@@ -1020,8 +1020,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     answer: questionType === "essay" ? (expectedAnswer?.trim() || undefined) : undefined
                 };
 
-                // Use compressed image from preview (already base64)
-                if (imagePreview && imagePreview.startsWith('data:image')) {
+                // Use compressed image from preview (already base64)                if (imagePreview && imagePreview.startsWith('data:image')) {
                     questionData.question_image = imagePreview;
                 }
                 
@@ -1031,23 +1030,21 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
-                    // Use role-based API for creating questions
                     const rawRole = (user?.role as any)?.slug || user?.role || "";
                     const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
                     const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+                    
+                    const examQuestionData = {
+                        questions: [{ ...questionData }]
+                    };
+
                     if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
-                        // Admin and encoder use the standard API which internally handles the exam attachment
-                        console.log('[QuestionEditor] Using questionApi.create for admin/encoder');
-                        savedQuestion = await questionApi.create(questionData);
+                        console.log('[QuestionEditor] Using adminApi.addQuestionsToExam for admin/encoder');
+                        const result = await adminApi.addQuestionsToExam(examId, examQuestionData);
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
                         console.log('[QuestionEditor] Question created successfully:', savedQuestion);
                     } else {
-                        // Teachers use teacher API
                         console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
-                        const examQuestionData = {
-                            questions: [{
-                                ...questionData,
-                            }]
-                        };
                         const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
                         savedQuestion = Array.isArray(result) ? result[0] : result;
                         console.log('[QuestionEditor] Question created via teacher API:', savedQuestion);

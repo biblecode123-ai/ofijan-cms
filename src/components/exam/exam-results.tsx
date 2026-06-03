@@ -3,9 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { examApi } from "@/lib/api";
 import { format } from "date-fns";
-import * as XLSX from "xlsx";
-import jsPDF from "jspdf";
-import "jspdf-autotable";
 import { Download, File as FileIcon, Loader2, ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 

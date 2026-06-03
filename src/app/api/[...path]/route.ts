@@ -563,6 +563,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         }
       }
 
+      if (response.status >= 500) {
+        console.error(`[API Proxy] Backend 500 Error details for ${fullPath}:`, JSON.stringify(errorData).slice(0, 1000));
+      }
+
       // SECURITY: Don't expose internal errors
       const sanitizedError = {
         error: "Backend server error",
