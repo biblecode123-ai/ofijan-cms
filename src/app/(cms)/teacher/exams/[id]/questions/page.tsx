@@ -212,7 +212,7 @@ export default function TeacherExamQuestionsViewPage() {
         try {
             setLoadingTopicQuestions(true);
             const questions = await questionApi.getByTopic(topicId);
-            setTopicQuestions(questions || []);
+            setTopicQuestions(questions?.data || []);
         } catch (err) {
             console.error("Failed to fetch questions by topic:", err);
             toast.error("Failed to load questions for this topic");
