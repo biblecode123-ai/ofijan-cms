@@ -440,11 +440,8 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
           return fetchPage(pageNum, retryCount + 1);
         }
         
-        // For 401, handle auth error
-        if (response.status === 401) {
-          handleAuthError();
-        }
-        
+        // Don't call handleAuthError here — it forcefully removes token + user and redirects.
+        // Just throw so the caller can handle gracefully.
         throw new Error(`Failed to fetch page ${pageNum}: ${response.status}`);
       }
 

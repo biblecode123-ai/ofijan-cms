@@ -549,19 +549,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         parsed: errorData
       });
 
-      // Graceful handling of backend errors to prevent client-side token cascading
-      // When the backend returns 401 for data endpoints (even with a valid token),
-      // return empty data instead of forwarding the error. This prevents the
-      // client from clearing the token and logging the user out.
-      if (response.status === 401 && token) {
-        // Only suppress 401 for data endpoints, not auth/login endpoints
-        const isAuthEndpoint = fullPath === '/login' || fullPath === '/logout' || fullPath === '/register' || fullPath === '/user';
-        if (!isAuthEndpoint) {
-          console.warn(`[API Proxy] Backend returned 401 for ${fullPath} despite auth header — returning empty data to prevent token cascade`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-      }
-
       // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
         // NOTE: Do NOT silently swallow /exams/{id}/questions errors —

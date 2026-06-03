@@ -34,7 +34,10 @@ const nextConfig = {
   poweredByHeader: false,
   
   compiler: {
-    removeConsole: process.env.NODE_ENV === 'production',
+    // Keep console.error/warn for production debugging
+    removeConsole: process.env.NODE_ENV === 'production' ? {
+      exclude: ['error', 'warn'],
+    } : false,
   },
   
   // Turbopack empty config to silence the webpack warning
