@@ -45,7 +45,8 @@ export default function LoginPage() {
         return;
       }
 
-      const userRole = typeof user?.role === 'string' ? user.role : user?.role?.slug || user?.role?.name?.toLowerCase();
+      const rawRole = user?.role;
+      const userRole = typeof rawRole === 'string' ? rawRole : (rawRole as any)?.slug || (rawRole as any)?.name?.toLowerCase();
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
                          userRole === "encoder" ? "/encoder/dashboard" : 
                          userRole === "teacher" ? "/teacher/dashboard" : 
@@ -182,7 +183,7 @@ export default function LoginPage() {
       }
       
       // Extract role slug safely
-      const userRole = typeof user.role === 'string' ? user.role : user.role?.slug || user.role?.name?.toLowerCase();
+      const userRole = typeof user.role === 'string' ? user.role : (user.role as any)?.slug || (user.role as any)?.name?.toLowerCase();
       
       // Redirect based on role (use hard redirect to break any loops)
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
