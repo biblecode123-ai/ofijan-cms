@@ -37,7 +37,8 @@ export default function AdminLeaderboardPage() {
 
   const fetchPremiumUsers = async () => {
     try {
-      const users = await userApi.getAll();
+      const response = await userApi.getAll();
+      const users: User[] = Array.isArray(response) ? response : (response as any)?.data || [];
       const premiumIds = new Set<number>(
         users
           .filter((u: User) => u.is_premium)

@@ -1,14 +1,9 @@
 import type { Metadata, Viewport } from "next";
 // import { Inter, JetBrains_Mono } from "next/font/google"; // Disabled to fix ENOTFOUND errors
 import "./globals.css";
-import dynamic from "next/dynamic";
+import { Toaster } from "@/components/ui/sonner";
 import { QueryProvider, PolyfillProvider } from "@/providers";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
-
-const Toaster = dynamic(
-  () => import("@/components/ui/sonner").then((m) => m.Toaster),
-  { ssr: false }
-);
 
 /* 
 // Disabled Google Fonts fetch to avoid ENOTFOUND errors in restricted environments.
