@@ -588,6 +588,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.warn('[API Proxy] Exams 401 returned as empty list');
           return NextResponse.json({ data: [] }, { status: 200 });
         }
+        if (['/categories', '/scholarship-types', '/study-materials'].includes(fullPath)) {
+          console.warn(`[API Proxy] ${fullPath} 401 returned as empty list`);
+          return NextResponse.json({ data: [] }, { status: 200 });
+        }
         if (fullPath.startsWith('/user-activity-logs')) {
           console.warn('[API Proxy] User activity logs 401 returned as empty list');
           return NextResponse.json({ data: [] }, { status: 200 });

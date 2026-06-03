@@ -3186,6 +3186,7 @@ export const studyMaterialApi = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: data,
+      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3228,6 +3229,7 @@ export const studyMaterialApi = {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
+      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3274,6 +3276,7 @@ export const templateApi = {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: data,
+      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3325,6 +3328,7 @@ export const templateApi = {
     const token = getToken();
     const response = await fetch(`/api/templates/${id}/download-file`, {
       headers: { Authorization: `Bearer ${token}` },
+      credentials: "include",
     });
     
     if (!response.ok) {
