@@ -131,10 +131,10 @@ export async function GET(request: NextRequest) {
         parsed: errorData
       });
 
-      // Handle 401 gracefully
+      // Handle 401 gracefully — pass through the backend's actual error message
       if (response.status === 401) {
         return NextResponse.json(
-          { error: "Authentication failed", message: "Invalid or expired token" },
+          { error: "Authentication failed", message: errorData.message || errorData.error || "Invalid or expired token" },
           { status: 401 }
         );
       }
