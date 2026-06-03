@@ -45,8 +45,11 @@ export default function LoginPage() {
         return;
       }
 
-      const userRole = user?.role;
-      const redirectPath = userRole === "encoder" ? "/encoder/dashboard" : "/admin/dashboard";
+      const userRole = typeof user?.role === 'string' ? user.role : user?.role?.slug || user?.role?.name?.toLowerCase();
+      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
+                         userRole === "encoder" ? "/encoder/dashboard" : 
+                         userRole === "teacher" ? "/teacher/dashboard" : 
+                         userRole === "student" ? "/student/dashboard" : "/admin/dashboard";
       console.log("[Login] Redirecting to:", redirectPath);
       window.location.href = redirectPath;
     }
