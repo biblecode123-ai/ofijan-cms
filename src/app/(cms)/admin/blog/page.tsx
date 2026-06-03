@@ -96,12 +96,11 @@ export default function AdminBlogPage() {
         setLoading(true);
         setError(null);
         const response = await blogApi.getAdminPosts(page, pagination.limit, search, status, categoryId);
-        if (response?.data?.data) {
-          const pg = response.data;
-          setPosts(pg.data);
-          setPagination({ page: pg.current_page, limit: pg.per_page, total: pg.total, totalPages: pg.last_page });
-        } else if (response?.data) {
-          setPosts(Array.isArray(response.data) ? response.data : []);
+        if (response?.data) {
+          setPosts(response.data);
+          setPagination({ page: response.current_page, limit: response.per_page, total: response.total, totalPages: response.last_page });
+        } else if (Array.isArray(response)) {
+          setPosts(response);
           setPagination((p) => ({ ...p, total: 0, totalPages: 0 }));
         } else {
           setPosts([]);
