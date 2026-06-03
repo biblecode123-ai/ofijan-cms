@@ -285,7 +285,7 @@ export default function AdminUsersPage() {
       const responseData: any = response?.data || response;
       const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
       const total = response?.total ?? userList.length;
-      const lastPage = response?.last_page ?? Math.ceil(total / pageSize) || 1;
+      const lastPage = response?.last_page ?? (Math.ceil(total / pageSize) || 1);
 
       setUsers(userList);
       setTotalItems(total);
