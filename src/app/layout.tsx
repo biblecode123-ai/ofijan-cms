@@ -62,8 +62,6 @@ export default function RootLayout({
                   if (typeof window === 'undefined') return;
 
                   // 0. Polyfill matchMedia for environments where it's missing or broken
-                  // Prevents "Cannot read properties of undefined (reading 'addListener')"
-                  // from libraries like sonner that use the deprecated MediaQueryList.addListener()
                   if (!window.matchMedia) {
                     var _mockMql = {
                       matches: false,
@@ -77,6 +75,18 @@ export default function RootLayout({
                     };
                     window.matchMedia = function() { return _mockMql; };
                   }
+
+                  // 0b. Catch uncaught "addListener" errors from minified library bundles
+                  // Some libraries (recharts, framer-motion, etc.) call .addListener() on
+                  // objects that may be undefined in certain environments. This prevents
+                  // those errors from crashing the entire page.
+                  window.addEventListener('error', function(e) {
+                    if (e && e.message && e.message.indexOf("addListener") !== -1) {
+                      e.preventDefault();
+                      console.warn('[ErrorBoundary] Suppressed addListener error:', e.message);
+                      return false;
+                    }
+                  }, true);
 
                   // 1. Mock extension APIs to prevent "addListener" type errors
                   // Some browser extensions inject chrome APIs that may be incomplete

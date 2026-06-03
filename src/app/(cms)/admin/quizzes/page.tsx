@@ -143,7 +143,8 @@ export default function AdminQuizzesPage() {
   const fetchPremiumUsers = async () => {
     try {
       setIsUsersLoading(true);
-      const users = await userApi.getAll();
+      const usersResponse = await userApi.getAll();
+      const users: any[] = Array.isArray(usersResponse) ? usersResponse : (usersResponse as any)?.data || [];
       
       const filtered = users.filter((u: any) => 
         u.role === 'student' &&
@@ -151,7 +152,7 @@ export default function AdminQuizzesPage() {
       );
       
       setAllUsers(filtered);
-      setSelectedUserIds(filtered.map((u: { id: number }) => u.id));
+      setSelectedUserIds(filtered.map((u: { id: number }) => String(u.id)));
     } catch (err) {
       console.error("Failed to fetch users:", err);
       toast.error("Failed to load recipient list");
@@ -172,7 +173,8 @@ export default function AdminQuizzesPage() {
   const handleSendToAllPremium = async (quiz: Exam) => {
     try {
       toast.loading("Sending to all premium users...", { id: "broadcast-all" });
-      const users = await userApi.getAll();
+      const usersResponse = await userApi.getAll();
+      const users: any[] = Array.isArray(usersResponse) ? usersResponse : (usersResponse as any)?.data || [];
       const premiumUsers = users.filter((u: any) =>
         u.is_premium && 
         u.role === 'student' &&

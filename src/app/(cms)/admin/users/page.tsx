@@ -274,14 +274,14 @@ export default function AdminUsersPage() {
       let roleParam = filters.role;
       if (filters.plan === "premium") roleParam = "premium";
 
-      const response = await userApi.getAll({
+      const response: any = await userApi.getAll({
         page: currentPage,
         limit: pageSize,
         q: debouncedSearch,
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
-      const responseData = response?.data || response;
+      const responseData: any = response?.data || response;
       const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
       const meta = responseData?.meta || response?.meta || {};
 
