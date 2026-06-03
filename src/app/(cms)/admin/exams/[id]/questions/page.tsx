@@ -125,48 +125,22 @@ export default function ExamQuestionsViewPage() {
         throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
 
-      // Step 2 — try multiple endpoints in order until we get questions
-      const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
-
-      const endpointsToTry = isAdminPath
-        ? [
-            `/exams/${examId}/questions`,
-            `/admin/exams/${examId}`,
-            `/exams/${examId}`,
-            `/teacher/exams/${examId}`,
-          ]
-        : [
-            `/teacher/exams/${examId}`,
-            `/exams/${examId}/questions`,
-            `/exams/${examId}`,
-          ];
-
-      let examWithQuestions: any = { ...examData, exam_questions: [] };
-
-      for (const ep of endpointsToTry) {
-        try {
-          const res = await fetchApi<any>(ep);
-          console.log(`[Try] ${ep} =>`, res);
-          const qs = normaliseQuestions(res);
-          if (qs.length > 0) {
-            // Merge: keep examData fields as base, overlay the richer response, force exam_questions
-            const merged = typeof res === 'object' && !Array.isArray(res)
-              ? { ...examData, ...res, exam_questions: qs }
-              : { ...examData, exam_questions: qs };
-            examWithQuestions = merged;
-            console.log(`✅ ${qs.length} questions loaded via ${ep}`);
-            break;
-          }
-        } catch (e: any) {
-          console.warn(`⚠️ ${ep} failed:`, e.message);
-        }
-      }
+      // Step 2 — Fetch questions
+      const examWithQuestions = await fetchApi<ExamWithQuestions>(`/exams/${examId}/questions`)
+        .catch(e => {
+          console.warn(`Primary endpoint /exams/${examId}/questions failed, trying fallback...`, e);
+          return fetchApi<ExamWithQuestions>(`/admin/exams/${examId}`);
+        });
 
       // Guarantee exam_questions is always an array
-      if (!Array.isArray(examWithQuestions.exam_questions)) {
-        examWithQuestions.exam_questions = [];
+      if (!Array.isArray(examWithQuestions?.exam_questions)) {
+        if (examWithQuestions && Array.isArray(examWithQuestions.questions)) {
+          examWithQuestions.exam_questions = examWithQuestions.questions;
+        } else {
+          examWithQuestions.exam_questions = [];
+        }
       }
-
+      
       console.log(`📊 Final: ${examWithQuestions.exam_questions.length} questions`);
 
       // Step 3 — optional analytics

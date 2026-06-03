@@ -6,13 +6,6 @@ import { format } from "date-fns";
 import { Download, File as FileIcon, Loader2, ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-// Since jspdf-autotable extends jsPDF, we augment the type
-declare module "jspdf" {
-  interface jsPDF {
-    autoTable: (options: any) => jsPDF;
-  }
-}
-
 interface ExamResult {
   id: number;
   student_name: string;
@@ -63,8 +56,9 @@ export function ExamResults({ examId }: { examId: number }) {
     loadData();
   }, [examId]);
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     if (!results.length) return;
+    const XLSX = await import("xlsx");
     const worksheetData = results.map(r => ({
       "Student Name": r.student_name,
       "Email": r.student_email || "N/A",
@@ -83,8 +77,11 @@ export function ExamResults({ examId }: { examId: number }) {
     XLSX.writeFile(workbook, `Exam_${exam?.exam_title}_Results.xlsx`);
   };
 
-  const exportToPDF = () => {
+  const exportToPDF = async () => {
     if (!results.length) return;
+    const { default: jsPDF } = await import("jspdf");
+    await import("jspdf-autotable");
+    
     const doc = new jsPDF();
     
     doc.setFontSize(18);
@@ -103,7 +100,7 @@ export function ExamResults({ examId }: { examId: number }) {
       r.status
     ]);
 
-    doc.autoTable({
+    (doc as any).autoTable({
       head: [tableColumn],
       body: tableRows,
       startY: 40,

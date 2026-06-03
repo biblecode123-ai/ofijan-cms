@@ -70,9 +70,27 @@ async function fetchWithFallback(
   }
 }
 
-// Maximum retry attempts for failed requests
+// Max retries for failed requests
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 1000; // ms
+
+/**
+ * Laravel Pagination Response Interface
+ */
+export interface PaginatedResponse<T> {
+  current_page: number;
+  data: T[];
+  first_page_url: string;
+  from: number;
+  last_page: number;
+  last_page_url: string;
+  next_page_url: string | null;
+  path: string;
+  per_page: number;
+  prev_page_url: string | null;
+  to: number;
+  total: number;
+}
 
 // Auth token storage - with better error handling for SSR
 export const getToken = () => {
@@ -845,7 +863,7 @@ export const userApi = {
       searchParams.append("q", params.q);
     }
     const query = searchParams.toString();
-    return fetchApi<any>(`/users${query ? `?${query}` : ""}`);
+    return fetchApi<PaginatedResponse<User>>(`/users${query ? `?${query}` : ""}`);
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
@@ -985,6 +1003,7 @@ export interface Department {
 
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
+  getPaginated: (page = 1, perPage = 10) => fetchApi<PaginatedResponse<College>>(`/colleges?page=${page}&per_page=${perPage}`),
   getAllSimple: () => fetchApi<College[]>("/colleges/list-all"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: async (data: Partial<College>) => {
@@ -1003,6 +1022,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
+  getPaginated: (page = 1, perPage = 10) => fetchApi<PaginatedResponse<Department>>(`/departments?page=${page}&per_page=${perPage}`),
   getAllSimple: async () => { try { return await fetchApi<Department[]>("/departments/list-all"); } catch { return await fetchAllPages<Department>("/departments"); } },
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
@@ -1329,14 +1349,14 @@ export const questionApi = {
   reject: (id: number) => fetchApi<Question>(`/questions/${id}/reject`, { method: "PUT" }),
 
   // Query endpoints
-  getByTopic: (topicId: number) => fetchApi<Question[]>(`/questions/topic/${topicId}`),
-  getByType: (type: string) => fetchApi<Question[]>(`/questions/type/${type}`),
-  getApproved: () => fetchApi<Question[]>("/questions/approved"),
-  getPending: () => fetchApi<Question[]>("/questions/pending"),
-  getByCreator: (creatorId: number) => fetchApi<Question[]>(`/questions/creator/${creatorId}`),
-  search: (query: string) => fetchApi<Question[]>(`/questions/search?q=${query}`),
-  getWithOptions: () => fetchApi<QuestionWithOptions[]>("/questions/with-options"),
-  getWithoutOptions: () => fetchApi<Question[]>("/questions/without-options"),
+  getByTopic: (topicId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/topic/${topicId}`),
+  getByType: (type: string) => fetchApi<PaginatedResponse<Question>>(`/questions/type/${type}`),
+  getApproved: () => fetchApi<PaginatedResponse<Question>>("/questions/approved"),
+  getPending: () => fetchApi<PaginatedResponse<Question>>("/questions/pending"),
+  getByCreator: (creatorId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/creator/${creatorId}`),
+  search: (query: string) => fetchApi<PaginatedResponse<Question>>(`/questions/search?q=${query}`),
+  getWithOptions: () => fetchApi<PaginatedResponse<QuestionWithOptions>>("/questions/with-options"),
+  getWithoutOptions: () => fetchApi<PaginatedResponse<Question>>("/questions/without-options"),
   getStatistics: () => fetchApi<QuestionStats>("/questions/statistics"),
   getRandom: (limit?: number) => fetchApi<Question[]>(`/questions/random${limit ? `?limit=${limit}` : ""}`),
   getExamPrep: () => fetchApi<Question[]>("/questions/exam-prep"),
@@ -1513,15 +1533,15 @@ export const examApi = {
 
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
-  search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
-  getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
-  getAvailable: () => fetchApi<Exam[]>("/exams/available"),
+  search: (query: string) => fetchApi<PaginatedResponse<Exam>>(`/exams/search?q=${query}`),
+  getByCategory: (categoryId: number) => fetchApi<PaginatedResponse<Exam>>(`/exams/category/${categoryId}`),
+  getAvailable: () => fetchApi<PaginatedResponse<Exam>>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
-  getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
+  getByCreator: (userId: number) => fetchApi<PaginatedResponse<Exam>>(`/exams/creator/${userId}`),
   getResults: (examId: number) => fetchApi<any>(`/exams/${examId}/results`),
-
+  
   // ============ DAILY QUIZ EXAMS ============
-  getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
+  getDailyQuizzes: () => fetchApi<PaginatedResponse<Exam>>("/exams/daily-quizzes"),
   sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, {
     method: "POST",
     body: JSON.stringify({ user_ids: userIds })
@@ -2472,7 +2492,7 @@ export const blogApi = {
       ...(status !== "all" && { status }),
       ...(categoryId !== "all" && { category_id: String(categoryId) }),
     });
-    return fetchApi<any>(`/admin/posts?${params.toString()}`);
+    return fetchApi<PaginatedResponse<Post>>(`/admin/posts?${params.toString()}`);
   },
   getPostById: (id: number) => fetchApi<Post>(`/posts/${id}`),
   getAdminPostById: (id: number) => fetchApi<Post>(`/admin/posts/${id}`),

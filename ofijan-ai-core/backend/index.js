@@ -58,27 +58,27 @@ const mockAllUsers = [
 
 // Mock Questions
 const mockAllQuestions = [
-    { id: 1, question_text: "What is the capital of Ethiopia?", topic_id: 1, created_at: "2024-01-15T00:00:00Z" },
-    { id: 2, question_text: "Solve: 2x + 5 = 15", topic_id: 2, created_at: "2024-01-16T00:00:00Z" },
-    { id: 3, question_text: "What is photosynthesis?", topic_id: 3, created_at: "2024-01-17T00:00:00Z" },
-    { id: 4, question_text: "Define acceleration", topic_id: 4, created_at: "2024-01-18T00:00:00Z" },
-    { id: 5, question_text: "What is the chemical formula for water?", topic_id: 5, created_at: "2024-01-19T00:00:00Z" },
-    { id: 6, question_text: "Explain Newton's first law", topic_id: 4, created_at: "2024-01-20T00:00:00Z" },
-    { id: 7, question_text: "What is the square root of 144?", topic_id: 2, created_at: "2024-01-21T00:00:00Z" },
-    { id: 8, question_text: "What are the parts of a cell?", topic_id: 3, created_at: "2024-01-22T00:00:00Z" },
-    { id: 9, question_text: "What is the speed of light?", topic_id: 4, created_at: "2024-01-23T00:00:00Z" },
-    { id: 10, question_text: "What is the atomic number of Carbon?", topic_id: 5, created_at: "2024-01-24T00:00:00Z" },
-    { id: 11, question_text: "Simplify: 3(x + 2) = 12", topic_id: 2, created_at: "2024-01-25T00:00:00Z" },
-    { id: 12, question_text: "What is the mitochondria?", topic_id: 3, created_at: "2024-01-26T00:00:00Z" },
-    { id: 13, question_text: "Define velocity", topic_id: 4, created_at: "2024-01-27T00:00:00Z" },
-    { id: 14, question_text: "What is H2O?", topic_id: 5, created_at: "2024-01-28T00:00:00Z" },
-    { id: 15, question_text: "What is the capital of Kenya?", topic_id: 1, created_at: "2024-01-29T00:00:00Z" },
-    { id: 16, question_text: "Calculate: 15 * 4", topic_id: 2, created_at: "2024-01-30T00:00:00Z" },
-    { id: 17, question_text: "What is DNA?", topic_id: 3, created_at: "2024-01-31T00:00:00Z" },
-    { id: 18, question_text: "What is force?", topic_id: 4, created_at: "2024-02-01T00:00:00Z" },
-    { id: 19, question_text: "What is the periodic table?", topic_id: 5, created_at: "2024-02-02T00:00:00Z" },
-    { id: 20, question_text: "What is Addis Ababa in Amharic?", topic_id: 1, created_at: "2024-02-03T00:00:00Z" },
-];
+    { id: 1, question_text: "What is the capital of Ethiopia?", topic_id: 1, exam_id: 1, created_at: "2024-01-15T00:00:00Z" },
+    { id: 2, question_text: "Solve: 2x + 5 = 15", topic_id: 2, exam_id: 1, created_at: "2024-01-16T00:00:00Z" },
+    { id: 3, question_text: "What is photosynthesis?", topic_id: 3, exam_id: 2, created_at: "2024-01-17T00:00:00Z" },
+    { id: 4, question_text: "Define acceleration", topic_id: 4, exam_id: 2, created_at: "2024-01-18T00:00:00Z" },
+    { id: 5, question_text: "What is the chemical formula for water?", topic_id: 5, exam_id: 3, created_at: "2024-01-19T00:00:00Z" },
+    { id: 6, question_text: "Explain Newton's first law", topic_id: 4, exam_id: 3, created_at: "2024-01-20T00:00:00Z" },
+    { id: 7, question_text: "What is the square root of 144?", topic_id: 2, exam_id: 4, created_at: "2024-01-21T00:00:00Z" },
+    { id: 8, question_text: "What are the parts of a cell?", topic_id: 3, exam_id: 4, created_at: "2024-01-22T00:00:00Z" },
+    { id: 9, question_text: "What is the speed of light?", topic_id: 4, exam_id: 5, created_at: "2024-01-23T00:00:00Z" },
+    { id: 10, question_text: "What is the atomic number of Carbon?", topic_id: 5, exam_id: 5, created_at: "2024-01-24T00:00:00Z" },
+    { id: 11, question_text: "Simplify: 3(x + 2) = 12", topic_id: 2, exam_id: 6, created_at: "2024-01-25T00:00:00Z" },
+    { id: 12, question_text: "What is the mitochondria?", topic_id: 3, exam_id: 6, created_at: "2024-01-26T00:00:00Z" },
+    { id: 13, question_text: "Define velocity", topic_id: 4, exam_id: 7, created_at: "2024-01-27T00:00:00Z" },
+    { id: 14, question_text: "What is H2O?", topic_id: 5, exam_id: 7, created_at: "2024-01-28T00:00:00Z" },
+    { id: 15, question_text: "What is the capital of Kenya?", topic_id: 1, exam_id: 8, created_at: "2024-01-29T00:00:00Z" },
+    { id: 16, question_text: "Calculate: 15 * 4", topic_id: 2, exam_id: 8, created_at: "2024-01-30T00:00:00Z" },
+    { id: 17, question_text: "What is DNA?", topic_id: 3, exam_id: 9, created_at: "2024-01-31T00:00:00Z" },
+    { id: 18, question_text: "What is force?", topic_id: 4, exam_id: 9, created_at: "2024-02-01T00:00:00Z" },
+    { id: 19, question_text: "What is the periodic table?", topic_id: 5, exam_id: 10, created_at: "2024-02-02T00:00:00Z" },
+    { id: 20, question_text: "What is Addis Ababa in Amharic?", topic_id: 1, exam_id: 10, created_at: "2024-02-03T00:00:00Z" },
+];;
 
 // Define system instructions
 const languageSetting = process.env.AI_DEFAULT_LANGUAGE || 'english_amharic';
@@ -2695,6 +2695,34 @@ const mockAllCategories = [
 
 let nextAdminExamId = 4;
 let nextExamId = 3;
+
+// GET /api/admin/exams/:id - Get specific exam (admin)
+app.get('/api/admin/exams/:id', (req, res) => {
+    try {
+        const examId = parseInt(req.params.id);
+        const exam = mockAdminExams.find(e => e.id === examId);
+        if (!exam) {
+            return res.status(404).json({ success: false, message: 'Exam not found' });
+        }
+        return res.json({ success: true, data: exam });
+    } catch (error) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// GET /api/exams/:id - Get specific exam (general)
+app.get('/api/exams/:id', (req, res) => {
+    try {
+        const examId = parseInt(req.params.id);
+        const exam = mockAdminExams.find(e => e.id === examId) || mockTeacherExams.find(e => e.id === examId);
+        if (!exam) {
+            return res.status(404).json({ success: false, message: 'Exam not found' });
+        }
+        return res.json({ success: true, data: exam });
+    } catch (error) {
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
 
 // GET /api/admin/exams - Get all exams (admin)
 app.get('/api/admin/exams', (req, res) => {
