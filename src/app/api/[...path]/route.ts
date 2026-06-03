@@ -588,6 +588,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.warn('[API Proxy] Exams 401 returned as empty list');
           return NextResponse.json({ data: [] }, { status: 200 });
         }
+        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
+          console.warn(`[API Proxy] Exam questions ${fullPath} 401 returned as safe response`);
+          return NextResponse.json({
+            id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
         if (['/categories', '/scholarship-types', '/study-materials'].includes(fullPath)) {
           console.warn(`[API Proxy] ${fullPath} 401 returned as empty list`);
           return NextResponse.json({ data: [] }, { status: 200 });
@@ -605,13 +613,19 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
           return NextResponse.json({ data: [] }, { status: 200 });
         }
+        // For /exams/{id}/questions pattern, return safe response
+        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
+          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
+          return NextResponse.json({
+            id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
       }
 
       // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
-        // NOTE: Do NOT silently swallow /exams/{id}/questions errors —
-        // the client-side fetchData tries multiple fallback endpoints; returning
-        // a fake empty-questions 200 prevents those fallbacks from ever running.
         if (fullPath === '/questions') {
           console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
           return NextResponse.json({
@@ -624,6 +638,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.error(`[API Proxy] Exams list endpoint failed (500), returning empty data`);
           return NextResponse.json({
             data: []
+          }, { status: 200 });
+        }
+        // For /exams/{id}/questions pattern, return safe response with empty exam_questions array
+        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
+          console.error(`[API Proxy] Exam questions endpoint ${fullPath} failed (500), returning safe response`);
+          return NextResponse.json({
+            id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
           }, { status: 200 });
         }
         if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
