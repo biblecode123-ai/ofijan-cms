@@ -250,6 +250,41 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             })));
                         }
 
+                        if (questionData.question_type === "matching" && Array.isArray(questionData.matching_pairs) && questionData.matching_pairs.length > 0) {
+                            const existingPairs = questionData.matching_pairs.map((pair, index) => ({
+                                id: Date.now() + index,
+                                question_text: pair.left_item || "",
+                                explanation: "",
+                            }));
+
+                            const rightItems = questionData.matching_pairs
+                                .map((pair) => pair.right_item?.trim())
+                                .filter((item): item is string => !!item);
+
+                            const uniqueRightItems = Array.from(new Set(rightItems));
+                            const formattedOptions = uniqueRightItems.map((optionText, index) => ({
+                                id: Date.now() + 1000 + index,
+                                option_text: optionText,
+                                letter: String.fromCharCode(65 + index),
+                            }));
+
+                            const answerMap = new Map<number, string>();
+                            questionData.matching_pairs.forEach((pair, index) => {
+                                const question = existingPairs[index];
+                                const matchedOption = formattedOptions.find((opt) => opt.option_text === pair.right_item);
+                                if (question && matchedOption) {
+                                    answerMap.set(question.id, matchedOption.letter);
+                                }
+                            });
+
+                            setMatchingQuestions(existingPairs);
+                            setCompletedQuestions(existingPairs);
+                            setGlobalOptions(formattedOptions);
+                            setCorrectAnswers(answerMap);
+                            setMatchingFormat("backend_pairs");
+                            setMatchingStep("answers");
+                        }
+
                         // Fetch Shuffle Rule
                         try {
                             const rule = await questionApi.getShuffleRule(questionId);
@@ -580,7 +615,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const validateForm = (): boolean => {
         if (questionType === "matching") {
             // For matching questions, ensure at least one question and one option exist
-            const hasValidQuestion = matchingQuestions.some(q => q.question_text.trim());
+            const matchingQuestionsToValidate = completedQuestions.length > 0
+                ? completedQuestions
+                : matchingQuestions.filter(q => q.question_text.trim());
+
+            const hasValidQuestion = matchingQuestionsToValidate.length > 0;
             const hasValidOption = globalOptions.some(o => o.option_text.trim());
             
             if (!hasValidQuestion) {
@@ -594,7 +633,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
             
             // Ensure each question has a correct answer assigned
-            const allQuestionsHaveCorrectAnswer = completedQuestions.every(q => 
+            const allQuestionsHaveCorrectAnswer = matchingQuestionsToValidate.every(q => 
                 correctAnswers.has(q.id)
             );
             if (!allQuestionsHaveCorrectAnswer) {
@@ -731,8 +770,12 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
         }
         
+        const sourceMatchingQuestions = completedQuestions.length > 0
+            ? completedQuestions
+            : matchingQuestions.filter(q => q.question_text.trim());
+
         // Create matching pairs from current data
-        const matchingPairs = completedQuestions.map(q => {
+        const matchingPairs = sourceMatchingQuestions.map(q => {
             const correctLetter = correctAnswers.get(q.id);
             const correctOption = globalOptions.find(o => o.letter === correctLetter);
             return {
@@ -835,13 +878,17 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
         }
         
+        const sourceMatchingQuestions = completedQuestions.length > 0
+            ? completedQuestions
+            : matchingQuestions.filter(q => q.question_text.trim());
+
         // Create multiple questions from Column A items using new bulk endpoint
         const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
         
         // Prepare questions array for bulk creation
         const questionsPayload = [];
         
-        for (const matchingQuestion of completedQuestions) {
+        for (const matchingQuestion of sourceMatchingQuestions) {
             if (!matchingQuestion.question_text.trim()) continue;
             
             let questionData: any = {
@@ -1020,7 +1067,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     answer: questionType === "essay" ? (expectedAnswer?.trim() || undefined) : undefined
                 };
 
-                // Use compressed image from preview (already base64)                if (imagePreview && imagePreview.startsWith('data:image')) {
+                // Use compressed image from preview (already base64)
+                if (imagePreview && imagePreview.startsWith('data:image')) {
                     questionData.question_image = imagePreview;
                 }
                 
