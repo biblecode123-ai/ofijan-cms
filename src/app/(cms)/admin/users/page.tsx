@@ -281,13 +281,15 @@ export default function AdminUsersPage() {
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
+      // PaginatedResponse has total, last_page, data at top level
       const responseData: any = response?.data || response;
       const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
-      const meta = responseData?.meta || response?.meta || {};
+      const total = response?.total ?? userList.length;
+      const lastPage = response?.last_page ?? Math.ceil(total / pageSize) || 1;
 
       setUsers(userList);
-      setTotalItems(meta.total || userList.length);
-      setTotalPages(meta.last_page || Math.ceil((meta.total || userList.length) / pageSize) || 1);
+      setTotalItems(total);
+      setTotalPages(lastPage);
     } catch (err) {
       console.error("[Users] Fetch error:", err);
       toast.error("Failed to load users");
