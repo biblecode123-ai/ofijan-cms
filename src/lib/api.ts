@@ -862,6 +862,22 @@ export const userApi = {
     const query = searchParams.toString();
     return fetchApi<PaginatedResponse<User>>(`/users${query ? `?${query}` : ""}`);
   },
+  getAllAdmin: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.role && params.role !== "all" && params.role !== "premium") {
+      searchParams.append("role", params.role);
+    }
+    if (params?.role === "premium") {
+      searchParams.append("is_premium", "1");
+    }
+    if (params?.q) {
+      searchParams.append("q", params.q);
+    }
+    const query = searchParams.toString();
+    return fetchApi<PaginatedResponse<User>>(`/admin/users${query ? `?${query}` : ""}`);
+  },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
       // Use the dedicated fetchAllPages helper to get ALL records across all pages

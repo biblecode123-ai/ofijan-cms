@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, memo } from "react";
-import { userApi, planApi, type User, type Plan } from "@/lib/api";
+import { userApi, planApi, type PaginatedResponse, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -274,22 +274,24 @@ export default function AdminUsersPage() {
       let roleParam = filters.role;
       if (filters.plan === "premium") roleParam = "premium";
 
-      const response: any = await userApi.getAll({
+      const response: PaginatedResponse<User> = await userApi.getAllAdmin({
         page: currentPage,
         limit: pageSize,
         q: debouncedSearch,
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
-      // PaginatedResponse has total, last_page, data at top level
-      const responseData: any = response?.data || response;
-      const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
-      const total = response?.total ?? userList.length;
-      const lastPage = response?.last_page ?? (Math.ceil(total / pageSize) || 1);
+      const userList = Array.isArray(response?.data) ? response.data : [];
+      const total = response?.total ?? response?.meta?.total ?? userList.length;
+      const lastPage = response?.last_page ?? Math.ceil(total / pageSize) || 1;
 
       setUsers(userList);
       setTotalItems(total);
       setTotalPages(lastPage);
+
+      if (typeof response.current_page === "number" && response.current_page !== currentPage) {
+        setCurrentPage(response.current_page);
+      }
     } catch (err) {
       console.error("[Users] Fetch error:", err);
       toast.error("Failed to load users");
