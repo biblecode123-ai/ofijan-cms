@@ -1,9 +1,14 @@
 import type { Metadata, Viewport } from "next";
 // import { Inter, JetBrains_Mono } from "next/font/google"; // Disabled to fix ENOTFOUND errors
 import "./globals.css";
-import { Toaster } from "@/components/ui/sonner";
+import dynamic from "next/dynamic";
 import { QueryProvider, PolyfillProvider } from "@/providers";
 import { DashboardErrorBoundary } from "@/components/error-boundary";
+
+const Toaster = dynamic(
+  () => import("@/components/ui/sonner").then((m) => m.Toaster),
+  { ssr: false }
+);
 
 /* 
 // Disabled Google Fonts fetch to avoid ENOTFOUND errors in restricted environments.
@@ -60,7 +65,24 @@ export default function RootLayout({
               __html: `
                 (function() {
                   if (typeof window === 'undefined') return;
-                  
+
+                  // 0. Polyfill matchMedia for environments where it's missing or broken
+                  // Prevents "Cannot read properties of undefined (reading 'addListener')"
+                  // from libraries like sonner that use the deprecated MediaQueryList.addListener()
+                  if (!window.matchMedia) {
+                    var _mockMql = {
+                      matches: false,
+                      media: '',
+                      onload: null,
+                      addListener: function(){},
+                      removeListener: function(){},
+                      addEventListener: function(){},
+                      removeEventListener: function(){},
+                      dispatchEvent: function(){ return false; }
+                    };
+                    window.matchMedia = function() { return _mockMql; };
+                  }
+
                   // 1. Mock extension APIs to prevent "addListener" type errors
                   // Some browser extensions inject chrome APIs that may be incomplete
                   if (!window.chrome) {

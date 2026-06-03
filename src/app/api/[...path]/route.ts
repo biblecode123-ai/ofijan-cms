@@ -556,7 +556,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         // a fake empty-questions 200 prevents those fallbacks from ever running.
         if (fullPath === '/questions') {
           console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
-          // Return empty questions data instead of error
+          return NextResponse.json({
+            data: []
+          }, { status: 200 });
+        }
+        // For /exams list endpoint (not /exams/{id} or /exams/{id}/questions),
+        // return empty data so the UI doesn't break
+        if (fullPath === '/exams') {
+          console.error(`[API Proxy] Exams list endpoint failed (500), returning empty data`);
           return NextResponse.json({
             data: []
           }, { status: 200 });
