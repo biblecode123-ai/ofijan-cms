@@ -551,15 +551,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
       // For 500 errors on specific endpoints, return empty data as fallback
       if (response.status === 500) {
-        if (fullPath.startsWith('/exams/') && fullPath.includes('/questions')) {
-          console.error(`[API Proxy] Exam questions endpoint failed for exam ID: ${pathString.split('/')[1]}, returning empty data`);
-          // Return empty exam questions data instead of error
-          return NextResponse.json({
-            id: parseInt(pathString.split('/')[1]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
+        // NOTE: Do NOT silently swallow /exams/{id}/questions errors —
+        // the client-side fetchData tries multiple fallback endpoints; returning
+        // a fake empty-questions 200 prevents those fallbacks from ever running.
         if (fullPath === '/questions') {
           console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
           // Return empty questions data instead of error

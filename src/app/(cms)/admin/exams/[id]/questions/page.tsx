@@ -99,70 +99,82 @@ export default function ExamQuestionsViewPage() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      console.log(`Ã°Å¸â€â€ž Fetching exam questions for exam ID: ${examId}`);
-      
-      // First try to get basic exam info
-      let examData;
+      console.log(`🔍 Fetching exam questions for exam ID: ${examId}`);
+
+      // Helper: extract an array of questions from any response shape
+      const normaliseQuestions = (res: any): any[] => {
+        if (!res) return [];
+        if (Array.isArray(res)) return res;
+        if (Array.isArray(res.exam_questions)) return res.exam_questions;
+        if (Array.isArray(res.questions)) return res.questions;
+        if (res.data) {
+          if (Array.isArray(res.data)) return res.data;
+          if (Array.isArray(res.data?.exam_questions)) return res.data.exam_questions;
+          if (Array.isArray(res.data?.questions)) return res.data.questions;
+        }
+        return [];
+      };
+
+      // Step 1 — get basic exam info (required for title, mode, etc.)
+      let examData: any;
       try {
         examData = await examApi.getById(examId);
-        console.log(`Ã¢Å“â€¦ Basic exam data loaded:`, examData);
+        console.log(`✅ Basic exam data loaded:`, examData);
       } catch (basicError) {
-        console.error(`Ã¢ÂÅ’ Failed to load basic exam data:`, basicError);
+        console.error(`❌ Failed to load basic exam data:`, basicError);
         throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
-      
-      // Determine if we're on admin path
+
+      // Step 2 — try multiple endpoints in order until we get questions
       const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
 
-      // Try to get exam with questions using the correct endpoint for this role
-      let examWithQuestions;
+      const endpointsToTry = isAdminPath
+        ? [
+            `/exams/${examId}/questions`,
+            `/admin/exams/${examId}`,
+            `/exams/${examId}`,
+            `/teacher/exams/${examId}`,
+          ]
+        : [
+            `/teacher/exams/${examId}`,
+            `/exams/${examId}/questions`,
+            `/exams/${examId}`,
+          ];
 
-      if (isAdminPath) {
-        // Approach 1 for admins: Use the public /exams/{id}/questions endpoint
+      let examWithQuestions: any = { ...examData, exam_questions: [] };
+
+      for (const ep of endpointsToTry) {
         try {
-          const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
-          if (mainRes) {
-            examWithQuestions = mainRes;
-            console.log(`Ã¢Å“â€¦ Exam questions loaded via main endpoint:`, examWithQuestions);
+          const res = await fetchApi<any>(ep);
+          console.log(`[Try] ${ep} =>`, res);
+          const qs = normaliseQuestions(res);
+          if (qs.length > 0) {
+            // Merge: keep examData fields as base, overlay the richer response, force exam_questions
+            const merged = typeof res === 'object' && !Array.isArray(res)
+              ? { ...examData, ...res, exam_questions: qs }
+              : { ...examData, exam_questions: qs };
+            examWithQuestions = merged;
+            console.log(`✅ ${qs.length} questions loaded via ${ep}`);
+            break;
           }
-        } catch (questionsError: any) {
-          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Main exam questions endpoint failed, using basic data:`, questionsError);
-          // Don't set error for 500 - the API proxy now returns empty data
-          examWithQuestions = { ...examData, exam_questions: [] };
-        }
-      } else {
-        // For teachers: try teacher endpoint
-        try {
-          const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
-          if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
-            const qs = teacherRes.exam_questions || teacherRes.questions;
-            examWithQuestions = { ...teacherRes, exam_questions: qs };
-            console.log(`Ã¢Å“â€¦ Exam questions loaded via teacher endpoint`);
-          }
-        } catch (contentErr) {
-          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Teacher API failed, falling back:`, contentErr);
-          try {
-            const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
-            examWithQuestions = mainRes || { ...examData, exam_questions: [] };
-          } catch {
-            examWithQuestions = { ...examData, exam_questions: [] };
-          }
+        } catch (e: any) {
+          console.warn(`⚠️ ${ep} failed:`, e.message);
         }
       }
-      
-      // Final safety net
-      if (!examWithQuestions) {
-        examWithQuestions = { ...examData, exam_questions: [] };
+
+      // Guarantee exam_questions is always an array
+      if (!Array.isArray(examWithQuestions.exam_questions)) {
+        examWithQuestions.exam_questions = [];
       }
-      
-      // Try to get analytics (optional)
-      let analyticsData;
+
+      console.log(`📊 Final: ${examWithQuestions.exam_questions.length} questions`);
+
+      // Step 3 — optional analytics
+      let analyticsData: any = null;
       try {
         analyticsData = await examApi.getQuestionAnalytics(examId);
-        console.log(`Ã¢Å“â€¦ Question analytics loaded:`, analyticsData);
-      } catch (analyticsError) {
-        console.warn(`Ã¢Å¡Â Ã¯Â¸Â Failed to load question analytics:`, analyticsError);
-        analyticsData = null;
+      } catch {
+        // non-critical — ignore
       }
 
       setExam(examWithQuestions);

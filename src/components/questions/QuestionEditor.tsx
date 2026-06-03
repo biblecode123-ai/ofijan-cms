@@ -1087,7 +1087,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }
                 }
             }
-} catch (error: any) {
+        } catch (error: any) {
             console.error('[QuestionEditor] Error saving question:', error);
             console.error('[QuestionEditor] Error details:', {
                 message: error.message,
@@ -1096,7 +1096,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 stack: error.stack?.substring(0, 500)
             });
             
-            // Check for specific error types
             let errorMsg = error.message || (isEditMode ? "Failed to update question" : "Failed to create question");
             
             if (error.message?.includes('500') || error.status === 500) {
