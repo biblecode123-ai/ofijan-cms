@@ -271,6 +271,11 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/feedback': { data: [] },
   '/ads': { data: { data: [] } },
   '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
+  '/admin/subscription-plans': { data: [] },
+  '/admin/premium-users': { data: [] },
+  '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
+  '/admin/stats': { data: {} },
+  '/admin/revenue': { data: { total: 0, monthly: [] } },
 };
 
 // Add GET method support for public routes that may not exist on backend

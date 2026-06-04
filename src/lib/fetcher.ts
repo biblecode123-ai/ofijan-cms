@@ -1,14 +1,11 @@
 // Reusable fetcher function for React Query
 // Uses the same API configuration as api.ts
 
-// Determine if we're running on the server or client
+// Use the Next.js proxy on the client, direct URL on the server
 const isServer = typeof window === 'undefined';
-
-// Use same API URL logic as api.ts
-const DIRECT_API_URL = process.env.NEXT_PUBLIC_API_URL || 
-                       process.env.API_URL || 
-                       'https://ofijan.barakaagroplc.com/api';
-const API_URL = isServer ? (process.env.API_URL || DIRECT_API_URL) : DIRECT_API_URL;
+const API_URL = isServer 
+  ? (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com/api')
+  : '/api';
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {

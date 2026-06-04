@@ -34,7 +34,10 @@ import {
   Filter,
   CheckCircle,
   XCircle,
+  Shuffle,
+  ShieldCheck,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -159,6 +162,8 @@ export default function AdminTopicsPage() {
     total_time: 30,
     category_id: 0,
     department_id: 0,
+    shuffle_questions: false,
+    is_active: true,
   });
 
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -417,6 +422,8 @@ export default function AdminTopicsPage() {
       total_time: 30,
       category_id: topic.category_id || 0,
       department_id: 0,
+      shuffle_questions: false,
+      is_active: true,
     });
     setIsCreateExamDialogOpen(true);
   };
@@ -426,14 +433,41 @@ export default function AdminTopicsPage() {
     if (!selectedTopicForQuestions) return;
     try {
       setIsCreatingExam(true);
-      await questionApi.createExamFromTopic(selectedTopicForQuestions.topic_id, {
-        ...newExam,
-        exam_type: "practice",
-        use_all_questions: true,
-        is_active: true,
+      const exam = await examApi.create({
+        exam_title: newExam.exam_title,
+        description: newExam.description,
+        category_id: Number(newExam.category_id),
+        department_id: Number(newExam.department_id) || undefined,
+        password: newExam.password || undefined,
+        total_time: newExam.total_time,
+        topic_id: selectedTopicForQuestions.topic_id,
+        is_active: newExam.is_active,
       });
+
+      // Save shuffle settings
+      if (exam?.id) {
+        try {
+          await examApi.saveExamSettings(exam.id, {
+            shuffle_questions: newExam.shuffle_questions,
+            question_shuffle_seed: null,
+          });
+        } catch (settingsErr) {
+          console.error("Failed to save shuffle settings", settingsErr);
+        }
+      }
+
       toast.success(`Exam created successfully!`);
       setIsCreateExamDialogOpen(false);
+      setNewExam({
+        exam_title: "",
+        description: "",
+        password: "",
+        total_time: 30,
+        category_id: 0,
+        department_id: 0,
+        shuffle_questions: false,
+        is_active: true,
+      });
       fetchTopics();
     } catch (error) {
       toast.error("Failed to create exam");
@@ -792,7 +826,7 @@ export default function AdminTopicsPage() {
 
       {/* Create Exam Dialog */}
       <Dialog open={isCreateExamDialogOpen} onOpenChange={setIsCreateExamDialogOpen}>
-        <DialogContent className="sm:max-w-lg rounded-[2rem]">
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto rounded-[2rem]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl font-black">
               <Plus className="h-5 w-5 text-[#594fb6]" />
@@ -804,73 +838,125 @@ export default function AdminTopicsPage() {
           </DialogHeader>
 
           <form onSubmit={handleCreateExamSubmit} className="space-y-6 py-4">
-            <div className="space-y-4">
+            <div className="rounded-2xl border border-slate-200 p-6 space-y-5">
+              <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Exam Details</h3>
+
               <div className="space-y-2">
-                <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Exam Title</Label>
+                <Label className="text-sm font-bold text-slate-700">Exam Title</Label>
                 <Input
                   value={newExam.exam_title}
                   onChange={(e) => setNewExam({ ...newExam, exam_title: e.target.value })}
-                  className="h-11 rounded-xl bg-slate-50 border-none font-bold"
+                  className="h-11 rounded-xl border-slate-200"
                   required
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Category</Label>
-                  <select
-                    className="flex h-11 w-full rounded-xl bg-slate-50 border-none px-3 py-2 text-sm font-bold"
-                    value={newExam.category_id}
-                    onChange={(e) => setNewExam({ ...newExam, category_id: Number(e.target.value) })}
-                    required
+                  <Label className="text-sm font-bold text-slate-700">Category</Label>
+                  <Select
+                    value={String(newExam.category_id)}
+                    onValueChange={(val) => setNewExam({ ...newExam, category_id: Number(val) })}
                   >
-                    <option value={0}>Select...</option>
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>{cat.category_name || cat.name}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-11 rounded-xl border-slate-200">
+                      <SelectValue placeholder="Select a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((cat) => (
+                        <SelectItem key={cat.id} value={String(cat.id)}>
+                          {cat.category_name || cat.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Department</Label>
-                  <select
-                    className="flex h-11 w-full rounded-xl bg-slate-50 border-none px-3 py-2 text-sm font-bold"
-                    value={newExam.department_id}
-                    onChange={(e) => setNewExam({ ...newExam, department_id: Number(e.target.value) })}
-                    required
+                  <Label className="text-sm font-bold text-slate-700">Department</Label>
+                  <Select
+                    value={String(newExam.department_id)}
+                    onValueChange={(val) => setNewExam({ ...newExam, department_id: Number(val) })}
                   >
-                    <option value={0}>Select...</option>
-                    {departments.map((dept) => (
-                      <option key={dept.id} value={dept.id}>{dept.name}</option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="h-11 rounded-xl border-slate-200">
+                      <SelectValue placeholder="Select a department" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {departments.map((dept) => (
+                        <SelectItem key={dept.id} value={String(dept.id)}>
+                          {dept.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-sm font-bold text-slate-700">Description</Label>
+                <Textarea
+                  placeholder="Internal notes for staff..."
+                  value={newExam.description}
+                  onChange={(e) => setNewExam({ ...newExam, description: e.target.value })}
+                  className="rounded-xl border-slate-200 resize-none"
+                  rows={3}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200 p-6 space-y-5">
+              <h3 className="text-sm font-bold text-slate-500 uppercase tracking-wider">Settings</h3>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Time (Min)</Label>
+                  <Label className="text-sm font-bold text-slate-700">Time (Min)</Label>
                   <Input
                     type="number"
                     value={newExam.total_time}
                     onChange={(e) => setNewExam({ ...newExam, total_time: Number(e.target.value) })}
-                    className="h-11 rounded-xl bg-slate-50 border-none font-bold"
+                    className="h-11 rounded-xl border-slate-200"
                     required
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-xs font-black text-slate-400 uppercase tracking-widest">Password</Label>
+                  <Label className="text-sm font-bold text-slate-700">
+                    <div className="flex items-center gap-2">
+                      Password
+                      <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                    </div>
+                  </Label>
                   <Input
                     type="password"
                     placeholder="Optional"
                     value={newExam.password}
                     onChange={(e) => setNewExam({ ...newExam, password: e.target.value })}
-                    className="h-11 rounded-xl bg-slate-50 border-none font-bold"
+                    className="h-11 rounded-xl border-slate-200"
                   />
                 </div>
               </div>
+
+              <div className="flex items-center justify-between pt-2">
+                <div className="flex items-center gap-2">
+                  <Shuffle className="h-4 w-4 text-indigo-500" />
+                  <Label className="text-sm font-bold text-slate-700">Shuffle Questions</Label>
+                </div>
+                <Switch
+                  checked={newExam.shuffle_questions}
+                  onCheckedChange={(checked) => setNewExam({ ...newExam, shuffle_questions: checked })}
+                />
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CheckCircle className="h-4 w-4 text-emerald-500" />
+                  <Label className="text-sm font-bold text-slate-700">Active Status</Label>
+                </div>
+                <Switch
+                  checked={newExam.is_active}
+                  onCheckedChange={(checked) => setNewExam({ ...newExam, is_active: checked })}
+                />
+              </div>
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => setIsCreateExamDialogOpen(false)} className="rounded-xl font-bold">
                 Cancel
               </Button>

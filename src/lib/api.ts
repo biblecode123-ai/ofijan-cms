@@ -396,49 +396,9 @@ export async function fetchApi<T>(
  * Returns a flat array of all items across all pages.
  */
 async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
-  const token = getToken();
-  
-  const fetchPage = async (pageNum: number, retryCount: number = 0): Promise<any> => {
-    const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${pageNum}`;
-    
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    };
-
-    try {
-      const response = await fetch(pageUrl, { 
-        headers,
-        cache: 'no-store', // Ensure we always get fresh data for admin pages
-        // Using proxy - no need for CORS or credentials
-      });
-
-      if (!response.ok) {
-        // Handle 502/503/504 with retry
-        if ([502, 503, 504].includes(response.status) && retryCount < MAX_RETRIES) {
-          await delay(RETRY_DELAY * (retryCount + 1));
-          return fetchPage(pageNum, retryCount + 1);
-        }
-        
-        // For 401, handle auth error
-        if (response.status === 401) {
-          handleAuthError();
-        }
-        
-        throw new Error(`Failed to fetch page ${pageNum}: ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (error: any) {
-      // Retry on network errors
-      if (retryCount < MAX_RETRIES) {
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchPage(pageNum, retryCount + 1);
-      }
-      throw error;
-    }
+  const fetchPage = async (pageNum: number): Promise<any> => {
+    const sep = endpoint.includes('?') ? '&' : '?';
+    return await fetchApi<any>(`${endpoint}${sep}page=${pageNum}`);
   };
 
   try {
@@ -469,13 +429,16 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     // Fetch remaining pages in parallel for performance
     const pagePromises = [];
     for (let page = 2; page <= lastPage; page++) {
-      pagePromises.push(fetchPage(page));
+      const sep = endpoint.includes('?') ? '&' : '?';
+      pagePromises.push(
+        fetchApi<any>(`${endpoint}${sep}page=${page}`).catch(e => {
+          console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
+          return { data: [] };
+        })
+      );
     }
 
-    const results = await Promise.all(pagePromises.map(p => p.catch(e => {
-      console.warn(`[API] Failed to fetch a page, continuing...`, e);
-      return { data: [] };
-    })));
+    const results = await Promise.all(pagePromises);
 
     results.forEach((pageData) => {
       const items = pageData.data || pageData;
@@ -985,7 +948,7 @@ export interface Department {
 
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
-  getAllSimple: () => fetchApi<College[]>("/colleges/list-all"),
+  getAllSimple: () => fetchAllPages<College>("/colleges"),
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: async (data: Partial<College>) => {
     const endpoints = ["/colleges", "/admin/colleges", "/colleges/create"];
@@ -1003,7 +966,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getAllSimple: async () => { try { return await fetchApi<Department[]>("/departments/list-all"); } catch { return await fetchAllPages<Department>("/departments"); } },
+  getAllSimple: () => fetchAllPages<Department>("/departments"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
@@ -1433,6 +1396,7 @@ export interface Exam {
   is_active: boolean;
   is_daily_quiz?: boolean;
   quiz_date?: string;
+  topic_id?: number;
   total_time: number;
   passing_percentage?: number;
   points_per_question?: number;

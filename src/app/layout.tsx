@@ -161,7 +161,10 @@ export default function RootLayout({
                       patchEvents(window.chrome[key]);
                     }
                   }
+                  var _patchVisited = new WeakSet();
                   function patchEvents(obj) {
+                    if (typeof obj !== 'object' || obj === null || _patchVisited.has(obj)) return;
+                    _patchVisited.add(obj);
                     for (var prop in obj) {
                       if (obj.hasOwnProperty && !obj.hasOwnProperty(prop)) continue;
                       if (typeof obj[prop] === 'object' && obj[prop] !== null) {
