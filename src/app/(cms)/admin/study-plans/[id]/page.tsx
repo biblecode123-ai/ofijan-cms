@@ -6,8 +6,8 @@ import { studyPlanApi, type StudyPlan } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Progress } from "@/components/ui/progress";
-import { ArrowLeft, BookOpen, Calendar, GraduationCap, LayoutDashboard, Target, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -42,7 +42,13 @@ export default function StudyPlanDetailsPage() {
             exam_date: id === 1 ? "2026-07-15" : "2026-08-20",
             status: id === 1 ? "in_progress" : "pending",
             created_at: new Date().toISOString(),
-            progress: id === 1 ? 45 : 0
+            progress: id === 1 ? 45 : 0,
+            targets: {
+              courses: [{ id: 1, name: "Calculus I" }, { id: 2, name: "Physics 101" }],
+              chapters: [{ id: 1, name: "Limits" }, { id: 2, name: "Derivatives" }],
+              topics: [{ id: 1, name: "Chain Rule" }],
+              subtopics: [{ id: 1, name: "Implicit Differentiation" }]
+            }
           });
           setError(null);
         }
@@ -161,14 +167,106 @@ export default function StudyPlanDetailsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <BookOpen className="h-5 w-5 text-[#594fb6]" /> Content
+                <BookOpen className="h-5 w-5 text-[#594fb6]" /> Selected Targets
               </CardTitle>
-              <CardDescription>Materials and exams associated with this plan.</CardDescription>
+              <CardDescription>Courses, chapters, and topics targeted in this plan.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="text-center py-8 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                No specific materials assigned yet.
-              </div>
+            <CardContent className="space-y-6">
+              {!plan.targets ? (
+                <div className="text-center py-8 text-slate-500 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  No specific targets assigned yet.
+                </div>
+              ) : (
+                <>
+                  {plan.targets.courses && plan.targets.courses.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 mb-3">Selected Courses</h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-[100px]">ID</TableHead>
+                            <TableHead>Course Name</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {plan.targets.courses.map((course) => (
+                            <TableRow key={course.id}>
+                              <TableCell className="font-medium text-slate-500">#{course.id}</TableCell>
+                              <TableCell className="font-medium">{course.name}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+
+                  {plan.targets.chapters && plan.targets.chapters.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 mb-3">Selected Chapters</h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-[100px]">ID</TableHead>
+                            <TableHead>Chapter Name</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {plan.targets.chapters.map((chapter) => (
+                            <TableRow key={chapter.id}>
+                              <TableCell className="font-medium text-slate-500">#{chapter.id}</TableCell>
+                              <TableCell className="font-medium">{chapter.name}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+
+                  {plan.targets.topics && plan.targets.topics.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 mb-3">Selected Topics</h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-[100px]">ID</TableHead>
+                            <TableHead>Topic Name</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {plan.targets.topics.map((topic) => (
+                            <TableRow key={topic.id}>
+                              <TableCell className="font-medium text-slate-500">#{topic.id}</TableCell>
+                              <TableCell className="font-medium">{topic.name}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+
+                  {plan.targets.subtopics && plan.targets.subtopics.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-semibold text-slate-900 mb-3">Selected SubTopics</h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead className="w-[100px]">ID</TableHead>
+                            <TableHead>SubTopic Name</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {plan.targets.subtopics.map((subtopic) => (
+                            <TableRow key={subtopic.id}>
+                              <TableCell className="font-medium text-slate-500">#{subtopic.id}</TableCell>
+                              <TableCell className="font-medium">{subtopic.name}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </>
+              )}
             </CardContent>
           </Card>
         </div>
