@@ -1,13 +1,12 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
 import { notificationApi, departmentApi, type Department } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Filter, Bell, ArrowLeft, Trash2, Target, GraduationCap, Calendar, BookOpen } from "lucide-react";
+import { Filter, Bell } from "lucide-react";
 import { toast } from "sonner";
 
 // Notification interface (same as header)
@@ -22,7 +21,6 @@ interface Notification {
 }
 
 export default function AdminNotificationsPage() {
-  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
