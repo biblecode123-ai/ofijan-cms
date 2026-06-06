@@ -165,6 +165,14 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
             ],
           },
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
+            icon: BookOpen,
+            children: [
+              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
+            ],
+          },
         ],
       },
     ],

@@ -3687,6 +3687,40 @@ export const templateApi = {
   },
 };
 
+export interface StudyPlanTarget {
+  id: number;
+  name: string;
+}
+
+export interface StudyPlan {
+  id: number;
+  student_id: number;
+  student?: { id: number; name: string };
+  department_id: number;
+  department?: { id: number; name: string };
+  purpose: string;
+  exam_date: string;
+  status: string;
+  created_at: string;
+  updated_at?: string;
+  progress?: number;
+  targets?: {
+    courses: StudyPlanTarget[];
+    chapters: StudyPlanTarget[];
+    topics: StudyPlanTarget[];
+    subtopics: StudyPlanTarget[];
+  };
+}
+
+export const studyPlanApi = {
+  getAll: () => fetchApi<StudyPlan[]>("/admin/study-plans"),
+  getById: (id: number) => fetchApi<StudyPlan>(`/admin/study-plans/${id}`),
+  create: (data: Partial<StudyPlan>) => fetchApi<StudyPlan>("/admin/study-plans", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<StudyPlan>) => fetchApi<StudyPlan>(`/admin/study-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/admin/study-plans/${id}`, { method: "DELETE" }),
+  getProgress: (id: number) => fetchApi<any>(`/admin/study-plans/${id}/progress`),
+};
+
 // Export default
 export default {
   user: userApi,
@@ -3724,4 +3758,5 @@ export default {
   weakness: weaknessApi,
   prescription: prescriptionApi,
   testGenerator: testGeneratorApi,
+  studyPlan: studyPlanApi,
 };
