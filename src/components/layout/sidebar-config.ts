@@ -25,6 +25,7 @@ import {
   BrainCircuit,
   Stethoscope,
   ClipboardList,
+  Bell,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -36,6 +37,16 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Analytics",
+        items: [
+          { title: "Dashboard", href: "/admin/analytics", icon: BarChart },
         ],
       },
     ],
@@ -173,6 +184,16 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "All Study Plans", href: "/admin/study-plans", icon: List },
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Notifications",
+        items: [
+          { title: "Notifications", href: "/admin/notifications", icon: Bell },
         ],
       },
     ],
