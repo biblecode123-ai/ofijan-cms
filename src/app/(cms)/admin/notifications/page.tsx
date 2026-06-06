@@ -2,12 +2,12 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { notificationApi, departmentApi } from "@/lib/api";
+import { notificationApi, departmentApi, type Department } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Filter, Bell } from "lucide-react";
+import { Filter, Bell, ArrowLeft, Trash2, Target, GraduationCap, Calendar, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 
 // Notification interface (same as header)
@@ -30,6 +30,8 @@ export default function AdminNotificationsPage() {
   // Filters
   const [filterType, setFilterType] = useState<string>("all");
   const [filterDate, setFilterDate] = useState<string>("");
+  const [filterDepartment, setFilterDepartment] = useState<number | "">("");
+  const [departments, setDepartments] = useState<Department[]>([]);
 
   const fetchData = async () => {
     try {
@@ -37,6 +39,14 @@ export default function AdminNotificationsPage() {
       setError(null);
       const data = await notificationApi.getAll();
       setNotifications(data);
+      // Fetch departments for filter
+      try {
+        const depsData: any = await departmentApi.getAllSimple();
+        const depsList = Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []);
+        setDepartments(depsList);
+      } catch {
+        // Silent fail for departments
+      }
     } catch (err: any) {
       console.error("Failed to fetch notifications:", err);
       setError(err.message || "Failed to load notifications");
@@ -158,7 +168,7 @@ export default function AdminNotificationsPage() {
             <select
               className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
               value={filterDepartment}
-              onChange={(e) => setFilterDepartment(e.target.value)}
+              onChange={(e) => setFilterDepartment(e.target.value ? Number(e.target.value) : "")}
             >
               <option value="all">All Departments</option>
               {departments.map((d) => (

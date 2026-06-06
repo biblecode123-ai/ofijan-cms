@@ -74,8 +74,8 @@ export default function AdminStudyPlansPage() {
         }
       ]);
       setDepartments([
-        { id: 1, name: "Computer Science", code: "CS", description: "" },
-        { id: 2, name: "Mathematics", code: "MATH", description: "" }
+        { id: 1, name: "Computer Science", college_id: 0, created_at: "" },
+        { id: 2, name: "Mathematics", college_id: 0, created_at: "" }
       ]);
     } finally {
       setLoading(false);
