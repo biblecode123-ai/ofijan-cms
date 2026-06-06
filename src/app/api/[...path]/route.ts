@@ -44,7 +44,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/questions/statistics',
   '/questions/with-options',
   '/questions',
-  '/exams/',  // Exam questions endpoint
+  '/admin/exams',  // Admin exam endpoints
   '/admin/topics/with-questions-count',
   '/admin/topics',
   '/topics',
@@ -233,7 +233,6 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
-  '/exams/',  // Allow exam questions endpoint for admin access
   '/daily-quizzes',
   '/exam-attempts/by-day-of-week',
   '/tutors/marketplace',
@@ -588,10 +587,21 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.warn('[API Proxy] Exams 401 returned as empty list');
           return NextResponse.json({ data: [] }, { status: 200 });
         }
+        // For /exams/{id}/questions pattern, return safe response
         if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
           console.warn(`[API Proxy] Exam questions ${fullPath} 401 returned as safe response`);
           return NextResponse.json({
             id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
+        // For /admin/exams/{id} pattern, return safe response
+        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
+          console.warn(`[API Proxy] Admin exam ${fullPath} 401 returned as safe response`);
+          const examId = parseInt(fullPath.split('/')[3]);
+          return NextResponse.json({
+            id: examId,
             exam_questions: [],
             questions: []
           }, { status: 200 });
@@ -622,6 +632,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
             questions: []
           }, { status: 200 });
         }
+        // For /admin/exams/{id} pattern, return safe response
+        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
+          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
+          const examId = parseInt(fullPath.split('/')[3]);
+          return NextResponse.json({
+            id: examId || 0,
+            exam_title: '',
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
       }
 
       // For 500 errors on specific endpoints, return empty data as fallback
@@ -645,6 +666,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           console.error(`[API Proxy] Exam questions endpoint ${fullPath} failed (500), returning safe response`);
           return NextResponse.json({
             id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
+        // For /admin/exams/{id} pattern, return safe response with empty exam_questions array
+        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
+          console.error(`[API Proxy] Admin exam endpoint ${fullPath} failed (500), returning safe response`);
+          const examId = parseInt(fullPath.split('/')[3]);
+          return NextResponse.json({
+            id: examId || 0,
+            exam_title: '',
             exam_questions: [],
             questions: []
           }, { status: 200 });

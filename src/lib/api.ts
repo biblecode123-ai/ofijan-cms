@@ -1560,9 +1560,10 @@ export const examApi = {
     body: JSON.stringify({ user_ids: userIds })
   }),
 
-  // ============ EXAM QUESTIONS ============
-  getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
-  getQuestionsByTopic: (examId: number, topicId: number) =>
+// ============ EXAM QUESTIONS ============
+   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
+   getAdminQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/admin/exams/${id}/questions`),
+   getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
@@ -1739,6 +1740,7 @@ export interface ExamQuestion {
 
 export const examQuestionApi = {
   getAll: () => fetchApi<ExamQuestion[]>("/exam-questions"),
+  getByExam: (examId: number) => fetchApi<ExamQuestion[]>(`/exam-questions?exam_id=${examId}`),
   getById: (id: number) => fetchApi<ExamQuestion>(`/exam-questions/${id}`),
   create: (data: Partial<ExamQuestion>) =>
     fetchApi<ExamQuestion>("/exam-questions", { method: "POST", body: JSON.stringify(data) }),

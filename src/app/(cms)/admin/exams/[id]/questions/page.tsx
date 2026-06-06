@@ -115,22 +115,41 @@ export default function ExamQuestionsViewPage() {
         return [];
       };
 
-      // Step 1 — get basic exam info (required for title, mode, etc.)
-      let examData: any;
+      // Step 1 — get basic exam info and questions
+      let examWithQuestions: any;
       try {
-        examData = await examApi.getById(examId);
-        console.log(`✅ Basic exam data loaded:`, examData);
-      } catch (basicError) {
-        console.error(`❌ Failed to load basic exam data:`, basicError);
-        throw new Error(`Exam with ID ${examId} not found or access denied`);
+        // Try /exams/{id}/questions endpoint (includes questions)
+        const examWithQs = await examApi.getQuestions(examId);
+        console.log(`✅ Exam with questions loaded:`, examWithQs);
+        examWithQuestions = examWithQs;
+      } catch (primaryError) {
+        console.warn(`Primary endpoint /exams/${examId}/questions failed`, primaryError);
+        
+        // Fallback: try to get exam and questions separately
+        try {
+          // Get exam info
+          const examOnly = await examApi.getById(examId);
+          console.log(`✅ Basic exam loaded`, examOnly);
+          
+          // Check if exam already includes questions in the response
+          if (examOnly?.exam_questions && Array.isArray(examOnly.exam_questions) && examOnly.exam_questions.length > 0) {
+            examWithQuestions = examOnly;
+          } else {
+            // Try the admin endpoint for questions
+            try {
+              const questionsData = await fetchApi<ExamWithQuestions>(`/admin/exams/${examId}`);
+              examWithQuestions = questionsData;
+              console.log(`✅ Admin exam endpoint returned questions`);
+            } catch (adminError) {
+              console.warn(`Admin endpoint also failed, setting empty questions`, adminError);
+              examWithQuestions = { ...examOnly, exam_questions: [], questions: [] };
+            }
+          }
+        } catch (fallbackError) {
+          console.error(`❌ Failed to load exam data:`, fallbackError);
+          throw new Error(`Exam with ID ${examId} not found or access denied`);
+        }
       }
-
-      // Step 2 — Fetch questions
-      const examWithQuestions = await fetchApi<ExamWithQuestions>(`/exams/${examId}/questions`)
-        .catch(e => {
-          console.warn(`Primary endpoint /exams/${examId}/questions failed, trying fallback...`, e);
-          return fetchApi<ExamWithQuestions>(`/admin/exams/${examId}`);
-        });
 
       // Guarantee exam_questions is always an array
       if (!Array.isArray(examWithQuestions?.exam_questions)) {
