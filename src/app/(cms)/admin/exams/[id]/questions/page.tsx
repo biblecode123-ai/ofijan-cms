@@ -71,6 +71,7 @@ export default function ExamQuestionsViewPage() {
   const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const questions = exam?.exam_questions ?? [];
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   // Pagination state
@@ -175,7 +176,9 @@ export default function ExamQuestionsViewPage() {
         // non-critical — ignore
       }
 
+      console.log(`📊 Exam has ${examWithQuestions.exam_questions?.length || 0} questions after processing`);
       setExam(examWithQuestions);
+      // Now questions will be derived from exam state in render
 
       if (analyticsData?.questions) {
         const map: Record<number, QuestionAnalytics> = {};
@@ -360,6 +363,7 @@ export default function ExamQuestionsViewPage() {
         toast.success(`Option deleted successfully`);
         fetchData();
       } else {
+        setExam(examWithQuestions);
         setLoading(false);
       }
     } catch (err: any) {
@@ -411,6 +415,7 @@ export default function ExamQuestionsViewPage() {
         points: q.pivot?.points ?? 0,
       }))
     : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
+    console.log('Debug: questions length', questions.length);
 
   // Sorting and Pagination logic
   const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
@@ -459,7 +464,7 @@ export default function ExamQuestionsViewPage() {
 
       {/* Question List */}
       <div className="space-y-6">
-        {sortedQuestions.length > 0 ? (
+        {questions.length > 0 ? (
           <>
             {(() => {
               const groups: { type: string; items: typeof paginatedQuestions }[] = [];
