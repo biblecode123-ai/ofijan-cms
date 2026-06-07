@@ -119,7 +119,7 @@ export default function ExamQuestionsViewPage() {
       let examWithQuestions: any;
       try {
         // Try /exams/{id}/questions endpoint (includes questions)
-        const examWithQs = await examApi.getAdminQuestions(examId);
+        const examWithQs = await examApi.getQuestions(examId);
         console.log(`✅ Exam with questions loaded:`, examWithQs);
         examWithQuestions = examWithQs;
       } catch (primaryError) {
@@ -137,7 +137,7 @@ export default function ExamQuestionsViewPage() {
           } else {
             // Try the admin endpoint for questions
             try {
-              const questionsData = await examApi.getAdminQuestions(examId);
+              const questionsData = await fetchApi<ExamWithQuestions>(`/admin/exams/${examId}`);
               examWithQuestions = questionsData;
               console.log(`✅ Admin exam endpoint returned questions`);
             } catch (adminError) {
