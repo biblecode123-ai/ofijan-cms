@@ -119,16 +119,18 @@ export default function ExamQuestionsViewPage() {
       let examWithQuestions: any;
       try {
         // Try /exams/{id}/questions endpoint (includes questions)
-        const examWithQs = await examApi.getQuestions(examId);
+        const examWithQs = await examApi.getQuestions(examId) as any;
         console.log(`✅ Exam with questions loaded:`, examWithQs);
-        examWithQuestions = examWithQs;
+        // Unwrap { data: { ... } } wrapper that Laravel returns
+        examWithQuestions = examWithQs?.data ?? examWithQs;
       } catch (primaryError) {
         console.warn(`Primary endpoint /exams/${examId}/questions failed`, primaryError);
         
         // Fallback: try to get exam and questions separately
         try {
           // Get exam info
-          const examOnly = await examApi.getById(examId);
+          const examOnlyRaw = await examApi.getById(examId) as any;
+          const examOnly = examOnlyRaw?.data ?? examOnlyRaw;
           console.log(`✅ Basic exam loaded`, examOnly);
           
           // Check if exam already includes questions in the response
