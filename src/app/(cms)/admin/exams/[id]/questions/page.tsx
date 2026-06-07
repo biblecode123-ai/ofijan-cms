@@ -71,7 +71,6 @@ export default function ExamQuestionsViewPage() {
   const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const questions = exam?.exam_questions ?? [];
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   // Pagination state
@@ -363,7 +362,6 @@ export default function ExamQuestionsViewPage() {
         toast.success(`Option deleted successfully`);
         fetchData();
       } else {
-        setExam(examWithQuestions);
         setLoading(false);
       }
     } catch (err: any) {
