@@ -307,14 +307,9 @@ export async function fetchApi<T>(
     // Handle specific status codes
     switch (response.status) {
       case 401:
-        // Only trigger auth error for auth-related endpoints
-        // Do NOT clear token on data endpoints — proxy handles backend 401s gracefully
-        if (endpoint.includes('/login') || endpoint.includes('/auth')) {
-          handleAuthError();
-        } else if (endpoint.includes('/logout')) {
-          // Logout 401 means token already invalid — clean up locally
-          removeToken();
-        }
+        // Clear token and trigger re-authentication for ALL 401 errors
+        // This ensures invalid/expired tokens are cleaned up and user is redirected
+        handleAuthError();
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
       case 403:
