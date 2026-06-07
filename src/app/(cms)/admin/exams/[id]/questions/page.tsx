@@ -101,50 +101,57 @@ export default function ExamQuestionsViewPage() {
       setLoading(true);
       console.log(`🔍 Fetching exam questions for exam ID: ${examId}`);
 
-      // Helper: extract an array of questions from any response shape
-      const normaliseQuestions = (res: any): any[] => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (Array.isArray(res.exam_questions)) return res.exam_questions;
-        if (Array.isArray(res.questions)) return res.questions;
-        if (res.data) {
-          if (Array.isArray(res.data)) return res.data;
-          if (Array.isArray(res.data?.exam_questions)) return res.data.exam_questions;
-          if (Array.isArray(res.data?.questions)) return res.data.questions;
-        }
-        return [];
+      // Helper: normalise any API response into a plain exam object.
+      // fetchApi already auto-unwraps { data: ... }, but guard against both shapes.
+      const normaliseExam = (res: any): any => {
+        if (!res) return null;
+        // Already unwrapped (has exam_title or exam_questions at top level)
+        if (res.exam_title !== undefined || Array.isArray(res.exam_questions)) return res;
+        // Still wrapped in { data: ... }
+        if (res.data && (res.data.exam_title !== undefined || Array.isArray(res.data.exam_questions))) return res.data;
+        return res;
       };
 
-      // Step 1 — get basic exam info and questions
-      let examWithQuestions: any;
+      // Helper: if exam_questions is empty but questions[] exists, build exam_questions from it.
+      const ensureExamQuestions = (examObj: any): any => {
+        if (Array.isArray(examObj?.exam_questions) && examObj.exam_questions.length > 0) return examObj;
+        const qs: any[] = examObj?.questions ?? [];
+        if (qs.length > 0) {
+          const mapped = qs.map((q: any, i: number) => ({
+            id: q.pivot?.id ?? q.id,
+            question_id: q.id,
+            order_number: q.pivot?.order_number ?? q.order_number ?? (i + 1),
+            points: q.pivot?.points ?? q.points ?? 1,
+            question: q,
+          }));
+          return { ...examObj, exam_questions: mapped };
+        }
+        return { ...examObj, exam_questions: [] };
+      };
+
+      // Step 1 — fetch exam + questions from /exams/{id}/questions
+      let examWithQuestions: any = null;
       try {
-        // Try /exams/{id}/questions endpoint (includes questions)
-        const examWithQs = await examApi.getQuestions(examId) as any;
-        console.log(`✅ Exam with questions loaded:`, examWithQs);
-        // Unwrap { data: { ... } } wrapper that Laravel returns
-        examWithQuestions = examWithQs?.data ?? examWithQs;
+        const raw = await examApi.getQuestions(examId) as any;
+        console.log(`✅ Raw response from /exams/${examId}/questions:`, raw);
+        examWithQuestions = ensureExamQuestions(normaliseExam(raw));
       } catch (primaryError) {
-        console.warn(`Primary endpoint /exams/${examId}/questions failed`, primaryError);
-        
-        // Fallback: try to get exam and questions separately
+        console.warn(`Primary endpoint failed:`, primaryError);
+
+        // Fallback: get exam info then try admin endpoint
         try {
-          // Get exam info
           const examOnlyRaw = await examApi.getById(examId) as any;
-          const examOnly = examOnlyRaw?.data ?? examOnlyRaw;
-          console.log(`✅ Basic exam loaded`, examOnly);
-          
-          // Check if exam already includes questions in the response
-          if (examOnly?.exam_questions && Array.isArray(examOnly.exam_questions) && examOnly.exam_questions.length > 0) {
-            examWithQuestions = examOnly;
-          } else {
-            // Try the admin endpoint for questions
+          const examOnly = normaliseExam(examOnlyRaw);
+          console.log(`✅ Basic exam loaded:`, examOnly);
+          examWithQuestions = ensureExamQuestions(examOnly);
+
+          if (!examWithQuestions.exam_questions?.length) {
             try {
-              const questionsData = await fetchApi<ExamWithQuestions>(`/admin/exams/${examId}`);
-              examWithQuestions = questionsData;
-              console.log(`✅ Admin exam endpoint returned questions`);
+              const adminRaw = await fetchApi<any>(`/admin/exams/${examId}`);
+              examWithQuestions = ensureExamQuestions(normaliseExam(adminRaw));
+              console.log(`✅ Admin endpoint used, questions:`, examWithQuestions.exam_questions?.length);
             } catch (adminError) {
-              console.warn(`Admin endpoint also failed, setting empty questions`, adminError);
-              examWithQuestions = { ...examOnly, exam_questions: [], questions: [] };
+              console.warn(`Admin endpoint also failed`, adminError);
             }
           }
         } catch (fallbackError) {
@@ -153,12 +160,12 @@ export default function ExamQuestionsViewPage() {
         }
       }
 
-      // Guarantee exam_questions is always an array
-      if (!Array.isArray(examWithQuestions?.exam_questions)) {
-        examWithQuestions.exam_questions = [];
+      // Final safety net
+      if (!examWithQuestions || !Array.isArray(examWithQuestions.exam_questions)) {
+        examWithQuestions = { ...(examWithQuestions ?? {}), exam_questions: [] };
       }
-      
-      console.log(`📊 Final: ${examWithQuestions.exam_questions.length} questions`);
+
+      console.log(`📊 Final: ${examWithQuestions.exam_questions.length} exam_questions loaded`);
 
       // Step 3 — optional analytics
       let analyticsData: any = null;
