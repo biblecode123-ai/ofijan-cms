@@ -41,16 +41,7 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
-  {
-    groups: [
-      {
-        title: "Analytics",
-        items: [
-          { title: "Dashboard", href: "/admin/analytics", icon: BarChart },
-        ],
-      },
-    ],
-  },
+
   {
     groups: [
       {
