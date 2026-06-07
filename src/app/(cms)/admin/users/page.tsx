@@ -274,6 +274,14 @@ export default function AdminUsersPage() {
       let roleParam = filters.role;
       if (filters.plan === "premium") roleParam = "premium";
 
+      console.log('[Users] Fetching with params:', {
+        page: currentPage,
+        limit: pageSize,
+        q: debouncedSearch,
+        role: roleParam !== "all" ? roleParam : undefined,
+        filters
+      });
+
       const response: PaginatedResponse<User> = await userApi.getAllAdmin({
         page: currentPage,
         limit: pageSize,
@@ -281,9 +289,13 @@ export default function AdminUsersPage() {
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
+      console.log('[Users] API response:', response);
+
       const userList = Array.isArray(response?.data) ? response.data : [];
       const total = response?.total ?? userList.length;
       const lastPage = response?.last_page ?? (Math.ceil(total / pageSize) || 1);
+
+      console.log('[Users] Processed data:', { userList, total, lastPage });
 
       setUsers(userList);
       setTotalItems(total);
@@ -294,7 +306,7 @@ export default function AdminUsersPage() {
       }
     } catch (err) {
       console.error("[Users] Fetch error:", err);
-      toast.error("Failed to load users");
+      toast.error("Failed to load users: " + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setIsLoading(false);
       setIsFetching(false);
