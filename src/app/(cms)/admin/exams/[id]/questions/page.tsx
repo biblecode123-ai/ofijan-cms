@@ -459,7 +459,7 @@ export default function ExamQuestionsViewPage() {
 
       {/* Question List */}
       <div className="space-y-6">
-        {paginatedQuestions.length > 0 ? (
+        {sortedQuestions.length > 0 ? (
           <>
             {(() => {
               const groups: { type: string; items: typeof paginatedQuestions }[] = [];
