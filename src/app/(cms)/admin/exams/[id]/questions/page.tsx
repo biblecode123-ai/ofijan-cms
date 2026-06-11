@@ -148,17 +148,14 @@ export default function ExamQuestionsViewPage() {
           console.warn(`Primary endpoint failed:`, e);
         }
 
-        // Fallback 1: /exams/{id}
+        // Fallback 1: /exams/{id}?include=questions — loads questions without options/topic
         try {
-          const examOnlyRaw = await examApi.getById(examId) as any;
-          const examOnly = normaliseExam(examOnlyRaw);
-          console.log(`✅ Basic exam loaded:`, examOnly);
-          const result = ensureExamQuestions(examOnly);
-          if (result.exam_questions?.length || result.exam_title) {
-            return result;
-          }
+          const examWithQ = await fetchApi<any>(`/exams/${examId}?include=questions`);
+          const result = ensureExamQuestions(normaliseExam(examWithQ));
+          console.log(`✅ /exams/${examId}?include=questions loaded, questions:`, result.exam_questions?.length);
+          if (result.exam_questions?.length) return result;
         } catch (e) {
-          console.warn(`Basic exam endpoint failed:`, e);
+          console.warn(`/exams?include=questions fallback failed:`, e);
         }
 
         // Fallback 2: /admin/exams/{id}
