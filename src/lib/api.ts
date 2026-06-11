@@ -396,6 +396,10 @@ export async function fetchApi<T>(
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
       return data as T;
     }
+    // Also keep full response if it has custom pagination/metadata at top level
+    if (data.pagination || data.counts || data.meta) {
+      return data as T;
+    }
     // Otherwise return just the data property
     return data.data as T;
   }
