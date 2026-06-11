@@ -138,24 +138,22 @@ export default function ExamQuestionsViewPage() {
           const raw = await examApi.getQuestions(examId) as any;
           console.log(`✅ Raw response from /exams/${examId}/questions:`, raw);
           const result = ensureExamQuestions(normaliseExam(raw));
-          // Proxy returns fake 200 with empty exam_questions + no exam_title
-          // when backend returns 401/405/500. Detect this and treat as failure.
           if (result.exam_questions?.length || result.exam_title) {
             return result;
           }
-          console.warn(`Primary endpoint returned safe-fallback (empty), trying fallbacks...`);
+          console.warn(`Primary endpoint returned empty, trying fallbacks...`);
         } catch (e) {
           console.warn(`Primary endpoint failed:`, e);
         }
 
-        // Fallback 1: /exams/{id}?include=questions — loads questions without options/topic
+        // Fallback 1: /exams/{id}/full — combined view
         try {
-          const examWithQ = await fetchApi<any>(`/exams/${examId}?include=questions`);
-          const result = ensureExamQuestions(normaliseExam(examWithQ));
-          console.log(`✅ /exams/${examId}?include=questions loaded, questions:`, result.exam_questions?.length);
+          const fullRaw = await fetchApi<any>(`/exams/${examId}/full`);
+          const result = ensureExamQuestions(normaliseExam(fullRaw?.exam ?? fullRaw));
+          console.log(`✅ /exams/${examId}/full loaded, questions:`, result.exam_questions?.length);
           if (result.exam_questions?.length) return result;
         } catch (e) {
-          console.warn(`/exams?include=questions fallback failed:`, e);
+          console.warn(`/exams/{id}/full fallback failed:`, e);
         }
 
         // Fallback 2: /admin/exams/{id}
@@ -168,7 +166,7 @@ export default function ExamQuestionsViewPage() {
           console.warn(`Admin endpoint also failed:`, e);
         }
 
-        // Fallback 3: /exams/public/{id}/questions — different controller, raw DB query
+        // Fallback 3: /exams/public/{id}/questions
         try {
           const publicRaw = await fetchApi<any>(`/exams/public/${examId}/questions`);
           const publicData = publicRaw?.data ?? publicRaw;
