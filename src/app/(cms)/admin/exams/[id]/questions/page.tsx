@@ -163,9 +163,22 @@ export default function ExamQuestionsViewPage() {
           const adminRaw = await fetchApi<any>(`/admin/exams/${examId}`);
           const result = ensureExamQuestions(normaliseExam(adminRaw));
           console.log(`✅ Admin endpoint used, questions:`, result.exam_questions?.length);
-          return result;
+          if (result.exam_questions?.length || result.exam_title) return result;
         } catch (e) {
           console.warn(`Admin endpoint also failed:`, e);
+        }
+
+        // Fallback 3: /exams/public/{id}/questions — different controller, raw DB query
+        try {
+          const publicRaw = await fetchApi<any>(`/exams/public/${examId}/questions`);
+          if (publicRaw?.questions?.length) {
+            const examInfo = publicRaw.exam || {};
+            const result = ensureExamQuestions({ ...examInfo, questions: publicRaw.questions });
+            console.log(`✅ Public endpoint used, questions:`, result.exam_questions?.length);
+            if (result.exam_questions?.length) return result;
+          }
+        } catch (e) {
+          console.warn(`Public endpoint also failed:`, e);
         }
 
         return null;
