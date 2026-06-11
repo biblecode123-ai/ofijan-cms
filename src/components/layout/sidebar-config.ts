@@ -26,6 +26,9 @@ import {
   Stethoscope,
   ClipboardList,
   Bell,
+  Clock,
+  CheckSquare,
+  BarChart3,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -167,6 +170,11 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
             ],
           },
+        ],
+      },
+      {
+        title: "Study Companion",
+        items: [
           {
             title: "Study Plans",
             href: "/admin/study-plans",
@@ -175,6 +183,11 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "All Study Plans", href: "/admin/study-plans", icon: List },
             ],
           },
+          { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
+          { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
+          { title: "Study Quizzes", href: "/admin/study-quizzes", icon: BrainCircuit },
+          { title: "Performance Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
         ],
       },
     ],

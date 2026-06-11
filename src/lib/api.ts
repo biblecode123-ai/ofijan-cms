@@ -3688,27 +3688,143 @@ export const templateApi = {
 
 export interface StudyPlanTarget {
   id: number;
-  name: string;
+  study_plan_id: number;
+  target_type: string;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
+  course?: { id: number; name: string };
+  chapter?: { id: number; name: string };
+  topic?: { id: number; name: string; topic_name?: string };
+  sub_topic?: { id: number; name: string };
+}
+
+export interface StudyPlanAvailability {
+  id: number;
+  study_plan_id: number;
+  day_of_week: number;
+  start_time: string;
+  end_time: string;
+}
+
+export interface StudyPlanTask {
+  id: number;
+  study_plan_id: number;
+  study_plan_target_id?: number;
+  title: string;
+  description?: string;
+  scheduled_date: string;
+  start_time?: string;
+  end_time?: string;
+  status: string;
+  order?: number;
+  created_at?: string;
+  updated_at?: string;
+  target?: StudyPlanTarget;
+  studyPlan?: {
+    id: number;
+    student_id: number;
+    purpose: string;
+    status: string;
+    department_id?: number;
+    student?: { id: number; name: string; email?: string };
+    department?: { id: number; name: string };
+    availabilities?: StudyPlanAvailability[];
+  };
 }
 
 export interface StudyPlan {
   id: number;
   student_id: number;
-  student?: { id: number; name: string };
-  department_id: number;
-  department?: { id: number; name: string };
   purpose: string;
-  exam_date: string;
+  department_id: number;
+  stream?: string;
+  exam_date?: string;
   status: string;
   created_at: string;
   updated_at?: string;
-  progress?: number;
-  targets?: {
-    courses: StudyPlanTarget[];
-    chapters: StudyPlanTarget[];
-    topics: StudyPlanTarget[];
-    subtopics: StudyPlanTarget[];
+  student?: {
+    id: number;
+    name: string;
+    email?: string;
+    department_id?: number;
+    gender?: string;
+    university?: string;
+    department?: { id: number; name: string };
   };
+  department?: { id: number; name: string };
+  targets?: StudyPlanTarget[];
+  availabilities?: StudyPlanAvailability[];
+  tasks?: StudyPlanTask[];
+}
+
+export interface StudySession {
+  id: number;
+  study_plan_task_id: number;
+  started_at: string;
+  ended_at?: string;
+  actual_minutes?: number;
+  task?: StudyPlanTask & {
+    studyPlan?: {
+      id: number;
+      student_id: number;
+      department_id?: number;
+      student?: { id: number; name: string; email?: string };
+      department?: { id: number; name: string };
+    };
+  };
+}
+
+export interface StudyQuiz {
+  id: number;
+  study_plan_task_id: number;
+  student_id: number;
+  size: number;
+  score?: number;
+  status: string;
+  created_at: string;
+  student?: { id: number; name: string; email?: string };
+  task?: {
+    id: number;
+    study_plan_id: number;
+    title: string;
+    scheduled_date?: string;
+    studyPlan?: { id: number; department_id?: number; department?: { id: number; name: string } };
+  };
+  answers?: StudyQuizAnswer[];
+}
+
+export interface StudyQuizAnswer {
+  id: number;
+  study_quiz_id: number;
+  question_id: number;
+  selected_option_id?: number;
+  is_correct?: boolean;
+  question?: {
+    id: number;
+    question_text: string;
+    question_type?: string;
+    explanation?: string;
+    options?: { id: number; question_id: number; option_text: string; is_correct: boolean }[];
+  };
+  selectedOption?: { id: number; option_text: string; is_correct: boolean };
+}
+
+export interface StudyPlanNotification {
+  id: number;
+  user_id: number;
+  study_plan_id?: number;
+  study_plan_task_id?: number;
+  type: string;
+  title: string;
+  message: string;
+  is_read: boolean;
+  data?: any;
+  created_at: string;
+  user?: { id: number; name: string; email?: string };
+  studyPlan?: { id: number; purpose: string };
+  studyPlanTask?: { id: number; title: string; scheduled_date?: string };
 }
 
 export const studyPlanApi = {
@@ -3718,6 +3834,44 @@ export const studyPlanApi = {
   update: (id: number, data: Partial<StudyPlan>) => fetchApi<StudyPlan>(`/study-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/study-plans/${id}`, { method: "DELETE" }),
   getProgress: (id: number) => fetchApi<any>(`/study-plans/${id}/progress`),
+};
+
+export const studyAdminApi = {
+  getPlans: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/plans${q.toString() ? `?${q}` : ''}`);
+  },
+  getPlanDetail: (id: number) => fetchApi<any>(`/admin/study/plans/${id}`),
+  deletePlan: (id: number) => fetchApi<void>(`/admin/study/plans/${id}`, { method: "DELETE" }),
+  getTasks: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/tasks${q.toString() ? `?${q}` : ''}`);
+  },
+  getTaskDetail: (id: number) => fetchApi<any>(`/admin/study/tasks/${id}`),
+  getSessions: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/sessions${q.toString() ? `?${q}` : ''}`);
+  },
+  getQuizzes: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/quizzes${q.toString() ? `?${q}` : ''}`);
+  },
+  getQuizDetail: (id: number) => fetchApi<any>(`/admin/study/quizzes/${id}`),
+  getNotifications: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/notifications${q.toString() ? `?${q}` : ''}`);
+  },
+  getAnalytics: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/analytics${q.toString() ? `?${q}` : ''}`);
+  },
+  getStudentInsights: (studentId: number) => fetchApi<any>(`/admin/study/students/${studentId}/insights`),
 };
 
 // Export default
@@ -3758,4 +3912,5 @@ export default {
   prescription: prescriptionApi,
   testGenerator: testGeneratorApi,
   studyPlan: studyPlanApi,
+  studyAdmin: studyAdminApi,
 };

@@ -1,92 +1,25 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { departmentApi, type Department } from "@/lib/api";
+import { studyAdminApi, departmentApi, type StudyPlanTask, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Filter, ClipboardList } from "lucide-react";
-
-// Mock types
-export interface StudyTask {
-  id: number;
-  task_date: string;
-  student_id: number;
-  student: { id: number; name: string };
-  department_id: number;
-  department: { id: number; name: string };
-  course: string;
-  chapter: string;
-  topic: string;
-  status: "completed" | "pending" | "missed";
-  created_at: string;
-}
-
-// Mock API
-const studyTaskApi = {
-  getAll: async (): Promise<StudyTask[]> => {
-    // Return mock data
-    return [
-      {
-        id: 1,
-        task_date: "2026-06-05",
-        student_id: 101,
-        student: { id: 101, name: "John Doe" },
-        department_id: 1,
-        department: { id: 1, name: "Computer Science" },
-        course: "Data Structures",
-        chapter: "Trees",
-        topic: "Binary Search Trees",
-        status: "completed",
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 2,
-        task_date: "2026-06-06",
-        student_id: 102,
-        student: { id: 102, name: "Jane Smith" },
-        department_id: 2,
-        department: { id: 2, name: "Mathematics" },
-        course: "Calculus I",
-        chapter: "Derivatives",
-        topic: "Chain Rule",
-        status: "pending",
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 3,
-        task_date: "2026-06-01",
-        student_id: 103,
-        student: { id: 103, name: "Alice Johnson" },
-        department_id: 1,
-        department: { id: 1, name: "Computer Science" },
-        course: "Algorithms",
-        chapter: "Sorting",
-        topic: "Quick Sort",
-        status: "missed",
-        created_at: new Date().toISOString(),
-      }
-    ];
-  },
-  delete: async (id: number): Promise<void> => {
-    return new Promise(resolve => setTimeout(resolve, 500));
-  }
-};
+import { Filter, ClipboardList, Search } from "lucide-react";
 
 export default function AdminStudyTasksPage() {
   const router = useRouter();
-  const [studyTasks, setStudyTasks] = useState<StudyTask[]>([]);
+  const [tasks, setTasks] = useState<StudyPlanTask[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters
+  const [search, setSearch] = useState("");
   const [filterDepartment, setFilterDepartment] = useState<number | "">("");
-  const [filterDate, setFilterDate] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
   const [pagination, setPagination] = useState({
@@ -96,91 +29,57 @@ export default function AdminStudyTasksPage() {
     totalPages: 0,
   });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async (page = 1) => {
     try {
       setLoading(true);
       setError(null);
-      // Fetch departments for filter
-      try {
-        const depsData: any = await departmentApi.getAllSimple();
-        const depsList = Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []);
-        setDepartments(depsList.length > 0 ? depsList : [
-          { id: 1, name: "Computer Science", code: "CS", description: "" },
-          { id: 2, name: "Mathematics", code: "MATH", description: "" }
-        ]);
-      } catch {
-setDepartments([
-           { id: 1, name: "Computer Science", college_id: 0, created_at: "" },
-           { id: 2, name: "Mathematics", college_id: 0, created_at: "" }
-         ]);
-      }
 
-      // Fetch study tasks
-      const tasks = await studyTaskApi.getAll();
-      setStudyTasks(tasks);
+      const params: Record<string, any> = { page, limit: pagination.limit };
+      if (search) params.search = search;
+      if (filterDepartment) params.department_id = filterDepartment;
+      if (filterStatus && filterStatus !== "all") params.status = filterStatus;
+
+      const response: any = await studyAdminApi.getTasks(params);
+      const respData = response?.data ?? response;
+      const items = Array.isArray(respData?.data) ? respData.data : (Array.isArray(respData) ? respData : []);
+      setTasks(items);
+      setPagination(prev => ({
+        ...prev,
+        page: respData.current_page ?? page,
+        total: respData.total ?? items.length,
+        totalPages: respData.total_pages ?? respData.last_page ?? (Math.ceil((respData.total ?? items.length) / pagination.limit) || 1),
+      }));
+
+      if (!departments.length) {
+        try {
+          const depsData: any = await departmentApi.getAllSimple();
+          setDepartments(Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []));
+        } catch { /* ignore */ }
+      }
     } catch (err: any) {
-      console.error("Failed to fetch study tasks:", err);
       setError(err.message || "Failed to load study tasks");
+      toast.error(err.message || "Failed to load study tasks");
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, filterDepartment, filterStatus, pagination.limit, departments.length]);
 
   useEffect(() => {
     fetchData();
   }, []);
 
-  const filteredTasks = useMemo(() => {
-    let result = [...studyTasks];
-
-    if (filterDepartment) {
-      result = result.filter(p => p.department_id === filterDepartment);
-    }
-
-    if (filterDate) {
-      result = result.filter(p => p.task_date === filterDate);
-    }
-
-    if (filterStatus && filterStatus !== "all") {
-      result = result.filter(p => p.status === filterStatus);
-    }
-
-    return result;
-  }, [studyTasks, filterDepartment, filterDate, filterStatus]);
-
   useEffect(() => {
-    const total = filteredTasks.length;
-    const totalPages = Math.max(Math.ceil(total / pagination.limit), 1);
-    const newPage = pagination.page > totalPages ? 1 : pagination.page;
-    setPagination(prev => ({ ...prev, total, totalPages, page: newPage }));
-  }, [filteredTasks.length, pagination.limit]);
-
-  const paginatedTasks = useMemo(() => {
-    const start = (pagination.page - 1) * pagination.limit;
-    return filteredTasks.slice(start, start + pagination.limit);
-  }, [filteredTasks, pagination.page, pagination.limit]);
+    if (!loading) fetchData(1);
+  }, [search, filterDepartment, filterStatus]);
 
   const handlePageChange = (page: number) => {
-    setPagination(prev => ({ ...prev, page }));
+    fetchData(page);
   };
 
   const handleClearFilters = () => {
+    setSearch("");
     setFilterDepartment("");
-    setFilterDate("");
     setFilterStatus("all");
-  };
-
-  const handleDelete = async (task: StudyTask) => {
-    if (!confirm(`Are you sure you want to delete this study task for ${task.student?.name || task.student_id}?`)) return;
-
-    try {
-      await studyTaskApi.delete(task.id);
-      toast.success("Study task deleted successfully");
-      // Fallback for mock mode
-      setStudyTasks(prev => prev.filter(p => p.id !== task.id));
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete study task");
-    }
   };
 
   const getStatusBadge = (status: string) => {
@@ -195,13 +94,13 @@ setDepartments([
     }
   };
 
-  const columns: Column<StudyTask>[] = [
+  const columns: Column<StudyPlanTask>[] = [
     {
-      key: "task_date",
-      header: "Task Date",
+      key: "scheduled_date",
+      header: "Scheduled Date",
       render: (p) => (
         <div className="flex items-center gap-1.5 text-slate-600 text-sm">
-          {new Date(p.task_date).toLocaleDateString()}
+          {p.scheduled_date ? new Date(p.scheduled_date).toLocaleDateString() : "—"}
         </div>
       ),
     },
@@ -210,29 +109,32 @@ setDepartments([
       header: "Student",
       render: (p) => (
         <span className="font-medium text-slate-900">
-          {safeRender(p.student?.name || `User #${p.student_id}`)}
+          {safeRender(p.studyPlan?.student?.name || `User #${p.studyPlan?.student_id}`)}
         </span>
       ),
     },
     {
-      key: "course",
-      header: "Course",
-      render: (p) => <span className="text-slate-700">{safeRender(p.course)}</span>,
+      key: "department",
+      header: "Department",
+      render: (p) => {
+        const dept = p.studyPlan?.department?.name || departments.find(d => d.id === p.studyPlan?.department_id)?.name || "Unknown";
+        return <span className="text-slate-600">{safeRender(dept)}</span>;
+      },
     },
     {
-      key: "chapter",
-      header: "Chapter",
-      render: (p) => <span className="text-slate-700">{safeRender(p.chapter)}</span>,
-    },
-    {
-      key: "topic",
-      header: "Topic",
-      render: (p) => <span className="text-slate-600">{safeRender(p.topic)}</span>,
+      key: "title",
+      header: "Task Title",
+      render: (p) => <span className="text-slate-700 font-medium">{safeRender(p.title)}</span>,
     },
     {
       key: "status",
       header: "Status",
       render: (p) => getStatusBadge(p.status),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      render: (p) => <span className="text-slate-500 text-sm">{p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}</span>,
     },
   ];
 
@@ -245,17 +147,28 @@ setDepartments([
         </h2>
       </div>
 
-      {/* Filters */}
       <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
           <Filter className="h-4 w-4" /> Filters
-          {(filterDepartment || filterDate || filterStatus !== 'all') && (
+          {(search || filterDepartment || filterStatus !== 'all') && (
             <Button variant="ghost" size="sm" onClick={handleClearFilters} className="ml-auto text-xs h-8 text-slate-500">
               Clear Filters
             </Button>
           )}
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Search</label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Student or task..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 pl-9"
+              />
+            </div>
+          </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Department</label>
             <select
@@ -268,15 +181,6 @@ setDepartments([
                 <option key={d.id} value={d.id}>{d.name}</option>
               ))}
             </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Date</label>
-            <Input
-              type="date"
-              value={filterDate}
-              onChange={(e) => setFilterDate(e.target.value)}
-              className="h-9"
-            />
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Status</label>
@@ -298,14 +202,13 @@ setDepartments([
         title="Study Tasks"
         description="View and manage daily study tasks for students"
         columns={columns}
-        data={paginatedTasks}
+        data={tasks}
         loading={loading}
         error={error}
         pagination={pagination}
         onPageChange={handlePageChange}
         searchPlaceholder="Use advanced filters above..."
         onView={(p) => router.push(`/admin/study-tasks/${p.id}`)}
-        onDelete={handleDelete}
         emptyMessage="No study tasks found matching your filters."
       />
     </div>

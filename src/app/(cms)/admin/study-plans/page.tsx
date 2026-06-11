@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { studyPlanApi, departmentApi, type StudyPlan, type Department } from "@/lib/api";
+import { studyAdminApi, departmentApi, type StudyPlan, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
@@ -18,9 +18,7 @@ export default function AdminStudyPlansPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters
-  const [searchStudent, setSearchStudent] = useState("");
-  const [searchPurpose, setSearchPurpose] = useState("");
+  const [search, setSearch] = useState("");
   const [filterDepartment, setFilterDepartment] = useState<number | "">("");
   const [filterStatus, setFilterStatus] = useState<string>("all");
 
@@ -31,120 +29,67 @@ export default function AdminStudyPlansPage() {
     totalPages: 0,
   });
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async (page = 1) => {
     try {
       setLoading(true);
       setError(null);
-      // Fetch departments for filter
-      const depsData: any = await departmentApi.getAllSimple();
-      const depsList = Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []);
-      setDepartments(depsList);
 
-      // Fetch study plans
-      const plans = await studyPlanApi.getAll();
-      setStudyPlans(Array.isArray(plans) ? plans : []);
+      const params: Record<string, any> = { page, limit: pagination.limit };
+      if (search) params.search = search;
+      if (filterDepartment) params.department_id = filterDepartment;
+      if (filterStatus && filterStatus !== "all") params.status = filterStatus;
+
+      const response: any = await studyAdminApi.getPlans(params);
+      const respData = response?.data ?? response;
+      const items = Array.isArray(respData?.data) ? respData.data : (Array.isArray(respData) ? respData : []);
+      setStudyPlans(items);
+      setPagination(prev => ({
+        ...prev,
+        page: respData.current_page ?? page,
+        total: respData.total ?? items.length,
+        totalPages: respData.total_pages ?? respData.last_page ?? (Math.ceil((respData.total ?? items.length) / pagination.limit) || 1),
+      }));
+
+      if (!departments.length) {
+        try {
+          const depsData: any = await departmentApi.getAllSimple();
+          setDepartments(Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []));
+        } catch { /* ignore */ }
+      }
     } catch (err: any) {
-      console.error("Failed to fetch study plans:", err);
       setError(err.message || "Failed to load study plans");
-      // Since backend might not have this endpoint yet, provide a mock fallback for testing the UI
-      setStudyPlans([
-        {
-          id: 1,
-          student_id: 101,
-          student: { id: 101, name: "John Doe" },
-          department_id: 1,
-          department: { id: 1, name: "Computer Science" },
-          purpose: "Midterm Preparation",
-          exam_date: "2026-07-15",
-          status: "in_progress",
-          created_at: new Date().toISOString(),
-          progress: 45
-        },
-        {
-          id: 2,
-          student_id: 102,
-          student: { id: 102, name: "Jane Smith" },
-          department_id: 2,
-          department: { id: 2, name: "Mathematics" },
-          purpose: "Finals",
-          exam_date: "2026-08-20",
-          status: "pending",
-          created_at: new Date().toISOString(),
-          progress: 0
-        }
-      ]);
-      setDepartments([
-        { id: 1, name: "Computer Science", college_id: 0, created_at: "" },
-        { id: 2, name: "Mathematics", college_id: 0, created_at: "" }
-      ]);
+      toast.error(err.message || "Failed to load study plans");
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, filterDepartment, filterStatus, pagination.limit, departments.length]);
 
   useEffect(() => {
     fetchData();
   }, []);
 
-  const filteredPlans = useMemo(() => {
-    let result = [...studyPlans];
-
-    if (searchStudent) {
-      const q = searchStudent.toLowerCase();
-      result = result.filter(p => p.student?.name?.toLowerCase().includes(q) || String(p.student_id).includes(q));
-    }
-
-    if (searchPurpose) {
-      const q = searchPurpose.toLowerCase();
-      result = result.filter(p => p.purpose?.toLowerCase().includes(q));
-    }
-
-    if (filterDepartment) {
-      result = result.filter(p => p.department_id === filterDepartment);
-    }
-
-    if (filterStatus && filterStatus !== "all") {
-      result = result.filter(p => p.status === filterStatus);
-    }
-
-    return result;
-  }, [studyPlans, searchStudent, searchPurpose, filterDepartment, filterStatus]);
-
   useEffect(() => {
-    const total = filteredPlans.length;
-    const totalPages = Math.max(Math.ceil(total / pagination.limit), 1);
-    const newPage = pagination.page > totalPages ? 1 : pagination.page;
-    setPagination(prev => ({ ...prev, total, totalPages, page: newPage }));
-  }, [filteredPlans.length, pagination.limit]);
-
-  const paginatedPlans = useMemo(() => {
-    const start = (pagination.page - 1) * pagination.limit;
-    return filteredPlans.slice(start, start + pagination.limit);
-  }, [filteredPlans, pagination.page, pagination.limit]);
+    if (!loading) fetchData(1);
+  }, [search, filterDepartment, filterStatus]);
 
   const handlePageChange = (page: number) => {
-    setPagination(prev => ({ ...prev, page }));
+    fetchData(page);
   };
 
   const handleClearFilters = () => {
-    setSearchStudent("");
-    setSearchPurpose("");
+    setSearch("");
     setFilterDepartment("");
     setFilterStatus("all");
   };
 
   const handleDelete = async (plan: StudyPlan) => {
     if (!confirm(`Are you sure you want to delete study plan for ${plan.student?.name || plan.student_id}?`)) return;
-
     try {
-      await studyPlanApi.delete(plan.id);
+      await studyAdminApi.deletePlan(plan.id);
       toast.success("Study plan deleted successfully");
-      fetchData();
+      fetchData(pagination.page);
     } catch (err: any) {
       toast.error(err.message || "Failed to delete study plan");
-      // Fallback for mock mode
-      setStudyPlans(prev => prev.filter(p => p.id !== plan.id));
-      toast.success("Study plan deleted (mock)");
     }
   };
 
@@ -195,7 +140,7 @@ export default function AdminStudyPlansPage() {
       header: "Exam Date",
       render: (p) => (
         <div className="flex items-center gap-1.5 text-slate-600 text-sm">
-          {new Date(p.exam_date).toLocaleDateString()}
+          {p.exam_date ? new Date(p.exam_date).toLocaleDateString() : "—"}
         </div>
       ),
     },
@@ -207,7 +152,7 @@ export default function AdminStudyPlansPage() {
     {
       key: "created_at",
       header: "Created Date",
-      render: (p) => <span className="text-slate-500 text-sm">{new Date(p.created_at).toLocaleDateString()}</span>,
+      render: (p) => <span className="text-slate-500 text-sm">{p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}</span>,
     },
   ];
 
@@ -220,11 +165,10 @@ export default function AdminStudyPlansPage() {
         </h2>
       </div>
 
-      {/* Filters */}
       <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-4">
         <div className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
           <Filter className="h-4 w-4" /> Filters
-          {(searchStudent || searchPurpose || filterDepartment || filterStatus !== 'all') && (
+          {(search || filterDepartment || filterStatus !== 'all') && (
             <Button variant="ghost" size="sm" onClick={handleClearFilters} className="ml-auto text-xs h-8 text-slate-500">
               Clear Filters
             </Button>
@@ -232,13 +176,16 @@ export default function AdminStudyPlansPage() {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Student</label>
-            <Input
-              placeholder="Search student..."
-              value={searchStudent}
-              onChange={(e) => setSearchStudent(e.target.value)}
-              className="h-9"
-            />
+            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Search</label>
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder="Student name or ID..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="h-9 pl-9"
+              />
+            </div>
           </div>
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Department</label>
@@ -254,15 +201,6 @@ export default function AdminStudyPlansPage() {
             </select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Purpose</label>
-            <Input
-              placeholder="Search purpose..."
-              value={searchPurpose}
-              onChange={(e) => setSearchPurpose(e.target.value)}
-              className="h-9"
-            />
-          </div>
-          <div className="space-y-1.5">
             <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Status</label>
             <select
               className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
@@ -276,6 +214,15 @@ export default function AdminStudyPlansPage() {
               <option value="cancelled">Cancelled</option>
             </select>
           </div>
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Purpose</label>
+            <Input
+              placeholder="Search purpose..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9"
+            />
+          </div>
         </div>
       </div>
 
@@ -283,7 +230,7 @@ export default function AdminStudyPlansPage() {
         title="Study Plans"
         description="View and manage student study plans"
         columns={columns}
-        data={paginatedPlans}
+        data={studyPlans}
         loading={loading}
         error={error}
         pagination={pagination}
