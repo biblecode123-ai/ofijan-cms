@@ -171,9 +171,10 @@ export default function ExamQuestionsViewPage() {
         // Fallback 3: /exams/public/{id}/questions — different controller, raw DB query
         try {
           const publicRaw = await fetchApi<any>(`/exams/public/${examId}/questions`);
-          if (publicRaw?.questions?.length) {
-            const examInfo = publicRaw.exam || {};
-            const result = ensureExamQuestions({ ...examInfo, questions: publicRaw.questions });
+          const publicData = publicRaw?.data ?? publicRaw;
+          if (publicData?.questions?.length) {
+            const examInfo = publicData.exam ?? {};
+            const result = ensureExamQuestions({ ...examInfo, questions: publicData.questions });
             console.log(`✅ Public endpoint used, questions:`, result.exam_questions?.length);
             if (result.exam_questions?.length) return result;
           }
