@@ -274,23 +274,24 @@ export default function AdminUsersPage() {
       let roleParam = filters.role;
       if (filters.plan === "premium") roleParam = "premium";
 
-      const response: PaginatedResponse<User> = await userApi.getAllAdmin({
+      const response: any = await userApi.getAllAdmin({
         page: currentPage,
         limit: pageSize,
         q: debouncedSearch,
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
+      const pagination = response?.pagination ?? {};
       const userList = Array.isArray(response?.data) ? response.data : [];
-      const total = response?.total ?? userList.length;
-      const lastPage = response?.last_page ?? (Math.ceil(total / pageSize) || 1);
+      const total = pagination.total ?? response?.total ?? userList.length;
+      const lastPage = pagination.total_pages ?? response?.last_page ?? (Math.ceil(total / pageSize) || 1);
 
       setUsers(userList);
       setTotalItems(total);
       setTotalPages(lastPage);
 
-      if (typeof response.current_page === "number" && response.current_page !== currentPage) {
-        setCurrentPage(response.current_page);
+      if (typeof pagination.current_page === "number" && pagination.current_page !== currentPage) {
+        setCurrentPage(pagination.current_page);
       }
     } catch (err) {
       console.error("[Users] Fetch error:", err);
