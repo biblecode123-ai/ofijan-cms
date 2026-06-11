@@ -131,34 +131,50 @@ export default function ExamQuestionsViewPage() {
 
       // Step 1 — fetch exam + questions from /exams/{id}/questions
       let examWithQuestions: any = null;
-      try {
-        const raw = await examApi.getQuestions(examId) as any;
-        console.log(`✅ Raw response from /exams/${examId}/questions:`, raw);
-        examWithQuestions = ensureExamQuestions(normaliseExam(raw));
-      } catch (primaryError) {
-        console.warn(`Primary endpoint failed:`, primaryError);
 
-        // Fallback: get exam info then try admin endpoint
+      const tryLoadQuestions = async () => {
+        // Primary: /exams/{id}/questions
+        try {
+          const raw = await examApi.getQuestions(examId) as any;
+          console.log(`✅ Raw response from /exams/${examId}/questions:`, raw);
+          const result = ensureExamQuestions(normaliseExam(raw));
+          // Proxy returns fake 200 with empty exam_questions + no exam_title
+          // when backend returns 401/405/500. Detect this and treat as failure.
+          if (result.exam_questions?.length || result.exam_title) {
+            return result;
+          }
+          console.warn(`Primary endpoint returned safe-fallback (empty), trying fallbacks...`);
+        } catch (e) {
+          console.warn(`Primary endpoint failed:`, e);
+        }
+
+        // Fallback 1: /exams/{id}
         try {
           const examOnlyRaw = await examApi.getById(examId) as any;
           const examOnly = normaliseExam(examOnlyRaw);
           console.log(`✅ Basic exam loaded:`, examOnly);
-          examWithQuestions = ensureExamQuestions(examOnly);
-
-          if (!examWithQuestions.exam_questions?.length) {
-            try {
-              const adminRaw = await fetchApi<any>(`/admin/exams/${examId}`);
-              examWithQuestions = ensureExamQuestions(normaliseExam(adminRaw));
-              console.log(`✅ Admin endpoint used, questions:`, examWithQuestions.exam_questions?.length);
-            } catch (adminError) {
-              console.warn(`Admin endpoint also failed`, adminError);
-            }
+          const result = ensureExamQuestions(examOnly);
+          if (result.exam_questions?.length || result.exam_title) {
+            return result;
           }
-        } catch (fallbackError) {
-          console.error(`❌ Failed to load exam data:`, fallbackError);
-          throw new Error(`Exam with ID ${examId} not found or access denied`);
+        } catch (e) {
+          console.warn(`Basic exam endpoint failed:`, e);
         }
-      }
+
+        // Fallback 2: /admin/exams/{id}
+        try {
+          const adminRaw = await fetchApi<any>(`/admin/exams/${examId}`);
+          const result = ensureExamQuestions(normaliseExam(adminRaw));
+          console.log(`✅ Admin endpoint used, questions:`, result.exam_questions?.length);
+          return result;
+        } catch (e) {
+          console.warn(`Admin endpoint also failed:`, e);
+        }
+
+        return null;
+      };
+
+      examWithQuestions = await tryLoadQuestions();
 
       // Final safety net
       if (!examWithQuestions || !Array.isArray(examWithQuestions.exam_questions)) {
