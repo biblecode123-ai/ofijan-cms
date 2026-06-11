@@ -3708,12 +3708,12 @@ export interface StudyPlan {
 }
 
 export const studyPlanApi = {
-  getAll: () => fetchApi<StudyPlan[]>("/admin/study-plans"),
-  getById: (id: number) => fetchApi<StudyPlan>(`/admin/study-plans/${id}`),
-  create: (data: Partial<StudyPlan>) => fetchApi<StudyPlan>("/admin/study-plans", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<StudyPlan>) => fetchApi<StudyPlan>(`/admin/study-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/admin/study-plans/${id}`, { method: "DELETE" }),
-  getProgress: (id: number) => fetchApi<any>(`/admin/study-plans/${id}/progress`),
+  getAll: () => fetchApi<StudyPlan[]>("/study-plans"),
+  getById: (id: number) => fetchApi<StudyPlan>(`/study-plans/${id}`),
+  create: (data: Partial<StudyPlan>) => fetchApi<StudyPlan>("/study-plans", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<StudyPlan>) => fetchApi<StudyPlan>(`/study-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/study-plans/${id}`, { method: "DELETE" }),
+  getProgress: (id: number) => fetchApi<any>(`/study-plans/${id}/progress`),
 };
 
 // Export default
