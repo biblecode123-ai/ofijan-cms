@@ -32,7 +32,6 @@ import {
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
-// Admin Sidebar Configuration - With nested sub-menus
 export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
@@ -44,7 +43,6 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
-
   {
     groups: [
       {
@@ -58,18 +56,14 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Users", href: "/admin/users", icon: List },
               { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-              { title: "Users Activity", href: "/admin/activities", icon: Zap },
+              { title: "Activity", href: "/admin/activities", icon: Zap },
               { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Exam Management",
+        title: "Content",
         items: [
           {
             title: "Exams",
@@ -81,66 +75,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Categories", href: "/admin/categories", icon: List },
             ],
           },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Questions by Topic",
-        items: [
-          {
-            title: "Topics",
-            href: "/admin/topics",
-            icon: Library,
-            children: [], // This will be populated dynamically if possible, or we just link to a list
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Academic Management",
-        items: [
-          {
-            title: "Academic Structure",
-            href: "/admin/academic",
-            icon: GraduationCap,
-            children: [
-              { title: "Colleges", href: "/admin/colleges", icon: List },
-              { title: "Departments", href: "/admin/departments", icon: List },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Curriculum",
-        items: [
-          {
-            title: "Curriculum",
-            href: "/admin/curriculum",
-            icon: BookOpen,
-            children: [
-              { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
-              { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Blueprint",
-        items: [
+          { title: "Topics", href: "/admin/topics", icon: Library },
           {
             title: "Blueprints",
             href: "/admin/blueprints",
@@ -157,7 +92,35 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Study Management",
+        title: "Academic",
+        items: [
+          {
+            title: "Colleges",
+            href: "/admin/colleges",
+            icon: GraduationCap,
+          },
+          {
+            title: "Departments",
+            href: "/admin/departments",
+            icon: GraduationCap,
+          },
+          {
+            title: "Curricula",
+            href: "/admin/curriculum",
+            icon: BookOpen,
+            children: [
+              { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
+              { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Study Materials",
         items: [
           {
             title: "Short Notes",
@@ -174,38 +137,35 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Study Companion",
         items: [
           {
-            title: "Study Plans",
+            title: "Plans",
             href: "/admin/study-plans",
             icon: BookOpen,
             children: [
               { title: "All Study Plans", href: "/admin/study-plans", icon: List },
             ],
           },
-          { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
-          { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
-          { title: "Study Quizzes", href: "/admin/study-quizzes", icon: BrainCircuit },
-          { title: "Performance Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          { title: "Tasks", href: "/admin/study-tasks", icon: CheckSquare },
+          { title: "Sessions", href: "/admin/study-sessions", icon: Clock },
+          {
+            title: "Quizzes",
+            href: "/admin/study-quizzes",
+            icon: BrainCircuit,
+            children: [
+              { title: "All Quizzes", href: "/admin/study-quizzes", icon: List },
+            ],
+          },
+          { title: "Analytics", href: "/admin/study-analytics", icon: BarChart3 },
           { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
         ],
       },
     ],
   },
-
   {
     groups: [
       {
         title: "Marketing",
         items: [
           { title: "Ads", href: "/admin/ads", icon: Megaphone },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Feedback",
-        items: [
           { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
         ],
       },
@@ -224,7 +184,6 @@ export const adminSidebarConfig: SidebarConfig = [
   },
 ];
 
-// Encoder Sidebar Configuration - With nested sub-menus
 export const encoderSidebarConfig: SidebarConfig = [
   {
     groups: [
@@ -234,12 +193,8 @@ export const encoderSidebarConfig: SidebarConfig = [
           { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Exam Management",
+        title: "Content",
         items: [
           {
             title: "Exams",
@@ -250,31 +205,14 @@ export const encoderSidebarConfig: SidebarConfig = [
               { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle },
             ],
           },
+          { title: "Topics", href: "/encoder/topics", icon: Library },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Questions by Topic",
+        title: "Study Materials",
         items: [
           {
-            title: "Topics",
-            href: "/encoder/topics",
-            icon: Library,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Management",
-        items: [
-          {
-            title: "Study Material",
+            title: "Materials",
             href: "/encoder/study-materials",
             icon: Library,
             children: [
@@ -288,7 +226,6 @@ export const encoderSidebarConfig: SidebarConfig = [
   },
 ];
 
-// Teacher Sidebar Configuration - With nested sub-menus
 export const teacherSidebarConfig: SidebarConfig = [
   {
     groups: [
@@ -298,12 +235,8 @@ export const teacherSidebarConfig: SidebarConfig = [
           { title: "Dashboard", href: "/teacher/dashboard", icon: LayoutDashboard },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Exam Management",
+        title: "Content",
         items: [
           {
             title: "Exams",
@@ -315,31 +248,14 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
             ],
           },
+          { title: "Topics", href: "/teacher/topics", icon: Library },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Questions by Topic",
+        title: "Study Materials",
         items: [
           {
-            title: "Topics",
-            href: "/teacher/topics",
-            icon: Library,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Management",
-        items: [
-          {
-            title: "Study Material",
+            title: "Materials",
             href: "/teacher/study-materials",
             icon: Library,
             children: [
@@ -349,12 +265,8 @@ export const teacherSidebarConfig: SidebarConfig = [
           },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
-        title: "Student Management",
+        title: "Students",
         items: [
           {
             title: "Students",
@@ -367,21 +279,13 @@ export const teacherSidebarConfig: SidebarConfig = [
           },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
         title: "Curriculum",
         items: [
-          { title: "Curriculum", href: "/teacher/curriculum", icon: BookOpen },
+          { title: "Curricula", href: "/teacher/curriculum", icon: BookOpen },
           { title: "Blueprints", href: "/teacher/blueprints", icon: BrainCircuit },
         ],
       },
-    ],
-  },
-  {
-    groups: [
       {
         title: "Analytics",
         items: [
@@ -395,7 +299,6 @@ export const teacherSidebarConfig: SidebarConfig = [
   },
 ];
 
-// Flatten config to get all items for backwards compatibility
 export function getFlatMenuItems(config: SidebarConfig) {
   return config.flatMap((section) =>
     section.groups.flatMap((group) => group.items)

@@ -11,42 +11,29 @@ interface SidebarGroupProps {
 
 export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
   if (collapsed) {
-    // When collapsed, show all items without group title
     return (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         {group.items.map((item) => (
-          <SidebarItem
-            key={item.href}
-            title={item.title}
-            href={item.href}
-            icon={item.icon}
-            collapsed={collapsed}
-            badge={item.badge}
-            children={item.children}
-          />
+          <SidebarItem key={item.href} title={item.title} href={item.href}
+            icon={item.icon} collapsed={collapsed} badge={item.badge}
+            children={item.children} />
         ))}
       </div>
     );
   }
 
   return (
-    <div className="mb-6">
+    <div className="mb-5">
       {!collapsed && (
-        <h3 className="mb-3 px-4 text-[10px] font-bold uppercase tracking-[0.2em] text-white/30">
+        <h3 className="mb-2 px-4 text-[9px] font-bold uppercase tracking-[0.15em] text-white/25">
           {group.title}
         </h3>
       )}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-0.5">
         {group.items.map((item) => (
-          <SidebarItem
-            key={item.href}
-            title={item.title}
-            href={item.href}
-            icon={item.icon}
-            collapsed={collapsed}
-            badge={item.badge}
-            children={item.children}
-          />
+          <SidebarItem key={item.href} title={item.title} href={item.href}
+            icon={item.icon} collapsed={collapsed} badge={item.badge}
+            children={item.children} />
         ))}
       </div>
     </div>
