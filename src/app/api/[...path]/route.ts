@@ -670,6 +670,23 @@ async function proxyRequest(request: NextRequest, path: string[]) {
             questions: []
           }, { status: 200 });
         }
+        // For /exams/{id}/full pattern, return safe response with empty exam_questions array
+        if (fullPath.match(/^\/exams\/\d+\/full$/)) {
+          console.error(`[API Proxy] Exam full endpoint ${fullPath} failed (500), returning safe response`);
+          return NextResponse.json({
+            id: parseInt(fullPath.split('/')[2]),
+            exam_questions: [],
+            questions: []
+          }, { status: 200 });
+        }
+        // For /exams/public/{id}/questions pattern, return safe response with empty questions array
+        if (fullPath.match(/^\/exams\/public\/\d+\/questions$/)) {
+          console.error(`[API Proxy] Public exam questions endpoint ${fullPath} failed (500), returning safe response`);
+          return NextResponse.json({
+            exam: { id: parseInt(fullPath.split('/')[3]) },
+            questions: []
+          }, { status: 200 });
+        }
         // For /admin/exams/{id} pattern, return safe response with empty exam_questions array
         if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
           console.error(`[API Proxy] Admin exam endpoint ${fullPath} failed (500), returning safe response`);

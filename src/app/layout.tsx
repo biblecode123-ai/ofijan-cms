@@ -103,31 +103,74 @@ export default function RootLayout({
                       hasListeners: function(){ return false; }
                     };
                   }
+
+                  // Helper to ensure an event object exists and has addListener
+                  function ensureEvent(obj, prop) {
+                    if (!obj[prop]) {
+                      obj[prop] = createMockEvent();
+                    }
+                  }
                   
                   // Mock chrome.runtime comprehensively
                   if (!window.chrome.runtime) {
-                    window.chrome.runtime = {
-                      onMessage: createMockEvent(),
-                      onConnect: createMockEvent(),
-                      onConnectExternal: createMockEvent(),
-                      onStartup: createMockEvent(),
-                      onInstalled: createMockEvent(),
-                      onSuspend: createMockEvent(),
-                      onUpdateAvailable: createMockEvent(),
-                      onBrowserUpdateAvailable: createMockEvent(),
-                      sendMessage: function(){},
-                      connect: function(){ 
-                        return { 
-                          onMessage: createMockEvent(),
-                          onDisconnect: createMockEvent(),
-                          postMessage: function(){} 
-                        }; 
-                      },
-                      connectNative: function(){ return null; },
-                      sendNativeMessage: function(){},
-                      getURL: function(path) { return path; },
-                      getManifest: function() { return {}; },
-                      id: 'mock-extension-id'
+                    window.chrome.runtime = {};
+                  }
+                  var runtimeEvents = [
+                    'onMessage', 'onConnect', 'onConnectExternal', 'onStartup', 
+                    'onInstalled', 'onSuspend', 'onUpdateAvailable', 'onBrowserUpdateAvailable'
+                  ];
+                  for (var i = 0; i < runtimeEvents.length; i++) {
+                    ensureEvent(window.chrome.runtime, runtimeEvents[i]);
+                  }
+                  if (typeof window.chrome.runtime.sendMessage !== 'function') {
+                    window.chrome.runtime.sendMessage = function(){};
+                  }
+                  if (typeof window.chrome.runtime.connect !== 'function') {
+                    window.chrome.runtime.connect = function(){ 
+                      return { 
+                        onMessage: createMockEvent(),
+                        onDisconnect: createMockEvent(),
+                        postMessage: function(){} 
+                      }; 
+                    };
+                  }
+                  if (typeof window.chrome.runtime.connectNative !== 'function') {
+                    window.chrome.runtime.connectNative = function(){ return null; };
+                  }
+                  if (typeof window.chrome.runtime.sendNativeMessage !== 'function') {
+                    window.chrome.runtime.sendNativeMessage = function(){};
+                  }
+                  if (typeof window.chrome.runtime.getURL !== 'function') {
+                    window.chrome.runtime.getURL = function(path) { return path; };
+                  }
+                  if (typeof window.chrome.runtime.getManifest !== 'function') {
+                    window.chrome.runtime.getManifest = function() { return {}; };
+                  }
+                  if (!window.chrome.runtime.id) {
+                    window.chrome.runtime.id = 'mock-extension-id';
+                  }
+
+                  // Mock chrome.extension
+                  if (!window.chrome.extension) {
+                    window.chrome.extension = {};
+                  }
+                  var extensionEvents = ['onRequest', 'onRequestExternal', 'onMessage'];
+                  for (var i = 0; i < extensionEvents.length; i++) {
+                    ensureEvent(window.chrome.extension, extensionEvents[i]);
+                  }
+                  if (typeof window.chrome.extension.sendMessage !== 'function') {
+                    window.chrome.extension.sendMessage = function(){};
+                  }
+                  if (typeof window.chrome.extension.sendRequest !== 'function') {
+                    window.chrome.extension.sendRequest = function(){};
+                  }
+                  if (typeof window.chrome.extension.connect !== 'function') {
+                    window.chrome.extension.connect = function(){ 
+                      return { 
+                        onMessage: createMockEvent(),
+                        onDisconnect: createMockEvent(),
+                        postMessage: function(){} 
+                      }; 
                     };
                   }
                   
@@ -159,6 +202,17 @@ export default function RootLayout({
                       },
                       onChanged: createMockEvent()
                     };
+                  } else {
+                    if (!window.chrome.storage.local) {
+                      window.chrome.storage.local = {
+                        get: function(keys, cb) { cb && cb({}); },
+                        set: function(items, cb) { cb && cb(); },
+                        remove: function(keys, cb) { cb && cb(); },
+                        clear: function(cb) { cb && cb(); },
+                        getBytesInUse: function(keys, cb) { cb && cb(0); }
+                      };
+                    }
+                    ensureEvent(window.chrome.storage, 'onChanged');
                   }
                   
                   // Mock chrome.tabs
@@ -175,13 +229,18 @@ export default function RootLayout({
                       update: function(tabId, updateProperties, cb) { cb && cb({}); },
                       sendMessage: function(tabId, message, options, cb) { cb && cb(); }
                     };
+                  } else {
+                    var tabsEvents = ['onCreated', 'onUpdated', 'onRemoved', 'onActivated'];
+                    for (var i = 0; i < tabsEvents.length; i++) {
+                      ensureEvent(window.chrome.tabs, tabsEvents[i]);
+                    }
                   }
                   
                   // Ensures all chrome event objects have addListener
                   var chromeKeys = ['runtime', 'storage', 'tabs', 'webNavigation', 'windows', 
                                     'bookmarks', 'history', 'downloads', 'commands', 'contextMenus',
                                     'notifications', 'browserAction', 'pageAction', 'action',
-                                    'management', 'sessions', 'topSites', 'omnibox'];
+                                    'management', 'sessions', 'topSites', 'omnibox', 'extension'];
                   for (var i = 0; i < chromeKeys.length; i++) {
                     var key = chromeKeys[i];
                     if (window.chrome[key]) {

@@ -11,32 +11,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { FileText, Bookmark, Book, Download, Trash2, Edit, FileDown, Plus } from "lucide-react";
+import { Bookmark, Download, FileDown, Plus, BookOpen, Trash2, Edit } from "lucide-react";
 import { studyMaterialApi, departmentApi, type StudyMaterial } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
-export default function AdminStudyMaterialsPage() {
+export default function AdminShortNotesPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const typeFilter = searchParams.get("type");
   
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
+  const [filteredMaterials, setFilteredMaterials] = useState<StudyMaterial[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [selectedDeptId, setSelectedDeptId] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedMaterial, setSelectedMaterial] = useState<StudyMaterial | null>(null);
@@ -44,20 +36,16 @@ export default function AdminStudyMaterialsPage() {
 
   useEffect(() => {
     fetchInitialData();
-  }, [typeFilter]);
+  }, []);
 
   const fetchInitialData = async () => {
     try {
       setLoading(true);
       setError(null);
 
-      const params: any = {};
-      if (typeFilter) {
-        params.type = typeFilter;
-      }
-
+      // Force type: 'short_note' to only fetch short notes
       const [matsRes, depsRes] = await Promise.all([
-        studyMaterialApi.getAll(params),
+        studyMaterialApi.getAll({ type: 'short_note' }),
         departmentApi.getAll(),
       ]);
       
@@ -68,27 +56,43 @@ export default function AdminStudyMaterialsPage() {
         return [];
       };
 
-      setMaterials(extractArray(matsRes));
+      const mats = extractArray(matsRes);
+      setMaterials(mats);
+      setFilteredMaterials(mats);
       setDepartments(extractArray(depsRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
-      setError("Failed to load study materials. Please try again.");
+      setError("Failed to load short notes. Please try again.");
       toast.error("Failed to load data.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSearch = (query: string) => {
-    if (!query) {
-      fetchInitialData();
-      return;
+  // Filter materials based on department and search query
+  useEffect(() => {
+    let result = [...materials];
+
+    if (selectedDeptId !== "all") {
+      result = result.filter(
+        (m) => m.department_id?.toString() === selectedDeptId
+      );
     }
-    const filtered = materials.filter(m => 
-      m.title.toLowerCase().includes(query.toLowerCase()) ||
-      m.description?.toLowerCase().includes(query.toLowerCase())
-    );
-    setMaterials(filtered);
+
+    if (searchQuery) {
+      const query = searchQuery.toLowerCase();
+      result = result.filter(
+        (m) =>
+          m.title.toLowerCase().includes(query) ||
+          m.description?.toLowerCase().includes(query)
+      );
+    }
+
+    setFilteredMaterials(result);
+  }, [selectedDeptId, searchQuery, materials]);
+
+  const handleSearch = (query: string) => {
+    setSearchQuery(query);
   };
 
   const handleDelete = async () => {
@@ -96,11 +100,11 @@ export default function AdminStudyMaterialsPage() {
     try {
       setIsSubmitting(true);
       await studyMaterialApi.delete(selectedMaterial.id);
-      toast.success("Study material deleted successfully");
+      toast.success("Short note deleted successfully");
       setIsDeleteOpen(false);
       fetchInitialData();
     } catch (error: any) {
-      toast.error(error.message || "Failed to delete study material");
+      toast.error(error.message || "Failed to delete short note");
     } finally {
       setIsSubmitting(false);
     }
@@ -112,7 +116,7 @@ export default function AdminStudyMaterialsPage() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = material.original_filename || `material-${material.id}.${material.file_extension}`;
+      a.download = material.original_filename || `short-note-${material.id}.${material.file_extension}`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -123,19 +127,6 @@ export default function AdminStudyMaterialsPage() {
     }
   };
 
-  const getTypeBadge = (type: string) => {
-    switch (type) {
-      case 'blueprint':
-        return <Badge className="bg-blue-100 text-blue-700 hover:bg-blue-100 border-none"><FileText className="w-3 h-3 mr-1" /> Blueprint</Badge>;
-      case 'short_note':
-        return <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-none"><Bookmark className="w-3 h-3 mr-1" /> Short Note</Badge>;
-      case 'book':
-        return <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 border-none"><Book className="w-3 h-3 mr-1" /> Book</Badge>;
-      default:
-        return <Badge variant="outline" className="text-slate-500">{type}</Badge>;
-    }
-  };
-
   const columns: Column<StudyMaterial>[] = [
     {
       key: "title",
@@ -143,96 +134,123 @@ export default function AdminStudyMaterialsPage() {
       render: (item) => (
         <div className="flex flex-col">
           <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
-          <span className="text-xs text-slate-500 line-clamp-1">{safeRender(item.description)}</span>
+          <span className="text-xs text-slate-500 line-clamp-1 max-w-md">{safeRender(item.description)}</span>
         </div>
       )
-    },
-    {
-      key: "type",
-      header: "Type",
-      render: (item) => getTypeBadge(item.type)
     },
     {
       key: "department",
       header: "Department",
       render: (item) => (
-        <span className="text-sm text-slate-600">
-          {item.department?.name || departments.find(d => d.id === item.department_id)?.name || "All"}
-        </span>
+        <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200">
+          {item.department?.name || departments.find(d => d.id === item.department_id)?.name || "All Departments"}
+        </Badge>
       )
     },
     {
       key: "download_count",
       header: "Downloads",
       render: (item) => (
-        <div className="flex items-center gap-1 text-slate-600">
-          <Download className="w-3 h-3" />
-          <span className="text-sm">{item.download_count || 0}</span>
+        <div className="flex items-center gap-1.5 text-slate-600">
+          <Download className="w-3.5 h-3.5" />
+          <span className="text-sm font-medium">{item.download_count || 0}</span>
         </div>
       )
     },
     {
       key: "created_at",
-      header: "Date",
+      header: "Uploaded Date",
       render: (item) => (
         <span className="text-xs text-slate-500">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
+          {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+          }) : "-"}
         </span>
       )
     }
   ];
 
+  const departmentFilterNode = (
+    <div className="flex items-center gap-2">
+      <select
+        className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
+        value={selectedDeptId}
+        onChange={(e) => setSelectedDeptId(e.target.value)}
+      >
+        <option value="all">All Departments</option>
+        {departments.map((dept) => (
+          <option key={dept.id} value={String(dept.id)}>
+            {dept.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Study Materials</h1>
-          <p className="text-slate-500">Manage blueprints, short notes, and PDF resources.</p>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Bookmark className="h-6 w-6 text-amber-500" />
+            Short Notes Workspace
+          </h1>
+          <p className="text-slate-500">Upload and manage quick-reference short notes for students.</p>
         </div>
-        <Button onClick={() => router.push("/admin/study-materials/upload")}>
+        <Button 
+          onClick={() => router.push("/admin/short-notes/create")}
+          className="bg-amber-500 hover:bg-amber-600 text-white font-semibold transition-all shadow-md shadow-amber-500/10"
+        >
           <Plus className="w-4 h-4 mr-2" />
-          Upload Material
+          Create Short Note
         </Button>
       </div>
 
       <AdminDataTable<StudyMaterial>
-        title="Study Materials"
-        data={materials}
+        title="Short Notes"
+        data={filteredMaterials}
         columns={columns}
         loading={loading}
         error={error}
         onRetry={fetchInitialData}
         onSearch={handleSearch}
-        onEdit={(item: StudyMaterial) => router.push(`/admin/study-materials/${item.id}/edit`)}
+        searchPlaceholder="Search title or description..."
+        onEdit={(item: StudyMaterial) => router.push(`/admin/short-notes/${item.id}/edit`)}
         onDelete={(item: StudyMaterial) => {
           setSelectedMaterial(item);
           setIsDeleteOpen(true);
         }}
         actions={[
           {
-            label: "Download",
+            label: "Download File",
             icon: FileDown,
             onClick: (item: StudyMaterial) => handleDownload(item),
           }
         ]}
-        emptyMessage="No study materials found. Start by uploading one."
+        filters={departmentFilterNode}
+        emptyMessage="No short notes found. Get started by uploading one!"
       />
 
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Study Material</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-destructive flex items-center gap-2">
+              <Trash2 className="h-5 w-5" />
+              Delete Short Note
+            </DialogTitle>
+            <DialogDescription className="pt-2">
               Are you sure you want to delete <strong>{selectedMaterial?.title}</strong>? 
-              This action cannot be undone and the file will be removed.
+              This action cannot be undone and this document will no longer be accessible to students.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0 mt-4">
             <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete Material"}
+              {isSubmitting ? "Deleting..." : "Delete Note"}
             </Button>
           </DialogFooter>
         </DialogContent>

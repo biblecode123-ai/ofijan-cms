@@ -160,14 +160,12 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Study Management",
         items: [
           {
-            title: "Study Material",
-            href: "/admin/study-materials",
-            icon: Library,
+            title: "Short Notes",
+            href: "/admin/short-notes",
+            icon: Bookmark,
             children: [
-              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
-              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
-              { title: "Exam Blueprints", href: "/admin/study-materials?type=blueprint", icon: FileText },
-              { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
+              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
+              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
             ],
           },
         ],
@@ -192,16 +190,7 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
-  {
-    groups: [
-      {
-        title: "Notifications",
-        items: [
-          { title: "Notifications", href: "/admin/notifications", icon: Bell },
-        ],
-      },
-    ],
-  },
+
   {
     groups: [
       {
