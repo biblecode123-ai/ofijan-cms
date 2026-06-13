@@ -374,6 +374,7 @@ export default function ExamQuestionsPage() {
 
               return (
                 <Card key={eq.id} className={cn(isDeleting && "opacity-50 pointer-events-none")}>
+                  
                   <CardHeader className="flex flex-col gap-2 p-4 pb-2">
                     <div className="flex items-start gap-4">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold">
@@ -416,6 +417,7 @@ export default function ExamQuestionsPage() {
                         </Button>
                       </div>
                     </div>
+
                   </CardHeader>
                   <CardContent className="px-4 pb-4 space-y-2">
                     {/* Image */}
