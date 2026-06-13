@@ -899,12 +899,10 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    const { role, must_change_password, ...registerPayload } = data;
     const payloads = [
-      { endpoint: "/register", body: { ...registerPayload, password_confirmation: data.password } },
-      { endpoint: "/register", body: registerPayload },
       { endpoint: "/admin/users", body: data },
       { endpoint: "/users", body: data },
+      { endpoint: "/register", body: { ...data, password_confirmation: data.password } },
     ];
     let lastErr: any;
     for (const p of payloads) {
