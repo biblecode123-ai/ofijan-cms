@@ -419,7 +419,7 @@ export default function ExamQuestionsPage() {
                     </div>
 
                   </CardHeader>
-                  <CardContent className="px-4 pb-4 space-y-2">
+                  </CardContent>
                     {/* Image */}
                     {q.question_image && (
                       <div className="w-full max-w-[280px] overflow-hidden rounded-md border">
