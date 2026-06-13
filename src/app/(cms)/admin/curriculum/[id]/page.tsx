@@ -33,7 +33,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "sonner";
 import {
@@ -45,15 +44,19 @@ import {
   Plus,
   Edit,
   Trash2,
-  ChevronRight,
-  ListOrdered,
   Hash,
-  FileQuestion,
+  ListOrdered,
+  ChevronRight,
 } from "lucide-react";
-import { curriculumApi, type Curriculum, type Course, type Chapter } from "@/lib/api";
+import {
+  curriculumApi,
+  type Curriculum,
+  type Course,
+  type Chapter,
+  type CurriculumTopic,
+  type SubTopic,
+} from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-
-const CHAPTER_PAGE_SIZE = 5;
 
 const extractArray = (res: any) => {
   if (!res) return [];
@@ -63,61 +66,85 @@ const extractArray = (res: any) => {
   return [];
 };
 
+const INLINE_PAGE_SIZE = 5;
+
 export default function CurriculumDetailPage() {
   const params = useParams();
   const router = useRouter();
   const curriculumId = parseInt(params.id as string);
 
+  // --- Curriculum state ---
   const [curriculum, setCurriculum] = useState<Curriculum | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // --- Courses state ---
   const [courses, setCourses] = useState<Course[]>([]);
   const [coursesLoading, setCoursesLoading] = useState(false);
+  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [searchQuery, setSearchQuery] = useState("");
+  const PAGE_SIZE = 10;
 
+  // --- Course CRUD ---
   const [isCourseCreateOpen, setIsCourseCreateOpen] = useState(false);
   const [isCourseEditOpen, setIsCourseEditOpen] = useState(false);
   const [isCourseDeleteOpen, setIsCourseDeleteOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [courseFormData, setCourseFormData] = useState({
-    code: "",
-    name: "",
-    credit_hours: "",
-    year_level: "",
-    semester: "",
-    description: "",
-    learning_objectives: "",
-    is_active: true,
+    code: "", name: "", credit_hours: "", year_level: "", semester: "",
+    description: "", learning_objectives: "", is_active: true,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // --- Chapters dialog ---
   const [isChaptersOpen, setIsChaptersOpen] = useState(false);
   const [chaptersCourse, setChaptersCourse] = useState<Course | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [chaptersLoading, setChaptersLoading] = useState(false);
-  const [chapterPagination, setChapterPagination] = useState({ page: 1, limit: CHAPTER_PAGE_SIZE, total: 0, totalPages: 0 });
+  const [chapterPagination, setChapterPagination] = useState({ page: 1, limit: INLINE_PAGE_SIZE, total: 0, totalPages: 0 });
 
+  // --- Chapter CRUD ---
   const [isChapterCreateOpen, setIsChapterCreateOpen] = useState(false);
   const [isChapterEditOpen, setIsChapterEditOpen] = useState(false);
   const [isChapterDeleteOpen, setIsChapterDeleteOpen] = useState(false);
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
   const [chapterFormData, setChapterFormData] = useState({
-    name: "",
-    order_index: "",
-    description: "",
-    learning_objectives: "",
-    is_active: true,
+    name: "", order_index: "", description: "", learning_objectives: "", is_active: true,
   });
 
+  // --- Topics dialog ---
   const [isTopicsOpen, setIsTopicsOpen] = useState(false);
   const [topicsChapter, setTopicsChapter] = useState<Chapter | null>(null);
-  const [topics, setTopics] = useState<any[]>([]);
+  const [topics, setTopics] = useState<CurriculumTopic[]>([]);
   const [topicsLoading, setTopicsLoading] = useState(false);
+  const [topicPagination, setTopicPagination] = useState({ page: 1, limit: INLINE_PAGE_SIZE, total: 0, totalPages: 0 });
 
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [searchQuery, setSearchQuery] = useState("");
+  // --- Topic CRUD ---
+  const [isTopicCreateOpen, setIsTopicCreateOpen] = useState(false);
+  const [isTopicEditOpen, setIsTopicEditOpen] = useState(false);
+  const [isTopicDeleteOpen, setIsTopicDeleteOpen] = useState(false);
+  const [selectedTopic, setSelectedTopic] = useState<CurriculumTopic | null>(null);
+  const [topicFormData, setTopicFormData] = useState({
+    name: "", order_index: "", description: "", is_active: true,
+  });
 
-  const PAGE_SIZE = 10;
+  // --- SubTopics dialog ---
+  const [isSubTopicsOpen, setIsSubTopicsOpen] = useState(false);
+  const [subTopicsTopic, setSubTopicsTopic] = useState<CurriculumTopic | null>(null);
+  const [subTopics, setSubTopics] = useState<SubTopic[]>([]);
+  const [subTopicsLoading, setSubTopicsLoading] = useState(false);
+  const [subTopicPagination, setSubTopicPagination] = useState({ page: 1, limit: INLINE_PAGE_SIZE, total: 0, totalPages: 0 });
+
+  // --- SubTopic CRUD ---
+  const [isSubTopicCreateOpen, setIsSubTopicCreateOpen] = useState(false);
+  const [isSubTopicEditOpen, setIsSubTopicEditOpen] = useState(false);
+  const [isSubTopicDeleteOpen, setIsSubTopicDeleteOpen] = useState(false);
+  const [selectedSubTopic, setSelectedSubTopic] = useState<SubTopic | null>(null);
+  const [subTopicFormData, setSubTopicFormData] = useState({
+    name: "", order_index: "", description: "", is_active: true,
+  });
+
+  // === DATA LOADING ===
 
   useEffect(() => {
     if (curriculumId) loadCurriculum();
@@ -129,11 +156,9 @@ export default function CurriculumDetailPage() {
       setError(null);
       const res = await curriculumApi.getCurriculum(curriculumId);
       setCurriculum(res as any);
-      setPagination((prev) => ({ ...prev, page: 1 }));
       await loadCourses();
     } catch (err: any) {
-      console.error("Failed to load curriculum:", err);
-      setError("Failed to load curriculum. Please check your connection or try again.");
+      setError("Failed to load curriculum.");
       toast.error("Failed to load curriculum.");
     } finally {
       setLoading(false);
@@ -148,14 +173,12 @@ export default function CurriculumDetailPage() {
       if (query) {
         const q = query.toLowerCase();
         list = list.filter((c: Course) =>
-          (c.name || "").toLowerCase().includes(q) ||
-          (c.code || "").toLowerCase().includes(q)
+          (c.name || "").toLowerCase().includes(q) || (c.code || "").toLowerCase().includes(q)
         );
       }
       setCourses(list);
       setPagination({ page: 1, limit: PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / PAGE_SIZE) });
-    } catch (err: any) {
-      console.error("Failed to load courses:", err);
+    } catch {
       toast.error("Failed to load courses.");
     } finally {
       setCoursesLoading(false);
@@ -166,11 +189,10 @@ export default function CurriculumDetailPage() {
     try {
       setChaptersLoading(true);
       const res = await curriculumApi.getChapters(courseId);
-      let list = extractArray(res);
+      const list = extractArray(res);
       setChapters(list);
-      setChapterPagination({ page: 1, limit: CHAPTER_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / CHAPTER_PAGE_SIZE) });
-    } catch (err: any) {
-      console.error("Failed to load chapters:", err);
+      setChapterPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
+    } catch {
       toast.error("Failed to load chapters.");
     } finally {
       setChaptersLoading(false);
@@ -181,306 +203,303 @@ export default function CurriculumDetailPage() {
     try {
       setTopicsLoading(true);
       const res = await curriculumApi.getChapterTopics(chapterId);
-      setTopics(extractArray(res));
-    } catch (err: any) {
-      console.error("Failed to load topics:", err);
+      const list = extractArray(res);
+      setTopics(list);
+      setTopicPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
+    } catch {
       toast.error("Failed to load topics.");
-      setTopics([]);
     } finally {
       setTopicsLoading(false);
     }
   };
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    loadCourses(query);
+  const loadSubTopics = async (topicId: number) => {
+    try {
+      setSubTopicsLoading(true);
+      const res = await curriculumApi.getSubTopics(topicId);
+      const list = extractArray(res);
+      setSubTopics(list);
+      setSubTopicPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
+    } catch {
+      toast.error("Failed to load subtopics.");
+    } finally {
+      setSubTopicsLoading(false);
+    }
   };
 
-  const handlePageChange = (newPage: number) => {
-    setPagination((prev) => ({ ...prev, page: newPage }));
-  };
+  // === PAGINATION HELPERS ===
 
-  const handleChapterPageChange = (newPage: number) => {
-    setChapterPagination((prev) => ({ ...prev, page: newPage }));
-  };
+  const handlePageChange = (p: number) => setPagination((prev) => ({ ...prev, page: p }));
+  const handleChapterPageChange = (p: number) => setChapterPagination((prev) => ({ ...prev, page: p }));
+  const handleTopicPageChange = (p: number) => setTopicPagination((prev) => ({ ...prev, page: p }));
+  const handleSubTopicPageChange = (p: number) => setSubTopicPagination((prev) => ({ ...prev, page: p }));
 
-  const paginatedCourses = courses.slice(
-    (pagination.page - 1) * pagination.limit,
-    pagination.page * pagination.limit
-  );
+  const paginatedCourses = courses.slice((pagination.page - 1) * pagination.limit, pagination.page * pagination.limit);
+  const paginatedChapters = chapters.slice((chapterPagination.page - 1) * chapterPagination.limit, chapterPagination.page * chapterPagination.limit);
+  const paginatedTopics = topics.slice((topicPagination.page - 1) * topicPagination.limit, topicPagination.page * topicPagination.limit);
+  const paginatedSubTopics = subTopics.slice((subTopicPagination.page - 1) * subTopicPagination.limit, subTopicPagination.page * subTopicPagination.limit);
 
-  const paginatedChapters = chapters.slice(
-    (chapterPagination.page - 1) * chapterPagination.limit,
-    chapterPagination.page * chapterPagination.limit
-  );
+  // === FORM RESETS ===
 
   const resetCourseForm = () => {
-    setCourseFormData({
-      code: "",
-      name: "",
-      credit_hours: "",
-      year_level: "",
-      semester: "",
-      description: "",
-      learning_objectives: "",
-      is_active: true,
-    });
+    setCourseFormData({ code: "", name: "", credit_hours: "", year_level: "", semester: "", description: "", learning_objectives: "", is_active: true });
     setSelectedCourse(null);
   };
-
   const resetChapterForm = () => {
-    setChapterFormData({
-      name: "",
-      order_index: "",
-      description: "",
-      learning_objectives: "",
-      is_active: true,
-    });
+    setChapterFormData({ name: "", order_index: "", description: "", learning_objectives: "", is_active: true });
     setSelectedChapter(null);
   };
-
-  const openCourseCreateDialog = () => {
-    resetCourseForm();
-    setIsCourseCreateOpen(true);
+  const resetTopicForm = () => {
+    setTopicFormData({ name: "", order_index: "", description: "", is_active: true });
+    setSelectedTopic(null);
+  };
+  const resetSubTopicForm = () => {
+    setSubTopicFormData({ name: "", order_index: "", description: "", is_active: true });
+    setSelectedSubTopic(null);
   };
 
-  const openCourseEditDialog = (course: Course) => {
-    setSelectedCourse(course);
+  // === DIALOG OPENERS ===
+
+  const openCourseCreate = () => { resetCourseForm(); setIsCourseCreateOpen(true); };
+  const openCourseEdit = (c: Course) => {
+    setSelectedCourse(c);
     setCourseFormData({
-      code: course.code || "",
-      name: course.name || "",
-      credit_hours: course.credit_hours?.toString() || "",
-      year_level: course.year_level?.toString() || "",
-      semester: course.semester?.toString() || "",
-      description: course.description || "",
-      learning_objectives: Array.isArray(course.learning_objectives) ? course.learning_objectives.join("\n") : "",
-      is_active: course.is_active,
+      code: c.code || "", name: c.name || "", credit_hours: c.credit_hours?.toString() || "",
+      year_level: c.year_level?.toString() || "", semester: c.semester?.toString() || "",
+      description: c.description || "",
+      learning_objectives: Array.isArray(c.learning_objectives) ? c.learning_objectives.join("\n") : "",
+      is_active: c.is_active,
     });
     setIsCourseEditOpen(true);
   };
+  const openCourseDelete = (c: Course) => { setSelectedCourse(c); setIsCourseDeleteOpen(true); };
 
-  const openCourseDeleteDialog = (course: Course) => {
-    setSelectedCourse(course);
-    setIsCourseDeleteOpen(true);
-  };
-
-  const openChapters = (course: Course) => {
+  const openChaptersDialog = (course: Course) => {
     setChaptersCourse(course);
     setIsChaptersOpen(true);
     loadChapters(course.id);
   };
 
-  const openChapterCreateDialog = () => {
-    resetChapterForm();
-    setIsChapterCreateOpen(true);
-  };
-
-  const openChapterEditDialog = (chapter: Chapter) => {
-    setSelectedChapter(chapter);
+  const openChapterCreate = () => { resetChapterForm(); setIsChapterCreateOpen(true); };
+  const openChapterEdit = (ch: Chapter) => {
+    setSelectedChapter(ch);
     setChapterFormData({
-      name: chapter.name || "",
-      order_index: chapter.order_index?.toString() || "",
-      description: chapter.description || "",
-      learning_objectives: Array.isArray(chapter.learning_objectives) ? chapter.learning_objectives.join("\n") : "",
-      is_active: chapter.is_active,
+      name: ch.name || "", order_index: ch.order_index?.toString() || "",
+      description: ch.description || "",
+      learning_objectives: Array.isArray(ch.learning_objectives) ? ch.learning_objectives.join("\n") : "",
+      is_active: ch.is_active,
     });
     setIsChapterEditOpen(true);
   };
+  const openChapterDelete = (ch: Chapter) => { setSelectedChapter(ch); setIsChapterDeleteOpen(true); };
 
-  const openChapterDeleteDialog = (chapter: Chapter) => {
-    setSelectedChapter(chapter);
-    setIsChapterDeleteOpen(true);
-  };
-
-  const openTopicsDialog = async (chapter: Chapter) => {
+  const openTopicsDialog = (chapter: Chapter) => {
     setTopicsChapter(chapter);
     setIsTopicsOpen(true);
-    await loadTopics(chapter.id);
+    loadTopics(chapter.id);
   };
 
-  const handleCreateCourse = async () => {
-    if (!courseFormData.name.trim()) {
-      toast.error("Course name is required");
-      return;
-    }
+  const openTopicCreate = () => { resetTopicForm(); setIsTopicCreateOpen(true); };
+  const openTopicEdit = (t: CurriculumTopic) => {
+    setSelectedTopic(t);
+    setTopicFormData({
+      name: t.name || "", order_index: t.order_index?.toString() || "",
+      description: t.description || "", is_active: t.is_active,
+    });
+    setIsTopicEditOpen(true);
+  };
+  const openTopicDelete = (t: CurriculumTopic) => { setSelectedTopic(t); setIsTopicDeleteOpen(true); };
+
+  const openSubTopicsDialog = (topic: CurriculumTopic) => {
+    setSubTopicsTopic(topic);
+    setIsSubTopicsOpen(true);
+    loadSubTopics(topic.id);
+  };
+
+  const openSubTopicCreate = () => { resetSubTopicForm(); setIsSubTopicCreateOpen(true); };
+  const openSubTopicEdit = (st: SubTopic) => {
+    setSelectedSubTopic(st);
+    setSubTopicFormData({
+      name: st.name || "", order_index: st.order_index?.toString() || "",
+      description: st.description || "", is_active: st.is_active,
+    });
+    setIsSubTopicEditOpen(true);
+  };
+  const openSubTopicDelete = (st: SubTopic) => { setSelectedSubTopic(st); setIsSubTopicDeleteOpen(true); };
+
+  // === CRUD HANDLERS ===
+
+  const apiCall = async (fn: () => Promise<any>, successMsg: string, onSuccess: () => void) => {
     try {
       setIsSubmitting(true);
-      const payload: any = {
-        curriculum_id: curriculumId,
-        name: courseFormData.name,
-        is_active: courseFormData.is_active,
-      };
-      if (courseFormData.code) payload.code = courseFormData.code;
-      if (courseFormData.credit_hours) payload.credit_hours = parseInt(courseFormData.credit_hours);
-      if (courseFormData.year_level) payload.year_level = parseInt(courseFormData.year_level);
-      if (courseFormData.semester) payload.semester = parseInt(courseFormData.semester);
-      if (courseFormData.description) payload.description = courseFormData.description;
-      if (courseFormData.learning_objectives.trim()) {
-        payload.learning_objectives = courseFormData.learning_objectives.split("\n").filter(Boolean);
-      }
-      await curriculumApi.createCourse(payload);
-      toast.success("Course created successfully");
-      setIsCourseCreateOpen(false);
-      resetCourseForm();
-      loadCourses(searchQuery);
+      await fn();
+      toast.success(successMsg);
+      onSuccess();
     } catch (error: any) {
-      if (error.status === 405) toast.error("Create failed: The API endpoint doesn't support POST requests.");
-      else if (error.status === 403) toast.error("Create failed: You don't have permission to create courses.");
-      else toast.error(error.message || "Failed to create course");
+      if (error.status === 405) toast.error("Operation failed: Method not allowed.");
+      else if (error.status === 403) toast.error("Operation failed: No permission.");
+      else if (error.status === 409) toast.error("Operation failed: Resource in use.");
+      else toast.error(error.message || "Operation failed.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleUpdateCourse = async () => {
+  const handleCreateCourse = () =>
+    apiCall(
+      () => curriculumApi.createCourse({
+        curriculum_id: curriculumId, name: courseFormData.name, is_active: courseFormData.is_active,
+        ...(courseFormData.code && { code: courseFormData.code }),
+        ...(courseFormData.credit_hours && { credit_hours: parseInt(courseFormData.credit_hours) }),
+        ...(courseFormData.year_level && { year_level: parseInt(courseFormData.year_level) }),
+        ...(courseFormData.semester && { semester: parseInt(courseFormData.semester) }),
+        ...(courseFormData.description && { description: courseFormData.description }),
+        ...(courseFormData.learning_objectives.trim() && { learning_objectives: courseFormData.learning_objectives.split("\n").filter(Boolean) }),
+      }),
+      "Course created",
+      () => { setIsCourseCreateOpen(false); resetCourseForm(); loadCourses(searchQuery); }
+    );
+
+  const handleUpdateCourse = () => {
     if (!selectedCourse) return;
-    if (!courseFormData.name.trim()) {
-      toast.error("Course name is required");
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const payload: any = {
-        name: courseFormData.name,
-        is_active: courseFormData.is_active,
-      };
-      if (courseFormData.code) payload.code = courseFormData.code;
-      if (courseFormData.credit_hours) payload.credit_hours = parseInt(courseFormData.credit_hours);
-      if (courseFormData.year_level) payload.year_level = parseInt(courseFormData.year_level);
-      if (courseFormData.semester) payload.semester = parseInt(courseFormData.semester);
-      if (courseFormData.description) payload.description = courseFormData.description;
-      if (courseFormData.learning_objectives.trim()) {
-        payload.learning_objectives = courseFormData.learning_objectives.split("\n").filter(Boolean);
-      }
-      await curriculumApi.updateCourse(selectedCourse.id, payload);
-      toast.success("Course updated successfully");
-      setIsCourseEditOpen(false);
-      resetCourseForm();
-      loadCourses(searchQuery);
-    } catch (error: any) {
-      if (error.status === 405) toast.error("Update failed: The API endpoint doesn't support PUT requests.");
-      else if (error.status === 403) toast.error("Update failed: You don't have permission to update courses.");
-      else toast.error(error.message || "Failed to update course");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return apiCall(
+      () => curriculumApi.updateCourse(selectedCourse.id, {
+        name: courseFormData.name, is_active: courseFormData.is_active,
+        ...(courseFormData.code && { code: courseFormData.code }),
+        ...(courseFormData.credit_hours && { credit_hours: parseInt(courseFormData.credit_hours) }),
+        ...(courseFormData.year_level && { year_level: parseInt(courseFormData.year_level) }),
+        ...(courseFormData.semester && { semester: parseInt(courseFormData.semester) }),
+        ...(courseFormData.description && { description: courseFormData.description }),
+        ...(courseFormData.learning_objectives.trim() && { learning_objectives: courseFormData.learning_objectives.split("\n").filter(Boolean) }),
+      }),
+      "Course updated",
+      () => { setIsCourseEditOpen(false); resetCourseForm(); loadCourses(searchQuery); }
+    );
   };
 
-  const handleDeleteCourse = async () => {
+  const handleDeleteCourse = () => {
     if (!selectedCourse) return;
-    try {
-      setIsSubmitting(true);
-      await curriculumApi.deleteCourse(selectedCourse.id);
-      toast.success("Course deleted successfully");
-      setIsCourseDeleteOpen(false);
-      loadCourses(searchQuery);
-    } catch (error: any) {
-      if (error.status === 405) toast.error("Delete failed: The API endpoint doesn't support DELETE requests.");
-      else if (error.status === 403) toast.error("Delete failed: You don't have permission to delete courses.");
-      else if (error.status === 409) toast.error("Delete failed: This course has chapters and cannot be deleted.");
-      else toast.error(error.message || "Failed to delete course");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return apiCall(
+      () => curriculumApi.deleteCourse(selectedCourse.id),
+      "Course deleted",
+      () => { setIsCourseDeleteOpen(false); loadCourses(searchQuery); }
+    );
   };
 
-  const handleCreateChapter = async () => {
+  const handleCreateChapter = () => {
     if (!chaptersCourse) return;
-    if (!chapterFormData.name.trim()) {
-      toast.error("Chapter name is required");
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const payload: any = {
-        course_id: chaptersCourse.id,
-        name: chapterFormData.name,
-        is_active: chapterFormData.is_active,
-      };
-      if (chapterFormData.order_index) payload.order_index = parseInt(chapterFormData.order_index);
-      if (chapterFormData.description) payload.description = chapterFormData.description;
-      if (chapterFormData.learning_objectives.trim()) {
-        payload.learning_objectives = chapterFormData.learning_objectives.split("\n").filter(Boolean);
-      }
-      await curriculumApi.createChapter(payload);
-      toast.success("Chapter created successfully");
-      setIsChapterCreateOpen(false);
-      resetChapterForm();
-      loadChapters(chaptersCourse.id);
-    } catch (error: any) {
-      if (error.status === 405) toast.error("Create failed: The API endpoint doesn't support POST requests.");
-      else if (error.status === 403) toast.error("Create failed: You don't have permission to create chapters.");
-      else toast.error(error.message || "Failed to create chapter");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return apiCall(
+      () => curriculumApi.createChapter({
+        course_id: chaptersCourse.id, name: chapterFormData.name, is_active: chapterFormData.is_active,
+        ...(chapterFormData.order_index && { order_index: parseInt(chapterFormData.order_index) }),
+        ...(chapterFormData.description && { description: chapterFormData.description }),
+        ...(chapterFormData.learning_objectives.trim() && { learning_objectives: chapterFormData.learning_objectives.split("\n").filter(Boolean) }),
+      }),
+      "Chapter created",
+      () => { setIsChapterCreateOpen(false); resetChapterForm(); loadChapters(chaptersCourse.id); }
+    );
   };
 
-  const handleUpdateChapter = async () => {
+  const handleUpdateChapter = () => {
     if (!selectedChapter) return;
-    if (!chapterFormData.name.trim()) {
-      toast.error("Chapter name is required");
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const payload: any = {
-        name: chapterFormData.name,
-        is_active: chapterFormData.is_active,
-      };
-      if (chapterFormData.order_index) payload.order_index = parseInt(chapterFormData.order_index);
-      if (chapterFormData.description) payload.description = chapterFormData.description;
-      if (chapterFormData.learning_objectives.trim()) {
-        payload.learning_objectives = chapterFormData.learning_objectives.split("\n").filter(Boolean);
-      }
-      await curriculumApi.updateChapter(selectedChapter.id, payload);
-      toast.success("Chapter updated successfully");
-      setIsChapterEditOpen(false);
-      resetChapterForm();
-      if (chaptersCourse) loadChapters(chaptersCourse.id);
-    } catch (error: any) {
-      if (error.status === 405) toast.error("Update failed: The API endpoint doesn't support PUT requests.");
-      else if (error.status === 403) toast.error("Update failed: You don't have permission to update chapters.");
-      else toast.error(error.message || "Failed to update chapter");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return apiCall(
+      () => curriculumApi.updateChapter(selectedChapter.id, {
+        name: chapterFormData.name, is_active: chapterFormData.is_active,
+        ...(chapterFormData.order_index && { order_index: parseInt(chapterFormData.order_index) }),
+        ...(chapterFormData.description && { description: chapterFormData.description }),
+        ...(chapterFormData.learning_objectives.trim() && { learning_objectives: chapterFormData.learning_objectives.split("\n").filter(Boolean) }),
+      }),
+      "Chapter updated",
+      () => { setIsChapterEditOpen(false); resetChapterForm(); if (chaptersCourse) loadChapters(chaptersCourse.id); }
+    );
   };
 
-  const handleDeleteChapter = async () => {
+  const handleDeleteChapter = () => {
     if (!selectedChapter) return;
-    try {
-      setIsSubmitting(true);
-      await curriculumApi.deleteChapter(selectedChapter.id);
-      toast.success("Chapter deleted successfully");
-      setIsChapterDeleteOpen(false);
-      if (chaptersCourse) loadChapters(chaptersCourse.id);
-    } catch (error: any) {
-      if (error.status === 405) toast.error("Delete failed: The API endpoint doesn't support DELETE requests.");
-      else if (error.status === 403) toast.error("Delete failed: You don't have permission to delete chapters.");
-      else if (error.status === 409) toast.error("Delete failed: This chapter has linked topics and cannot be deleted.");
-      else toast.error(error.message || "Failed to delete chapter");
-    } finally {
-      setIsSubmitting(false);
-    }
+    return apiCall(
+      () => curriculumApi.deleteChapter(selectedChapter.id),
+      "Chapter deleted",
+      () => { setIsChapterDeleteOpen(false); if (chaptersCourse) loadChapters(chaptersCourse.id); }
+    );
   };
+
+  const handleCreateTopic = () => {
+    if (!topicsChapter) return;
+    return apiCall(
+      () => curriculumApi.createTopic({
+        chapter_id: topicsChapter.id, name: topicFormData.name, is_active: topicFormData.is_active,
+        ...(topicFormData.order_index && { order_index: parseInt(topicFormData.order_index) }),
+        ...(topicFormData.description && { description: topicFormData.description }),
+      }),
+      "Topic created",
+      () => { setIsTopicCreateOpen(false); resetTopicForm(); loadTopics(topicsChapter.id); }
+    );
+  };
+
+  const handleUpdateTopic = () => {
+    if (!selectedTopic) return;
+    return apiCall(
+      () => curriculumApi.updateTopic(selectedTopic.id, {
+        name: topicFormData.name, is_active: topicFormData.is_active,
+        ...(topicFormData.order_index && { order_index: parseInt(topicFormData.order_index) }),
+        ...(topicFormData.description && { description: topicFormData.description }),
+      }),
+      "Topic updated",
+      () => { setIsTopicEditOpen(false); resetTopicForm(); if (topicsChapter) loadTopics(topicsChapter.id); }
+    );
+  };
+
+  const handleDeleteTopic = () => {
+    if (!selectedTopic) return;
+    return apiCall(
+      () => curriculumApi.deleteTopic(selectedTopic.id),
+      "Topic deleted",
+      () => { setIsTopicDeleteOpen(false); if (topicsChapter) loadTopics(topicsChapter.id); }
+    );
+  };
+
+  const handleCreateSubTopic = () => {
+    if (!subTopicsTopic) return;
+    return apiCall(
+      () => curriculumApi.createSubTopic({
+        topic_id: subTopicsTopic.id, name: subTopicFormData.name, is_active: subTopicFormData.is_active,
+        ...(subTopicFormData.order_index && { order_index: parseInt(subTopicFormData.order_index) }),
+        ...(subTopicFormData.description && { description: subTopicFormData.description }),
+      }),
+      "SubTopic created",
+      () => { setIsSubTopicCreateOpen(false); resetSubTopicForm(); loadSubTopics(subTopicsTopic.id); }
+    );
+  };
+
+  const handleUpdateSubTopic = () => {
+    if (!selectedSubTopic) return;
+    return apiCall(
+      () => curriculumApi.updateSubTopic(selectedSubTopic.id, {
+        name: subTopicFormData.name, is_active: subTopicFormData.is_active,
+        ...(subTopicFormData.order_index && { order_index: parseInt(subTopicFormData.order_index) }),
+        ...(subTopicFormData.description && { description: subTopicFormData.description }),
+      }),
+      "SubTopic updated",
+      () => { setIsSubTopicEditOpen(false); resetSubTopicForm(); if (subTopicsTopic) loadSubTopics(subTopicsTopic.id); }
+    );
+  };
+
+  const handleDeleteSubTopic = () => {
+    if (!selectedSubTopic) return;
+    return apiCall(
+      () => curriculumApi.deleteSubTopic(selectedSubTopic.id),
+      "SubTopic deleted",
+      () => { setIsSubTopicDeleteOpen(false); if (subTopicsTopic) loadSubTopics(subTopicsTopic.id); }
+    );
+  };
+
+  // === COLUMNS ===
 
   const courseColumns: Column<Course>[] = [
+    { key: "id", header: "ID", render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span> },
+    { key: "code", header: "Code", render: (item) => <span className="text-slate-600 text-sm font-mono">{item.code || "-"}</span> },
     {
-      key: "id",
-      header: "ID",
-      render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span>,
-    },
-    {
-      key: "code",
-      header: "Code",
-      render: (item) => (
-        <span className="text-slate-600 text-sm font-mono">{item.code || "-"}</span>
-      ),
-    },
-    {
-      key: "name",
-      header: "Course Name",
+      key: "name", header: "Course Name",
       render: (item) => (
         <div className="flex items-center gap-2">
           <BookOpen className="h-4 w-4 text-indigo-500 shrink-0" />
@@ -488,70 +507,37 @@ export default function CurriculumDetailPage() {
         </div>
       ),
     },
+    { key: "credit_hours", header: "Credits", render: (item) => <span className="text-slate-600 text-sm">{item.credit_hours ?? "-"}</span> },
+    { key: "year_level", header: "Year", render: (item) => <span className="text-slate-600 text-sm">{item.year_level ? `Yr ${item.year_level}` : "-"}</span> },
+    { key: "chapters_count", header: "Ch", render: (item) => <span className="font-semibold text-slate-900">{item.chapters_count ?? 0}</span> },
     {
-      key: "credit_hours",
-      header: "Credits",
-      render: (item) => (
-        <span className="text-slate-600 text-sm">{item.credit_hours ?? "-"}</span>
-      ),
-    },
-    {
-      key: "year_level",
-      header: "Year",
-      render: (item) => (
-        <span className="text-slate-600 text-sm">{item.year_level ? `Year ${item.year_level}` : "-"}</span>
-      ),
-    },
-    {
-      key: "chapters_count",
-      header: "Chapters",
-      render: (item) => (
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-blue-500" />
-          <span className="font-semibold text-slate-900">{item.chapters_count ?? 0}</span>
-        </div>
-      ),
-    },
-    {
-      key: "is_active",
-      header: "Status",
-      render: (item) => (
-        item.is_active
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
-          : <Badge variant="secondary">Inactive</Badge>
-      ),
+      key: "is_active", header: "Status",
+      render: (item) => item.is_active
+        ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
+        : <Badge variant="secondary">Inactive</Badge>,
     },
   ];
 
+  // === LOADING / ERROR ===
+
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
+    return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
   }
 
   if (error || !curriculum) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <p className="text-slate-500">{error || "Curriculum not found."}</p>
-        <Button variant="outline" onClick={() => router.push("/admin/curriculum")}>
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Back to Curricula
-        </Button>
+        <Button variant="outline" onClick={() => router.push("/admin/curriculum")}><ArrowLeft className="h-4 w-4 mr-2" />Back</Button>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {/* HEADER */}
       <div className="flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => router.push("/admin/curriculum")}
-          className="rounded-2xl hover:bg-slate-100 shrink-0"
-        >
+        <Button variant="ghost" size="icon" onClick={() => router.push("/admin/curriculum")} className="rounded-2xl hover:bg-slate-100 shrink-0">
           <ArrowLeft className="h-5 w-5" />
         </Button>
         <div className="flex-1 min-w-0">
@@ -559,32 +545,22 @@ export default function CurriculumDetailPage() {
             <GraduationCap className="h-6 w-6 text-indigo-500 shrink-0" />
             {safeRender(curriculum.name)}
           </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Manage courses, chapters, and topics for this curriculum.
-          </p>
+          <p className="text-sm text-slate-500 mt-1">Manage courses, chapters, topics, and subtopics.</p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {curriculum.version && (
-            <Badge variant="secondary">v{curriculum.version}</Badge>
-          )}
-          {curriculum.academic_year && (
-            <Badge variant="outline">{curriculum.academic_year}</Badge>
-          )}
+          {curriculum.version && <Badge variant="secondary">v{curriculum.version}</Badge>}
+          {curriculum.academic_year && <Badge variant="outline">{curriculum.academic_year}</Badge>}
           {curriculum.is_active
             ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
-            : <Badge variant="secondary">Inactive</Badge>
-          }
+            : <Badge variant="secondary">Inactive</Badge>}
         </div>
       </div>
 
       {curriculum.description && (
-        <Card>
-          <CardContent className="pt-6">
-            <p className="text-sm text-slate-600">{safeRender(curriculum.description)}</p>
-          </CardContent>
-        </Card>
+        <Card><CardContent className="pt-6"><p className="text-sm text-slate-600">{safeRender(curriculum.description)}</p></CardContent></Card>
       )}
 
+      {/* COURSES TABLE */}
       <AdminDataTable
         title="Courses"
         description={`${courses.length} course${courses.length !== 1 ? "s" : ""} in this curriculum.`}
@@ -593,284 +569,47 @@ export default function CurriculumDetailPage() {
         loading={coursesLoading}
         pagination={pagination}
         onPageChange={handlePageChange}
-        onSearch={handleSearch}
-        onAdd={openCourseCreateDialog}
-        onEdit={openCourseEditDialog}
-        onDelete={openCourseDeleteDialog}
+        onSearch={(q) => { setSearchQuery(q); loadCourses(q); }}
+        onAdd={openCourseCreate}
+        onEdit={openCourseEdit}
+        onDelete={openCourseDelete}
         addLabel="Add Course"
-        emptyMessage="No courses found for this curriculum. Add one to get started."
-        actions={[
-          {
-            label: "Chapters",
-            onClick: (item) => openChapters(item),
-            icon: Layers,
-          },
-        ]}
+        emptyMessage="No courses found. Add one to get started."
+        actions={[{ label: "Chapters", onClick: (item) => openChaptersDialog(item), icon: Layers }]}
       />
 
-      <Dialog open={isCourseCreateOpen} onOpenChange={setIsCourseCreateOpen}>
-        <DialogContent className="sm:max-w-[550px]">
-          <DialogHeader>
-            <DialogTitle>Add Course</DialogTitle>
-            <DialogDescription>
-              Add a new course to this curriculum.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="cc-code">Course Code</Label>
-                <Input
-                  id="cc-code"
-                  value={courseFormData.code}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, code: e.target.value })}
-                  placeholder="e.g. CS101"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="cc-name">Name <span className="text-destructive">*</span></Label>
-                <Input
-                  id="cc-name"
-                  value={courseFormData.name}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, name: e.target.value })}
-                  placeholder="e.g. Introduction to Programming"
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="cc-credits">Credit Hours</Label>
-                <Input
-                  id="cc-credits"
-                  type="number"
-                  min="0"
-                  value={courseFormData.credit_hours}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, credit_hours: e.target.value })}
-                  placeholder="e.g. 3"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="cc-year">Year Level</Label>
-                <Select
-                  value={courseFormData.year_level}
-                  onValueChange={(value) => setCourseFormData({ ...courseFormData, year_level: value })}
-                >
-                  <SelectTrigger id="cc-year">
-                    <SelectValue placeholder="Select year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5, 6].map((y) => (
-                      <SelectItem key={y} value={y.toString()}>Year {y}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="cc-semester">Semester</Label>
-                <Select
-                  value={courseFormData.semester}
-                  onValueChange={(value) => setCourseFormData({ ...courseFormData, semester: value })}
-                >
-                  <SelectTrigger id="cc-semester">
-                    <SelectValue placeholder="Select semester" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2].map((s) => (
-                      <SelectItem key={s} value={s.toString()}>Semester {s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="cc-desc">Description</Label>
-              <Textarea
-                id="cc-desc"
-                value={courseFormData.description}
-                onChange={(e) => setCourseFormData({ ...courseFormData, description: e.target.value })}
-                placeholder="Optional description..."
-                className="resize-none h-16"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="cc-objectives">Learning Objectives (one per line)</Label>
-              <Textarea
-                id="cc-objectives"
-                value={courseFormData.learning_objectives}
-                onChange={(e) => setCourseFormData({ ...courseFormData, learning_objectives: e.target.value })}
-                placeholder="e.g.&#10;Understand basic programming concepts&#10;Write simple algorithms"
-                className="resize-none h-20"
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                id="cc-active"
-                checked={courseFormData.is_active}
-                onCheckedChange={(checked) => setCourseFormData({ ...courseFormData, is_active: checked })}
-              />
-              <Label htmlFor="cc-active">Active</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCourseCreateOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleCreateCourse} disabled={isSubmitting}>
-              {isSubmitting ? "Creating..." : "Add Course"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ====== COURSE DIALOGS ====== */}
+      <CourseDialogs
+        formData={courseFormData}
+        setFormData={setCourseFormData}
+        isCreateOpen={isCourseCreateOpen}
+        setIsCreateOpen={setIsCourseCreateOpen}
+        isEditOpen={isCourseEditOpen}
+        setIsEditOpen={setIsCourseEditOpen}
+        isDeleteOpen={isCourseDeleteOpen}
+        setIsDeleteOpen={setIsCourseDeleteOpen}
+        selectedCourse={selectedCourse}
+        isSubmitting={isSubmitting}
+        onCreate={handleCreateCourse}
+        onUpdate={handleUpdateCourse}
+        onDelete={handleDeleteCourse}
+      />
 
-      <Dialog open={isCourseEditOpen} onOpenChange={setIsCourseEditOpen}>
-        <DialogContent className="sm:max-w-[550px]">
-          <DialogHeader>
-            <DialogTitle>Edit Course</DialogTitle>
-            <DialogDescription>
-              Update the details of the selected course.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="ec-code">Course Code</Label>
-                <Input
-                  id="ec-code"
-                  value={courseFormData.code}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, code: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ec-name">Name <span className="text-destructive">*</span></Label>
-                <Input
-                  id="ec-name"
-                  value={courseFormData.name}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, name: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="ec-credits">Credit Hours</Label>
-                <Input
-                  id="ec-credits"
-                  type="number"
-                  min="0"
-                  value={courseFormData.credit_hours}
-                  onChange={(e) => setCourseFormData({ ...courseFormData, credit_hours: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ec-year">Year Level</Label>
-                <Select
-                  value={courseFormData.year_level}
-                  onValueChange={(value) => setCourseFormData({ ...courseFormData, year_level: value })}
-                >
-                  <SelectTrigger id="ec-year">
-                    <SelectValue placeholder="Select year" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5, 6].map((y) => (
-                      <SelectItem key={y} value={y.toString()}>Year {y}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ec-semester">Semester</Label>
-                <Select
-                  value={courseFormData.semester}
-                  onValueChange={(value) => setCourseFormData({ ...courseFormData, semester: value })}
-                >
-                  <SelectTrigger id="ec-semester">
-                    <SelectValue placeholder="Select semester" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {[1, 2].map((s) => (
-                      <SelectItem key={s} value={s.toString()}>Semester {s}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ec-desc">Description</Label>
-              <Textarea
-                id="ec-desc"
-                value={courseFormData.description}
-                onChange={(e) => setCourseFormData({ ...courseFormData, description: e.target.value })}
-                className="resize-none h-16"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ec-objectives">Learning Objectives (one per line)</Label>
-              <Textarea
-                id="ec-objectives"
-                value={courseFormData.learning_objectives}
-                onChange={(e) => setCourseFormData({ ...courseFormData, learning_objectives: e.target.value })}
-                className="resize-none h-20"
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                id="ec-active"
-                checked={courseFormData.is_active}
-                onCheckedChange={(checked) => setCourseFormData({ ...courseFormData, is_active: checked })}
-              />
-              <Label htmlFor="ec-active">Active</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCourseEditOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleUpdateCourse} disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isCourseDeleteOpen} onOpenChange={setIsCourseDeleteOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Course</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete the course <strong>{safeRender(selectedCourse?.name)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsCourseDeleteOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDeleteCourse} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete Course"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isChaptersOpen} onOpenChange={(open) => { setIsChaptersOpen(open); if (!open) setChaptersCourse(null); }}>
+      {/* ====== CHAPTERS DIALOG ====== */}
+      <Dialog open={isChaptersOpen} onOpenChange={(o) => { setIsChaptersOpen(o); if (!o) setChaptersCourse(null); }}>
         <DialogContent className="sm:max-w-[700px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Layers className="h-5 w-5 text-blue-500" />
               Chapters — {safeRender(chaptersCourse?.name)}
             </DialogTitle>
-            <DialogDescription>
-              Manage chapters for this course. {chapters.length} chapter{chapters.length !== 1 ? "s" : ""} total.
-            </DialogDescription>
+            <DialogDescription>{chapters.length} chapter{chapters.length !== 1 ? "s" : ""} total.</DialogDescription>
           </DialogHeader>
           <div className="py-2">
             {chaptersLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-              </div>
+              <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
             ) : paginatedChapters.length === 0 ? (
-              <div className="text-center py-8 text-slate-500">
-                No chapters yet. Add one to get started.
-              </div>
+              <div className="text-center py-8 text-slate-500">No chapters yet.</div>
             ) : (
               <ScrollArea className="max-h-[400px]">
                 <Table>
@@ -880,53 +619,28 @@ export default function CurriculumDetailPage() {
                       <TableHead>Name</TableHead>
                       <TableHead className="w-20">Topics</TableHead>
                       <TableHead className="w-24">Status</TableHead>
-                      <TableHead className="w-32 text-right">Actions</TableHead>
+                      <TableHead className="w-36 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {paginatedChapters.map((chapter) => (
-                      <TableRow key={chapter.id}>
-                        <TableCell className="text-slate-500 font-mono text-xs">
-                          {chapter.order_index || chapter.id}
-                        </TableCell>
+                    {paginatedChapters.map((ch) => (
+                      <TableRow key={ch.id}>
+                        <TableCell className="text-slate-500 font-mono text-xs">{ch.order_index || ch.id}</TableCell>
+                        <TableCell><span className="font-medium text-slate-900">{safeRender(ch.name)}</span></TableCell>
                         <TableCell>
-                          <span className="font-medium text-slate-900">{safeRender(chapter.name)}</span>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 gap-1"
-                            onClick={() => openTopicsDialog(chapter)}
-                          >
-                            <Hash className="h-3 w-3" />
-                            {chapter.topics_count ?? 0}
+                          <Button variant="ghost" size="sm" className="text-xs text-blue-600 hover:text-blue-50 gap-1 px-2" onClick={() => openTopicsDialog(ch)}>
+                            <Hash className="h-3 w-3" />{ch.topics_count ?? 0}
                           </Button>
                         </TableCell>
                         <TableCell>
-                          {chapter.is_active
+                          {ch.is_active
                             ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 text-xs">Active</Badge>
-                            : <Badge variant="secondary" className="text-xs">Inactive</Badge>
-                          }
+                            : <Badge variant="secondary" className="text-xs">Inactive</Badge>}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex items-center justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => openChapterEditDialog(chapter)}
-                            >
-                              <Edit className="h-3.5 w-3.5 text-slate-500" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => openChapterDeleteDialog(chapter)}
-                            >
-                              <Trash2 className="h-3.5 w-3.5 text-red-500" />
-                            </Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openChapterEdit(ch)}><Edit className="h-3.5 w-3.5 text-slate-500" /></Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openChapterDelete(ch)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -937,258 +651,86 @@ export default function CurriculumDetailPage() {
             )}
             {chapterPagination.totalPages > 1 && (
               <div className="flex items-center justify-between pt-4">
-                <span className="text-sm text-slate-500">
-                  Page {chapterPagination.page} of {chapterPagination.totalPages}
-                </span>
+                <span className="text-sm text-slate-500">Page {chapterPagination.page} of {chapterPagination.totalPages}</span>
                 <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={chapterPagination.page <= 1}
-                    onClick={() => handleChapterPageChange(chapterPagination.page - 1)}
-                  >
-                    Previous
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={chapterPagination.page >= chapterPagination.totalPages}
-                    onClick={() => handleChapterPageChange(chapterPagination.page + 1)}
-                  >
-                    Next
-                  </Button>
+                  <Button variant="outline" size="sm" disabled={chapterPagination.page <= 1} onClick={() => handleChapterPageChange(chapterPagination.page - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={chapterPagination.page >= chapterPagination.totalPages} onClick={() => handleChapterPageChange(chapterPagination.page + 1)}>Next</Button>
                 </div>
               </div>
             )}
           </div>
           <DialogFooter className="border-t pt-4">
-            <Button variant="outline" onClick={() => setIsChaptersOpen(false)}>
-              Close
-            </Button>
-            <Button onClick={openChapterCreateDialog}>
-              <Plus className="h-4 w-4 mr-2" />
-              Add Chapter
-            </Button>
+            <Button variant="outline" onClick={() => setIsChaptersOpen(false)}>Close</Button>
+            <Button onClick={openChapterCreate}><Plus className="h-4 w-4 mr-2" />Add Chapter</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={isChapterCreateOpen} onOpenChange={setIsChapterCreateOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Add Chapter</DialogTitle>
-            <DialogDescription>
-              Add a new chapter to {safeRender(chaptersCourse?.name)}.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="ch-order">Order Index</Label>
-                <Input
-                  id="ch-order"
-                  type="number"
-                  min="1"
-                  value={chapterFormData.order_index}
-                  onChange={(e) => setChapterFormData({ ...chapterFormData, order_index: e.target.value })}
-                  placeholder="e.g. 1"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="ch-name">Name <span className="text-destructive">*</span></Label>
-                <Input
-                  id="ch-name"
-                  value={chapterFormData.name}
-                  onChange={(e) => setChapterFormData({ ...chapterFormData, name: e.target.value })}
-                  placeholder="e.g. Variables and Data Types"
-                />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ch-desc">Description</Label>
-              <Textarea
-                id="ch-desc"
-                value={chapterFormData.description}
-                onChange={(e) => setChapterFormData({ ...chapterFormData, description: e.target.value })}
-                placeholder="Optional description..."
-                className="resize-none h-16"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="ch-objectives">Learning Objectives (one per line)</Label>
-              <Textarea
-                id="ch-objectives"
-                value={chapterFormData.learning_objectives}
-                onChange={(e) => setChapterFormData({ ...chapterFormData, learning_objectives: e.target.value })}
-                placeholder="e.g.&#10;Understand variable declaration&#10;Differentiate data types"
-                className="resize-none h-20"
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                id="ch-active"
-                checked={chapterFormData.is_active}
-                onCheckedChange={(checked) => setChapterFormData({ ...chapterFormData, is_active: checked })}
-              />
-              <Label htmlFor="ch-active">Active</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsChapterCreateOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleCreateChapter} disabled={isSubmitting}>
-              {isSubmitting ? "Creating..." : "Add Chapter"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* ====== CHAPTER CRUD DIALOGS ====== */}
+      <ChapterDialogs
+        formData={chapterFormData}
+        setFormData={setChapterFormData}
+        isCreateOpen={isChapterCreateOpen}
+        setIsCreateOpen={setIsChapterCreateOpen}
+        isEditOpen={isChapterEditOpen}
+        setIsEditOpen={setIsChapterEditOpen}
+        isDeleteOpen={isChapterDeleteOpen}
+        setIsDeleteOpen={setIsChapterDeleteOpen}
+        selectedChapter={selectedChapter}
+        courseName={chaptersCourse?.name}
+        isSubmitting={isSubmitting}
+        onCreate={handleCreateChapter}
+        onUpdate={handleUpdateChapter}
+        onDelete={handleDeleteChapter}
+      />
 
-      <Dialog open={isChapterEditOpen} onOpenChange={setIsChapterEditOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Edit Chapter</DialogTitle>
-            <DialogDescription>
-              Update the details of the selected chapter.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="eh-order">Order Index</Label>
-                <Input
-                  id="eh-order"
-                  type="number"
-                  min="1"
-                  value={chapterFormData.order_index}
-                  onChange={(e) => setChapterFormData({ ...chapterFormData, order_index: e.target.value })}
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="eh-name">Name <span className="text-destructive">*</span></Label>
-                <Input
-                  id="eh-name"
-                  value={chapterFormData.name}
-                  onChange={(e) => setChapterFormData({ ...chapterFormData, name: e.target.value })}
-                />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="eh-desc">Description</Label>
-              <Textarea
-                id="eh-desc"
-                value={chapterFormData.description}
-                onChange={(e) => setChapterFormData({ ...chapterFormData, description: e.target.value })}
-                className="resize-none h-16"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="eh-objectives">Learning Objectives (one per line)</Label>
-              <Textarea
-                id="eh-objectives"
-                value={chapterFormData.learning_objectives}
-                onChange={(e) => setChapterFormData({ ...chapterFormData, learning_objectives: e.target.value })}
-                className="resize-none h-20"
-              />
-            </div>
-            <div className="flex items-center gap-3">
-              <Switch
-                id="eh-active"
-                checked={chapterFormData.is_active}
-                onCheckedChange={(checked) => setChapterFormData({ ...chapterFormData, is_active: checked })}
-              />
-              <Label htmlFor="eh-active">Active</Label>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsChapterEditOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleUpdateChapter} disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isChapterDeleteOpen} onOpenChange={setIsChapterDeleteOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Chapter</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete the chapter <strong>{safeRender(selectedChapter?.name)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsChapterDeleteOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDeleteChapter} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete Chapter"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isTopicsOpen} onOpenChange={(open) => { setIsTopicsOpen(open); if (!open) setTopicsChapter(null); }}>
-        <DialogContent className="sm:max-w-[550px]">
+      {/* ====== TOPICS DIALOG ====== */}
+      <Dialog open={isTopicsOpen} onOpenChange={(o) => { setIsTopicsOpen(o); if (!o) { setTopicsChapter(null); setTopics([]); } }}>
+        <DialogContent className="sm:max-w-[700px]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Hash className="h-5 w-5 text-orange-500" />
               Topics — {safeRender(topicsChapter?.name)}
             </DialogTitle>
-            <DialogDescription>
-              Topics linked to this chapter.
-            </DialogDescription>
+            <DialogDescription>{topics.length} topic{topics.length !== 1 ? "s" : ""} total.</DialogDescription>
           </DialogHeader>
           <div className="py-2">
             {topicsLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-              </div>
-            ) : topics.length === 0 ? (
-              <div className="text-center py-8 text-slate-500">
-                No topics linked to this chapter yet.
-              </div>
+              <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+            ) : paginatedTopics.length === 0 ? (
+              <div className="text-center py-8 text-slate-500">No topics yet.</div>
             ) : (
-              <ScrollArea className="max-h-[350px]">
+              <ScrollArea className="max-h-[400px]">
                 <Table>
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-12">#</TableHead>
-                      <TableHead>Topic Name</TableHead>
-                      <TableHead className="w-24">Difficulty</TableHead>
-                      <TableHead className="w-20">Status</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead className="w-24">SubTopics</TableHead>
+                      <TableHead className="w-24">Status</TableHead>
+                      <TableHead className="w-36 text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {topics.map((topic: any, idx: number) => (
-                      <TableRow key={topic.id || idx}>
-                        <TableCell className="text-slate-500 font-mono text-xs">
-                          {topic.id || idx + 1}
+                    {paginatedTopics.map((t) => (
+                      <TableRow key={t.id}>
+                        <TableCell className="text-slate-500 font-mono text-xs">{t.order_index || t.id}</TableCell>
+                        <TableCell><span className="font-medium text-slate-900">{safeRender(t.name)}</span></TableCell>
+                        <TableCell>
+                          <Button variant="ghost" size="sm" className="text-xs text-purple-600 hover:text-purple-50 gap-1 px-2" onClick={() => openSubTopicsDialog(t)}>
+                            <ListOrdered className="h-3 w-3" />{t.sub_topics_count ?? 0}
+                          </Button>
                         </TableCell>
                         <TableCell>
-                          <span className="font-medium text-slate-900">
-                            {safeRender(topic.topic_name || topic.name || `Topic #${topic.id}`)}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          {topic.difficulty && (
-                            <Badge variant="outline" className={
-                              topic.difficulty === "hard" ? "text-red-600 border-red-200" :
-                              topic.difficulty === "medium" ? "text-amber-600 border-amber-200" :
-                              "text-emerald-600 border-emerald-200"
-                            }>
-                              {topic.difficulty}
-                            </Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {topic.is_active
+                          {t.is_active
                             ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 text-xs">Active</Badge>
-                            : <Badge variant="secondary" className="text-xs">Inactive</Badge>
-                          }
+                            : <Badge variant="secondary" className="text-xs">Inactive</Badge>}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openTopicEdit(t)}><Edit className="h-3.5 w-3.5 text-slate-500" /></Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openTopicDelete(t)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}
@@ -1196,14 +738,438 @@ export default function CurriculumDetailPage() {
                 </Table>
               </ScrollArea>
             )}
+            {topicPagination.totalPages > 1 && (
+              <div className="flex items-center justify-between pt-4">
+                <span className="text-sm text-slate-500">Page {topicPagination.page} of {topicPagination.totalPages}</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={topicPagination.page <= 1} onClick={() => handleTopicPageChange(topicPagination.page - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={topicPagination.page >= topicPagination.totalPages} onClick={() => handleTopicPageChange(topicPagination.page + 1)}>Next</Button>
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter className="border-t pt-4">
-            <Button variant="outline" onClick={() => setIsTopicsOpen(false)}>
-              Close
-            </Button>
+            <Button variant="outline" onClick={() => setIsTopicsOpen(false)}>Close</Button>
+            <Button onClick={openTopicCreate}><Plus className="h-4 w-4 mr-2" />Add Topic</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ====== TOPIC CRUD DIALOGS ====== */}
+      <TopicDialogs
+        formData={topicFormData}
+        setFormData={setTopicFormData}
+        isCreateOpen={isTopicCreateOpen}
+        setIsCreateOpen={setIsTopicCreateOpen}
+        isEditOpen={isTopicEditOpen}
+        setIsEditOpen={setIsTopicEditOpen}
+        isDeleteOpen={isTopicDeleteOpen}
+        setIsDeleteOpen={setIsTopicDeleteOpen}
+        selectedTopic={selectedTopic}
+        chapterName={topicsChapter?.name}
+        isSubmitting={isSubmitting}
+        onCreate={handleCreateTopic}
+        onUpdate={handleUpdateTopic}
+        onDelete={handleDeleteTopic}
+      />
+
+      {/* ====== SUBTOPICS DIALOG ====== */}
+      <Dialog open={isSubTopicsOpen} onOpenChange={(o) => { setIsSubTopicsOpen(o); if (!o) { setSubTopicsTopic(null); setSubTopics([]); } }}>
+        <DialogContent className="sm:max-w-[700px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ListOrdered className="h-5 w-5 text-purple-500" />
+              SubTopics — {safeRender(subTopicsTopic?.name)}
+            </DialogTitle>
+            <DialogDescription>{subTopics.length} subtopic{subTopics.length !== 1 ? "s" : ""} total.</DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            {subTopicsLoading ? (
+              <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-slate-400" /></div>
+            ) : paginatedSubTopics.length === 0 ? (
+              <div className="text-center py-8 text-slate-500">No subtopics yet.</div>
+            ) : (
+              <ScrollArea className="max-h-[400px]">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">#</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="w-24">Status</TableHead>
+                      <TableHead className="w-28 text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedSubTopics.map((st) => (
+                      <TableRow key={st.id}>
+                        <TableCell className="text-slate-500 font-mono text-xs">{st.order_index || st.id}</TableCell>
+                        <TableCell><span className="font-medium text-slate-900">{safeRender(st.name)}</span></TableCell>
+                        <TableCell><span className="text-sm text-slate-500 truncate max-w-[200px] block">{st.description || "-"}</span></TableCell>
+                        <TableCell>
+                          {st.is_active
+                            ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100 text-xs">Active</Badge>
+                            : <Badge variant="secondary" className="text-xs">Inactive</Badge>}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openSubTopicEdit(st)}><Edit className="h-3.5 w-3.5 text-slate-500" /></Button>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openSubTopicDelete(st)}><Trash2 className="h-3.5 w-3.5 text-red-500" /></Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            )}
+            {subTopicPagination.totalPages > 1 && (
+              <div className="flex items-center justify-between pt-4">
+                <span className="text-sm text-slate-500">Page {subTopicPagination.page} of {subTopicPagination.totalPages}</span>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" disabled={subTopicPagination.page <= 1} onClick={() => handleSubTopicPageChange(subTopicPagination.page - 1)}>Previous</Button>
+                  <Button variant="outline" size="sm" disabled={subTopicPagination.page >= subTopicPagination.totalPages} onClick={() => handleSubTopicPageChange(subTopicPagination.page + 1)}>Next</Button>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter className="border-t pt-4">
+            <Button variant="outline" onClick={() => setIsSubTopicsOpen(false)}>Close</Button>
+            <Button onClick={openSubTopicCreate}><Plus className="h-4 w-4 mr-2" />Add SubTopic</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ====== SUBTOPIC CRUD DIALOGS ====== */}
+      <SubTopicDialogs
+        formData={subTopicFormData}
+        setFormData={setSubTopicFormData}
+        isCreateOpen={isSubTopicCreateOpen}
+        setIsCreateOpen={setIsSubTopicCreateOpen}
+        isEditOpen={isSubTopicEditOpen}
+        setIsEditOpen={setIsSubTopicEditOpen}
+        isDeleteOpen={isSubTopicDeleteOpen}
+        setIsDeleteOpen={setIsSubTopicDeleteOpen}
+        selectedSubTopic={selectedSubTopic}
+        topicName={subTopicsTopic?.name}
+        isSubmitting={isSubmitting}
+        onCreate={handleCreateSubTopic}
+        onUpdate={handleUpdateSubTopic}
+        onDelete={handleDeleteSubTopic}
+      />
     </div>
+  );
+}
+
+// ====== SUB-COMPONENTS ======
+
+interface CrudDialogProps<T> {
+  formData: T;
+  setFormData: (data: T) => void;
+  isCreateOpen: boolean;
+  setIsCreateOpen: (o: boolean) => void;
+  isEditOpen: boolean;
+  setIsEditOpen: (o: boolean) => void;
+  isDeleteOpen: boolean;
+  setIsDeleteOpen: (o: boolean) => void;
+  selectedItem: any;
+  parentName?: string;
+  isSubmitting: boolean;
+  onCreate: () => void;
+  onUpdate: () => void;
+  onDelete: () => void;
+}
+
+function CourseDialogs({
+  formData, setFormData, isCreateOpen, setIsCreateOpen, isEditOpen, setIsEditOpen,
+  isDeleteOpen, setIsDeleteOpen, selectedCourse, isSubmitting, onCreate, onUpdate, onDelete,
+}: {
+  formData: any; setFormData: (d: any) => void;
+  isCreateOpen: boolean; setIsCreateOpen: (o: boolean) => void;
+  isEditOpen: boolean; setIsEditOpen: (o: boolean) => void;
+  isDeleteOpen: boolean; setIsDeleteOpen: (o: boolean) => void;
+  selectedCourse: any; isSubmitting: boolean;
+  onCreate: () => void; onUpdate: () => void; onDelete: () => void;
+}) {
+  const fd = (f: string, v: string) => setFormData({ ...formData, [f]: v });
+  return (
+    <>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="sm:max-w-[550px]">
+          <DialogHeader><DialogTitle>Add Course</DialogTitle><DialogDescription>Add a new course to this curriculum.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label htmlFor="cc-code">Course Code</Label><Input id="cc-code" value={formData.code} onChange={(e) => fd("code", e.target.value)} placeholder="e.g. CS101" /></div>
+              <div className="grid gap-2"><Label htmlFor="cc-name">Name <span className="text-destructive">*</span></Label><Input id="cc-name" value={formData.name} onChange={(e) => fd("name", e.target.value)} placeholder="e.g. Intro to Programming" /></div>
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-2"><Label htmlFor="cc-credits">Credit Hours</Label><Input id="cc-credits" type="number" min="0" value={formData.credit_hours} onChange={(e) => fd("credit_hours", e.target.value)} /></div>
+              <div className="grid gap-2"><Label htmlFor="cc-year">Year Level</Label>
+                <Select value={formData.year_level} onValueChange={(v) => fd("year_level", v)}>
+                  <SelectTrigger id="cc-year"><SelectValue placeholder="Year" /></SelectTrigger>
+                  <SelectContent>{[1,2,3,4,5,6].map((y) => <SelectItem key={y} value={y.toString()}>Year {y}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2"><Label htmlFor="cc-sem">Semester</Label>
+                <Select value={formData.semester} onValueChange={(v) => fd("semester", v)}>
+                  <SelectTrigger id="cc-sem"><SelectValue placeholder="Sem" /></SelectTrigger>
+                  <SelectContent>{[1,2].map((s) => <SelectItem key={s} value={s.toString()}>Sem {s}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-2"><Label htmlFor="cc-desc">Description</Label><Textarea id="cc-desc" value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="grid gap-2"><Label htmlFor="cc-obj">Learning Objectives (one per line)</Label><Textarea id="cc-obj" value={formData.learning_objectives} onChange={(e) => fd("learning_objectives", e.target.value)} className="resize-none h-20" placeholder="e.g.&#10;Understand basic concepts&#10;Write simple programs" /></div>
+            <div className="flex items-center gap-3"><Switch id="cc-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="cc-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onCreate} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add Course"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-[550px]">
+          <DialogHeader><DialogTitle>Edit Course</DialogTitle><DialogDescription>Update course details.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label htmlFor="ec-code">Course Code</Label><Input id="ec-code" value={formData.code} onChange={(e) => fd("code", e.target.value)} /></div>
+              <div className="grid gap-2"><Label htmlFor="ec-name">Name <span className="text-destructive">*</span></Label><Input id="ec-name" value={formData.name} onChange={(e) => fd("name", e.target.value)} /></div>
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-2"><Label>Credit Hours</Label><Input type="number" min="0" value={formData.credit_hours} onChange={(e) => fd("credit_hours", e.target.value)} /></div>
+              <div className="grid gap-2"><Label>Year Level</Label>
+                <Select value={formData.year_level} onValueChange={(v) => fd("year_level", v)}>
+                  <SelectTrigger><SelectValue placeholder="Year" /></SelectTrigger>
+                  <SelectContent>{[1,2,3,4,5,6].map((y) => <SelectItem key={y} value={y.toString()}>Year {y}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2"><Label>Semester</Label>
+                <Select value={formData.semester} onValueChange={(v) => fd("semester", v)}>
+                  <SelectTrigger><SelectValue placeholder="Sem" /></SelectTrigger>
+                  <SelectContent>{[1,2].map((s) => <SelectItem key={s} value={s.toString()}>Sem {s}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="grid gap-2"><Label>Learning Objectives</Label><Textarea value={formData.learning_objectives} onChange={(e) => fd("learning_objectives", e.target.value)} className="resize-none h-20" /></div>
+            <div className="flex items-center gap-3"><Switch id="ec-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="ec-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onUpdate} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader><DialogTitle className="text-destructive">Delete Course</DialogTitle>
+            <DialogDescription>Delete <strong>{safeRender(selectedCourse?.name)}</strong>? This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button variant="destructive" onClick={onDelete} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function ChapterDialogs({
+  formData, setFormData, isCreateOpen, setIsCreateOpen, isEditOpen, setIsEditOpen,
+  isDeleteOpen, setIsDeleteOpen, selectedChapter, courseName, isSubmitting, onCreate, onUpdate, onDelete,
+}: {
+  formData: any; setFormData: (d: any) => void;
+  isCreateOpen: boolean; setIsCreateOpen: (o: boolean) => void;
+  isEditOpen: boolean; setIsEditOpen: (o: boolean) => void;
+  isDeleteOpen: boolean; setIsDeleteOpen: (o: boolean) => void;
+  selectedChapter: any; courseName?: string; isSubmitting: boolean;
+  onCreate: () => void; onUpdate: () => void; onDelete: () => void;
+}) {
+  const fd = (f: string, v: string) => setFormData({ ...formData, [f]: v });
+  return (
+    <>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Add Chapter</DialogTitle><DialogDescription>Add to {safeRender(courseName)}.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} placeholder="e.g. 1" /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} placeholder="e.g. Variables and Data Types" /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="grid gap-2"><Label>Learning Objectives (one per line)</Label><Textarea value={formData.learning_objectives} onChange={(e) => fd("learning_objectives", e.target.value)} className="resize-none h-20" /></div>
+            <div className="flex items-center gap-3"><Switch id="ch-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="ch-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onCreate} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add Chapter"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Edit Chapter</DialogTitle><DialogDescription>Update chapter details.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="grid gap-2"><Label>Learning Objectives</Label><Textarea value={formData.learning_objectives} onChange={(e) => fd("learning_objectives", e.target.value)} className="resize-none h-20" /></div>
+            <div className="flex items-center gap-3"><Switch id="eh-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="eh-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onUpdate} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader><DialogTitle className="text-destructive">Delete Chapter</DialogTitle>
+            <DialogDescription>Delete <strong>{safeRender(selectedChapter?.name)}</strong>? This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button variant="destructive" onClick={onDelete} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function TopicDialogs({
+  formData, setFormData, isCreateOpen, setIsCreateOpen, isEditOpen, setIsEditOpen,
+  isDeleteOpen, setIsDeleteOpen, selectedTopic, chapterName, isSubmitting, onCreate, onUpdate, onDelete,
+}: {
+  formData: any; setFormData: (d: any) => void;
+  isCreateOpen: boolean; setIsCreateOpen: (o: boolean) => void;
+  isEditOpen: boolean; setIsEditOpen: (o: boolean) => void;
+  isDeleteOpen: boolean; setIsDeleteOpen: (o: boolean) => void;
+  selectedTopic: any; chapterName?: string; isSubmitting: boolean;
+  onCreate: () => void; onUpdate: () => void; onDelete: () => void;
+}) {
+  const fd = (f: string, v: string) => setFormData({ ...formData, [f]: v });
+  return (
+    <>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Add Topic</DialogTitle><DialogDescription>Add to {safeRender(chapterName)}.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} placeholder="e.g. 1" /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} placeholder="e.g. Variables and Data Types" /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="flex items-center gap-3"><Switch id="t-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="t-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onCreate} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add Topic"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Edit Topic</DialogTitle><DialogDescription>Update topic details.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="flex items-center gap-3"><Switch id="et-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="et-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onUpdate} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader><DialogTitle className="text-destructive">Delete Topic</DialogTitle>
+            <DialogDescription>Delete <strong>{safeRender(selectedTopic?.name)}</strong>? This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button variant="destructive" onClick={onDelete} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function SubTopicDialogs({
+  formData, setFormData, isCreateOpen, setIsCreateOpen, isEditOpen, setIsEditOpen,
+  isDeleteOpen, setIsDeleteOpen, selectedSubTopic, topicName, isSubmitting, onCreate, onUpdate, onDelete,
+}: {
+  formData: any; setFormData: (d: any) => void;
+  isCreateOpen: boolean; setIsCreateOpen: (o: boolean) => void;
+  isEditOpen: boolean; setIsEditOpen: (o: boolean) => void;
+  isDeleteOpen: boolean; setIsDeleteOpen: (o: boolean) => void;
+  selectedSubTopic: any; topicName?: string; isSubmitting: boolean;
+  onCreate: () => void; onUpdate: () => void; onDelete: () => void;
+}) {
+  const fd = (f: string, v: string) => setFormData({ ...formData, [f]: v });
+  return (
+    <>
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Add SubTopic</DialogTitle><DialogDescription>Add to {safeRender(topicName)}.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} placeholder="e.g. 1" /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} placeholder="e.g. Primitive Types" /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="flex items-center gap-3"><Switch id="st-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="st-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onCreate} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add SubTopic"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader><DialogTitle>Edit SubTopic</DialogTitle><DialogDescription>Update subtopic details.</DialogDescription></DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2"><Label>Order</Label><Input type="number" min="1" value={formData.order_index} onChange={(e) => fd("order_index", e.target.value)} /></div>
+              <div className="grid gap-2"><Label>Name <span className="text-destructive">*</span></Label><Input value={formData.name} onChange={(e) => fd("name", e.target.value)} /></div>
+            </div>
+            <div className="grid gap-2"><Label>Description</Label><Textarea value={formData.description} onChange={(e) => fd("description", e.target.value)} className="resize-none h-16" /></div>
+            <div className="flex items-center gap-3"><Switch id="est-active" checked={formData.is_active} onCheckedChange={(c) => setFormData({ ...formData, is_active: c })} /><Label htmlFor="est-active">Active</Label></div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button onClick={onUpdate} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader><DialogTitle className="text-destructive">Delete SubTopic</DialogTitle>
+            <DialogDescription>Delete <strong>{safeRender(selectedSubTopic?.name)}</strong>? This cannot be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button variant="destructive" onClick={onDelete} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

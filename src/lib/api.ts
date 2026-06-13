@@ -3229,10 +3229,34 @@ export interface Chapter {
   is_active: boolean;
   created_at: string;
   updated_at: string;
-  topics?: Topic[];
+  topics?: CurriculumTopic[];
   topics_count?: number;
   questions_count?: number;
   course?: Course;
+}
+
+export interface CurriculumTopic {
+  id: number;
+  chapter_id: number;
+  name: string;
+  order_index: number;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  sub_topics?: SubTopic[];
+  sub_topics_count?: number;
+}
+
+export interface SubTopic {
+  id: number;
+  topic_id: number;
+  name: string;
+  order_index: number;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 // ==============================================================
@@ -3374,7 +3398,46 @@ export const curriculumApi = {
     return fetchApi<void>(`/curriculum/chapters/${id}`, { method: 'DELETE' });
   },
   getChapterTopics: async (chapterId: number) => {
-    return fetchApi<Topic[]>(`/curriculum/topics/chapter/${chapterId}`);
+    return fetchApi<CurriculumTopic[]>(`/curriculum/topics/chapter/${chapterId}`);
+  },
+  getTopic: async (id: number) => {
+    return fetchApi<CurriculumTopic>(`/curriculum/topics/${id}`);
+  },
+  createTopic: async (data: any) => {
+    return fetchApi<CurriculumTopic>('/curriculum/topics', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  updateTopic: async (id: number, data: any) => {
+    return fetchApi<CurriculumTopic>(`/curriculum/topics/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+  deleteTopic: async (id: number) => {
+    return fetchApi<void>(`/curriculum/topics/${id}`, { method: 'DELETE' });
+  },
+  getSubTopics: async (topicId: number) => {
+    return fetchApi<SubTopic[]>(`/curriculum/subtopics/topic/${topicId}`);
+  },
+  getSubTopic: async (id: number) => {
+    return fetchApi<SubTopic>(`/curriculum/subtopics/${id}`);
+  },
+  createSubTopic: async (data: any) => {
+    return fetchApi<SubTopic>('/curriculum/subtopics', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+  updateSubTopic: async (id: number, data: any) => {
+    return fetchApi<SubTopic>(`/curriculum/subtopics/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+  deleteSubTopic: async (id: number) => {
+    return fetchApi<void>(`/curriculum/subtopics/${id}`, { method: 'DELETE' });
   },
   departmentCourses: async (departmentId: number) => {
     return fetchApi<Course[]>(`/curriculum/department/${departmentId}/courses`);
