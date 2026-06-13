@@ -128,14 +128,14 @@ export default function ExamQuestionsPage() {
       const examData = await examApi.getById(examId);
 
       // 2️⃣ Fetch exam‑question pivot data (order, points, etc.)
-      const examQuestions = await examQuestionApi.list(examId);
+      const examQuestions = await examQuestionApi.getByExam(examId);
 
       // 3️⃣ Bulk‑fetch question details (single request per question is fine for now)
       const questionIds = examQuestions.map((eq: any) => eq.question_id);
       const questionsMap: Record<number, Question> = {};
       await Promise.all(
         questionIds.map(async (qid) => {
-          const q = await questionApi.get(qid);
+          const q = await questionApi.getById(qid);
           questionsMap[qid] = q;
         })
       );
@@ -189,7 +189,7 @@ export default function ExamQuestionsPage() {
   const loadQuestionsByTopic = async (topicId: number) => {
     setLoadingTopicQuestions(true);
     try {
-      const raw = await questionApi.listByTopic(topicId);
+      const raw = await questionApi.getByTopic(topicId);
       // Normalise – some endpoints wrap in { data: [...] }
       const list = Array.isArray(raw) ? raw : (raw as any)?.data || [];
       setTopicQuestions(list as Question[]);
@@ -228,7 +228,7 @@ export default function ExamQuestionsPage() {
     }
     setAddingByTopic(true);
     try {
-      await examQuestionApi.batchAdd(examId, selectedQuestionIds);
+      await examQuestionApi.batchAddQuestions(examId, selectedQuestionIds);
       toast.success(`${selectedQuestionIds.length} question(s) added`);
       setTopicDialogOpen(false);
       await fetchExamData();
@@ -250,7 +250,7 @@ export default function ExamQuestionsPage() {
     setDeletingId(pivotId);
     try {
       // Only detach from exam – keep the question itself
-      await examQuestionApi.remove(pivotId);
+      await examQuestionApi.delete(pivotId);
       toast.success("Question removed from exam");
       await fetchExamData();
     } catch (e: any) {
@@ -265,7 +265,7 @@ export default function ExamQuestionsPage() {
     setSelectedShuffle({ id: pivot.id, text });
     setShuffleDialogOpen(true);
     try {
-      const all = await examShuffleApi.list(examId);
+      const all = await examShuffleApi.getQuestionRules(examId);
       const existing = all.find((r: any) => r.question_id === pivot.question_id);
       if (existing) {
         setShuffleRule({
@@ -285,7 +285,7 @@ export default function ExamQuestionsPage() {
     if (!selectedShuffle) return;
     setSavingShuffle(true);
     try {
-      await examShuffleApi.save(examId, selectedShuffle.id, shuffleRule);
+      await examShuffleApi.saveQuestionRule(examId, selectedShuffle.id, shuffleRule);
       toast.success("Shuffle rule saved");
       setShuffleDialogOpen(false);
     } catch (e: any) {
@@ -339,7 +339,7 @@ export default function ExamQuestionsPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">{exam.title ?? exam.name}</h1>
+            <h1 className="text-2xl font-bold">{exam.exam_title}</h1>
             <p className="text-gray-600">Manage questions for this exam</p>
           </div>
         </div>
@@ -352,7 +352,7 @@ export default function ExamQuestionsPage() {
             <Plus className="mr-2 h-4 w-4" />
             Add Question
           </Button>
-          <Badge variant="outline" className="capitalize">{exam.mode?.name ?? "Exam"}</Badge>
+          <Badge variant="outline" className="capitalize">{exam.exam_mode?.name ?? "Exam"}</Badge>
           <Badge variant="secondary">{questions.length} Questions</Badge>
         </div>
 
@@ -427,7 +427,7 @@ export default function ExamQuestionsPage() {
                     {/* Options / Answer */}
                     {q.options && q.options.length > 0 ? (
                       <div className="space-y-1.5">
-                        {q.options.map((opt: QuestionOption) => (
+                        {q.options.map((opt: QuestionOption, optIdx: number) => (
                           <div
                             key={opt.id}
                             className={cn(
