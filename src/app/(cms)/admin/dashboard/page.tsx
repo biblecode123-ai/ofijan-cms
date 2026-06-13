@@ -33,6 +33,7 @@ import {
   examAttemptApi,
   userActivityLogApi,
   categoryApi,
+  studyAdminApi,
 } from "@/lib/api";
 import { DashboardErrorBoundary, ErrorBoundary } from "@/components/error-boundary";
 import type { ChartData } from "@/components/dashboard/chart-content";
@@ -274,6 +275,7 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [studyAnalytics, setStudyAnalytics] = useState<any | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const [rawUsers, setRawUsers] = useState<any[]>([]);
@@ -298,6 +300,7 @@ export default function AdminDashboard() {
         quizzesRes,
         activityRes,
         attemptsByDayRes,
+        studyAnalyticsRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
@@ -310,7 +313,9 @@ export default function AdminDashboard() {
         dailyQuizApi.getAll(),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
+        studyAdminApi.getAnalytics(),
       ]);
+
 
       const dashboard = dashboardRes.status === "fulfilled" ? dashboardRes.value : null;
       const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
@@ -434,6 +439,8 @@ export default function AdminDashboard() {
 
   const statsCards = useMemo(() => {
     if (!data) return [];
+    const studyStats = studyAnalytics?.summary;
+    
     return [
       { title: "Total Users", value: (data.stats.totalUsers || 0).toLocaleString(), change: data.stats.userGrowth, icon: Users, gradient: "from-blue-600 to-indigo-500" },
       { title: "Paid Users", value: (data.stats.paidUsers || 0).toLocaleString(), change: undefined, icon: Crown, gradient: "from-amber-500 to-orange-500" },
@@ -443,11 +450,11 @@ export default function AdminDashboard() {
       { title: "Completed", value: (data.attemptStats.completedAttempts || 0).toLocaleString(), change: undefined, icon: CheckCircle2, gradient: "from-green-500 to-emerald-500" },
       { title: "Ongoing", value: (data.attemptStats.ongoingAttempts || 0).toLocaleString(), change: undefined, icon: Clock, gradient: "from-amber-400 to-yellow-500" },
       { title: "This Month", value: (data.attemptStats.monthlyAttempts || 0).toLocaleString(), change: undefined, icon: TrendingUp, gradient: "from-rose-500 to-pink-500" },
-      ...(data.stats.totalQuizzes > 0
-        ? [{ title: "Total Quizzes", value: data.stats.totalQuizzes.toString(), change: 0, icon: BookOpen, gradient: "from-sky-500 to-cyan-500" }]
-        : []),
+      { title: "Active Study Plans", value: (studyStats?.active_plans || 0).toString(), change: undefined, icon: BookOpen, gradient: "from-indigo-500 to-blue-500" },
+      { title: "Avg Quiz Score", value: \`\${studyStats?.average_quiz_score || 0}%\`, change: undefined, icon: Trophy, gradient: "from-amber-400 to-yellow-600" },
+      { title: "Blueprint Readiness", value: \`\${studyStats?.avg_blueprint_readiness || 0}%\`, change: undefined, icon: Target, gradient: "from-emerald-400 to-teal-600" },
     ];
-  }, [data]);
+  }, [data, studyAnalytics]);
 
   if (loading) {
     return (

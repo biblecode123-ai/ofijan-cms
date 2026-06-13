@@ -33,13 +33,135 @@ import {
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
-export const adminSidebarConfig: SidebarConfig = [
+  {
+    groups: [
+      {
+        title: "Student Success",
+        items: [
+          { 
+            title: "Study Plans", 
+            href: "/admin/study-plans", 
+            icon: BookOpen,
+            children: [
+              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
+              { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
+              { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
+            ]
+          },
+          { title: "Quiz Performance", href: "/admin/study-quizzes", icon: Target },
+          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
+          { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
+        ],
+      },
+    ],
+  },
   {
     groups: [
       {
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Academic Blueprint",
+        items: [
+          {
+            title: "Colleges",
+            href: "/admin/colleges",
+            icon: GraduationCap,
+          },
+          {
+            title: "Departments",
+            href: "/admin/departments",
+            icon: GraduationCap,
+          },
+          {
+            title: "Curricula",
+            href: "/admin/curriculum",
+            icon: BookOpen,
+            children: [
+              { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
+              { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
+            ],
+          },
+          {
+            title: "Blueprint Management",
+            href: "/admin/blueprints",
+            icon: BrainCircuit,
+            children: [
+              { title: "All Blueprints", href: "/admin/blueprints", icon: List },
+              { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
+              { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Knowledge Base",
+        items: [
+          {
+            title: "Exams",
+            href: "/admin/exams",
+            icon: FileText,
+            children: [
+              { title: "Browse Exams", href: "/admin/exams", icon: List },
+              { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
+              { title: "Categories", href: "/admin/categories", icon: List },
+            ],
+          },
+          {
+            title: "Topics (Bank)",
+            href: "/admin/topics",
+            icon: Library,
+          },
+          {
+            title: "Short Notes",
+            href: "/admin/short-notes",
+            icon: Bookmark,
+            children: [
+              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
+              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Learning Engine",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
+            icon: BookOpen,
+            children: [
+              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
+            ],
+          },
+          { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
+          { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
+          {
+            title: "Study Quizzes",
+            href: "/admin/study-quizzes",
+            icon: BrainCircuit,
+            children: [
+              { title: "All Quizzes", href: "/admin/study-quizzes", icon: List },
+            ],
+          },
+          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
         ],
       },
     ],
@@ -63,114 +185,12 @@ export const adminSidebarConfig: SidebarConfig = [
           },
         ],
       },
-      {
-        title: "Content",
-        items: [
-          {
-            title: "Exams",
-            href: "/admin/exams",
-            icon: FileText,
-            children: [
-              { title: "Browse Exams", href: "/admin/exams", icon: List },
-              { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
-              { title: "Categories", href: "/admin/categories", icon: List },
-            ],
-          },
-      {
-        title: "Topics",
-        href: "/admin/topics",
-        icon: Library,
-      },
-    ],
-  },
     ],
   },
   {
     groups: [
       {
-        title: "Academic",
-        items: [
-          {
-            title: "Colleges",
-            href: "/admin/colleges",
-            icon: GraduationCap,
-          },
-          {
-            title: "Departments",
-            href: "/admin/departments",
-            icon: GraduationCap,
-          },
-      {
-        title: "Blueprint Management",
-        href: "/admin/blueprints",
-        icon: BrainCircuit,
-        children: [
-          { title: "All Blueprints", href: "/admin/blueprints", icon: List },
-          { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
-          { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
-        ],
-      },
-      {
-        title: "Curricula",
-        href: "/admin/curriculum",
-        icon: BookOpen,
-        children: [
-          { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
-          { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
-        ],
-      },
-
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Materials",
-        items: [
-          {
-            title: "Short Notes",
-            href: "/admin/short-notes",
-            icon: Bookmark,
-            children: [
-              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
-              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
-            ],
-          },
-        ],
-      },
-      {
-        title: "Study Companion",
-        items: [
-          {
-            title: "Plans",
-            href: "/admin/study-plans",
-            icon: BookOpen,
-            children: [
-              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
-            ],
-          },
-          { title: "Tasks", href: "/admin/study-tasks", icon: CheckSquare },
-          { title: "Sessions", href: "/admin/study-sessions", icon: Clock },
-          {
-            title: "Quizzes",
-            href: "/admin/study-quizzes",
-            icon: BrainCircuit,
-            children: [
-              { title: "All Quizzes", href: "/admin/study-quizzes", icon: List },
-            ],
-          },
-          { title: "Analytics", href: "/admin/study-analytics", icon: BarChart3 },
-          { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Marketing",
+        title: "Growth",
         items: [
           { title: "Ads", href: "/admin/ads", icon: Megaphone },
           { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },

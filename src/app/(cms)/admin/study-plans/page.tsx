@@ -1,245 +1,410 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { studyAdminApi, departmentApi, type StudyPlan, type Department } from "@/lib/api";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { studyAdminApi, type StudyPlan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
-import { Search, Filter, BookOpen } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { 
+  MoreHorizontal, 
+  Search, 
+  RefreshCw, 
+  Eye, 
+  ClipboardList, 
+  Calendar, 
+  Filter,
+  Loader2,
+  BookOpen,
+  CheckCircle,
+  Clock,
+  XCircle
+} from "lucide-react";
+import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
+import { apiCache, debounce } from "@/lib/cache";
+import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
 
-export default function AdminStudyPlansPage() {
+interface PlanStats {
+  total: number;
+  active: number;
+  completed: number;
+  avgProgress: number;
+}
+
+export default function StudyPlansPage() {
   const router = useRouter();
-  const [studyPlans, setStudyPlans] = useState<StudyPlan[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const [search, setSearch] = useState("");
-  const [filterDepartment, setFilterDepartment] = useState<number | "">("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 0,
+  const [plans, setPlans] = useState<StudyPlan[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
+  const [stats, setStats] = useState<PlanStats>({ total: 0, active: 0, completed: 0, avgProgress: 0 });
+  
+  // Pagination & Filtering
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filters, setFilters] = useState({
+    department: "all",
+    purpose: "all",
+    status: "all",
+    dateStart: "",
+    dateEnd: "",
   });
 
-  const fetchData = useCallback(async (page = 1) => {
-    try {
-      setLoading(true);
-      setError(null);
+  const debouncedSetSearch = useMemo(
+    () => debounce((value: string) => {
+      setDebouncedSearch(value);
+      setCurrentPage(1);
+    }, 400),
+    []
+  );
 
-      const params: Record<string, any> = { page, limit: pagination.limit };
-      if (search) params.search = search;
-      if (filterDepartment) params.department_id = filterDepartment;
-      if (filterStatus && filterStatus !== "all") params.status = filterStatus;
+  const fetchPlans = useCallback(async () => {
+    setIsFetching(true);
+    if (plans.length === 0) setIsLoading(true);
+
+    try {
+      const params: Record<string, any> = {
+        page: currentPage,
+        limit: pageSize,
+        q: debouncedSearch,
+      };
+
+      if (filters.department !== "all") params.department_id = filters.department;
+      if (filters.purpose !== "all") params.purpose = filters.purpose;
+      if (filters.status !== "all") params.status = filters.status;
+      if (filters.dateStart) params.start_date = filters.dateStart;
+      if (filters.dateEnd) params.end_date = filters.dateEnd;
 
       const response: any = await studyAdminApi.getPlans(params);
-      const respData = response?.data ?? response;
-      const items = Array.isArray(respData?.data) ? respData.data : (Array.isArray(respData) ? respData : []);
-      setStudyPlans(items);
-      setPagination(prev => ({
-        ...prev,
-        page: respData.current_page ?? page,
-        total: respData.total ?? items.length,
-        totalPages: respData.total_pages ?? respData.last_page ?? (Math.ceil((respData.total ?? items.length) / pagination.limit) || 1),
-      }));
+      
+      const pagination = response?.pagination ?? {};
+      const planList = Array.isArray(response?.data) ? response.data : [];
+      const total = pagination.total ?? response?.total ?? planList.length;
+      const lastPage = pagination.total_pages ?? response?.last_page ?? (Math.ceil(total / pageSize) || 1);
 
-      if (!departments.length) {
-        try {
-          const depsData: any = await departmentApi.getAllSimple();
-          setDepartments(Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []));
-        } catch { /* ignore */ }
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to load study plans");
-      toast.error(err.message || "Failed to load study plans");
+      setPlans(planList);
+      setTotalItems(total);
+      setTotalPages(lastPage);
+
+      // Calculate stats from current page or use a separate API if available
+      // For now, we'll estimate from the list or total
+      setStats({
+        total,
+        active: planList.filter(p => p.status === 'active').length,
+        completed: planList.filter(p => p.status === 'completed').length,
+        avgProgress: planList.length > 0 
+          ? Math.round(planList.reduce((sum, p: any) => sum + (p.progress || 0), 0) / planList.length) 
+          : 0,
+      });
+
+    } catch (err) {
+      console.error("[StudyPlans] Fetch error:", err);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
+      setIsFetching(false);
     }
-  }, [search, filterDepartment, filterStatus, pagination.limit, departments.length]);
+  }, [currentPage, pageSize, debouncedSearch, filters]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    fetchPlans();
+  }, [fetchPlans]);
 
-  useEffect(() => {
-    if (!loading) fetchData(1);
-  }, [search, filterDepartment, filterStatus]);
-
-  const handlePageChange = (page: number) => {
-    fetchData(page);
+  const handleRefresh = async () => {
+    apiCache.invalidatePattern("study-plans");
+    await fetchPlans();
   };
-
-  const handleClearFilters = () => {
-    setSearch("");
-    setFilterDepartment("");
-    setFilterStatus("all");
-  };
-
-  const handleDelete = async (plan: StudyPlan) => {
-    if (!confirm(`Are you sure you want to delete study plan for ${plan.student?.name || plan.student_id}?`)) return;
-    try {
-      await studyAdminApi.deletePlan(plan.id);
-      toast.success("Study plan deleted successfully");
-      fetchData(pagination.page);
-    } catch (err: any) {
-      toast.error(err.message || "Failed to delete study plan");
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <Badge className="bg-green-100 text-green-700">Completed</Badge>;
-      case 'in_progress':
-        return <Badge className="bg-blue-100 text-blue-700">In Progress</Badge>;
-      case 'cancelled':
-        return <Badge className="bg-red-100 text-red-700">Cancelled</Badge>;
-      case 'pending':
-      default:
-        return <Badge className="bg-yellow-100 text-yellow-700">Pending</Badge>;
-    }
-  };
-
-  const columns: Column<StudyPlan>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (p) => <span className="text-slate-500">#{p.id}</span>,
-    },
-    {
-      key: "student",
-      header: "Student",
-      render: (p) => (
-        <span className="font-medium text-slate-900">
-          {safeRender(p.student?.name || `User #${p.student_id}`)}
-        </span>
-      ),
-    },
-    {
-      key: "department",
-      header: "Department",
-      render: (p) => {
-        const dept = p.department?.name || departments.find(d => d.id === p.department_id)?.name || "Unknown";
-        return <span className="text-slate-600">{safeRender(dept)}</span>;
-      },
-    },
-    {
-      key: "purpose",
-      header: "Purpose",
-      render: (p) => <span className="text-slate-700">{safeRender(p.purpose)}</span>,
-    },
-    {
-      key: "exam_date",
-      header: "Exam Date",
-      render: (p) => (
-        <div className="flex items-center gap-1.5 text-slate-600 text-sm">
-          {p.exam_date ? new Date(p.exam_date).toLocaleDateString() : "—"}
-        </div>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (p) => getStatusBadge(p.status),
-    },
-    {
-      key: "created_at",
-      header: "Created Date",
-      render: (p) => <span className="text-slate-500 text-sm">{p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}</span>,
-    },
-  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-          <BookOpen className="h-6 w-6 text-[#594fb6]" />
-          Study Plans Management
-        </h2>
+    <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto px-1">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Plans</h1>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">Monitor and analyze student study journeys</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={handleRefresh} 
+            disabled={isFetching}
+            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+            Refresh
+          </Button>
+        </div>
       </div>
 
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
-          <Filter className="h-4 w-4" /> Filters
-          {(search || filterDepartment || filterStatus !== 'all') && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="ml-auto text-xs h-8 text-slate-500">
-              Clear Filters
-            </Button>
-          )}
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Search</label>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Student name or ID..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-9 pl-9"
-              />
+      {/* KPI Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          { label: "Total Plans", value: stats.total, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Active Plans", value: stats.active, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Completed", value: stats.completed, icon: CheckCircle, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Avg. Progress", value: `${stats.avgProgress}%`, icon: TrendingUp, color: "text-purple-600", bg: "bg-purple-50" },
+        ].map((stat, i) => (
+          <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
+            <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
+              <stat.icon className={cn("h-5 w-5", stat.color)} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{stat.label}</p>
+              <p className="text-xl font-bold text-slate-900 leading-tight truncate">
+                {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
+              </p>
             </div>
           </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Department</label>
-            <select
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
-              value={filterDepartment}
-              onChange={(e) => setFilterDepartment(e.target.value ? Number(e.target.value) : "")}
-            >
-              <option value="">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Status</label>
-            <select
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
-              <option value="in_progress">In Progress</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Purpose</label>
+        ))}
+      </div>
+
+      {/* Filter Bar */}
+      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
-              placeholder="Search purpose..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9"
+              placeholder="Search student..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                debouncedSetSearch(e.target.value);
+              }}
+              className="pl-9 h-10 border-transparent bg-slate-50 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <Select 
+              value={filters.purpose} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, purpose: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <div className="flex items-center gap-2">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <SelectValue placeholder="Purpose" />
+                </div>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Purposes</SelectItem>
+                <SelectItem value="Exit Exam">Exit Exam</SelectItem>
+                <SelectItem value="Entrance Exam">Entrance Exam</SelectItem>
+                <SelectItem value="Final Exam">Final Exam</SelectItem>
+                <SelectItem value="Mid Exam">Mid Exam</SelectItem>
+                <SelectItem value="Revision">Revision</SelectItem>
+                <SelectItem value="Other">Other</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select 
+              value={filters.status} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, status: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <div className="h-6 w-px bg-slate-100 mx-1 hidden md:block" />
+
+            <PageSizeSelector 
+              value={pageSize} 
+              onChange={(val) => {
+                setPageSize(val);
+                setCurrentPage(1);
+              }} 
             />
           </div>
         </div>
       </div>
 
-      <AdminDataTable
-        title="Study Plans"
-        description="View and manage student study plans"
-        columns={columns}
-        data={studyPlans}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        searchPlaceholder="Use advanced filters above..."
-        onView={(p) => router.push(`/admin/study-plans/${p.id}`)}
-        onDelete={handleDelete}
-        emptyMessage="No study plans found matching your filters."
-      />
+      {/* Main Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader className="bg-slate-50/50">
+              <TableRow className="hover:bg-transparent border-b-slate-100">
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Student</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Department</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Purpose</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Progress</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
+                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 10 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-9 w-32" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-24" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-20" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
+                    <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
+                  </TableRow>
+                ))
+              ) : plans.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-64 text-center">
+                    <div className="flex flex-col items-center justify-center space-y-3">
+                      <div className="p-4 bg-slate-50 rounded-full">
+                        <BookOpen className="h-8 w-8 text-slate-300" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-slate-900 font-bold">No study plans found</p>
+                        <p className="text-slate-500 text-xs">Try adjusting your filters or search query.</p>
+                      </div>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                plans.map((plan) => (
+                  <TableRow key={plan.id} className="group hover:bg-slate-50/50 transition-colors">
+                    <TableCell className="py-3 px-4">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-slate-900 leading-none mb-1">{safeRender(plan.student?.name || "Unknown Student")}</span>
+                        <span className="text-xs text-slate-500 leading-none">{safeRender(plan.student?.email || "")}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <span className="text-sm text-slate-600 font-medium">{safeRender(plan.department?.name || "N/A")}</span>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <Badge variant="outline" className="font-medium px-2 py-0 text-slate-600 border-slate-200">
+                        {safeRender(plan.purpose)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <div className="flex items-center gap-3">
+                        <div className="flex-1 h-2 w-24 bg-slate-100 rounded-full overflow-hidden">
+                          <div 
+                            className="h-full bg-[#594fb6] transition-all duration-500" 
+                            style={{ width: \`\${(plan as any).progress || 0}%\` }} 
+                          />
+                        </div>
+                        <span className="text-xs font-bold text-slate-700 w-8 text-right">
+                          {\`\${(plan as any).progress || 0}%\`}
+                        </span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <Badge 
+                        className={cn(
+                          "font-medium px-2 py-0", 
+                          plan.status === 'active' ? "bg-blue-50 text-blue-700 border-blue-100" : 
+                          plan.status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
+                          "bg-rose-50 text-rose-700 border-rose-100"
+                        )}
+                      >
+                        {safeRender(plan.status)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-3 px-4 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48 rounded-xl shadow-lg border-slate-200">
+                          <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Plan Actions</DropdownMenuLabel>
+                          <DropdownMenuItem 
+                            className="cursor-pointer focus:bg-slate-50"
+                            onClick={() => router.push(\`/admin/study-plans/\${plan.id}\`)}
+                          >
+                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            className="cursor-pointer focus:bg-slate-50"
+                            onClick={() => router.push(\`/admin/study-tasks?plan_id=\${plan.id}\`)}
+                          >
+                            <ClipboardList className="mr-2 h-4 w-4 text-slate-400" /> View Tasks
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+        
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-100">
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              className="justify-center sm:justify-between"
+            />
+          </div>
+        )}
+      </div>
     </div>
+  );
+}
+
+function TrendingUp(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+      <polyline points="17 6 23 6 23 12" />
+    </svg>
   );
 }

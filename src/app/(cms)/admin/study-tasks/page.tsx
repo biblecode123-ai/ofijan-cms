@@ -1,216 +1,323 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
-import { studyAdminApi, departmentApi, type StudyPlanTask, type Department } from "@/lib/api";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
+import { studyAdminApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { toast } from "sonner";
-import { Filter, ClipboardList, Search } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { 
+  MoreHorizontal, 
+  Search, 
+  RefreshCw, 
+  Eye, 
+  Calendar, 
+  Filter,
+  Loader2,
+  CheckCircle,
+  Clock,
+  XCircle,
+  ArrowRight
+} from "lucide-react";
+import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
+import { apiCache, debounce } from "@/lib/cache";
+import { cn } from "@/lib/utils";
+import { useRouter } from "next/navigation";
 
-export default function AdminStudyTasksPage() {
+export default function StudyTasksPage() {
   const router = useRouter();
-  const [tasks, setTasks] = useState<StudyPlanTask[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const [search, setSearch] = useState("");
-  const [filterDepartment, setFilterDepartment] = useState<number | "">("");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-
-  const [pagination, setPagination] = useState({
-    page: 1,
-    limit: 10,
-    total: 0,
-    totalPages: 0,
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
+  
+  // Pagination & Filtering
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filters, setFilters] = useState({
+    department: "all",
+    status: "all",
+    dateStart: "",
+    dateEnd: "",
   });
 
-  const fetchData = useCallback(async (page = 1) => {
-    try {
-      setLoading(true);
-      setError(null);
+  const debouncedSetSearch = useMemo(
+    () => debounce((value: string) => {
+      setDebouncedSearch(value);
+      setCurrentPage(1);
+    }, 400),
+    []
+  );
 
-      const params: Record<string, any> = { page, limit: pagination.limit };
-      if (search) params.search = search;
-      if (filterDepartment) params.department_id = filterDepartment;
-      if (filterStatus && filterStatus !== "all") params.status = filterStatus;
+  const fetchTasks = useCallback(async () => {
+    setIsFetching(true);
+    if (tasks.length === 0) setIsLoading(true);
+
+    try {
+      const params: Record<string, any> = {
+        page: currentPage,
+        limit: pageSize,
+        q: debouncedSearch,
+      };
+
+      if (filters.department !== "all") params.department_id = filters.department;
+      if (filters.status !== "all") params.status = filters.status;
+      if (filters.dateStart) params.start_date = filters.dateStart;
+      if (filters.dateEnd) params.end_date = filters.dateEnd;
 
       const response: any = await studyAdminApi.getTasks(params);
-      const respData = response?.data ?? response;
-      const items = Array.isArray(respData?.data) ? respData.data : (Array.isArray(respData) ? respData : []);
-      setTasks(items);
-      setPagination(prev => ({
-        ...prev,
-        page: respData.current_page ?? page,
-        total: respData.total ?? items.length,
-        totalPages: respData.total_pages ?? respData.last_page ?? (Math.ceil((respData.total ?? items.length) / pagination.limit) || 1),
-      }));
+      
+      const pagination = response?.pagination ?? {};
+      const taskList = Array.isArray(response?.data) ? response.data : [];
+      const total = pagination.total ?? response?.total ?? taskList.length;
+      const lastPage = pagination.total_pages ?? response?.last_page ?? (Math.ceil(total / pageSize) || 1);
 
-      if (!departments.length) {
-        try {
-          const depsData: any = await departmentApi.getAllSimple();
-          setDepartments(Array.isArray(depsData) ? depsData : (depsData?.data && Array.isArray(depsData.data) ? depsData.data : []));
-        } catch { /* ignore */ }
-      }
-    } catch (err: any) {
-      setError(err.message || "Failed to load study tasks");
-      toast.error(err.message || "Failed to load study tasks");
+      setTasks(taskList);
+      setTotalItems(total);
+      setTotalPages(lastPage);
+
+    } catch (err) {
+      console.error("[StudyTasks] Fetch error:", err);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
+      setIsFetching(false);
     }
-  }, [search, filterDepartment, filterStatus, pagination.limit, departments.length]);
+  }, [currentPage, pageSize, debouncedSearch, filters]);
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    fetchTasks();
+  }, [fetchTasks]);
 
-  useEffect(() => {
-    if (!loading) fetchData(1);
-  }, [search, filterDepartment, filterStatus]);
-
-  const handlePageChange = (page: number) => {
-    fetchData(page);
+  const handleRefresh = async () => {
+    apiCache.invalidatePattern("study-tasks");
+    await fetchTasks();
   };
-
-  const handleClearFilters = () => {
-    setSearch("");
-    setFilterDepartment("");
-    setFilterStatus("all");
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case 'completed':
-        return <Badge className="bg-green-100 text-green-700">Completed</Badge>;
-      case 'missed':
-        return <Badge className="bg-red-100 text-red-700">Missed</Badge>;
-      case 'pending':
-      default:
-        return <Badge className="bg-yellow-100 text-yellow-700">Pending</Badge>;
-    }
-  };
-
-  const columns: Column<StudyPlanTask>[] = [
-    {
-      key: "scheduled_date",
-      header: "Scheduled Date",
-      render: (p) => (
-        <div className="flex items-center gap-1.5 text-slate-600 text-sm">
-          {p.scheduled_date ? new Date(p.scheduled_date).toLocaleDateString() : "—"}
-        </div>
-      ),
-    },
-    {
-      key: "student",
-      header: "Student",
-      render: (p) => (
-        <span className="font-medium text-slate-900">
-          {safeRender(p.studyPlan?.student?.name || `User #${p.studyPlan?.student_id}`)}
-        </span>
-      ),
-    },
-    {
-      key: "department",
-      header: "Department",
-      render: (p) => {
-        const dept = p.studyPlan?.department?.name || departments.find(d => d.id === p.studyPlan?.department_id)?.name || "Unknown";
-        return <span className="text-slate-600">{safeRender(dept)}</span>;
-      },
-    },
-    {
-      key: "title",
-      header: "Task Title",
-      render: (p) => <span className="text-slate-700 font-medium">{safeRender(p.title)}</span>,
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (p) => getStatusBadge(p.status),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (p) => <span className="text-slate-500 text-sm">{p.created_at ? new Date(p.created_at).toLocaleDateString() : "—"}</span>,
-    },
-  ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-          <ClipboardList className="h-6 w-6 text-[#594fb6]" />
-          Study Tasks
-        </h2>
-      </div>
-
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
-          <Filter className="h-4 w-4" /> Filters
-          {(search || filterDepartment || filterStatus !== 'all') && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="ml-auto text-xs h-8 text-slate-500">
-              Clear Filters
-            </Button>
-          )}
+    <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto px-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Tasks</h1>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">Monitor scheduled learning activities and completion</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Search</label>
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-              <Input
-                placeholder="Student or task..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-9 pl-9"
-              />
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Department</label>
-            <select
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
-              value={filterDepartment}
-              onChange={(e) => setFilterDepartment(e.target.value ? Number(e.target.value) : "")}
-            >
-              <option value="">All Departments</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">Status</label>
-            <select
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-slate-950"
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-            >
-              <option value="all">All Statuses</option>
-              <option value="pending">Pending Tasks</option>
-              <option value="completed">Completed Tasks</option>
-              <option value="missed">Missed Tasks</option>
-            </select>
-          </div>
+        <div className="flex items-center gap-2">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={handleRefresh} 
+            disabled={isFetching}
+            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+            Refresh
+          </Button>
         </div>
       </div>
 
-      <AdminDataTable
-        title="Study Tasks"
-        description="View and manage daily study tasks for students"
-        columns={columns}
-        data={tasks}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        searchPlaceholder="Use advanced filters above..."
-        onView={(p) => router.push(`/admin/study-tasks/${p.id}`)}
-        emptyMessage="No study tasks found matching your filters."
-      />
+      {/* Filter Bar */}
+      <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
+          <div className="relative flex-1 w-full">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              placeholder="Search student..."
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                debouncedSetSearch(e.target.value);
+              }}
+              className="pl-9 h-10 border-transparent bg-slate-50 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <Select 
+              value={filters.status} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, status: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <div className="flex items-center gap-2">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <SelectValue placeholder="Status" />
+                </div>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="missed">Missed</SelectItem>
+                <SelectItem value="rescheduled">Rescheduled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <div className="h-6 w-px bg-slate-100 mx-1 hidden md:block" />
+
+            <PageSizeSelector 
+              value={pageSize} 
+              onChange={(val) => {
+                setPageSize(val);
+                setCurrentPage(1);
+              }} 
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Main Table */}
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader className="bg-slate-50/50">
+              <TableRow className="hover:bg-transparent border-b-slate-100">
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Student</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Content</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Scheduled Date</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Duration</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
+                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                Array.from({ length: 10 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-9 w-32" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-40" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-24" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
+                    <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
+                  </TableRow>
+                ))
+              ) : tasks.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={6} className="h-64 text-center">
+                    <div className="flex flex-col items-center justify-center space-y-3">
+                      <div className="p-4 bg-slate-50 rounded-full">
+                        <Clock className="h-8 w-8 text-slate-300" />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-slate-900 font-bold">No study tasks found</p>
+                        <p className="text-slate-500 text-xs">Try adjusting your filters or search query.</p>
+                      </div>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ) : (
+                tasks.map((task) => (
+                  <TableRow key={task.id} className="group hover:bg-slate-50/50 transition-colors">
+                    <TableCell className="py-3 px-4">
+                      <div className="flex flex-col">
+                        <span className="font-semibold text-slate-900 leading-none mb-1">{safeRender(task.studyPlan?.student?.name || "Unknown Student")}</span>
+                        <span className="text-xs text-slate-500 leading-none">{safeRender(task.studyPlan?.student?.email || "")}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-medium text-slate-800">{safeRender(task.target?.course?.name || "General")}</span>
+                        <span className="text-[11px] text-slate-400 truncate max-w-[200px]">{safeRender(task.target?.chapter?.name || "No chapter")}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <div className="flex items-center gap-2 text-sm text-slate-600">
+                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                        {task.scheduled_date ? new Date(task.scheduled_date).toLocaleDateString() : "Not set"}
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <div className="flex items-center gap-2 text-sm text-slate-600">
+                        <Clock className="h-3.5 w-3.5 text-slate-400" />
+                        {task.estimated_minutes || 0} min
+                      </div>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <Badge 
+                        className={cn(
+                          "font-medium px-2 py-0", 
+                          task.status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
+                          task.status === 'missed' ? "bg-rose-50 text-rose-700 border-rose-100" : 
+                          task.status === 'rescheduled' ? "bg-amber-50 text-amber-700 border-amber-100" : 
+                          "bg-blue-50 text-blue-700 border-blue-100"
+                        )}
+                      >
+                        {safeRender(task.status)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="py-3 px-4 text-right">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="ghost" className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48 rounded-xl shadow-lg border-slate-200">
+                          <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Task Actions</DropdownMenuLabel>
+                          <DropdownMenuItem 
+                            className="cursor-pointer focus:bg-slate-50"
+                            onClick={() => router.push(\`/admin/study-tasks/\${task.id}\`)}
+                          >
+                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem 
+                            className="cursor-pointer focus:bg-slate-50"
+                            onClick={() => router.push(\`/admin/study-plans/\${task.study_plan_id}\`)}
+                          >
+                            <ArrowRight className="mr-2 h-4 w-4 text-slate-400" /> View Plan
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+        
+        {totalPages > 1 && (
+          <div className="p-4 border-t border-slate-100">
+            <Pagination
+              currentPage={currentPage}
+              totalPages={totalPages}
+              totalItems={totalItems}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              className="justify-center sm:justify-between"
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

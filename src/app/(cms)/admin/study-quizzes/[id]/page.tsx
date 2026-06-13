@@ -1,210 +1,198 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { studyAdminApi } from "@/lib/api";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { studyAdminApi } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { 
+  ArrowLeft, 
+  CheckCircle2, 
+  XCircle, 
+  HelpCircle, 
+  BookOpen, 
+  User, 
+  Calendar, 
+  Trophy
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
-interface Answer {
-  question_text: string;
-  is_correct: boolean;
-  selectedOption?: { option_text: string };
-  question?: {
-    options?: Array<{ option_text: string; is_correct: boolean }>;
-  };
-}
-
-interface QuizDetail {
-  id: number;
-  score: number;
-  size: number;
-  student?: { name: string };
-  task?: { title: string };
-  answers?: Answer[];
-}
-
-export default function AdminStudyQuizDetailPage() {
+export default function QuizDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const [quiz, setQuiz] = useState<QuizDetail | null>(null);
+  const quizId = parseInt(params.id as string);
+  
+  const [quiz, setQuiz] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const id = params?.id;
-    if (!id) return;
-
-    const fetchDetail = async () => {
+    const loadQuiz = async () => {
       try {
         setLoading(true);
-        const response: any = await studyAdminApi.getQuizDetail(Number(id));
-        setQuiz(response?.data ?? response ?? null);
-      } catch (err: any) {
-        console.error("[StudyQuizDetail] Fetch error:", err);
-        toast.error("Failed to load quiz details");
-        setQuiz(null);
+        const data = await studyAdminApi.getQuizDetail(quizId);
+        setQuiz(data);
+      } catch (err) {
+        console.error("[QuizDetail] Error:", err);
+        setError("Failed to load quiz details.");
       } finally {
         setLoading(false);
       }
     };
-
-    fetchDetail();
-  }, [params?.id]);
+    loadQuiz();
+  }, [quizId]);
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <div className="flex items-center gap-4">
-          <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-8 w-64" />
+      <div className="space-y-6 max-w-4xl mx-auto p-4 md:p-8">
+        <div className="flex items-center gap-4 mb-8">
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <div className="space-y-2">
+            <Skeleton className="h-8 w-64" />
+            <Skeleton className="h-4 w-40" />
+          </div>
         </div>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-40" />
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <Skeleton className="h-20" />
-              <Skeleton className="h-20" />
-              <Skeleton className="h-20" />
-              <Skeleton className="h-20" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-6 w-48" />
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <Skeleton className="h-16" />
-            <Skeleton className="h-16" />
-            <Skeleton className="h-16" />
-          </CardContent>
-        </Card>
+        <Skeleton className="h-32 rounded-3xl" />
+        <div className="space-y-4">
+          {[1, 2, 3, 4, 5].map(i => (
+            <Skeleton key={i} className="h-24 rounded-2xl" />
+          ))}
+        </div>
       </div>
     );
   }
 
-  if (!quiz) {
+  if (error || !quiz) {
     return (
-      <div className="space-y-6">
-        <Button variant="outline" size="sm" onClick={() => router.push("/admin/study-quizzes")}>
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to Quizzes
+      <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center">
+        <HelpCircle className="h-12 w-12 text-rose-500 mb-4" />
+        <h2 className="text-xl font-bold text-slate-900">{error || "Quiz not found"}</h2>
+        <p className="text-slate-500 mb-6">The requested quiz performance data could not be retrieved.</p>
+        <Button onClick={() => router.push("/admin/study-quizzes")} variant="outline">
+          Return to Performance List
         </Button>
-        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-lg border border-dashed border-slate-200">
-          <p className="font-bold text-slate-800 tracking-tight text-lg">Quiz not found</p>
-          <p className="text-sm text-slate-400 mt-1">The requested quiz could not be loaded.</p>
-        </div>
       </div>
     );
   }
-
-  const percentage = quiz.size > 0 ? ((quiz.score / quiz.size) * 100).toFixed(1) : "0.0";
-
-  const findCorrectOption = (answer: Answer): string => {
-    const options = answer.question?.options;
-    if (!options) return "N/A";
-    const correct = options.find((o) => o.is_correct);
-    return correct?.option_text ?? "N/A";
-  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Button variant="outline" size="sm" onClick={() => router.push("/admin/study-quizzes")}>
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to Quizzes
-        </Button>
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">
-            Quiz Result {quiz.student?.name ? `- ${quiz.student.name}` : `#${quiz.id}`}
-          </h2>
-          {quiz.task?.title && (
-            <p className="text-sm text-slate-500 mt-1">{quiz.task.title}</p>
-          )}
+    <div className="space-y-8 max-w-4xl mx-auto p-4 md:p-8">
+      {/* Navigation */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            onClick={() => router.push("/admin/study-quizzes")} 
+            className="rounded-2xl hover:bg-slate-100 shrink-0"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <Trophy className="h-6 w-6 text-amber-500" />
+              Quiz Analysis
+            </h1>
+            <p className="text-sm text-slate-500">Detailed answer breakdown for student performance</p>
+          </div>
         </div>
+        <Badge className="bg-slate-100 text-slate-700 border-slate-200 font-bold px-3 py-1 rounded-full">
+          Score: {quiz.score}%
+        </Badge>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Quiz Summary</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-slate-50 rounded-lg p-4 text-center">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Score</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">{quiz.score}</p>
-            </div>
-            <div className="bg-slate-50 rounded-lg p-4 text-center">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Correct</p>
-              <p className="text-2xl font-bold text-green-600 mt-1">{quiz.score}</p>
-            </div>
-            <div className="bg-slate-50 rounded-lg p-4 text-center">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Wrong</p>
-              <p className="text-2xl font-bold text-red-600 mt-1">{quiz.size - quiz.score}</p>
-            </div>
-            <div className="bg-slate-50 rounded-lg p-4 text-center">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Percentage</p>
-              <p className="text-2xl font-bold text-[#594fb6] mt-1">{percentage}%</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* Summary Header */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardContent className="p-6 flex flex-col items-center text-center space-y-2">
+            <User className="h-6 w-6 text-slate-400 mb-1" />
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Student</p>
+            <p className="text-lg font-bold text-slate-900">{safeRender(quiz.student?.name)}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardContent className="p-6 flex flex-col items-center text-center space-y-2">
+            <BookOpen className="h-6 w-6 text-slate-400 mb-1" />
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Content</p>
+            <p className="text-sm font-bold text-slate-900">{safeRender(quiz.task?.title || "General Topic")}</p>
+          </CardContent>
+        </Card>
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardContent className="p-6 flex flex-col items-center text-center space-y-2">
+            <Calendar className="h-6 w-6 text-slate-400 mb-1" />
+            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Date</p>
+            <p className="text-sm font-bold text-slate-900">{quiz.created_at ? new Date(quiz.created_at).toLocaleDateString() : "N/A"}</p>
+          </CardContent>
+        </Card>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Question Breakdown</CardTitle>
+      {/* Answer Breakdown */}
+      <Card className="border-none shadow-xl rounded-3xl overflow-hidden">
+        <CardHeader className="bg-slate-50/50 border-b border-slate-100">
+          <CardTitle className="text-lg">Question Breakdown</CardTitle>
+          <CardDescription>Review each question, the student's response, and the correct answer.</CardDescription>
         </CardHeader>
-        <CardContent>
-          {!quiz.answers || quiz.answers.length === 0 ? (
-            <p className="text-slate-500 text-center py-8">No answers recorded for this quiz.</p>
-          ) : (
-            <div className="space-y-4">
-              {quiz.answers.map((answer, index) => (
-                <div
-                  key={index}
-                  className="flex items-start gap-4 p-4 rounded-lg border border-slate-200 bg-white"
-                >
-                  <div className="mt-0.5 shrink-0">
-                    {answer.is_correct ? (
-                      <CheckCircle2 className="h-5 w-5 text-green-500" />
-                    ) : (
-                      <XCircle className="h-5 w-5 text-red-500" />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-slate-900">
-                      {answer.question_text}
-                    </p>
-                    <div className="mt-2 space-y-1 text-sm">
-                      <p>
-                        <span className="text-slate-500">Selected: </span>
-                        <span className={answer.is_correct ? "text-green-600 font-medium" : "text-red-600 font-medium"}>
-                          {answer.selectedOption?.option_text ?? "N/A"}
+        <CardContent className="p-0">
+          <div className="divide-y divide-slate-100">
+            {quiz.answers && quiz.answers.length > 0 ? (
+              quiz.answers.map((ans: any, idx: number) => {
+                const isCorrect = ans.is_correct;
+                return (
+                  <div key={idx} className="p-6 hover:bg-slate-50/50 transition-colors">
+                    <div className="flex items-start justify-between mb-4">
+                      <div className="flex items-center gap-3">
+                        <span className="flex items-center justify-center h-6 w-6 rounded-full bg-slate-100 text-slate-500 text-[10px] font-bold">
+                          {idx + 1}
                         </span>
-                      </p>
-                      {!answer.is_correct && (
-                        <p>
-                          <span className="text-slate-500">Correct: </span>
-                          <span className="text-green-600 font-medium">
-                            {findCorrectOption(answer)}
-                          </span>
-                        </p>
+                        <h4 className="font-bold text-slate-800 leading-relaxed">
+                          {safeRender(ans.question?.question_text)}
+                        </h4>
+                      </div>
+                      {isCorrect ? (
+                        <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+                      ) : (
+                        <XCircle className="h-5 w-5 text-rose-500" />
                       )}
                     </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Student Answer</p>
+                        <div className={cn(
+                          "p-3 rounded-xl text-sm font-medium border",
+                          isCorrect ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-rose-50 text-rose-700 border-rose-100"
+                        )}>
+                          {safeRender(ans.selectedOption?.option_text || "No answer provided")}
+                        </div>
+                      </div>
+                      <div className="space-y-2">
+                        <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Correct Answer</p>
+                        <div className="p-3 rounded-xl text-sm font-medium border bg-slate-50 text-slate-700 border-slate-100">
+                          {safeRender(ans.question?.options?.find((o: any) => o.is_correct)?.option_text || "N/A")}
+                        </div>
+                      </div>
+                    </div>
+                    
+                    {ans.question?.explanation && (
+                      <div className="mt-4 p-3 rounded-xl bg-blue-50/50 border border-blue-100 text-xs text-blue-700 leading-relaxed">
+                        <span className="font-bold mr-1">Explanation:</span> {safeRender(ans.question.explanation)}
+                      </div>
+                    )}
                   </div>
+                );
+              })
+            ) : (
+              <div className="py-20 text-center space-y-3">
+                <div className="mx-auto w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
+                  <HelpCircle className="h-8 w-8" />
                 </div>
-              ))}
-            </div>
-          )}
+                <p className="text-slate-500 font-medium">No answer data available for this quiz.</p>
+              </div>
+            )}
+          </div>
         </CardContent>
       </Card>
     </div>

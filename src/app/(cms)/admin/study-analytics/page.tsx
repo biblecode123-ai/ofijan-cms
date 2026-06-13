@@ -1,579 +1,314 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { studyAdminApi } from "@/lib/api";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardContent,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
+import { 
+  BookOpen, 
+  CheckCircle2, 
+  Clock, 
+  Trophy, 
+  AlertTriangle, 
+  TrendingUp, 
+  RefreshCw,
   BarChart3,
-  BookOpen,
-  Target,
-  CheckCircle2,
-  BrainCircuit,
-  TrendingUp,
-  TrendingDown,
+  Layers,
+  Target
 } from "lucide-react";
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  ResponsiveContainer, 
+  LineChart, 
+  Line, 
+  PieChart, 
+  Pie, 
+  Cell,
+  AreaChart,
+  Area
+} from "recharts";
+import { cn } from "@/lib/utils";
+import { apiCache } from "@/lib/cache";
 
-interface Kpi {
-  total_plans: number;
-  active_plans: number;
-  completed_plans: number;
-  total_quizzes: number;
-  average_score: number;
-  completion_rate: number;
-}
+const COLORS = ['#594fb6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#6366f1'];
 
-interface TasksByDay {
-  date: string;
-  total: number;
-  completed: number;
-  missed: number;
-}
-
-interface DifficultCourse {
-  course_name: string;
-  average_score: number;
-  failure_rate: number;
-}
-
-interface DifficultChapter {
-  chapter_name: string;
-  course_name: string;
-  average_score: number;
-}
-
-interface WeakTopic {
-  topic_name: string;
-  mastery_score: number;
-}
-
-export default function AdminStudyAnalyticsPage() {
-  const [kpi, setKpi] = useState<Kpi | null>(null);
-  const [tasksByDay, setTasksByDay] = useState<TasksByDay[]>([]);
-  const [difficultCourses, setDifficultCourses] = useState<DifficultCourse[]>([]);
-  const [difficultChapters, setDifficultChapters] = useState<DifficultChapter[]>([]);
-  const [weakTopics, setWeakTopics] = useState<WeakTopic[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState({
-    department_id: "",
-    date_from: "",
-    date_to: "",
-  });
+export default function StudyAnalyticsPage() {
+  const [data, setData] = useState<any | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isFetching, setIsFetching] = useState(false);
 
   const fetchAnalytics = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-
+    setIsFetching(true);
     try {
-      const params: Record<string, any> = {};
-
-      if (filters.department_id && filters.department_id !== "all")
-        params.department_id = filters.department_id;
-      if (filters.date_from) params.date_from = filters.date_from;
-      if (filters.date_to) params.date_to = filters.date_to;
-
-      const response: any = await studyAdminApi.getAnalytics(params);
-
-      setKpi(response?.kpi ?? null);
-      setTasksByDay(Array.isArray(response?.tasks_by_day) ? response.tasks_by_day : []);
-      setDifficultCourses(Array.isArray(response?.difficult_courses) ? response.difficult_courses : []);
-      setDifficultChapters(Array.isArray(response?.difficult_chapters) ? response.difficult_chapters : []);
-      setWeakTopics(Array.isArray(response?.weak_topics) ? response.weak_topics : []);
-    } catch (err: any) {
-      console.error("[StudyAnalytics] Fetch error:", err);
-      setError(err.message || "Failed to load analytics data");
+      const res = await studyAdminApi.getAnalytics();
+      setData(res);
+    } catch (err) {
+      console.error("[StudyAnalytics] Error:", err);
     } finally {
-      setLoading(false);
+      setIsLoading(false);
+      setIsFetching(false);
     }
-  }, [filters]);
+  }, []);
 
   useEffect(() => {
     fetchAnalytics();
-  }, []);
+  }, [fetchAnalytics]);
 
-  const handleRetry = () => {
-    fetchAnalytics();
+  const handleRefresh = async () => {
+    apiCache.invalidatePattern("study-analytics");
+    await fetchAnalytics();
   };
 
-  const kpiCards = kpi
-    ? [
-        {
-          label: "Total Plans",
-          value: kpi.total_plans,
-          icon: BookOpen,
-          bg: "bg-blue-100 text-blue-600",
-        },
-        {
-          label: "Active Plans",
-          value: kpi.active_plans,
-          icon: Target,
-          bg: "bg-emerald-100 text-emerald-600",
-        },
-        {
-          label: "Completed Plans",
-          value: kpi.completed_plans,
-          icon: CheckCircle2,
-          bg: "bg-green-100 text-green-600",
-        },
-        {
-          label: "Total Quizzes",
-          value: kpi.total_quizzes,
-          icon: BrainCircuit,
-          bg: "bg-purple-100 text-purple-600",
-        },
-        {
-          label: "Average Score",
-          value: kpi.average_score,
-          icon: TrendingUp,
-          bg: "bg-amber-100 text-amber-600",
-        },
-        {
-          label: "Completion Rate",
-          value: `${kpi.completion_rate}%`,
-          icon: TrendingUp,
-          bg: "bg-rose-100 text-rose-600",
-        },
-      ]
-    : [];
-
-  if (error) {
+  if (isLoading) {
     return (
-      <div className="space-y-6">
-        <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-          <BarChart3 className="h-6 w-6 text-[#594fb6]" />
-          Study Analytics
-        </h2>
-        <Card className="shadow-sm border-slate-200/60">
-          <CardContent className="flex flex-col items-center justify-center h-64 gap-4">
-            <p className="text-red-500">{error}</p>
-            <Button onClick={handleRetry} variant="outline" size="sm">
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
+      <div className="space-y-6 max-w-7xl mx-auto p-4 md:p-8">
+        <div className="flex items-center justify-between">
+          <Skeleton className="h-10 w-64" />
+          <Skeleton className="h-10 w-32" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          {[1, 2, 3, 4, 5, 6].map(i => <Skeleton key={i} className="h-32 rounded-3xl" />)}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Skeleton className="h-80 rounded-3xl" />
+          <Skeleton className="h-80 rounded-3xl" />
+          <Skeleton className="h-80 rounded-3xl" />
+          <Skeleton className="h-80 rounded-3xl" />
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="space-y-6">
-      <h2 className="text-2xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-        <BarChart3 className="h-6 w-6 text-[#594fb6]" />
-        Study Analytics
-      </h2>
+  const {
+    summary,
+    department_distribution,
+    purpose_distribution,
+    completion_rates,
+    missed_sessions_trend,
+    quiz_score_trend,
+    difficulty_analysis,
+  } = data || {};
 
-      <div className="bg-white p-4 rounded-lg border border-slate-200 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 text-sm font-medium text-slate-700 mb-2">
-          <BarChart3 className="h-4 w-4" /> Filters
+  return (
+    <div className="space-y-8 max-w-7xl mx-auto p-4 md:p-8">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Analytics</h1>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">System-wide monitoring of learning outcomes and behavior</p>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              Department
-            </label>
-            <Select
-              value={filters.department_id}
-              onValueChange={(val) =>
-                setFilters((prev) => ({ ...prev, department_id: val }))
-              }
-            >
-              <SelectTrigger className="h-9">
-                <SelectValue placeholder="All Departments" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Departments</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              Date From
-            </label>
-            <input
-              type="date"
-              value={filters.date_from}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  date_from: e.target.value,
-                }))
-              }
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#594fb6] disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-xs font-medium text-slate-500 uppercase tracking-wider">
-              Date To
-            </label>
-            <input
-              type="date"
-              value={filters.date_to}
-              onChange={(e) =>
-                setFilters((prev) => ({
-                  ...prev,
-                  date_to: e.target.value,
-                }))
-              }
-              className="flex h-9 w-full rounded-md border border-slate-200 bg-white px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#594fb6] disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button
-              onClick={fetchAnalytics}
-              className="h-9"
-              disabled={loading}
-            >
-              Apply Filters
-            </Button>
-          </div>
-        </div>
+        <Button 
+          variant="outline" 
+          onClick={handleRefresh} 
+          disabled={isFetching}
+          className="border-slate-200 text-slate-600 bg-white h-10 px-4 rounded-xl font-semibold hover:bg-slate-50"
+        >
+          <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
+          Refresh Data
+        </Button>
       </div>
 
-      {loading ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i} className="shadow-sm border-slate-200/60">
-              <CardContent className="p-4 sm:p-6">
-                <Skeleton className="h-10 w-10 rounded-full mb-3" />
-                <Skeleton className="h-4 w-20 mb-2" />
-                <Skeleton className="h-8 w-16" />
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+        {[
+          { label: "Total Plans", value: summary?.total_plans, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Active Plans", value: summary?.active_plans, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Completed", value: summary?.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Study Hours", value: summary?.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
+          { label: "Total Quizzes", value: summary?.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Avg. Score", value: \`\${summary?.average_quiz_score}%\`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+        ].map((stat, i) => (
+          <Card className="border-none shadow-sm rounded-2xl overflow-hidden bg-white">
+            <CardContent className="p-4 flex flex-col items-center text-center space-y-2">
+              <div className={cn("p-2 rounded-lg", stat.bg)}>
+                <stat.icon className={cn("h-5 w-5", stat.color)} />
+              </div>
+              <div>
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{stat.label}</p>
+                <p className="text-xl font-bold text-slate-900 leading-tight">
+                  {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Plans by Department */}
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-slate-400" />
+              Plans by Department
+            </CardTitle>
+            <CardDescription>Distribution of study plans across different academic departments</CardDescription>
+          </CardHeader>
+          <CardContent className="p-6 h-[350px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={department_distribution}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                <Tooltip 
+                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
+                />
+                <Bar dataKey="count" fill="#594fb6" radius={[6, 6, 0, 0]} barSize={40} />
+              </BarChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Plans by Purpose */}
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <PieChart className="h-5 w-5 text-slate-400" />
+              Plans by Purpose
+            </CardTitle>
+            <CardDescription>Breakdown of study goals (Exit Exam, Revision, etc.)</CardDescription>
+          </CardHeader>
+          <CardContent className="p-6 h-[350px] flex items-center justify-center">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie 
+                  data={purpose_distribution} 
+                  cx="50%" 
+                  cy="50%" 
+                  innerRadius={60} 
+                  outerRadius={100} 
+                  paddingAngle={5} 
+                  dataKey="count"
+                >
+                  {purpose_distribution?.map((entry: any, index: number) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Pie>
+                <Tooltip />
+              </PieChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Task Completion Rate */}
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-slate-400" />
+              Task Completion Rate
+            </CardTitle>
+            <CardDescription>Daily trend of completed vs missed study tasks</CardDescription>
+          </CardHeader>
+          <CardContent className="p-6 h-[350px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={completion_rates}>
+                <defs>
+                  <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
+                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                <Tooltip />
+                <Area type="monotone" dataKey="completed" stroke="#10b981" fillOpacity={1} fill="url(#colorCompleted)" strokeWidth={3} />
+                <Area type="monotone" dataKey="missed" stroke="#f43f5e" fill="transparent" strokeWidth={3} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+
+        {/* Quiz Score Trend */}
+        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+          <CardHeader>
+            <CardTitle className="text-lg flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-slate-400" />
+              Average Quiz Score Trend
+            </CardTitle>
+            <CardDescription>Progression of learning effectiveness over time</CardDescription>
+          </CardHeader>
+          <CardContent className="p-6 h-[350px]">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={quiz_score_trend}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} domain={[0, 100]} />
+                <Tooltip />
+                <Line type="monotone" dataKey="score" stroke="#594fb6" strokeWidth={3} dot={{ r: 4, fill: '#594fb6' }} activeDot={{ r: 6 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Difficulty Analysis Section */}
+      <div className="space-y-6">
+        <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2 px-1">
+          <AlertTriangle className="h-5 w-5 text-amber-500" />
+          Content Difficulty Analysis
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {[
+            { title: "Most Difficult Courses", data: difficulty_analysis?.courses, icon: BookOpen, color: "text-rose-600" },
+            { title: "Most Difficult Chapters", data: difficulty_analysis?.chapters, icon: Layers, color: "text-amber-600" },
+            { title: "Most Difficult Topics", data: difficulty_analysis?.topics, icon: Target, color: "text-orange-600" },
+          ].map((item, i) => (
+            <Card key={i} className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
+              <CardHeader className="bg-slate-50/50 border-b border-slate-100">
+                <CardTitle className="text-md flex items-center gap-2">
+                  <item.icon className={cn("h-4 w-4", item.color)} />
+                  {item.title}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="space-y-4">
+                  {item.data && item.data.length > 0 ? (
+                    item.data.map((entry: any, idx: number) => (
+                      <div key={idx} className="flex items-center justify-between">
+                        <span className="text-sm font-medium text-slate-700 truncate mr-2">{safeRender(entry.name)}</span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black text-rose-600">{entry.failure_rate}%</span>
+                          <div className="h-1.5 w-16 bg-slate-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-rose-500" style={{ width: \`\${entry.failure_rate}%\` }} />
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400 italic text-center py-4">No data available</p>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
-      ) : !kpi ? (
-        <Card className="shadow-sm border-slate-200/60">
-          <CardContent className="flex items-center justify-center h-64">
-            <p className="text-slate-500">No analytics data available</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            {kpiCards.map((card, index) => (
-              <div
-                key={index}
-                className="bg-white rounded-xl p-4 sm:p-6 border border-slate-200 shadow-sm"
-              >
-                <div
-                  className={`inline-flex items-center justify-center w-10 h-10 rounded-full ${card.bg} mb-3`}
-                >
-                  <card.icon className="h-5 w-5" />
-                </div>
-                <p className="text-xs sm:text-sm font-medium text-slate-500 truncate">
-                  {card.label}
-                </p>
-                <p className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">
-                  {card.value}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <Card className="shadow-sm border-slate-200/60">
-            <CardHeader>
-              <CardTitle className="text-lg font-semibold text-slate-800">
-                Tasks By Day
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {tasksByDay.length === 0 ? (
-                <p className="text-slate-500 text-sm">No tasks by day data available</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200">
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Date
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Total Tasks
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Completed
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Missed
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tasksByDay.map((day, index) => (
-                        <tr
-                          key={index}
-                          className="border-b border-slate-100 hover:bg-slate-50"
-                        >
-                          <td className="py-3 px-4 text-slate-700">
-                            {day.date
-                              ? new Date(day.date).toLocaleDateString()
-                              : "-"}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700">
-                            {day.total ?? 0}
-                          </td>
-                          <td className="py-3 px-4 text-green-600 font-medium">
-                            {day.completed ?? 0}
-                          </td>
-                          <td className="py-3 px-4 text-red-600 font-medium">
-                            {day.missed ?? 0}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="shadow-sm border-slate-200/60">
-              <CardHeader>
-                <CardTitle className="text-lg font-semibold text-slate-800">
-                  Most Difficult Courses
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {difficultCourses.length === 0 ? (
-                  <p className="text-slate-500 text-sm">No course data available</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200">
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Course Name
-                          </th>
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Avg Score
-                          </th>
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Failure Rate
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {difficultCourses.map((course, index) => (
-                          <tr
-                            key={index}
-                            className="border-b border-slate-100 hover:bg-slate-50"
-                          >
-                            <td className="py-3 px-4 text-slate-700 font-medium">
-                              {course.course_name}
-                            </td>
-                            <td className="py-3 px-4 text-slate-700">
-                              {course.average_score.toFixed(1)}%
-                            </td>
-                            <td className="py-3 px-4 text-red-600 font-medium">
-                              {course.failure_rate.toFixed(1)}%
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-sm border-slate-200/60">
-              <CardHeader>
-                <CardTitle className="text-lg font-semibold text-slate-800">
-                  Most Difficult Chapters
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {difficultChapters.length === 0 ? (
-                  <p className="text-slate-500 text-sm">No chapter data available</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200">
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Chapter
-                          </th>
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Course
-                          </th>
-                          <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                            Avg Score
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {difficultChapters.map((chapter, index) => (
-                          <tr
-                            key={index}
-                            className="border-b border-slate-100 hover:bg-slate-50"
-                          >
-                            <td className="py-3 px-4 text-slate-700 font-medium">
-                              {chapter.chapter_name}
-                            </td>
-                            <td className="py-3 px-4 text-slate-500 text-sm">
-                              {chapter.course_name}
-                            </td>
-                            <td className="py-3 px-4 text-slate-700">
-                              {chapter.average_score.toFixed(1)}%
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="shadow-sm border-slate-200/60">
-            <CardHeader>
-              <CardTitle className="text-lg font-semibold text-slate-800">
-                Weakest Topics
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {weakTopics.length === 0 ? (
-                <p className="text-slate-500 text-sm">No topic data available</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200">
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Topic
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Mastery Score
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Proficiency Level
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {weakTopics.map((topic, index) => (
-                        <tr
-                          key={index}
-                          className="border-b border-slate-100 hover:bg-slate-50"
-                        >
-                          <td className="py-3 px-4 text-slate-700 font-medium">
-                            {topic.topic_name}
-                          </td>
-                          <td className="py-3 px-4 text-slate-700">
-                            {topic.mastery_score.toFixed(1)}%
-                          </td>
-                          <td className="py-3 px-4">
-                            <Badge
-                              variant="outline"
-                              className={
-                                topic.mastery_score >= 70
-                                  ? "bg-green-100 text-green-700 border-green-200"
-                                  : topic.mastery_score >= 50
-                                  ? "bg-yellow-100 text-yellow-700 border-yellow-200"
-                                  : "bg-red-100 text-red-700 border-red-200"
-                              }
-                            >
-                              {topic.mastery_score >= 70
-                                ? "Proficient"
-                                : topic.mastery_score >= 50
-                                ? "Developing"
-                                : "Struggling"}
-                            </Badge>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-sm border-slate-200/60">
-            <CardHeader>
-              <CardTitle className="text-lg font-semibold text-slate-800">
-                Missed Tasks Trend
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {tasksByDay.length === 0 ? (
-                <p className="text-slate-500 text-sm">No missed tasks trend data available</p>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b border-slate-200">
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Date
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Missed Tasks
-                        </th>
-                        <th className="text-left py-3 px-4 font-semibold text-slate-700">
-                          Trend
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tasksByDay.map((day, index) => {
-                        const prevDay = tasksByDay[index - 1];
-                        const trend = prevDay
-                          ? (day.missed ?? 0) - (prevDay.missed ?? 0)
-                          : 0;
-                        return (
-                          <tr
-                            key={index}
-                            className="border-b border-slate-100 hover:bg-slate-50"
-                          >
-                            <td className="py-3 px-4 text-slate-700">
-                              {day.date
-                                ? new Date(day.date).toLocaleDateString()
-                                : "-"}
-                            </td>
-                            <td className="py-3 px-4 text-red-600 font-medium">
-                              {day.missed ?? 0}
-                            </td>
-                            <td className="py-3 px-4">
-                              {trend > 0 ? (
-                                <span className="text-red-600 font-medium">
-                                  ↑ {trend}
-                                </span>
-                              ) : trend < 0 ? (
-                                <span className="text-green-600 font-medium">
-                                  ↓ {Math.abs(trend)}
-                                </span>
-                              ) : (
-                                <span className="text-slate-500">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </>
-      )}
+      </div>
     </div>
+  );
+}
+
+function PieChartIcon(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+      <path d="M22 12A10 10 0 0 0 12 2v10z" />
+    </svg>
   );
 }
