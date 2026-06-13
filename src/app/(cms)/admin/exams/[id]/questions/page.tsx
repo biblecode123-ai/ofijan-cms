@@ -343,7 +343,7 @@ export default function ExamQuestionsPage() {
             <p className="text-gray-600">Manage questions for this exam</p>
           </div>
         </div>
-          </Button>
+          
           <Button variant="outline" onClick={openTopicDialog}>
             <FolderOpen className="mr-2 h-4 w-4" />
             Add by Topic
