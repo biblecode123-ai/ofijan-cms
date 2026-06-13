@@ -33,6 +33,17 @@ import {
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
+export const adminSidebarConfig: SidebarConfig = [
+  {
+    groups: [
+      {
+        title: "Overview",
+        items: [
+          { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
   {
     groups: [
       {
@@ -52,16 +63,6 @@ import { SidebarConfig } from "./sidebar-types";
           { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
           { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
           { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Overview",
-        items: [
-          { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
         ],
       },
     ],

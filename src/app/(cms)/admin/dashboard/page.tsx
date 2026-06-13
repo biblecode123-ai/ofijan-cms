@@ -22,6 +22,8 @@ import {
   ClipboardCheck,
   Clock,
   CheckCircle2,
+  Trophy,
+  Target,
 } from "lucide-react";
 import {
   adminApi,
@@ -451,8 +453,8 @@ export default function AdminDashboard() {
       { title: "Ongoing", value: (data.attemptStats.ongoingAttempts || 0).toLocaleString(), change: undefined, icon: Clock, gradient: "from-amber-400 to-yellow-500" },
       { title: "This Month", value: (data.attemptStats.monthlyAttempts || 0).toLocaleString(), change: undefined, icon: TrendingUp, gradient: "from-rose-500 to-pink-500" },
       { title: "Active Study Plans", value: (studyStats?.active_plans || 0).toString(), change: undefined, icon: BookOpen, gradient: "from-indigo-500 to-blue-500" },
-      { title: "Avg Quiz Score", value: \`\${studyStats?.average_quiz_score || 0}%\`, change: undefined, icon: Trophy, gradient: "from-amber-400 to-yellow-600" },
-      { title: "Blueprint Readiness", value: \`\${studyStats?.avg_blueprint_readiness || 0}%\`, change: undefined, icon: Target, gradient: "from-emerald-400 to-teal-600" },
+      { title: "Avg Quiz Score", value: `${studyStats?.average_quiz_score || 0}%`, change: undefined, icon: Trophy, gradient: "from-amber-400 to-yellow-600" },
+      { title: "Blueprint Readiness", value: `${studyStats?.avg_blueprint_readiness || 0}%`, change: undefined, icon: Target, gradient: "from-emerald-400 to-teal-600" },
     ];
   }, [data, studyAnalytics]);
 

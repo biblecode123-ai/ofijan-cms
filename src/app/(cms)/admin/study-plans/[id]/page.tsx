@@ -1,312 +1,264 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import React, { useEffect, useState, useCallback } from "react";
+import { useParams } from "next/navigation";
 import { studyAdminApi, type StudyPlan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { 
-  ArrowLeft, 
-  User, 
-  BookOpen, 
-  Calendar, 
+  ChevronLeft, 
   Clock, 
   CheckCircle2, 
   AlertCircle, 
+  BookOpen,
   TrendingUp,
+  Calendar,
+  User,
   GraduationCap,
-  MapPin,
-  Trophy
+  Target
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-export default function StudyPlanDetail() {
+export default function StudyPlanDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const planId = parseInt(params.id as string);
-  
+  const planId = params.id as string;
+
   const [plan, setPlan] = useState<StudyPlan | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [tasks, setTasks] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const loadPlan = async () => {
-      try {
-        setLoading(true);
-        const data = await studyAdminApi.getPlanDetail(planId);
-        setPlan(data);
-      } catch (err) {
-        console.error("[StudyPlanDetail] Error:", err);
-        setError("Failed to load study plan details.");
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadPlan();
+  const fetchPlanDetails = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const [planRes, tasksRes] = await Promise.all([
+        studyAdminApi.getPlan(Number(planId)),
+        studyAdminApi.getTasks({ plan_id: planId }),
+      ]);
+
+      setPlan(planRes);
+      setTasks(Array.isArray(tasksRes) ? tasksRes : (tasksRes as any)?.data || []);
+    } catch (err) {
+      console.error("[StudyPlanDetail] Fetch error:", err);
+      setError("Failed to load study plan details.");
+    } finally {
+      setIsLoading(false);
+    }
   }, [planId]);
 
-  if (loading) {
+  useEffect(() => {
+    fetchPlanDetails();
+  }, [fetchPlanDetails]);
+
+  if (isLoading) {
     return (
-      <div className="space-y-6 max-w-5xl mx-auto p-4 md:p-8">
-        <div className="flex items-center gap-4 mb-8">
-          <Skeleton className="h-10 w-10 rounded-full" />
-          <div className="space-y-2">
-            <Skeleton className="h-8 w-64" />
-            <Skeleton className="h-4 w-40" />
-          </div>
-        </div>
+      <div className="p-6 space-y-6">
+        <Skeleton className="h-10 w-48" />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <Skeleton className="h-48 rounded-3xl" />
-          <Skeleton className="h-48 rounded-3xl" />
-          <Skeleton className="h-48 rounded-3xl" />
+          <Skeleton className="h-32 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
+          <Skeleton className="h-32 rounded-xl" />
         </div>
-        <Skeleton className="h-96 rounded-3xl" />
+        <Skeleton className="h-96 rounded-xl" />
       </div>
     );
   }
 
   if (error || !plan) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] p-8 text-center">
+      <div className="flex flex-col items-center justify-center h-[60vh] text-center">
         <AlertCircle className="h-12 w-12 text-rose-500 mb-4" />
-        <h2 className="text-xl font-bold text-slate-900">{error || "Plan not found"}</h2>
-        <p className="text-slate-500 mb-6">The requested study plan could not be retrieved.</p>
-        <Button onClick={() => router.push("/admin/study-plans")} variant="outline">
-          Return to Plans List
+        <h3 className="text-lg font-semibold text-slate-900">Plan Not Found</h3>
+        <p className="text-slate-500 mb-6">{error || "The requested study plan could not be found."}</p>
+        <Button onClick={() => router.push("/admin/study-plans")}>
+          <ChevronLeft className="mr-2 h-4 w-4" /> Back to Plans
         </Button>
       </div>
     );
   }
 
+  const progress = (plan as any).progress || 0;
+  const status = plan.status || "active";
+
   return (
-    <div className="space-y-8 max-w-5xl mx-auto p-4 md:p-8">
-      {/* Top Navigation */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            onClick={() => router.push("/admin/study-plans")} 
-            className="rounded-2xl hover:bg-slate-100 shrink-0"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-              <BookOpen className="h-6 w-6 text-[#594fb6]" />
-              Study Plan Details
-            </h1>
-            <p className="text-sm text-slate-500">Detailed overview of student's academic journey</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button 
-            variant="outline" 
-            onClick={() => router.push(\`/admin/study-tasks?plan_id=\${plan.id}\`)}
-            className="rounded-xl font-semibold"
-          >
-            View Tasks
-          </Button>
-          <Button 
-            className="bg-[#594fb6] hover:bg-[#4a41a0] text-white rounded-xl font-semibold"
-            onClick={() => router.push(\`/admin/student/\${plan.student_id}/performance\`)}
-          >
-            View Full Profile
-          </Button>
+    <div className="p-1 space-y-6 max-w-[1600px] mx-auto">
+      <div className="flex items-center gap-4">
+        <Button 
+          variant="ghost" 
+          size="sm" 
+          onClick={() => router.push("/admin/study-plans")}
+          className="text-slate-500 hover:text-slate-900 p-2"
+        >
+          <ChevronLeft className="h-5 w-5" />
+        </Button>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Study Plan Details</h1>
+          <p className="text-slate-500 text-sm">Monitoring student progress and task completion</p>
         </div>
       </div>
 
-      {/* Core Info Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Student Profile Card */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader className="bg-slate-50/50 border-b border-slate-100">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <User className="h-5 w-5 text-slate-400" />
-              Student Information
-            </CardTitle>
+        {/* Plan Overview Card */}
+        <Card className="lg:col-span-1 shadow-sm border-slate-200">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-bold text-slate-400 uppercase tracking-widest">Plan Overview</CardTitle>
           </CardHeader>
-          <CardContent className="p-6 space-y-4">
-            <div className="flex items-center gap-4 mb-6">
-              <div className="h-16 w-16 rounded-2xl bg-[#594fb6]/10 flex items-center justify-center text-[#594fb6] font-bold text-xl">
-                {plan.student?.name?.charAt(0).toUpperCase() || "S"}
+          <CardContent className="space-y-6">
+            <div className="flex items-center gap-4">
+              <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center shrink-0">
+                <User className="h-6 w-6 text-slate-600" />
               </div>
-              <div>
-                <h3 className="text-lg font-bold text-slate-900">{safeRender(plan.student?.name)}</h3>
-                <p className="text-sm text-slate-500">{safeRender(plan.student?.email)}</p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                <span className="text-xs font-bold text-slate-400 uppercase">Department</span>
-                <span className="text-sm font-medium text-slate-700">{safeRender(plan.department?.name || "N/A")}</span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                <span className="text-xs font-bold text-slate-400 uppercase">University</span>
-                <span className="text-sm font-medium text-slate-700">{safeRender(plan.student?.university || "N/A")}</span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                <span className="text-xs font-bold text-slate-400 uppercase">Academic Year</span>
-                <span className="text-sm font-medium text-slate-700">{safeRender(plan.student?.academic_year || "N/A")}</span>
+              <div className="min-w-0">
+                <p className="font-bold text-slate-900 truncate">{safeRender(plan.student?.name || "Unknown Student")}</p>
+                <p className="text-xs text-slate-500 truncate">{safeRender(plan.student?.email || "")}</p>
               </div>
             </div>
-          </CardContent>
-        </Card>
 
-        {/* Plan Configuration Card */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader className="bg-slate-50/50 border-b border-slate-100">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-slate-400" />
-              Plan Details
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="p-6 space-y-4">
-            <div className="flex justify-between items-start mb-6">
-              <div className="space-y-1">
-                <span className="text-xs font-bold text-slate-400 uppercase">Purpose</span>
-                <div className="flex items-center gap-2">
-                  <Badge className="bg-[#594fb6] text-white border-none font-bold">
-                    {safeRender(plan.purpose)}
-                  </Badge>
-                </div>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 flex items-center gap-2">
+                  <GraduationCap className="h-4 w-4" /> Department
+                </span>
+                <span className="font-medium text-slate-900">{safeRender(plan.department?.name || "N/A")}</span>
               </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 flex items-center gap-2">
+                  <Target className="h-4 w-4" /> Purpose
+                </span>
+                <span className="font-medium text-slate-900">{safeRender(plan.purpose)}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 flex items-center gap-2">
+                  <Calendar className="h-4 w-4" /> Created At
+                </span>
+                <span className="font-medium text-slate-900">{plan.created_at ? new Date(plan.created_at).toLocaleDateString() : "N/A"}</span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-500 flex items-center gap-2">
+                  <Clock className="h-4 w-4" /> End Date
+                </span>
+                <span className="font-medium text-slate-900">{plan.end_date ? new Date(plan.end_date).toLocaleDateString() : "N/A"}</span>
+              </div>
+            </div>
+
+            <div className="pt-4 border-t border-slate-100">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-bold text-slate-700">Overall Progress</span>
+                <span className="text-sm font-bold text-[#594fb6]">{progress}%</span>
+              </div>
+              <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                <div 
+                  className="h-full bg-[#594fb6] transition-all duration-500" 
+                  style={{ width: `\${progress}%` }} 
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-xs font-bold text-slate-400 uppercase">Current Status</span>
               <Badge 
-                variant="outline" 
                 className={cn(
-                  "font-bold px-3 py-1 rounded-full",
-                  plan.status === 'active' ? "bg-blue-50 text-blue-700 border-blue-100" : 
-                  plan.status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
+                  "font-medium px-2 py-0", 
+                  status === 'active' ? "bg-blue-50 text-blue-700 border-blue-100" : 
+                  status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
                   "bg-rose-50 text-rose-700 border-rose-100"
                 )}
               >
-                {safeRender(plan.status)}
+                {safeRender(status)}
               </Badge>
             </div>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                <span className="text-xs font-bold text-slate-400 uppercase">Exam Date</span>
-                <span className="text-sm font-medium text-slate-700">{plan.exam_date ? new Date(plan.exam_date).toLocaleDateString() : "Not set"}</span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b border-slate-50">
-                <span className="text-xs font-bold text-slate-400 uppercase">Created Date</span>
-                <span className="text-sm font-medium text-slate-700">{new Date(plan.created_at).toLocaleDateString()}</span>
-              </div>
-              <div className="flex justify-between items-center py-2">
-                <span className="text-xs font-bold text-slate-400 uppercase">Department ID</span>
-                <span className="text-sm font-medium text-slate-700">{plan.department_id}</span>
-              </div>
-            </div>
           </CardContent>
         </Card>
 
-        {/* Availability Card */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader className="bg-slate-50/50 border-b border-slate-100">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <Clock className="h-5 w-5 text-slate-400" />
-              Availability
-            </CardTitle>
+        {/* Tasks Monitoring */}
+        <Card className="lg:col-span-2 shadow-sm border-slate-200">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle className="text-sm font-bold text-slate-400 uppercase tracking-widest">Study Tasks</CardTitle>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-slate-600">
+                Total: {tasks.length}
+              </Badge>
+              <Badge variant="outline" className="text-emerald-600 bg-emerald-50">
+                Done: {tasks.filter(t => t.status === 'completed').length}
+              </Badge>
+            </div>
           </CardHeader>
-          <CardContent className="p-6">
-            <div className="space-y-3">
-              {plan.availabilities && plan.availabilities.length > 0 ? (
-                plan.availabilities.map((avail, idx) => {
-                  const days = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-                  return (
-                    <div key={idx} className="flex items-center justify-between py-2 border-b border-slate-50 last:border-0">
-                      <span className="text-sm font-bold text-slate-700">{days[avail.day_of_week]}</span>
-                      <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-1 rounded-md">
-                        {avail.start_time} - {avail.end_time}
-                      </span>
-                    </div>
-                  );
-                })
-              ) : (
-                <p className="text-sm text-slate-400 italic text-center py-4">No availability set</p>
-              )}
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader className="bg-slate-50/50">
+                  <TableRow className="hover:bg-transparent border-b-slate-100">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Task Name</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Type</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Due Date</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {tasks.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={4} className="h-32 text-center text-slate-400 text-sm">
+                        No tasks assigned to this plan.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    tasks.map((task) => (
+                      <TableRow key={task.id} className="group hover:bg-slate-50/50 transition-colors">
+                        <TableCell className="py-3 px-4">
+                          <div className="flex items-center gap-3">
+                            {task.status === 'completed' ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Clock className="h-4 w-4 text-slate-300 shrink-0" />
+                            )}
+                            <span className={cn("text-sm font-medium", task.status === 'completed' ? "text-slate-400 line-through" : "text-slate-900")}>
+                              {safeRender(task.task_name || "Unnamed Task")}
+                            </span>
+                          </div>
+                        </TableCell>
+                        <TableCell className="py-3 px-4">
+                          <Badge variant="outline" className="text-[10px] font-medium text-slate-500 border-slate-200 px-1.5 py-0">
+                            {safeRender(task.task_type || "General")}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="py-3 px-4">
+                          <span className="text-xs text-slate-600 font-medium">
+                            {task.due_date ? new Date(task.due_date).toLocaleDateString() : "N/A"}
+                          </span>
+                        </TableCell>
+                        <TableCell className="py-3 px-4">
+                          <Badge 
+                            className={cn(
+                              "text-[10px] font-medium px-1.5 py-0", 
+                              task.status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
+                              task.status === 'pending' ? "bg-amber-50 text-amber-700 border-amber-100" : 
+                              "bg-slate-50 text-slate-700 border-slate-100"
+                            )}
+                          >
+                            {safeRender(task.status)}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </CardContent>
         </Card>
-      </div>
-
-      {/* curriculum targets section */}
-      <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-        <CardHeader className="bg-slate-50/50 border-b border-slate-100">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg flex items-center gap-2">
-              <GraduationCap className="h-5 w-5 text-slate-400" />
-              Curriculum Targets
-            </CardTitle>
-            <Badge variant="outline" className="text-slate-500 font-bold">
-              {plan.targets?.length || 0} Targets Total
-            </Badge>
-          </div>
-          <CardDescription>Hierarchical mapping of courses, chapters, and topics included in this plan.</CardDescription>
-        </CardHeader>
-        <CardContent className="p-6">
-          {plan.targets && plan.targets.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {plan.targets.map((target, idx) => (
-                <div key={idx} className="p-4 rounded-2xl border border-slate-100 bg-slate-50/30 hover:bg-slate-50 transition-colors space-y-3">
-                  <div className="flex items-center gap-2">
-                    <div className="h-2 w-2 rounded-full bg-[#594fb6]" />
-                    <span className="text-xs font-black text-slate-400 uppercase tracking-wider">Target #{idx + 1}</span>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2">
-                      <BookOpen className="h-3 w-3 text-slate-400" />
-                      <span className="text-sm font-bold text-slate-900">{safeRender(target.course?.name || "N/A")}</span>
-                    </div>
-                    <div className="flex items-center gap-2 pl-4 border-l-2 border-slate-100">
-                      <div className="h-1 w-1 rounded-full bg-slate-300" />
-                      <span className="text-xs font-medium text-slate-600">{safeRender(target.chapter?.name || "N/A")}</span>
-                    </div>
-                    <div className="flex items-center gap-2 pl-8 border-l-2 border-slate-100">
-                      <div className="h-1 w-1 rounded-full bg-slate-300" />
-                      <span className="text-xs font-medium text-slate-500">{safeRender(target.topic?.name || target.topic?.topic_name || "N/A")}</span>
-                    </div>
-                    <div className="flex items-center gap-2 pl-12 border-l-2 border-slate-100">
-                      <div className="h-1 w-1 rounded-full bg-slate-300" />
-                      <span className="text-[11px] font-medium text-slate-400 italic">{safeRender(target.sub_topic?.name || "No subtopic")}</span>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="py-20 text-center space-y-3">
-              <div className="mx-auto w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center text-slate-400">
-                <AlertCircle className="h-8 w-8" />
-              </div>
-              <p className="text-slate-500 font-medium">No curriculum targets mapped to this plan.</p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Summary stats bar */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {[
-          { label: "Total Tasks", value: (plan as any).total_tasks || 0, icon: ClipboardList, color: "text-slate-600", bg: "bg-slate-50" },
-          { label: "Completed", value: (plan as any).completed_tasks || 0, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Missed", value: (plan as any).missed_tasks || 0, icon: XCircle, color: "text-rose-600", bg: "bg-rose-50" },
-          { label: "Quiz Avg", value: \`\${(plan as any).quiz_average || 0}%\`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
-          { label: "Progress", value: \`\${(plan as any).progress || 0}%\`, icon: TrendingUp, color: "text-purple-600", bg: "bg-purple-50" },
-        ].map((stat, i) => (
-          <div key={i} className="bg-white border border-slate-100 rounded-2xl p-4 shadow-sm flex flex-col items-center text-center space-y-2">
-            <div className={cn("p-2 rounded-xl", stat.bg)}>
-              <stat.icon className={cn("h-5 w-5", stat.color)} />
-            </div>
-            <div>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{stat.label}</p>
-              <p className="text-lg font-bold text-slate-900">{stat.value}</p>
-            </div>
-          </div>
-        ))}
       </div>
     </div>
   );

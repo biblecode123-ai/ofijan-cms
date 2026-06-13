@@ -43,28 +43,21 @@ import {
   BookOpen,
   CheckCircle,
   Clock,
-  XCircle
+  XCircle,
+  TrendingUp
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
 
-interface PlanStats {
-  total: number;
-  active: number;
-  completed: number;
-  avgProgress: number;
-}
-
 export default function StudyPlansPage() {
   const router = useRouter();
   const [plans, setPlans] = useState<StudyPlan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
-  const [stats, setStats] = useState<PlanStats>({ total: 0, active: 0, completed: 0, avgProgress: 0 });
+  const [stats, setStats] = useState({ total: 0, active: 0, completed: 0, avgProgress: 0 });
   
-  // Pagination & Filtering
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
@@ -115,16 +108,14 @@ export default function StudyPlansPage() {
       setTotalItems(total);
       setTotalPages(lastPage);
 
-      // Calculate stats from current page or use a separate API if available
-      // For now, we'll estimate from the list or total
-      setStats({
-        total,
-        active: planList.filter(p => p.status === 'active').length,
-        completed: planList.filter(p => p.status === 'completed').length,
-        avgProgress: planList.length > 0 
-          ? Math.round(planList.reduce((sum, p: any) => sum + (p.progress || 0), 0) / planList.length) 
-          : 0,
-      });
+        setStats({
+          total,
+          active: planList.filter((p: StudyPlan) => p.status === 'active').length,
+          completed: planList.filter((p: StudyPlan) => p.status === 'completed').length,
+          avgProgress: planList.length > 0 
+            ? Math.round(planList.reduce((sum: number, p: any) => sum + (p.progress || 0), 0) / planList.length) 
+            : 0,
+        });
 
     } catch (err) {
       console.error("[StudyPlans] Fetch error:", err);
@@ -145,7 +136,6 @@ export default function StudyPlansPage() {
 
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto px-1">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Plans</h1>
@@ -165,21 +155,20 @@ export default function StudyPlansPage() {
         </div>
       </div>
 
-      {/* KPI Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: "Total Plans", value: stats.total, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
           { label: "Active Plans", value: stats.active, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Completed", value: stats.completed, icon: CheckCircle, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Avg. Progress", value: `${stats.avgProgress}%`, icon: TrendingUp, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Avg. Progress", value: `\${stats.avgProgress}%`, icon: TrendingUp, color: "text-purple-600", bg: "bg-purple-50" },
         ].map((stat, i) => (
           <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
             <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
               <stat.icon className={cn("h-5 w-5", stat.color)} />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{stat.label}</p>
-              <p className="text-xl font-bold text-slate-900 leading-tight truncate">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{stat.label}</p>
+              <p className="text-xl font-bold text-slate-900 leading-tight">
                 {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
               </p>
             </div>
@@ -187,7 +176,6 @@ export default function StudyPlansPage() {
         ))}
       </div>
 
-      {/* Filter Bar */}
       <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
@@ -259,7 +247,6 @@ export default function StudyPlansPage() {
         </div>
       </div>
 
-      {/* Main Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
@@ -321,11 +308,11 @@ export default function StudyPlansPage() {
                         <div className="flex-1 h-2 w-24 bg-slate-100 rounded-full overflow-hidden">
                           <div 
                             className="h-full bg-[#594fb6] transition-all duration-500" 
-                            style={{ width: \`\${(plan as any).progress || 0}%\` }} 
+                            style={{ width: `\${(plan as any).progress || 0}%` }} 
                           />
                         </div>
                         <span className="text-xs font-bold text-slate-700 w-8 text-right">
-                          {\`\${(plan as any).progress || 0}%\`}
+                          {`\${(plan as any).progress || 0}%`}
                         </span>
                       </div>
                     </TableCell>
@@ -352,13 +339,13 @@ export default function StudyPlansPage() {
                           <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Plan Actions</DropdownMenuLabel>
                           <DropdownMenuItem 
                             className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(\`/admin/study-plans/\${plan.id}\`)}
+                            onClick={() => router.push(`/admin/study-plans/\${plan.id}`)}
                           >
                             <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Details
                           </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(\`/admin/study-tasks?plan_id=\${plan.id}\`)}
+                            onClick={() => router.push(`/admin/study-tasks?plan_id=\${plan.id}`)}
                           >
                             <ClipboardList className="mr-2 h-4 w-4 text-slate-400" /> View Tasks
                           </DropdownMenuItem>
@@ -386,25 +373,5 @@ export default function StudyPlansPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function TrendingUp(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
-      <polyline points="17 6 23 6 23 12" />
-    </svg>
   );
 }

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { studyAdminApi } from "@/lib/api";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -37,6 +38,26 @@ import { cn } from "@/lib/utils";
 import { apiCache } from "@/lib/cache";
 
 const COLORS = ['#594fb6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#6366f1'];
+
+function PieChartIcon(props: any) {
+  return (
+    <svg
+      {...props}
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
+      <path d="M22 12A10 10 0 0 0 12 2v10z" />
+    </svg>
+  );
+}
 
 export default function StudyAnalyticsPage() {
   const [data, setData] = useState<any | null>(null);
@@ -121,9 +142,9 @@ export default function StudyAnalyticsPage() {
           { label: "Completed", value: summary?.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
           { label: "Study Hours", value: summary?.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
           { label: "Total Quizzes", value: summary?.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Avg. Score", value: \`\${summary?.average_quiz_score}%\`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          { label: "Avg. Score", value: `${summary?.average_quiz_score || 0}%`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
         ].map((stat, i) => (
-          <Card className="border-none shadow-sm rounded-2xl overflow-hidden bg-white">
+          <Card key={i} className="border-none shadow-sm rounded-2xl overflow-hidden bg-white">
             <CardContent className="p-4 flex flex-col items-center text-center space-y-2">
               <div className={cn("p-2 rounded-lg", stat.bg)}>
                 <stat.icon className={cn("h-5 w-5", stat.color)} />
@@ -168,7 +189,7 @@ export default function StudyAnalyticsPage() {
         <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
-              <PieChart className="h-5 w-5 text-slate-400" />
+              <PieChartIcon className="h-5 w-5 text-slate-400" />
               Plans by Purpose
             </CardTitle>
             <CardDescription>Breakdown of study goals (Exit Exam, Revision, etc.)</CardDescription>
@@ -275,7 +296,7 @@ export default function StudyAnalyticsPage() {
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-black text-rose-600">{entry.failure_rate}%</span>
                           <div className="h-1.5 w-16 bg-slate-100 rounded-full overflow-hidden">
-                            <div className="h-full bg-rose-500" style={{ width: \`\${entry.failure_rate}%\` }} />
+                            <div className="h-full bg-rose-500" style={{ width: `${entry.failure_rate}%` }} />
                           </div>
                         </div>
                       </div>
@@ -290,25 +311,5 @@ export default function StudyAnalyticsPage() {
         </div>
       </div>
     </div>
-  );
-}
-
-function PieChartIcon(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-      <path d="M22 12A10 10 0 0 0 12 2v10z" />
-    </svg>
   );
 }

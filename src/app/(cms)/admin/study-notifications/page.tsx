@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { studyAdminApi } from "@/lib/api";
+import { studyAdminApi, type StudyPlanNotification } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -36,11 +35,13 @@ import {
   Search, 
   RefreshCw, 
   Eye, 
-  Bell, 
-  Filter,
+  Bell,
   Loader2,
   CheckCircle,
-  Mail
+  Clock,
+  AlertCircle,
+  Calendar,
+  Filter
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
@@ -49,11 +50,10 @@ import { useRouter } from "next/navigation";
 
 export default function StudyNotificationsPage() {
   const router = useRouter();
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<StudyPlanNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
   
-  // Pagination & Filtering
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
@@ -61,9 +61,8 @@ export default function StudyNotificationsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState({
-    department: "all",
+    status: "all",
     type: "all",
-    read_status: "all",
   });
 
   const debouncedSetSearch = useMemo(
@@ -85,9 +84,8 @@ export default function StudyNotificationsPage() {
         q: debouncedSearch,
       };
 
-      if (filters.department !== "all") params.department_id = filters.department;
+      if (filters.status !== "all") params.status = filters.status;
       if (filters.type !== "all") params.type = filters.type;
-      if (filters.read_status !== "all") params.is_read = filters.read_status === "read";
 
       const response: any = await studyAdminApi.getNotifications(params);
       
@@ -122,7 +120,7 @@ export default function StudyNotificationsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Notifications</h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">Monitor system-generated reminders and alerts sent to students</p>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">Monitor automated alerts sent to students</p>
         </div>
         <div className="flex items-center gap-2">
           <Button 
@@ -138,13 +136,12 @@ export default function StudyNotificationsPage() {
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
-              placeholder="Search student or title..."
+              placeholder="Search by student or content..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -156,42 +153,43 @@ export default function StudyNotificationsPage() {
 
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <Select 
+              value={filters.status} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, status: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <div className="flex items-center gap-2">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <SelectValue placeholder="Status" />
+                </div>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="sent">Sent</SelectItem>
+                <SelectItem value="delivered">Delivered</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="read">Read</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select 
               value={filters.type} 
               onValueChange={(val) => {
                 setFilters(prev => ({ ...prev, type: val }));
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[180px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
-                <div className="flex items-center gap-2">
-                  <Filter className="h-3.5 w-3.5 text-slate-400" />
-                  <SelectValue placeholder="Notification Type" />
-                </div>
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <SelectValue placeholder="Notification Type" />
               </SelectTrigger>
               <SelectContent className="rounded-xl border-slate-200">
                 <SelectItem value="all">All Types</SelectItem>
                 <SelectItem value="reminder">Reminder</SelectItem>
-                <SelectItem value="missed_session">Missed Session</SelectItem>
-                <SelectItem value="reschedule">Reschedule</SelectItem>
-                <SelectItem value="motivation">Motivation</SelectItem>
-                <SelectItem value="blueprint_alert">Blueprint Alert</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select 
-              value={filters.read_status} 
-              onValueChange={(val) => {
-                setFilters(prev => ({ ...prev, read_status: val }));
-                setCurrentPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
-                <SelectValue placeholder="Read Status" />
-              </SelectTrigger>
-              <SelectContent className="rounded-xl border-slate-200">
-                <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="read">Read</SelectItem>
-                <SelectItem value="unread">Unread</SelectItem>
+                <SelectItem value="alert">Alert</SelectItem>
+                <SelectItem value="achievement">Achievement</SelectItem>
+                <SelectItem value="system">System</SelectItem>
               </SelectContent>
             </Select>
 
@@ -208,16 +206,15 @@ export default function StudyNotificationsPage() {
         </div>
       </div>
 
-      {/* Main Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader className="bg-slate-50/50">
               <TableRow className="hover:bg-transparent border-b-slate-100">
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Student</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Message</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Type</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Title</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Date</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Sent Date</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
                 <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
               </TableRow>
@@ -227,8 +224,8 @@ export default function StudyNotificationsPage() {
                 Array.from({ length: 10 }).map((_, i) => (
                   <TableRow key={i}>
                     <TableCell className="py-3 px-4"><Skeleton className="h-9 w-32" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-64" /></TableCell>
                     <TableCell className="py-3 px-4"><Skeleton className="h-5 w-20" /></TableCell>
-                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-40" /></TableCell>
                     <TableCell className="py-3 px-4"><Skeleton className="h-5 w-24" /></TableCell>
                     <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
                     <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
@@ -258,27 +255,30 @@ export default function StudyNotificationsPage() {
                       </div>
                     </TableCell>
                     <TableCell className="py-3 px-4">
-                      <Badge variant="outline" className="font-medium px-2 py-0 text-slate-600 border-slate-200 capitalize">
-                        {safeRender(notif.type?.replace('_', ' '))}
+                      <span className="text-sm text-slate-600 font-medium truncate max-w-xs block">{safeRender(notif.message || "No message content")}</span>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
+                      <Badge variant="outline" className="font-medium px-2 py-0 text-slate-600 border-slate-200 text-[10px]">
+                        {safeRender(notif.type || "General")}
                       </Badge>
                     </TableCell>
                     <TableCell className="py-3 px-4">
-                      <span className="text-sm text-slate-700 font-medium line-clamp-1">{safeRender(notif.title)}</span>
-                    </TableCell>
-                    <TableCell className="py-3 px-4">
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        {notif.created_at ? new Date(notif.created_at).toLocaleDateString() : "N/A"}
+                      <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                        <Calendar className="h-3 w-3" />
+                        {notif.created_at ? new Date(notif.created_at).toLocaleString() : "N/A"}
                       </div>
                     </TableCell>
                     <TableCell className="py-3 px-4">
                       <Badge 
                         className={cn(
-                          "font-medium px-2 py-0", 
-                          notif.is_read ? "bg-slate-50 text-slate-500 border-slate-100" : "bg-indigo-50 text-indigo-700 border-indigo-100"
+                          "font-medium px-2 py-0 text-[10px]", 
+                          notif.status === 'delivered' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
+                          notif.status === 'read' ? "bg-blue-50 text-blue-700 border-blue-100" : 
+                          notif.status === 'failed' ? "bg-rose-50 text-rose-700 border-rose-100" : 
+                          "bg-slate-50 text-slate-700 border-slate-100"
                         )}
                       >
-                        {notif.is_read ? "Read" : "Unread"}
+                        {safeRender(notif.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="py-3 px-4 text-right">
@@ -292,18 +292,9 @@ export default function StudyNotificationsPage() {
                           <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Notification Actions</DropdownMenuLabel>
                           <DropdownMenuItem 
                             className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(\`/admin/student/\${notif.user_id}/performance\`)}
+                            onClick={() => router.push(`/admin/student/\${notif.student_id}/performance`)}
                           >
-                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Student Profile
-                          </DropdownMenuItem>
-                          <DropdownMenuItem 
-                            className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => {
-                              // Implementation for marking as read
-                              toast.info("Notification marked as read");
-                            }}
-                          >
-                            <CheckCircle className="mr-2 h-4 w-4 text-slate-400" /> Mark as Read
+                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Student
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

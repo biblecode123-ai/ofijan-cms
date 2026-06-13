@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { studyAdminApi } from "@/lib/api";
+import { studyAdminApi, type StudyPlanTask } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +13,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -36,26 +35,28 @@ import {
   Search, 
   RefreshCw, 
   Eye, 
-  Calendar, 
+  ClipboardList, 
   Filter,
   Loader2,
   CheckCircle,
   Clock,
-  XCircle,
-  ArrowRight
+  AlertCircle,
+  Calendar
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 export default function StudyTasksPage() {
   const router = useRouter();
-  const [tasks, setTasks] = useState<any[]>([]);
+  const searchParams = useSearchParams();
+  const planIdFilter = searchParams.get("plan_id");
+
+  const [tasks, setTasks] = useState<StudyPlanTask[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
   
-  // Pagination & Filtering
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [totalPages, setTotalPages] = useState(1);
@@ -63,10 +64,8 @@ export default function StudyTasksPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState({
-    department: "all",
     status: "all",
-    dateStart: "",
-    dateEnd: "",
+    taskType: "all",
   });
 
   const debouncedSetSearch = useMemo(
@@ -88,10 +87,9 @@ export default function StudyTasksPage() {
         q: debouncedSearch,
       };
 
-      if (filters.department !== "all") params.department_id = filters.department;
+      if (planIdFilter) params.plan_id = planIdFilter;
       if (filters.status !== "all") params.status = filters.status;
-      if (filters.dateStart) params.start_date = filters.dateStart;
-      if (filters.dateEnd) params.end_date = filters.dateEnd;
+      if (filters.taskType !== "all") params.task_type = filters.taskType;
 
       const response: any = await studyAdminApi.getTasks(params);
       
@@ -110,7 +108,7 @@ export default function StudyTasksPage() {
       setIsLoading(false);
       setIsFetching(false);
     }
-  }, [currentPage, pageSize, debouncedSearch, filters]);
+  }, [currentPage, pageSize, debouncedSearch, filters, planIdFilter]);
 
   useEffect(() => {
     fetchTasks();
@@ -126,7 +124,7 @@ export default function StudyTasksPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Tasks</h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">Monitor scheduled learning activities and completion</p>
+          <p className="text-slate-500 font-medium text-sm mt-0.5">Manage and monitor student study milestones</p>
         </div>
         <div className="flex items-center gap-2">
           <Button 
@@ -142,13 +140,12 @@ export default function StudyTasksPage() {
         </div>
       </div>
 
-      {/* Filter Bar */}
       <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
-              placeholder="Search student..."
+              placeholder="Search task or student..."
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -166,7 +163,7 @@ export default function StudyTasksPage() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
                 <div className="flex items-center gap-2">
                   <Filter className="h-3.5 w-3.5 text-slate-400" />
                   <SelectValue placeholder="Status" />
@@ -176,8 +173,26 @@ export default function StudyTasksPage() {
                 <SelectItem value="all">All Statuses</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="missed">Missed</SelectItem>
-                <SelectItem value="rescheduled">Rescheduled</SelectItem>
+                <SelectItem value="overdue">Overdue</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select 
+              value={filters.taskType} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, taskType: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <SelectValue placeholder="Task Type" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Types</SelectItem>
+                <SelectItem value="reading">Reading</SelectItem>
+                <SelectItem value="quiz">Quiz</SelectItem>
+                <SelectItem value="revision">Revision</SelectItem>
+                <SelectItem value="practice">Practice</SelectItem>
               </SelectContent>
             </Select>
 
@@ -194,16 +209,15 @@ export default function StudyTasksPage() {
         </div>
       </div>
 
-      {/* Main Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <Table>
             <TableHeader className="bg-slate-50/50">
               <TableRow className="hover:bg-transparent border-b-slate-100">
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Task</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Student</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Content</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Scheduled Date</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Duration</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Type</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Due Date</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
                 <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
               </TableRow>
@@ -212,10 +226,10 @@ export default function StudyTasksPage() {
               {isLoading ? (
                 Array.from({ length: 10 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell className="py-3 px-4"><Skeleton className="h-9 w-32" /></TableCell>
-                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-40" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-48" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-32" /></TableCell>
+                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-20" /></TableCell>
                     <TableCell className="py-3 px-4"><Skeleton className="h-5 w-24" /></TableCell>
-                    <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
                     <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16" /></TableCell>
                     <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
                   </TableRow>
@@ -225,10 +239,10 @@ export default function StudyTasksPage() {
                   <TableCell colSpan={6} className="h-64 text-center">
                     <div className="flex flex-col items-center justify-center space-y-3">
                       <div className="p-4 bg-slate-50 rounded-full">
-                        <Clock className="h-8 w-8 text-slate-300" />
+                        <ClipboardList className="h-8 w-8 text-slate-300" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-slate-900 font-bold">No study tasks found</p>
+                        <p className="text-slate-900 font-bold">No tasks found</p>
                         <p className="text-slate-500 text-xs">Try adjusting your filters or search query.</p>
                       </div>
                     </div>
@@ -238,37 +252,32 @@ export default function StudyTasksPage() {
                 tasks.map((task) => (
                   <TableRow key={task.id} className="group hover:bg-slate-50/50 transition-colors">
                     <TableCell className="py-3 px-4">
+                        <span className="text-sm font-medium text-slate-900">{safeRender(task.title || "Unnamed Task")}</span>
+                    </TableCell>
+                    <TableCell className="py-3 px-4">
                       <div className="flex flex-col">
-                        <span className="font-semibold text-slate-900 leading-none mb-1">{safeRender(task.studyPlan?.student?.name || "Unknown Student")}</span>
-                        <span className="text-xs text-slate-500 leading-none">{safeRender(task.studyPlan?.student?.email || "")}</span>
+                          <span className="text-sm font-medium text-slate-900">{safeRender(task.studyPlan?.student?.name || "Unknown Student")}</span>
+                          <span className="text-xs text-slate-500">{safeRender(task.studyPlan?.student?.email || "")}</span>
                       </div>
                     </TableCell>
                     <TableCell className="py-3 px-4">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium text-slate-800">{safeRender(task.target?.course?.name || "General")}</span>
-                        <span className="text-[11px] text-slate-400 truncate max-w-[200px]">{safeRender(task.target?.chapter?.name || "No chapter")}</span>
-                      </div>
+                      <Badge variant="outline" className="font-medium px-2 py-0 text-slate-600 border-slate-200 text-[10px]">
+                        {safeRender(task.task_type || "General")}
+                      </Badge>
                     </TableCell>
                     <TableCell className="py-3 px-4">
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                        {task.scheduled_date ? new Date(task.scheduled_date).toLocaleDateString() : "Not set"}
-                      </div>
-                    </TableCell>
-                    <TableCell className="py-3 px-4">
-                      <div className="flex items-center gap-2 text-sm text-slate-600">
-                        <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        {task.estimated_minutes || 0} min
-                      </div>
+                        <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                          <Calendar className="h-3 w-3" />
+                          {task.scheduled_date ? new Date(task.scheduled_date).toLocaleDateString() : "N/A"}
+                        </div>
                     </TableCell>
                     <TableCell className="py-3 px-4">
                       <Badge 
                         className={cn(
-                          "font-medium px-2 py-0", 
+                          "font-medium px-2 py-0 text-[10px]", 
                           task.status === 'completed' ? "bg-emerald-50 text-emerald-700 border-emerald-100" : 
-                          task.status === 'missed' ? "bg-rose-50 text-rose-700 border-rose-100" : 
-                          task.status === 'rescheduled' ? "bg-amber-50 text-amber-700 border-amber-100" : 
-                          "bg-blue-50 text-blue-700 border-blue-100"
+                          task.status === 'pending' ? "bg-amber-50 text-amber-700 border-amber-100" : 
+                          "bg-rose-50 text-rose-700 border-rose-100"
                         )}
                       >
                         {safeRender(task.status)}
@@ -285,15 +294,9 @@ export default function StudyTasksPage() {
                           <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Task Actions</DropdownMenuLabel>
                           <DropdownMenuItem 
                             className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(\`/admin/study-tasks/\${task.id}\`)}
+                            onClick={() => router.push(`/admin/study-plans/\${task.plan_id}`)}
                           >
-                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Details
-                          </DropdownMenuItem>
-                          <DropdownMenuItem 
-                            className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(\`/admin/study-plans/\${task.study_plan_id}\`)}
-                          >
-                            <ArrowRight className="mr-2 h-4 w-4 text-slate-400" /> View Plan
+                            <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Plan
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

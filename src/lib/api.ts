@@ -3883,6 +3883,7 @@ export interface StudyPlanTask {
   start_time?: string;
   end_time?: string;
   status: string;
+  task_type?: string;
   order?: number;
   created_at?: string;
   updated_at?: string;
@@ -3906,7 +3907,10 @@ export interface StudyPlan {
   department_id: number;
   stream?: string;
   exam_date?: string;
+  end_date?: string;
   status: string;
+  correct_answers?: number;
+  total_questions?: number;
   created_at: string;
   updated_at?: string;
   student?: {
@@ -3929,6 +3933,7 @@ export interface StudySession {
   study_plan_task_id: number;
   started_at: string;
   ended_at?: string;
+  status: string;
   actual_minutes?: number;
   task?: StudyPlanTask & {
     studyPlan?: {
@@ -3948,6 +3953,9 @@ export interface StudyQuiz {
   size: number;
   score?: number;
   status: string;
+  correct_answers?: number;
+  total_questions?: number;
+  difficulty?: string;
   created_at: string;
   student?: { id: number; name: string; email?: string };
   task?: {
@@ -3985,6 +3993,7 @@ export interface StudyPlanNotification {
   title: string;
   message: string;
   is_read: boolean;
+  status: string;
   data?: any;
   created_at: string;
   user?: { id: number; name: string; email?: string };
@@ -4007,6 +4016,7 @@ export const studyAdminApi = {
     Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
     return fetchApi<any>(`/admin/study/plans${q.toString() ? `?${q}` : ''}`);
   },
+  getPlan: (id: number) => fetchApi<any>(`/admin/study/plans/${id}`),
   getPlanDetail: (id: number) => fetchApi<any>(`/admin/study/plans/${id}`),
   deletePlan: (id: number) => fetchApi<void>(`/admin/study/plans/${id}`, { method: "DELETE" }),
   getTasks: (params?: Record<string, any>) => {
@@ -4030,6 +4040,11 @@ export const studyAdminApi = {
     const q = new URLSearchParams();
     Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
     return fetchApi<any>(`/admin/study/notifications${q.toString() ? `?${q}` : ''}`);
+  },
+  getAtRiskStudents: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/at-risk${q.toString() ? `?${q}` : ''}`);
   },
   getAnalytics: (params?: Record<string, any>) => {
     const q = new URLSearchParams();
