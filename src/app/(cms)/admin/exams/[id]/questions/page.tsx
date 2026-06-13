@@ -355,7 +355,6 @@ export default function ExamQuestionsPage() {
           <Badge variant="outline" className="capitalize">{exam.mode?.name ?? "Exam"}</Badge>
           <Badge variant="secondary">{questions.length} Questions</Badge>
         </div>
-      </div>
 
       {/* Question list */}
       <div className="space-y-6">
