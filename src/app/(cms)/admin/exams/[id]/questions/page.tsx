@@ -310,14 +310,8 @@ export default function ExamQuestionsPage() {
   }, [sorted, currentPage]);
 
   const changePage = (p: number) => {
-    setCurrentPage(p);
-      toast.success("Question removed");
-      await fetchData();
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message ?? "Failed to delete");
-    }
-  };
+  setCurrentPage(p);
+};
 
   if (loading) {
     return (
