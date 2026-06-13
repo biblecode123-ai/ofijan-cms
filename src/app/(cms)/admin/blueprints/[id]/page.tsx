@@ -23,6 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { toast } from "sonner";
 import { 
   ArrowLeft, 
@@ -249,7 +251,7 @@ export default function BlueprintStructureBuilder() {
     { key: "area_name", header: "Course", render: (item) => <span className="font-medium">{safeRender(item.area_name)}</span> },
     { key: "comp_name", header: "Chapter", render: (item) => <span className="text-slate-600">{safeRender(item.comp_name)}</span> },
     { key: "question_count", header: "Questions", render: (item) => <Badge variant="outline">{item.question_count}</Badge> },
-    { key: "learning_domain", header: "Domain", render: (item) => <Badge variant="secondary" className="capitalize">{item.learning_domain}</CBadge> },
+    { key: "learning_domain", header: "Domain", render: (item) => <Badge variant="secondary" className="capitalize">{item.learning_domain}</Badge> },
     { key: "weight", header: "Weight", render: (item) => `${item.weight}%` },
     { key: "notes", header: "Notes", render: (item) => <span className="text-xs text-slate-500 truncate max-w-xs block">{safeRender(item.notes)}</span> },
   ];

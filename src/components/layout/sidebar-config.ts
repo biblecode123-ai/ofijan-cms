@@ -29,6 +29,7 @@ import {
   Clock,
   CheckSquare,
   BarChart3,
+  Eye,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -75,18 +76,13 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Categories", href: "/admin/categories", icon: List },
             ],
           },
-          { title: "Topics", href: "/admin/topics", icon: Library },
-          {
-            title: "Blueprints",
-            href: "/admin/blueprints",
-            icon: BrainCircuit,
-            children: [
-              { title: "All Blueprints", href: "/admin/blueprints", icon: List },
-              { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
-            ],
-          },
-        ],
+      {
+        title: "Topics",
+        href: "/admin/topics",
+        icon: Library,
       },
+    ],
+  },
     ],
   },
   {
@@ -104,15 +100,26 @@ export const adminSidebarConfig: SidebarConfig = [
             href: "/admin/departments",
             icon: GraduationCap,
           },
-          {
-            title: "Curricula",
-            href: "/admin/curriculum",
-            icon: BookOpen,
-            children: [
-              { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
-              { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
-            ],
-          },
+      {
+        title: "Blueprint Management",
+        href: "/admin/blueprints",
+        icon: BrainCircuit,
+        children: [
+          { title: "All Blueprints", href: "/admin/blueprints", icon: List },
+          { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
+          { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
+        ],
+      },
+      {
+        title: "Curricula",
+        href: "/admin/curriculum",
+        icon: BookOpen,
+        children: [
+          { title: "Browse Curricula", href: "/admin/curriculum", icon: List },
+          { title: "Create Curriculum", href: "/admin/curriculum/create", icon: PlusCircle },
+        ],
+      },
+
         ],
       },
     ],

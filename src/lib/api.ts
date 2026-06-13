@@ -3295,6 +3295,7 @@ export interface BlueprintCompetency {
   created_at: string;
   updated_at: string;
   questions_count?: number;
+  learning_domain?: string;
 }
 
 // ==============================================================
