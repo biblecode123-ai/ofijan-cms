@@ -125,7 +125,7 @@ export default function ExamQuestionsPage() {
       setError(null);
 
       // 1️⃣ Fetch the exam basic info
-      const examData = await examApi.get(examId);
+      const examData = await examApi.getById(examId);
 
       // 2️⃣ Fetch exam‑question pivot data (order, points, etc.)
       const examQuestions = await examQuestionApi.list(examId);
@@ -311,12 +311,14 @@ export default function ExamQuestionsPage() {
 
   const changePage = (p: number) => {
     setCurrentPage(p);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+      toast.success("Question removed");
+      await fetchData();
+    } catch (e: any) {
+      console.error(e);
+      toast.error(e?.message ?? "Failed to delete");
+    }
   };
 
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -328,8 +330,7 @@ export default function ExamQuestionsPage() {
   if (error || !exam) {
     return (
       <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
-        <AlertCircle className="h-6 w-6 text-red-600" />
-        <h3 className="text-lg font-semibold text-red-800">{error ?? "Exam not found"}</h3>
+        <p className="text-red-600">{error ?? "Exam not found"}</p>
         <Button onClick={() => router.back()}>Go Back</Button>
       </div>
     );
@@ -344,14 +345,10 @@ export default function ExamQuestionsPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">{exam.title ?? exam.name}</h1>
-            <p className="text-slate-500">Manage questions for this exam</p>
+            <h1 className="text-2xl font-bold">{exam.title ?? exam.name}</h1>
+            <p className="text-gray-600">Manage questions for this exam</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
-            <FileQuestion className="mr-2 h-4 w-4" />
-            Upload Excel
           </Button>
           <Button variant="outline" onClick={openTopicDialog}>
             <FolderOpen className="mr-2 h-4 w-4" />
