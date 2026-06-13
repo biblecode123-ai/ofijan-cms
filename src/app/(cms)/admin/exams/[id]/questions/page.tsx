@@ -8,12 +8,10 @@ import {
   fetchApi,
   examApi,
   questionApi,
-  examQuestionApi,
   topicApi,
   examShuffleApi,
   type Exam,
   type Question,
-  type ExamQuestionReference,
   type QuestionOption,
 } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -88,7 +86,7 @@ export default function ExamQuestionsPage() {
 
   // Core data states
   const [exam, setExam] = useState<Exam | null>(null);
-  const [questions, setQuestions] = useState<ExamQuestionReference[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
   const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -124,29 +122,17 @@ export default function ExamQuestionsPage() {
       setLoading(true);
       setError(null);
 
-      // 1️⃣ Fetch the exam basic info
-      const examData = await examApi.getById(examId);
+      const response: any = await examApi.getQuestions(examId);
 
-      // 2️⃣ Fetch exam‑question pivot data (order, points, etc.)
-      const examQuestions = await examQuestionApi.getByExam(examId);
-
-      // 3️⃣ Bulk‑fetch question details (single request per question is fine for now)
-      const questionIds = examQuestions.map((eq: any) => eq.question_id);
-      const questionsMap: Record<number, Question> = {};
-      await Promise.all(
-        questionIds.map(async (qid) => {
-          const q = await questionApi.getById(qid);
-          questionsMap[qid] = q;
-        })
-      );
-
-      // 4️⃣ Assemble enriched exam‑question objects
-      const enriched = examQuestions.map((eq: any) => ({
-        ...eq,
-        question: questionsMap[eq.question_id] ?? null,
+      const examData = response?.data ?? response;
+      const examQuestions = (Array.isArray(examData?.questions) ? examData.questions : []).map((q: any) => ({
+        id: q.id,
+        question_id: q.id,
+        order_number: q.order_number ?? 0,
+        points: q.points ?? 1,
+        question: q,
       }));
 
-      // 5️⃣ Load analytics in parallel (non‑critical)
       let analyticsData: any = null;
       try {
         analyticsData = await examApi.getQuestionAnalytics(examId);
@@ -160,7 +146,7 @@ export default function ExamQuestionsPage() {
       }
 
       setExam(examData);
-      setQuestions(enriched);
+      setQuestions(examQuestions);
     } catch (e: any) {
       console.error(e);
       setError(e?.message ?? "Failed to load exam data");
@@ -228,8 +214,14 @@ export default function ExamQuestionsPage() {
     }
     setAddingByTopic(true);
     try {
-      await examQuestionApi.batchAddQuestions(examId, selectedQuestionIds);
-      toast.success(`${selectedQuestionIds.length} question(s) added`);
+      let added = 0;
+      for (const qid of selectedQuestionIds) {
+        try {
+          await questionApi.update(qid, { exam_id: examId } as any);
+          added++;
+        } catch { /* skip if already assigned */ }
+      }
+      toast.success(`${added} question(s) added`);
       setTopicDialogOpen(false);
       await fetchExamData();
     } catch (e: any) {
@@ -249,13 +241,12 @@ export default function ExamQuestionsPage() {
     if (!confirm("Remove this question from the exam?")) return;
     setDeletingId(pivotId);
     try {
-      // Only detach from exam – keep the question itself
-      await examQuestionApi.delete(pivotId);
+      await questionApi.update(questionId, { exam_id: null } as any);
       toast.success("Question removed from exam");
       await fetchExamData();
     } catch (e: any) {
       console.error(e);
-      toast.error(e?.message ?? "Failed to delete question");
+      toast.error(e?.message ?? "Failed to remove question");
     } finally {
       setDeletingId(null);
     }
