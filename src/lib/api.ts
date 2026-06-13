@@ -3168,6 +3168,22 @@ export interface StudyMaterial {
 }
 
 // ==============================================================
+// SHORT NOTE ASSET TYPE
+// ==============================================================
+export interface ShortNoteAsset {
+  id: number;
+  short_note_id: number;
+  language_code: 'en' | 'om' | 'am';
+  type: 'pdf' | 'docx' | 'image' | 'video' | 'youtube';
+  title: string;
+  file_path?: string;
+  url?: string;
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+// ==============================================================
 // CURRICULUM SYSTEM TYPES
 // ==============================================================
 export interface Curriculum {
@@ -3578,6 +3594,93 @@ export const studyMaterialApi = {
   },
 };
 
+// ==============================================================
+// SHORT NOTE API
+// ==============================================================
+export const shortNoteApi = {
+  getAll: async (params?: any) => {
+    let endpoint = "/short-notes";
+    if (params) {
+      const searchParams = new URLSearchParams();
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+      const qs = searchParams.toString();
+      if (qs) endpoint += `?${qs}`;
+    }
+    return fetchApi<any[]>(endpoint);
+  },
+  getById: async (id: number) => {
+    return fetchApi<any>(`/short-notes/${id}`);
+  },
+  create: async (data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/short-notes`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create short note");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  update: async (id: number, data: FormData) => {
+    const token = getToken();
+    if (!data.has("_method")) {
+      data.append("_method", "PUT");
+    }
+    const response = await fetch(`/api/short-notes/${id}`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        "X-HTTP-Method-Override": "PUT",
+      },
+      body: data,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to update short note");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  delete: async (id: number) => {
+    return fetchApi<void>(`/short-notes/${id}`, { method: "DELETE" });
+  },
+  getAssets: async (shortNoteId: number) => {
+    return fetchApi<ShortNoteAsset[]>(`/short-notes/${shortNoteId}/assets`);
+  },
+  addAsset: async (shortNoteId: number, data: FormData) => {
+    const token = getToken();
+    const response = await fetch(`/api/short-notes/${shortNoteId}/assets`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to add asset");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  deleteAsset: async (shortNoteId: number, assetId: number) => {
+    return fetchApi<void>(`/short-notes/${shortNoteId}/assets/${assetId}`, { method: "DELETE" });
+  },
+};
+
 export const templateApi = {
   getAll: async () => {
     try {
@@ -3906,6 +4009,7 @@ export default {
   template: templateApi,
   templateCategory: templateCategoryApi,
   studyMaterial: studyMaterialApi,
+  shortNote: shortNoteApi,
   curriculum: curriculumApi,
   blueprint: blueprintApi,
   weakness: weaknessApi,

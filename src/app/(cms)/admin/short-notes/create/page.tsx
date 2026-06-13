@@ -1,16 +1,12 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/store/auth-store";
-import { studyMaterialApi, departmentApi } from "@/lib/api";
+import { shortNoteApi, departmentApi, curriculumApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
 import {
   Select,
   SelectContent,
@@ -19,353 +15,616 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Upload,
-  X,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import {
   ArrowLeft,
-  Loader2,
-  Check,
   Bookmark,
-  Info,
-  ShieldCheck,
+  Loader2,
+  Plus,
+  X,
+  Upload,
+  Link as LinkIcon,
+  FileText,
+  Video,
+  Image,
+  Youtube,
+  Globe,
+  Check,
   AlertCircle,
-  FileText
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+
+interface Department { id: number; name: string; }
+interface Course { id: number; name: string; code?: string; }
+interface Chapter { id: number; name: string; order_index?: number; }
+interface TopicItem { id: number; name?: string; topic_name?: string; }
+
+const extractArray = (res: any) => {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (res.data && Array.isArray(res.data)) return res.data;
+  if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
+  return [];
+};
+
+const LEVEL_OPTIONS = [
+  { value: "course", label: "Course" },
+  { value: "chapter", label: "Chapter" },
+  { value: "topic", label: "Topic" },
+  { value: "sub_topic", label: "Sub Topic" },
+];
+
+const LANGUAGE_OPTIONS = [
+  { value: "en", label: "English" },
+  { value: "om", label: "Afaan Oromo" },
+  { value: "am", label: "Amharic" },
+];
+
+const ASSET_TYPE_OPTIONS = [
+  { value: "pdf", label: "PDF", icon: FileText },
+  { value: "docx", label: "DOCX", icon: FileText },
+  { value: "image", label: "Image", icon: Image },
+  { value: "video", label: "Video", icon: Video },
+  { value: "youtube", label: "YouTube Link", icon: Youtube },
+];
+
+interface AssetEntry {
+  id?: number;
+  language_code: string;
+  type: string;
+  title: string;
+  file: File | null;
+  url: string;
+  is_default: boolean;
+}
 
 export default function CreateShortNotePage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading: authLoading } = useAuthStore();
-  const [isLoading, setIsLoading] = useState(false);
-  const [departments, setDepartments] = useState<any[]>([]);
-  
-  // Form state
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [topics, setTopics] = useState<TopicItem[]>([]);
+  const [pageLoading, setPageLoading] = useState(true);
+
+  const [selectedDeptId, setSelectedDeptId] = useState("");
+  const [selectedCourseId, setSelectedCourseId] = useState("");
+  const [selectedChapterId, setSelectedChapterId] = useState("");
+  const [selectedTopicId, setSelectedTopicId] = useState("");
+  const [selectedSubTopicId, setSelectedSubTopicId] = useState("");
+  const [level, setLevel] = useState("course");
+
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [departmentId, setDepartmentId] = useState<string>("all");
-  const [file, setFile] = useState<File | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
+  const [status, setStatus] = useState("published");
 
-  // Load departments on mount
+  const [assets, setAssets] = useState<AssetEntry[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
   useEffect(() => {
-    if (isAuthenticated) {
-      loadDepartments();
-    }
-  }, [isAuthenticated]);
+    loadDepartments();
+  }, []);
 
   const loadDepartments = async () => {
     try {
-      const response = await departmentApi.getAll();
-      setDepartments(Array.isArray(response) ? response : (response as any).data || []);
-    } catch (error) {
-      console.error("Failed to load departments:", error);
+      setPageLoading(true);
+      const res = await departmentApi.getAllSimple();
+      setDepartments(extractArray(res));
+    } catch (err) {
       toast.error("Failed to load departments");
+    } finally {
+      setPageLoading(false);
     }
   };
 
-  const handleFileDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-    const files = e.dataTransfer.files;
-    if (files.length > 0) {
-      const selectedFile = files[0];
-      if (selectedFile.size > 50 * 1024 * 1024) {
-        toast.error("File size exceeds 50MB limit");
-        return;
-      }
-      setFile(selectedFile);
+  const loadCourses = async (deptId: string) => {
+    if (!deptId) { setCourses([]); return; }
+    try {
+      const res = await curriculumApi.departmentCourses(parseInt(deptId));
+      setCourses(extractArray(res));
+    } catch (err) {
+      console.error("Failed to load courses:", err);
+      setCourses([]);
     }
-  }, []);
+  };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selectedFile = e.target.files[0];
-      if (selectedFile.size > 50 * 1024 * 1024) {
-        toast.error("File size exceeds 50MB limit");
-        return;
-      }
-      setFile(selectedFile);
+  const loadChapters = async (courseId: string) => {
+    if (!courseId) { setChapters([]); return; }
+    try {
+      const res = await curriculumApi.getChapters(parseInt(courseId));
+      setChapters(extractArray(res));
+    } catch (err) {
+      console.error("Failed to load chapters:", err);
+      setChapters([]);
     }
+  };
+
+  const loadTopics = async (chapterId: string) => {
+    if (!chapterId) { setTopics([]); return; }
+    try {
+      const res = await curriculumApi.getChapterTopics(parseInt(chapterId));
+      setTopics(extractArray(res));
+    } catch (err) {
+      console.error("Failed to load topics:", err);
+      setTopics([]);
+    }
+  };
+
+  const handleDepartmentChange = (value: string) => {
+    setSelectedDeptId(value);
+    setSelectedCourseId("");
+    setSelectedChapterId("");
+    setSelectedTopicId("");
+    setSelectedSubTopicId("");
+    setCourses([]);
+    setChapters([]);
+    setTopics([]);
+    if (value) loadCourses(value);
+    if (errors.department_id) setErrors((prev) => ({ ...prev, department_id: "" }));
+  };
+
+  const handleLevelChange = (value: string) => {
+    setLevel(value);
+    setSelectedChapterId("");
+    setSelectedTopicId("");
+    setSelectedSubTopicId("");
+    setChapters([]);
+    setTopics([]);
+  };
+
+  const handleCourseChange = (value: string) => {
+    setSelectedCourseId(value);
+    setSelectedChapterId("");
+    setSelectedTopicId("");
+    setSelectedSubTopicId("");
+    setChapters([]);
+    setTopics([]);
+    if (value && (level === "chapter" || level === "topic" || level === "sub_topic")) {
+      loadChapters(value);
+    }
+  };
+
+  const handleChapterChange = (value: string) => {
+    setSelectedChapterId(value);
+    setSelectedTopicId("");
+    setSelectedSubTopicId("");
+    setTopics([]);
+    if (value && (level === "topic" || level === "sub_topic")) {
+      loadTopics(value);
+    }
+  };
+
+  const handleTopicChange = (value: string) => {
+    setSelectedTopicId(value);
+    setSelectedSubTopicId("");
+  };
+
+  const addAsset = () => {
+    setAssets((prev) => [
+      ...prev,
+      { language_code: "en", type: "pdf", title: "", file: null, url: "", is_default: prev.length === 0 },
+    ]);
+  };
+
+  const removeAsset = (index: number) => {
+    setAssets((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const updateAsset = (index: number, field: keyof AssetEntry, value: any) => {
+    setAssets((prev) =>
+      prev.map((a, i) => (i === index ? { ...a, [field]: value } : a))
+    );
+  };
+
+  const validate = () => {
+    const newErrors: Record<string, string> = {};
+    if (!selectedDeptId) newErrors.department_id = "Department is required";
+    if (!selectedCourseId) newErrors.course_id = "Course is required";
+    if (!title.trim()) newErrors.title = "Title is required";
+    if (assets.length === 0) newErrors.assets = "At least one asset is required";
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!title.trim()) {
-      toast.error("Please enter a title");
+    if (!validate()) {
+      toast.error("Please fix the form errors.");
       return;
     }
-    
-    if (!file) {
-      toast.error("Please upload a file");
-      return;
-    }
-
     try {
-      setIsLoading(true);
-      
+      setIsSubmitting(true);
       const formData = new FormData();
-      formData.append("title", title);
+      formData.append("title", title.trim());
       formData.append("description", description);
-      formData.append("type", "short_note"); // Automatically set type as short_note
-      if (departmentId && departmentId !== "all") {
-        formData.append("department_id", departmentId);
-      }
-      formData.append("file", file);
+      formData.append("level", level);
+      formData.append("status", status);
+      formData.append("department_id", selectedDeptId);
+      formData.append("course_id", selectedCourseId);
+      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
+      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
+      if (selectedSubTopicId) formData.append("sub_topic_id", selectedSubTopicId);
 
-      await studyMaterialApi.create(formData);
-      
-      toast.success("Short note uploaded successfully!");
+      assets.forEach((asset, idx) => {
+        formData.append(`assets[${idx}][language_code]`, asset.language_code);
+        formData.append(`assets[${idx}][type]`, asset.type);
+        formData.append(`assets[${idx}][title]`, asset.title);
+        formData.append(`assets[${idx}][is_default]`, asset.is_default ? "1" : "0");
+        if (asset.file) {
+          formData.append(`assets[${idx}][file]`, asset.file);
+        }
+        if (asset.url) {
+          formData.append(`assets[${idx}][url]`, asset.url);
+        }
+      });
+
+      await shortNoteApi.create(formData);
+      toast.success("Short note created successfully!");
       router.push("/admin/short-notes");
-      router.refresh();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to upload short note");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create short note");
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  if (authLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-amber-500 mb-4" />
-        <span className="text-slate-500 font-medium">Checking authentication...</span>
-      </div>
-    );
-  }
+  const needsChapters = level === "chapter" || level === "topic" || level === "sub_topic";
+  const needsTopics = level === "topic" || level === "sub_topic";
+  const needsSubTopics = level === "sub_topic";
 
-  if (!isAuthenticated) {
+  if (pageLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-[60vh] max-w-md mx-auto text-center px-6">
-        <div className="p-4 bg-amber-50 rounded-full mb-6 ring-8 ring-amber-50/50">
-          <ShieldCheck className="h-10 w-10 text-amber-600" />
-        </div>
-        <h2 className="text-2xl font-bold text-slate-900">Authentication Required</h2>
-        <p className="text-slate-500 mt-2 mb-8">
-          You need to be logged in with administrative privileges to upload short notes.
-        </p>
-        <Button size="lg" className="w-full bg-amber-500 hover:bg-amber-600 text-white" onClick={() => router.push("/login")}>
-          Return to Login
-        </Button>
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
       </div>
     );
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="outline"
-            size="icon"
-            className="rounded-full hover:bg-slate-100 transition-colors"
-            onClick={() => router.back()}
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <Bookmark className="h-6 w-6 text-amber-500" />
-              <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">New Short Note</h1>
-            </div>
-            <p className="text-slate-500 text-sm md:text-base mt-1">Upload a quick-reference study document for students.</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="px-3 py-1 bg-amber-50 text-amber-700 border-amber-200">
-            Admin Workspace
-          </Badge>
+    <div className="max-w-5xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
+      <div className="flex items-center gap-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => router.push("/admin/short-notes")}
+          className="rounded-2xl hover:bg-slate-100 shrink-0"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </Button>
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+            <Bookmark className="h-6 w-6 text-amber-500" />
+            Create Short Note
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Create a short note linked to your curriculum structure.
+          </p>
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column - Form Content */}
-        <div className="lg:col-span-8 space-y-8">
-          <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-amber-500">
-            <CardHeader className="bg-slate-50/50">
-              <CardTitle>Short Note Details</CardTitle>
-              <CardDescription>Provide metadata for this short note to help students search for it.</CardDescription>
-            </CardHeader>
-            <CardContent className="p-6 space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="title" className="text-sm font-semibold text-slate-700">
-                  Title <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="title"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Cardiology Core Concepts"
-                  className="h-11 focus-visible:ring-amber-500 transition-all border-slate-200"
-                  required
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="description" className="text-sm font-semibold text-slate-700">Description</Label>
-                <Textarea
-                  id="description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Brief summary of topics covered in this short note..."
-                  className="min-h-[120px] resize-none focus-visible:ring-amber-500 transition-all border-slate-200"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="department" className="text-sm font-semibold text-slate-700">Department</Label>
-                <Select value={departmentId} onValueChange={setDepartmentId}>
-                  <SelectTrigger className="h-11 border-slate-200 focus:ring-amber-500">
-                    <SelectValue placeholder="Select department" />
+      <form onSubmit={handleSubmit} className="space-y-8">
+        <Card className="border-t-4 border-t-amber-500">
+          <CardHeader>
+            <CardTitle>Curriculum Location</CardTitle>
+            <CardDescription>
+              Select where this short note belongs in the curriculum hierarchy.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Department <span className="text-destructive">*</span></Label>
+                <Select value={selectedDeptId} onValueChange={handleDepartmentChange}>
+                  <SelectTrigger className={errors.department_id ? "border-destructive" : ""}>
+                    <SelectValue placeholder="Select department..." />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Departments (General)</SelectItem>
-                    {departments.map((dept) => (
-                      <SelectItem key={dept.id} value={String(dept.id)}>
-                        {dept.name}
-                      </SelectItem>
+                    {departments.map((d) => (
+                      <SelectItem key={d.id} value={d.id.toString()}>{d.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.department_id && <p className="text-xs text-destructive">{errors.department_id}</p>}
+              </div>
+              <div className="grid gap-2">
+                <Label>Level <span className="text-destructive">*</span></Label>
+                <Select value={level} onValueChange={handleLevelChange}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select level..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {LEVEL_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Guidelines Section */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="flex gap-3 p-4 bg-amber-50/50 border border-amber-100 rounded-xl">
-              <Info className="h-5 w-5 text-amber-600 shrink-0" />
-              <div>
-                <h4 className="text-sm font-bold text-amber-950">Quick Reference</h4>
-                <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                  Short notes are designed for rapid review. Keep them concise and focused on high-yield exam topics.
-                </p>
-              </div>
             </div>
-            <div className="flex gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
-              <ShieldCheck className="h-5 w-5 text-slate-600 shrink-0" />
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">Immediate Publish</h4>
-                <p className="text-xs text-slate-700 mt-1 leading-relaxed">
-                  Once uploaded, short notes will be instantly searchable in the student app dashboard under their respective departments.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Right Column - File Upload & Submit */}
-        <div className="lg:col-span-4 space-y-6">
-          <Card className="border-slate-200 shadow-sm h-full flex flex-col">
-            <CardHeader>
-              <CardTitle className="text-lg">Document Attachment</CardTitle>
-              <CardDescription>Select or drop your PDF/Word resource.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex-1 flex flex-col gap-6">
-              <div
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleFileDrop}
-                className={cn(
-                  "flex-1 border-2 border-dashed rounded-2xl p-6 flex flex-col items-center justify-center text-center transition-all duration-200 min-h-[220px]",
-                  isDragging 
-                    ? "border-amber-500 bg-amber-500/5 scale-[1.02] shadow-inner" 
-                    : "border-slate-200 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300",
-                  file ? "border-amber-200 bg-amber-50/20" : ""
-                )}
-              >
-                {file ? (
-                  <div className="space-y-4 animate-in zoom-in-95 duration-200">
-                    <div className="relative mx-auto">
-                      <div className="p-4 bg-white rounded-2xl shadow-sm border border-amber-100 ring-4 ring-amber-50">
-                        <FileText className="h-10 w-10 text-amber-600" />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setFile(null)}
-                        className="absolute -top-2 -right-2 p-1 bg-red-100 text-red-600 rounded-full hover:bg-red-200 transition-colors shadow-sm"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                    <div className="space-y-1">
-                      <p className="font-bold text-slate-900 truncate max-w-[200px] mx-auto px-2">
-                        {file.name}
-                      </p>
-                      <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        {(file.size / 1024 / 1024).toFixed(2)} MB
-                      </p>
-                    </div>
-                    <Badge variant="outline" className="bg-white text-amber-700 border-amber-200 font-semibold px-3">
-                      Ready to Publish
-                    </Badge>
-                  </div>
-                ) : (
-                  <label className="cursor-pointer w-full group">
-                    <input
-                      type="file"
-                      className="hidden"
-                      onChange={handleFileChange}
-                      accept=".pdf,.doc,.docx,.ppt,.pptx"
-                    />
-                    <div className="flex flex-col items-center gap-4">
-                      <div className="p-4 bg-white rounded-2xl shadow-sm border border-slate-100 group-hover:scale-110 transition-transform duration-300">
-                        <Upload className="h-8 w-8 text-amber-500" />
-                      </div>
-                      <div className="space-y-2">
-                        <p className="text-sm font-bold text-slate-900">
-                          Click or drag to upload
-                        </p>
-                        <p className="text-xs text-slate-500 max-w-[180px] mx-auto leading-relaxed">
-                          PDF, Word, or PowerPoint files up to 50MB.
-                        </p>
-                      </div>
-                    </div>
-                  </label>
-                )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Course <span className="text-destructive">*</span></Label>
+                <Select value={selectedCourseId} onValueChange={handleCourseChange} disabled={!selectedDeptId}>
+                  <SelectTrigger className={errors.course_id ? "border-destructive" : ""}>
+                    <SelectValue placeholder={selectedDeptId ? "Select course..." : "Select department first"} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {courses.map((c) => (
+                      <SelectItem key={c.id} value={c.id.toString()}>
+                        {c.code ? `${c.code} - ` : ""}{c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {errors.course_id && <p className="text-xs text-destructive">{errors.course_id}</p>}
               </div>
 
-              <div className="space-y-3">
-                <Button
-                  type="submit"
-                  size="lg"
-                  className="w-full h-12 text-base font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-md shadow-amber-500/20 hover:translate-y-[-2px] transition-all"
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <>
-                      <Loader2 className="h-5 w-5 mr-2 animate-spin" />
-                      Publishing...
-                    </>
-                  ) : (
-                    <>
-                      <Check className="h-5 w-5 mr-2" />
-                      Publish Short Note
-                    </>
-                  )}
-                </Button>
-                
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                  onClick={() => router.back()}
-                  disabled={isLoading}
-                >
-                  Cancel
-                </Button>
-              </div>
-              
-              {!file && (
-                <div className="flex items-center gap-2 p-3 bg-amber-50 border border-amber-100 rounded-lg text-amber-700">
-                  <AlertCircle className="h-4 w-4 shrink-0" />
-                  <p className="text-[10px] font-medium leading-tight">
-                    Please upload a PDF/Word file to save this short note.
-                  </p>
+              {needsChapters && (
+                <div className="grid gap-2">
+                  <Label>Chapter {needsTopics && <span className="text-destructive">*</span>}</Label>
+                  <Select value={selectedChapterId} onValueChange={handleChapterChange} disabled={!selectedCourseId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={selectedCourseId ? "Select chapter..." : "Select course first"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {chapters.map((c) => (
+                        <SelectItem key={c.id} value={c.id.toString()}>
+                          {c.order_index ? `${c.order_index}. ` : ""}{c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {needsTopics && (
+                <div className="grid gap-2">
+                  <Label>Topic</Label>
+                  <Select value={selectedTopicId} onValueChange={handleTopicChange} disabled={!selectedChapterId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={selectedChapterId ? "Select topic..." : "Select chapter first"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {topics.map((t) => (
+                        <SelectItem key={t.id} value={t.id.toString()}>
+                          {t.topic_name || t.name || `Topic #${t.id}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {needsSubTopics && (
+                <div className="grid gap-2">
+                  <Label>Sub Topic</Label>
+                  <Select value={selectedSubTopicId} onValueChange={setSelectedSubTopicId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select sub topic..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="">None</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Note Details</CardTitle>
+            <CardDescription>Basic information about this short note.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor="title">Title <span className="text-destructive">*</span></Label>
+              <Input
+                id="title"
+                value={title}
+                onChange={(e) => { setTitle(e.target.value); if (errors.title) setErrors((prev) => ({ ...prev, title: "" })); }}
+                placeholder="e.g. Database Concepts Revision Note"
+                className={errors.title ? "border-destructive" : ""}
+              />
+              {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="desc">Description</Label>
+              <Textarea
+                id="desc"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Brief description of the content..."
+                className="resize-none h-20"
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label>Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="published">Published</SelectItem>
+                  <SelectItem value="draft">Draft</SelectItem>
+                  <SelectItem value="archived">Archived</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <div>
+              <CardTitle>Assets</CardTitle>
+              <CardDescription>
+                Attach files or links in multiple languages.
+              </CardDescription>
+            </div>
+            <Button type="button" variant="outline" size="sm" onClick={addAsset}>
+              <Plus className="h-4 w-4 mr-1" />
+              Add Asset
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {errors.assets && (
+              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <p className="text-xs font-medium">{errors.assets}</p>
+              </div>
+            )}
+
+            {assets.length === 0 && (
+              <div className="text-center py-8 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
+                <Upload className="h-8 w-8 mx-auto mb-2 text-slate-300" />
+                <p className="text-sm">No assets added yet. Click "Add Asset" to attach files or links.</p>
+              </div>
+            )}
+
+            {assets.map((asset, idx) => (
+              <div key={idx} className="p-4 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline" className="bg-white font-mono">#{idx + 1}</Badge>
+                    {asset.is_default && (
+                      <Badge variant="default" className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">Default</Badge>
+                    )}
+                  </div>
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeAsset(idx)}>
+                    <X className="h-4 w-4 text-red-500" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">Language</Label>
+                    <Select value={asset.language_code} onValueChange={(v) => updateAsset(idx, "language_code", v)}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {LANGUAGE_OPTIONS.map((l) => (
+                          <SelectItem key={l.value} value={l.value}>
+                            <div className="flex items-center gap-2">
+                              <Globe className="h-3.5 w-3.5" />
+                              {l.label}
+                            </div>
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">Type</Label>
+                    <Select value={asset.type} onValueChange={(v) => updateAsset(idx, "type", v)}>
+                      <SelectTrigger className="h-9">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ASSET_TYPE_OPTIONS.map((t) => (
+                          <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">Title</Label>
+                    <Input
+                      value={asset.title}
+                      onChange={(e) => updateAsset(idx, "title", e.target.value)}
+                      placeholder="Asset title"
+                      className="h-9"
+                    />
+                  </div>
+                </div>
+
+                {asset.type === "youtube" ? (
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">YouTube URL</Label>
+                    <div className="flex items-center gap-2">
+                      <Youtube className="h-4 w-4 text-red-500 shrink-0" />
+                      <Input
+                        value={asset.url}
+                        onChange={(e) => updateAsset(idx, "url", e.target.value)}
+                        placeholder="https://youtube.com/watch?v=..."
+                        className="h-9"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid gap-1.5">
+                    <Label className="text-xs">
+                      {asset.type === "video" ? "Video File" : asset.type === "image" ? "Image File" : "File"}
+                    </Label>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="file"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          updateAsset(idx, "file", file);
+                        }}
+                        accept={
+                          asset.type === "pdf" ? ".pdf" :
+                          asset.type === "docx" ? ".doc,.docx" :
+                          asset.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" :
+                          asset.type === "video" ? ".mp4,.webm,.avi" : undefined
+                        }
+                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
+                      />
+                      <div className="flex items-center gap-1 shrink-0">
+                        <LinkIcon className="h-3.5 w-3.5 text-slate-400" />
+                        <Input
+                          value={asset.url}
+                          onChange={(e) => updateAsset(idx, "url", e.target.value)}
+                          placeholder="Or URL..."
+                          className="h-9 w-32 text-xs"
+                        />
+                      </div>
+                    </div>
+                    {asset.file && (
+                      <p className="text-xs text-slate-500">{asset.file.name} ({(asset.file.size / 1024 / 1024).toFixed(2)} MB)</p>
+                    )}
+                  </div>
+                )}
+
+                {!asset.is_default && (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="sm"
+                    className="text-xs h-6 p-0"
+                    onClick={() => setAssets((prev) => prev.map((a, i) => ({ ...a, is_default: i === idx })))}
+                  >
+                    Set as Default
+                  </Button>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        <div className="flex items-center justify-end gap-3">
+          <Button type="button" variant="outline" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={isSubmitting} className="bg-amber-500 hover:bg-amber-600 text-white">
+            {isSubmitting ? (
+              <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating...</>
+            ) : (
+              <><Check className="h-4 w-4 mr-2" />Create Short Note</>
+            )}
+          </Button>
         </div>
       </form>
     </div>
