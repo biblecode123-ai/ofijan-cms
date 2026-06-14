@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
 
     if (!response.ok) {
       console.error(`[Ads Proxy] Backend error ${response.status}:`, data);
-      if (response.status === 401 || response.status >= 500) {
+      if (response.status === 401 || response.status === 404 || response.status >= 500) {
         console.warn('[Ads Proxy] Ads statistics request failed, returning default stats');
         return NextResponse.json(
           { total_ads: 0, active_ads: 0, total_clicks: 0 },

@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { SidebarItem } from "./sidebar-item";
 import { SidebarGroup as SidebarGroupType } from "./sidebar-types";
 import { cn } from "@/lib/utils";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 
 interface SidebarGroupProps {
   group: SidebarGroupType;
@@ -14,7 +14,7 @@ interface SidebarGroupProps {
 
 export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => {
     const hasActiveItem = group.items.some(item => 
@@ -28,7 +28,7 @@ export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
 
   if (collapsed) {
     return (
-      <div className="flex flex-col gap-0.5">
+      <div className="flex flex-col gap-1 py-2">
         {group.items.map((item) => (
           <SidebarItem key={item.href} title={item.title} href={item.href}
             icon={item.icon} collapsed={collapsed} badge={item.badge}
@@ -39,31 +39,36 @@ export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
   }
 
   return (
-    <div className="mb-5">
+    <div className="mb-4">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="mb-2 w-full flex items-center justify-between px-4 py-1 group/title"
+        className="mb-2 w-full flex items-center justify-between px-4 py-2 group/title transition-all duration-200 hover:bg-white/5 rounded-lg"
       >
-        <h3 className="text-[9px] font-bold uppercase tracking-[0.15em] text-white/25 group-hover/title:text-white/40 transition-colors">
+        <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/30 group-hover/title:text-white/50 transition-colors">
           {group.title}
         </h3>
-        <ChevronDown 
+        <ChevronRight 
           className={cn(
-            "h-3 w-3 text-white/20 transition-transform duration-200",
-            isOpen && "rotate-180"
+            "h-3.5 w-3.5 text-white/20 transition-transform duration-300 ease-in-out",
+            isOpen && "rotate-90"
           )} 
         />
       </button>
       
-      {isOpen && (
-        <div className="flex flex-col gap-0.5">
+      <div 
+        className={cn(
+          "overflow-hidden transition-all duration-300 ease-in-out",
+          isOpen ? "max-h-[1000px] opacity-100" : "max-h-0 opacity-0"
+        )}
+      >
+        <div className="flex flex-col gap-1 pb-2">
           {group.items.map((item) => (
             <SidebarItem key={item.href} title={item.title} href={item.href}
               icon={item.icon} collapsed={collapsed} badge={item.badge}
               children={item.children} />
           ))}
         </div>
-      )}
+      </div>
     </div>
   );
 }

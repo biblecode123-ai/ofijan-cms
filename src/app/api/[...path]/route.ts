@@ -61,7 +61,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics'],
+  admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/curriculum', '/short-notes', '/colleges', '/departments'],
   teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
@@ -618,7 +618,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
       if (response.status === 405) {
         if (
-          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/scholarship-types', '/study-materials'].includes(fullPath)
+          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/scholarship-types', '/study-materials', '/short-notes'].includes(fullPath)
         ) {
           console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
           return NextResponse.json({ data: [] }, { status: 200 });

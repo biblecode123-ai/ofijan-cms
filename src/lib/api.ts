@@ -1538,7 +1538,7 @@ export const examApi = {
   create: (data: Partial<Exam>) =>
     fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Exam>) =>
-    fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    fetchApi<Exam>(`/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
 
   // ============ QUERY & FILTER ============
@@ -2810,7 +2810,7 @@ export const encoderApi = {
     fetchApi<any>(`/content/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
 
   createExam: (data: any) => fetchApi<any>("/exams", { method: "POST", body: JSON.stringify(data) }),
-  updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteExam: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
 
   createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
@@ -2835,7 +2835,7 @@ export const teacherApi = {
   getExam: (id: number) => fetchApi<any>(`/teacher/exams/${id}`),
   createExam: (data: any) => fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
   updateExam: (id: number, data: any) =>
-    fetchApi<any>(`/teacher/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    fetchApi<any>(`/teacher/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deleteExam: (id: number) =>
     fetchApi<void>(`/teacher/exams/${id}`, { method: "DELETE" }),
   addQuestionsToExam: (examId: number, data: any) =>
