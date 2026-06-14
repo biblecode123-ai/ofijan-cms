@@ -3458,6 +3458,9 @@ export const curriculumApi = {
   getGrowthTrend: async () => {
     return fetchApi<any>('/curriculum/dashboard/growth-trend');
   },
+  checkDependencies: async (type: string, id: number) => {
+    return fetchApi<any>(`/curriculum/dependencies/${type}/${id}`);
+  },
 };
 
 // ==============================================================

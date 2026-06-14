@@ -35,7 +35,7 @@ interface Chapter {
   id: number;
   course_id: number;
   name: string;
-  display_order: number;
+  display_order?: number;
   created_at: string;
   updated_at: string;
   topics?: Topic[];
@@ -45,7 +45,7 @@ interface Topic {
   id: number;
   chapter_id: number;
   name: string;
-  display_order: number;
+  display_order?: number;
   created_at: string;
   updated_at: string;
   sub_topics?: SubTopic[];
@@ -55,7 +55,7 @@ interface SubTopic {
   id: number;
   topic_id: number;
   name: string;
-  display_order: number;
+  display_order?: number;
   created_at: string;
   updated_at: string;
 }
@@ -92,7 +92,7 @@ export default function CourseContentBuilderPage() {
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
   const [selectedTopic, setSelectedTopic] = useState<Topic | null>(null);
   const [selectedSubTopic, setSelectedSubTopic] = useState<SubTopic | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{ type: string; name: string; id: number } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ type: string; name: string; id: number; dependencies?: any } | null>(null);
 
   const [formData, setFormData] = useState({ name: "", display_order: 0 });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -170,7 +170,7 @@ export default function CourseContentBuilderPage() {
 
   const openEditChapterDialog = (chapter: Chapter) => {
     setSelectedChapter(chapter);
-    setFormData({ name: chapter.name, display_order: chapter.display_order });
+    setFormData({ name: chapter.name, display_order: chapter.display_order || 0 });
     setIsChapterDialogOpen(true);
   };
 
@@ -185,7 +185,7 @@ export default function CourseContentBuilderPage() {
   const openEditTopicDialog = (chapter: Chapter, topic: Topic) => {
     setSelectedChapter(chapter);
     setSelectedTopic(topic);
-    setFormData({ name: topic.name, display_order: topic.display_order });
+    setFormData({ name: topic.name, display_order: topic.display_order || 0 });
     setIsTopicDialogOpen(true);
   };
 
@@ -202,13 +202,38 @@ export default function CourseContentBuilderPage() {
     setSelectedChapter(chapter);
     setSelectedTopic(topic);
     setSelectedSubTopic(subTopic);
-    setFormData({ name: subTopic.name, display_order: subTopic.display_order });
+    setFormData({ name: subTopic.name, display_order: subTopic.display_order || 0 });
     setIsSubTopicDialogOpen(true);
   };
 
-  const openDeleteDialog = (type: string, name: string, id: number) => {
-    setDeleteTarget({ type, name, id });
-    setIsDeleteDialogOpen(true);
+  const openDeleteDialog = async (type: string, name: string, id: number) => {
+    try {
+      setIsSubmitting(true);
+      // Check dependencies before allowing delete
+      const dependencies = await curriculumApi.checkDependencies(type, id);
+      
+      if (dependencies && dependencies.has_dependencies) {
+        // Show dependency warning
+        setDeleteTarget({ 
+          type, 
+          name, 
+          id, 
+          dependencies: dependencies 
+        });
+        setIsDeleteDialogOpen(true);
+      } else {
+        // No dependencies, proceed with delete
+        setDeleteTarget({ type, name, id });
+        setIsDeleteDialogOpen(true);
+      }
+    } catch (error) {
+      console.error("Failed to check dependencies:", error);
+      // Proceed with delete dialog anyway
+      setDeleteTarget({ type, name, id });
+      setIsDeleteDialogOpen(true);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSaveChapter = async () => {
@@ -634,16 +659,41 @@ export default function CourseContentBuilderPage() {
           <DialogHeader>
             <DialogTitle>Delete {deleteTarget?.type}</DialogTitle>
             <DialogDescription>
-              Are you sure you want to delete "{deleteTarget?.name}"? This action cannot be undone.
+              {deleteTarget?.dependencies?.has_dependencies ? (
+                <div className="space-y-2">
+                  <p className="font-semibold text-red-600">
+                    This {deleteTarget?.type} has dependencies and cannot be deleted:
+                  </p>
+                  <div className="bg-red-50 border border-red-200 rounded-lg p-3 space-y-1 text-sm">
+                    {deleteTarget?.dependencies?.questions_count > 0 && (
+                      <p>• {deleteTarget.dependencies.questions_count} Questions</p>
+                    )}
+                    {deleteTarget?.dependencies?.short_notes_count > 0 && (
+                      <p>• {deleteTarget.dependencies.short_notes_count} Short Notes</p>
+                    )}
+                    {deleteTarget?.dependencies?.blueprint_items_count > 0 && (
+                      <p>• {deleteTarget.dependencies.blueprint_items_count} Blueprint Items</p>
+                    )}
+                    {deleteTarget?.dependencies?.study_plans_count > 0 && (
+                      <p>• {deleteTarget.dependencies.study_plans_count} Study Plans</p>
+                    )}
+                  </div>
+                  <p className="text-slate-600">Please remove these dependencies before deleting.</p>
+                </div>
+              ) : (
+                `Are you sure you want to delete "${deleteTarget?.name}"? This action cannot be undone.`
+              )}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsDeleteDialogOpen(false)} disabled={isSubmitting}>
               Cancel
             </Button>
-            <Button onClick={handleDelete} disabled={isSubmitting} variant="destructive">
-              {isSubmitting ? "Deleting..." : "Delete"}
-            </Button>
+            {!deleteTarget?.dependencies?.has_dependencies && (
+              <Button onClick={handleDelete} disabled={isSubmitting} variant="destructive">
+                {isSubmitting ? "Deleting..." : "Delete"}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

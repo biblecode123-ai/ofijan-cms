@@ -13,12 +13,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { 
-  BookOpen, 
-  Layers, 
-  FileText, 
-  FolderTree, 
-  ChevronRight, 
+import {
+  BookOpen,
+  Layers,
+  FileText,
+  FolderTree,
+  ChevronRight,
   ChevronDown,
   Search,
   Maximize2,
@@ -26,33 +26,34 @@ import {
   Loader2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { Course as ApiCourse, Chapter as ApiChapter, CurriculumTopic as ApiTopic, SubTopic as ApiSubTopic } from "@/lib/api";
 
 interface Department {
   id: number;
   name: string;
 }
 
-interface Chapter {
+interface SubTopic {
   id: number;
-  course_id: number;
+  topic_id: number;
   name: string;
-  display_order: number;
-  topics?: Topic[];
+  order_index: number;
 }
 
 interface Topic {
   id: number;
   chapter_id: number;
   name: string;
-  display_order: number;
+  order_index: number;
   sub_topics?: SubTopic[];
 }
 
-interface SubTopic {
+interface Chapter {
   id: number;
-  topic_id: number;
+  course_id: number;
   name: string;
-  display_order: number;
+  order_index: number;
+  topics?: Topic[];
 }
 
 interface Course {
@@ -125,24 +126,24 @@ export default function CurriculumExplorerPage() {
 
           // Filter by selected course if applicable
           const filteredCourses = selectedCourseId
-            ? coursesData.filter((c: Course) => c.id === selectedCourseId)
+            ? coursesData.filter((c: ApiCourse) => c.id === selectedCourseId)
             : coursesData;
 
           // Load chapters for each course
           const coursesWithContent = await Promise.all(
-            filteredCourses.map(async (course: Course) => {
+            filteredCourses.map(async (course: ApiCourse) => {
               const chaptersRes = await curriculumApi.getChapters(course.id);
               const chaptersData = Array.isArray(chaptersRes) ? chaptersRes : [];
 
               // Load topics for each chapter
               const chaptersWithTopics = await Promise.all(
-                chaptersData.map(async (chapter: Chapter) => {
+                chaptersData.map(async (chapter: ApiChapter) => {
                   const topicsRes = await curriculumApi.getChapterTopics(chapter.id);
                   const topicsData = Array.isArray(topicsRes) ? topicsRes : [];
 
                   // Load subtopics for each topic
                   const topicsWithSubTopics = await Promise.all(
-                    topicsData.map(async (topic: Topic) => {
+                    topicsData.map(async (topic: ApiTopic) => {
                       const subTopicsRes = await curriculumApi.getSubTopics(topic.id);
                       const subTopicsData = Array.isArray(subTopicsRes) ? subTopicsRes : [];
                       return { ...topic, sub_topics: subTopicsData };
