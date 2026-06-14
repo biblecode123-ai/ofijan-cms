@@ -149,7 +149,7 @@ export default function BlueprintDashboard() {
         department: dept.name,
         count: allBlueprints.filter(bp => bp.department_id === dept.id).length,
         color: CHART_COLORS[i % CHART_COLORS.length],
-      })).filter((d: { department: string; count: number; color: string }) => d.count > 0);
+      })).filter((d: DepartmentCoverage) => d.count > 0);
 
       // Questions by domain
       const questionsByDomain = [
