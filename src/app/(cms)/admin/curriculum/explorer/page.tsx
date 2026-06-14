@@ -160,12 +160,12 @@ export default function CurriculumExplorerPage() {
 
           return {
             department: item.department || { id: departmentId, name: item.name || "Department" },
-            courses: coursesWithContent,
+            courses: coursesWithContent as Course[],
           };
         })
       );
 
-      setCurriculumTree(enrichedTree);
+      setCurriculumTree(enrichedTree as CurriculumTree[]);
     } catch (error) {
       console.error("Failed to load curriculum tree:", error);
       toast.error("Failed to load curriculum tree");
