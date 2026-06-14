@@ -55,6 +55,7 @@ export const adminSidebarConfig: SidebarConfig = [
         items: [
           { title: "Colleges", href: "/admin/colleges", icon: GraduationCap },
           { title: "Departments", href: "/admin/departments", icon: GraduationCap },
+          { title: "Courses", href: "/admin/courses", icon: BookOpen },
           { title: "Curricula", href: "/admin/curriculum", icon: BookOpen },
           { title: "Blueprints", href: "/admin/blueprints", icon: BrainCircuit },
         ],
