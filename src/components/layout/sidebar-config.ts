@@ -30,6 +30,8 @@ import {
   CheckSquare,
   BarChart3,
   Eye,
+  Gauge,
+  Sliders,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -57,12 +59,15 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "All Study Plans", href: "/admin/study-plans", icon: List },
               { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
               { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
+              { title: "Study Progress", href: "/admin/study-progress", icon: BarChart3 },
             ]
           },
+          { title: "Study Plan Settings", href: "/admin/study-plans/settings", icon: Sliders },
           { title: "Quiz Performance", href: "/admin/study-quizzes", icon: Target },
-          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          { title: "Blueprint Readiness", href: "/admin/blueprint-readiness", icon: Gauge },
           { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
           { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
+          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
         ],
       },
     ],

@@ -4051,6 +4051,18 @@ export const studyAdminApi = {
     Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
     return fetchApi<any>(`/admin/study/analytics${q.toString() ? `?${q}` : ''}`);
   },
+  getBlueprintReadiness: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/blueprint-readiness${q.toString() ? `?${q}` : ''}`);
+  },
+  getProgress: (params?: Record<string, any>) => {
+    const q = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
+    return fetchApi<any>(`/admin/study/progress${q.toString() ? `?${q}` : ''}`);
+  },
+  getSettings: () => fetchApi<any>('/admin/study/settings'),
+  updateSettings: (data: any) => fetchApi<any>('/admin/study/settings', { method: 'PATCH', body: JSON.stringify(data) }),
   getStudentInsights: (studentId: number) => fetchApi<any>(`/admin/study/students/${studentId}/insights`),
 };
 
