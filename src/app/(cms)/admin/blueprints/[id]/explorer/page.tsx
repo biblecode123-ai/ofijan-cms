@@ -262,7 +262,3 @@ export default function BlueprintExplorer() {
     </div>
   );
 }
-
-function Loader2({ className }: { className?: string }) {
-  return <div className={className} />; // Simplified for brevity, usually from lucide-react
-}
