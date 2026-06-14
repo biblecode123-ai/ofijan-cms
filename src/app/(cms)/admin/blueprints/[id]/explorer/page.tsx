@@ -15,8 +15,9 @@ import {
   Printer, 
   Download, 
   Search,
-  Maximize2,
-  Minimize2,
+  FileSpreadsheet,
+  FileText,
+  Loader2,
   BookOpen
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ export default function BlueprintExplorer() {
   const [loading, setLoading] = useState(true);
   const [expandedCourses, setExpandedCourses] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
 
   useEffect(() => {
     loadBlueprint();
@@ -64,8 +66,93 @@ export default function BlueprintExplorer() {
     window.print();
   };
 
-  const handleExport = () => {
-    toast.info("Exporting to PDF... (This would trigger a backend PDF generation)");
+  const exportToCSV = () => {
+    if (!blueprint) return;
+    
+    const rows = [
+      ["Blueprint Name", blueprint.name || ""],
+      ["Department ID", blueprint.department_id?.toString() || ""],
+      ["Status", blueprint.is_active ? "Active" : "Inactive"],
+      [],
+      ["Course", "Chapter", "Questions", "Learning Domain", "Weight %"],
+    ];
+
+    blueprint.areas?.forEach(area => {
+      area.competencies?.forEach(comp => {
+        rows.push([
+          area.name || "",
+          comp.name || "",
+          (comp.questions_count || 0).toString(),
+          comp.learning_domain || "",
+          (area.weight_percentage || 0).toString(),
+        ]);
+      });
+    });
+
+    const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join(",")).join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `${blueprint.name?.replace(/[^a-z0-9]/gi, "_") || "blueprint"}_export.csv`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Blueprint exported to CSV");
+  };
+
+  const exportToExcel = () => {
+    if (!blueprint) return;
+    
+    const rows = [
+      ["Blueprint Name", blueprint.name || ""],
+      ["Department ID", blueprint.department_id?.toString() || ""],
+      ["Status", blueprint.is_active ? "Active" : "Inactive"],
+      [],
+      ["Course", "Chapter", "Questions", "Learning Domain", "Weight %"],
+    ];
+
+    blueprint.areas?.forEach(area => {
+      area.competencies?.forEach(comp => {
+        rows.push([
+          area.name || "",
+          comp.name || "",
+          (comp.questions_count || 0).toString(),
+          comp.learning_domain || "",
+          (area.weight_percentage || 0).toString(),
+        ]);
+      });
+    });
+
+    const csvContent = rows.map(row => row.map(cell => `"${cell}"`).join("\t")).join("\n");
+    const blob = new Blob([csvContent], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(blob);
+    link.setAttribute("href", url);
+    link.setAttribute("download", `${blueprint.name?.replace(/[^a-z0-9]/gi, "_") || "blueprint"}_export.xls`);
+    link.style.visibility = "hidden";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success("Blueprint exported to Excel");
+  };
+
+  const exportToPDF = async () => {
+    setIsExporting(true);
+    try {
+      toast.info("Preparing PDF export... This would trigger backend PDF generation");
+      // In production, this would call a backend API to generate PDF
+      // For now, we'll use window.print() as a fallback
+      setTimeout(() => {
+        window.print();
+        setIsExporting(false);
+        toast.success("PDF export initiated");
+      }, 1000);
+    } catch (error) {
+      toast.error("Failed to export PDF");
+      setIsExporting(false);
+    }
   };
 
   if (loading) return <div className="flex items-center justify-center min-h-[60vh]"><Loader2 className="h-8 w-8 animate-spin text-slate-400" /></div>;
@@ -97,8 +184,14 @@ export default function BlueprintExplorer() {
           <Button variant="outline" size="sm" onClick={handlePrint} className="text-slate-600">
             <Printer className="h-4 w-4 mr-2" /> Print
           </Button>
-          <Button variant="outline" size="sm" onClick={handleExport} className="text-slate-600">
-            <Download className="h-4 w-4 mr-2" /> PDF
+          <Button variant="outline" size="sm" onClick={exportToPDF} disabled={isExporting} className="text-slate-600">
+            {isExporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <FileText className="h-4 w-4 mr-2" />} PDF
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportToExcel} className="text-slate-600">
+            <FileSpreadsheet className="h-4 w-4 mr-2" /> Excel
+          </Button>
+          <Button variant="outline" size="sm" onClick={exportToCSV} className="text-slate-600">
+            <Download className="h-4 w-4 mr-2" /> CSV
           </Button>
         </div>
       </div>

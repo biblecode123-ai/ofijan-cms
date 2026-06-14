@@ -62,9 +62,37 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: BarChart3,
           },
           { 
+            title: "Blueprint Dashboard", 
+            href: "/admin/blueprints/dashboard", 
+            icon: BrainCircuit,
+          },
+          { 
             title: "Courses", 
             href: "/admin/courses", 
             icon: BookOpen,
+            children: [
+              { title: "Browse Courses", href: "/admin/courses", icon: List },
+              { title: "Create Course", href: "/admin/courses/create", icon: PlusCircle },
+            ],
+          },
+          { 
+            title: "Blueprints", 
+            href: "/admin/blueprints", 
+            icon: BrainCircuit,
+            children: [
+              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
+              { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
+            ],
+          },
+          { 
+            title: "Blueprint Explorer", 
+            href: "/admin/blueprints/explorer", 
+            icon: Eye,
+          },
+          { 
+            title: "Blueprint Analytics", 
+            href: "/admin/blueprints/analytics", 
+            icon: BarChart3,
           },
           { 
             title: "Curriculum Explorer", 
@@ -88,43 +116,25 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Student Success",
-        items: [
-          { 
-            title: "Study Plans", 
-            href: "/admin/study-plans", 
-            icon: BookOpen,
-            children: [
-              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
-              { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
-              { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
-              { title: "Study Progress", href: "/admin/study-progress", icon: BarChart3 },
-            ]
-          },
-          { title: "Study Plan Settings", href: "/admin/study-plans/settings", icon: Sliders },
-          { title: "Quiz Performance", href: "/admin/study-quizzes", icon: Target },
-          { title: "Blueprint Readiness", href: "/admin/blueprint-readiness", icon: Gauge },
-          { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
-          { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
-          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Academic Blueprint",
         items: [
           {
             title: "Colleges",
             href: "/admin/colleges",
             icon: GraduationCap,
+            children: [
+              { title: "Browse Colleges", href: "/admin/colleges", icon: List },
+              { title: "Create College", href: "/admin/colleges/create", icon: PlusCircle },
+            ],
           },
           {
             title: "Departments",
             href: "/admin/departments",
             icon: GraduationCap,
+            children: [
+              { title: "Browse Departments", href: "/admin/departments", icon: List },
+              { title: "Create Department", href: "/admin/departments/create", icon: PlusCircle },
+            ],
           },
           {
             title: "Curricula",
@@ -136,11 +146,11 @@ export const adminSidebarConfig: SidebarConfig = [
             ],
           },
           {
-            title: "Blueprint Management",
+            title: "Blueprints",
             href: "/admin/blueprints",
             icon: BrainCircuit,
             children: [
-              { title: "All Blueprints", href: "/admin/blueprints", icon: List },
+              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
               { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
               { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
             ],
@@ -161,13 +171,17 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
-              { title: "Categories", href: "/admin/categories", icon: List },
+              { title: "Categories", href: "/admin/categories", icon: Layers },
             ],
           },
           {
-            title: "Topics (Bank)",
+            title: "Topics",
             href: "/admin/topics",
             icon: Library,
+            children: [
+              { title: "Browse Topics", href: "/admin/topics", icon: List },
+              { title: "Create Topic", href: "/admin/topics/create", icon: PlusCircle },
+            ],
           },
           {
             title: "Short Notes",
@@ -185,28 +199,26 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Learning Engine",
+        title: "Student Success",
         items: [
-          {
-            title: "Study Plans",
-            href: "/admin/study-plans",
+          { 
+            title: "Study Plans", 
+            href: "/admin/study-plans", 
             icon: BookOpen,
             children: [
-              { title: "All Study Plans", href: "/admin/study-plans", icon: List },
-            ],
+              { title: "Browse Study Plans", href: "/admin/study-plans", icon: List },
+              { title: "Create Study Plan", href: "/admin/study-plans/create", icon: PlusCircle },
+              { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
+              { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
+              { title: "Study Progress", href: "/admin/study-progress", icon: BarChart3 },
+            ]
           },
-          { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
-          { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
-          {
-            title: "Study Quizzes",
-            href: "/admin/study-quizzes",
-            icon: BrainCircuit,
-            children: [
-              { title: "All Quizzes", href: "/admin/study-quizzes", icon: List },
-            ],
-          },
+          { title: "Study Plan Settings", href: "/admin/study-plans/settings", icon: Sliders },
+          { title: "Study Quizzes", href: "/admin/study-quizzes", icon: Target },
+          { title: "Blueprint Readiness", href: "/admin/blueprint-readiness", icon: Gauge },
+          { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
+          { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
           { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
-          { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
         ],
       },
     ],
@@ -237,8 +249,24 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Growth",
         items: [
-          { title: "Ads", href: "/admin/ads", icon: Megaphone },
-          { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
+          { 
+            title: "Ads", 
+            href: "/admin/ads", 
+            icon: Megaphone,
+            children: [
+              { title: "Browse Ads", href: "/admin/ads", icon: List },
+              { title: "Create Ad", href: "/admin/ads/create", icon: PlusCircle },
+            ],
+          },
+          { 
+            title: "Testimonials", 
+            href: "/admin/feedback", 
+            icon: MessageSquare,
+            children: [
+              { title: "Browse Testimonials", href: "/admin/feedback", icon: List },
+              { title: "Create Testimonial", href: "/admin/feedback/create", icon: PlusCircle },
+            ],
+          },
         ],
       },
     ],
@@ -277,7 +305,15 @@ export const encoderSidebarConfig: SidebarConfig = [
               { title: "Create Exam", href: "/encoder/exams/create", icon: PlusCircle },
             ],
           },
-          { title: "Topics", href: "/encoder/topics", icon: Library },
+          {
+            title: "Topics",
+            href: "/encoder/topics",
+            icon: Library,
+            children: [
+              { title: "Browse Topics", href: "/encoder/topics", icon: List },
+              { title: "Create Topic", href: "/encoder/topics/create", icon: PlusCircle },
+            ],
+          },
         ],
       },
       {
@@ -320,7 +356,15 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
             ],
           },
-          { title: "Topics", href: "/teacher/topics", icon: Library },
+          {
+            title: "Topics",
+            href: "/teacher/topics",
+            icon: Library,
+            children: [
+              { title: "Browse Topics", href: "/teacher/topics", icon: List },
+              { title: "Create Topic", href: "/teacher/topics/create", icon: PlusCircle },
+            ],
+          },
         ],
       },
       {
@@ -354,8 +398,22 @@ export const teacherSidebarConfig: SidebarConfig = [
       {
         title: "Curriculum",
         items: [
-          { title: "Curricula", href: "/teacher/curriculum", icon: BookOpen },
-          { title: "Blueprints", href: "/teacher/blueprints", icon: BrainCircuit },
+          {
+            title: "Curricula",
+            href: "/teacher/curriculum",
+            icon: BookOpen,
+            children: [
+              { title: "Browse Curricula", href: "/teacher/curriculum", icon: List },
+            ],
+          },
+          {
+            title: "Blueprints",
+            href: "/teacher/blueprints",
+            icon: BrainCircuit,
+            children: [
+              { title: "Browse Blueprints", href: "/teacher/blueprints", icon: List },
+            ],
+          },
         ],
       },
       {
