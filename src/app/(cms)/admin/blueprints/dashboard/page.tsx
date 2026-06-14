@@ -41,6 +41,12 @@ interface BlueprintDashboardData {
   questionsByCourse: { course: string; count: number; color: string }[];
 }
 
+interface DepartmentCoverage {
+  department: string;
+  count: number;
+  color: string;
+}
+
 const extractArray = (res: any) => {
   if (!res) return [];
   if (Array.isArray(res)) return res;
@@ -143,14 +149,14 @@ export default function BlueprintDashboard() {
         department: dept.name,
         count: allBlueprints.filter(bp => bp.department_id === dept.id).length,
         color: CHART_COLORS[i % CHART_COLORS.length],
-      })).filter(d => d.count > 0);
+      })).filter((d: { department: string; count: number; color: string }) => d.count > 0);
 
       // Questions by domain
       const questionsByDomain = [
         { domain: "Cognitive", count: domainCounts.cognitive, color: "#3B82F6" },
         { domain: "Affective", count: domainCounts.affective, color: "#10B981" },
         { domain: "Psychomotor", count: domainCounts.psychomotor, color: "#F59E0B" },
-      ].filter(d => d.count > 0);
+      ].filter((d: { domain: string; count: number; color: string }) => d.count > 0);
 
       // Questions by course (top 10)
       const courseQuestionCounts: Record<string, number> = {};
