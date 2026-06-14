@@ -44,12 +44,14 @@ import {
   CheckCircle,
   Clock,
   XCircle,
-  TrendingUp
+  TrendingUp,
+  Plus
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 export default function StudyPlansPage() {
   const router = useRouter();
@@ -151,6 +153,14 @@ export default function StudyPlansPage() {
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
             Refresh
+          </Button>
+          <Button 
+            size="sm" 
+            onClick={() => toast.info("Create Study Plan feature coming soon!")}
+            className="bg-[#594fb6] hover:bg-[#4a41a0] text-white shadow-sm h-9 px-4 rounded-lg font-semibold border-none"
+          >
+            <Plus className="h-4 w-4 mr-2" />
+            Create Study Plan
           </Button>
         </div>
       </div>

@@ -54,69 +54,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Academic Management",
-        items: [
-          { 
-            title: "Curriculum Dashboard", 
-            href: "/admin/curriculum/dashboard", 
-            icon: BarChart3,
-          },
-          { 
-            title: "Blueprint Dashboard", 
-            href: "/admin/blueprints/dashboard", 
-            icon: BrainCircuit,
-          },
-          { 
-            title: "Courses", 
-            href: "/admin/courses", 
-            icon: BookOpen,
-            children: [
-              { title: "Browse Courses", href: "/admin/courses", icon: List },
-              { title: "Create Course", href: "/admin/courses/create", icon: PlusCircle },
-            ],
-          },
-          { 
-            title: "Blueprints", 
-            href: "/admin/blueprints", 
-            icon: BrainCircuit,
-            children: [
-              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
-              { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
-            ],
-          },
-          { 
-            title: "Blueprint Explorer", 
-            href: "/admin/blueprints/explorer", 
-            icon: Eye,
-          },
-          { 
-            title: "Blueprint Analytics", 
-            href: "/admin/blueprints/analytics", 
-            icon: BarChart3,
-          },
-          { 
-            title: "Curriculum Explorer", 
-            href: "/admin/curriculum/explorer", 
-            icon: FolderTree,
-          },
-          { 
-            title: "Curriculum Import", 
-            href: "/admin/curriculum/import", 
-            icon: FileUp,
-          },
-          { 
-            title: "Curriculum Export", 
-            href: "/admin/curriculum/export", 
-            icon: FileDown,
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Academic Blueprint",
+        title: "Academic Structure",
         items: [
           {
             title: "Colleges",
@@ -137,6 +75,15 @@ export const adminSidebarConfig: SidebarConfig = [
             ],
           },
           {
+            title: "Courses",
+            href: "/admin/courses",
+            icon: BookOpen,
+            children: [
+              { title: "Browse Courses", href: "/admin/courses", icon: List },
+              { title: "Create Course", href: "/admin/courses/create", icon: PlusCircle },
+            ],
+          },
+          {
             title: "Curricula",
             href: "/admin/curriculum",
             icon: BookOpen,
@@ -151,7 +98,6 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: BrainCircuit,
             children: [
               { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
-              { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
               { title: "Create Blueprint", href: "/admin/blueprints/create", icon: PlusCircle },
             ],
           },
@@ -162,7 +108,50 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Knowledge Base",
+        title: "Curriculum Intelligence",
+        items: [
+          {
+            title: "Curriculum Dashboard",
+            href: "/admin/curriculum/dashboard",
+            icon: BarChart3,
+          },
+          {
+            title: "Blueprint Dashboard",
+            href: "/admin/blueprints/dashboard",
+            icon: BrainCircuit,
+          },
+          {
+            title: "Curriculum Explorer",
+            href: "/admin/curriculum/explorer",
+            icon: FolderTree,
+          },
+          {
+            title: "Blueprint Explorer",
+            href: "/admin/blueprints/explorer",
+            icon: Eye,
+          },
+          {
+            title: "Blueprint Analytics",
+            href: "/admin/blueprints/analytics",
+            icon: BarChart3,
+          },
+          {
+            title: "Import / Export",
+            href: "/admin/curriculum/import",
+            icon: FileUp,
+            children: [
+              { title: "Import", href: "/admin/curriculum/import", icon: FileUp },
+              { title: "Export", href: "/admin/curriculum/export", icon: FileDown },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Content Library",
         items: [
           {
             title: "Exams",
@@ -171,7 +160,6 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
-              { title: "Categories", href: "/admin/categories", icon: Layers },
             ],
           },
           {
@@ -192,6 +180,15 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
             ],
           },
+          {
+            title: "Categories",
+            href: "/admin/categories",
+            icon: Layers,
+            children: [
+              { title: "Browse Categories", href: "/admin/categories", icon: List },
+              { title: "Create Category", href: "/admin/categories/create", icon: PlusCircle },
+            ],
+          },
         ],
       },
     ],
@@ -199,11 +196,11 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Student Success",
+        title: "Exam Companion",
         items: [
-          { 
-            title: "Study Plans", 
-            href: "/admin/study-plans", 
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
             icon: BookOpen,
             children: [
               { title: "Browse Study Plans", href: "/admin/study-plans", icon: List },
@@ -211,14 +208,33 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Study Tasks", href: "/admin/study-tasks", icon: CheckSquare },
               { title: "Study Sessions", href: "/admin/study-sessions", icon: Clock },
               { title: "Study Progress", href: "/admin/study-progress", icon: BarChart3 },
-            ]
+            ],
           },
-          { title: "Study Plan Settings", href: "/admin/study-plans/settings", icon: Sliders },
-          { title: "Study Quizzes", href: "/admin/study-quizzes", icon: Target },
-          { title: "Blueprint Readiness", href: "/admin/blueprint-readiness", icon: Gauge },
-          { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
-          { title: "Study Notifications", href: "/admin/study-notifications", icon: Bell },
-          { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+          {
+            title: "Study Quizzes",
+            href: "/admin/study-quizzes",
+            icon: Target,
+          },
+          {
+            title: "Blueprint Readiness",
+            href: "/admin/blueprint-readiness",
+            icon: Gauge,
+          },
+          {
+            title: "At-Risk Students",
+            href: "/admin/study-at-risk",
+            icon: AlertCircle,
+          },
+          {
+            title: "Notifications",
+            href: "/admin/study-notifications",
+            icon: Bell,
+          },
+          {
+            title: "Study Analytics",
+            href: "/admin/study-analytics",
+            icon: BarChart3,
+          },
         ],
       },
     ],
@@ -226,7 +242,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "User Management",
+        title: "Student Analytics",
         items: [
           {
             title: "Users",
@@ -235,10 +251,22 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Users", href: "/admin/users", icon: List },
               { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
-              { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
-              { title: "Activity", href: "/admin/activities", icon: Zap },
-              { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
+          },
+          {
+            title: "Leaderboard",
+            href: "/admin/leaderboard",
+            icon: Trophy,
+          },
+          {
+            title: "Activities",
+            href: "/admin/activities",
+            icon: Zap,
+          },
+          {
+            title: "Milestones",
+            href: "/admin/milestones",
+            icon: Target,
           },
         ],
       },
@@ -247,20 +275,20 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Growth",
+        title: "Growth & Marketing",
         items: [
-          { 
-            title: "Ads", 
-            href: "/admin/ads", 
+          {
+            title: "Ads",
+            href: "/admin/ads",
             icon: Megaphone,
             children: [
               { title: "Browse Ads", href: "/admin/ads", icon: List },
               { title: "Create Ad", href: "/admin/ads/create", icon: PlusCircle },
             ],
           },
-          { 
-            title: "Testimonials", 
-            href: "/admin/feedback", 
+          {
+            title: "Testimonials",
+            href: "/admin/feedback",
             icon: MessageSquare,
             children: [
               { title: "Browse Testimonials", href: "/admin/feedback", icon: List },
@@ -274,10 +302,17 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Settings",
+        title: "System",
         items: [
-          { title: "System Settings", href: "/admin/settings", icon: Settings },
-          { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
+          {
+            title: "Settings",
+            href: "/admin/settings",
+            icon: Settings,
+            children: [
+              { title: "System Settings", href: "/admin/settings", icon: Settings },
+              { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
+            ],
+          },
         ],
       },
     ],
