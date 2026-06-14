@@ -143,6 +143,16 @@ export default function AdminCurriculumPage() {
       toast.error("Please select a department");
       return;
     }
+    
+    // Check for duplicate curriculum name in the same department
+    const duplicateExists = curricula.some(
+      (c) => c.name?.toLowerCase() === formData.name.toLowerCase()
+    );
+    if (duplicateExists) {
+      toast.error("A curriculum with this name already exists for this department");
+      return;
+    }
+    
     try {
       setIsSubmitting(true);
       const payload = {
@@ -152,16 +162,38 @@ export default function AdminCurriculumPage() {
         academic_year: formData.academic_year || undefined,
         description: formData.description || undefined,
       };
-      await curriculumApi.createCurriculum(payload);
+      
+      // Optimistically add to local state for instant feedback
+      const tempCurriculum: Curriculum = {
+        id: Date.now(), // Temporary ID
+        name: formData.name,
+        version: formData.version || undefined,
+        academic_year: formData.academic_year || undefined,
+        description: formData.description || undefined,
+        department_id: selectedDepartmentId,
+        courses_count: 0,
+        is_active: true,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      setCurricula(prev => [tempCurriculum, ...prev]);
+      
+      const response = await curriculumApi.createCurriculum(payload);
+      
+      // Replace temporary curriculum with real one from API
+      const newCurriculum = (response as any)?.data || response;
+      setCurricula(prev => prev.map(c => c.id === tempCurriculum.id ? newCurriculum : c));
+      
       toast.success("Curriculum created successfully");
       setIsCreateOpen(false);
       resetForm();
-      loadCurricula(selectedDepartmentId);
     } catch (error: any) {
       if (error.status === 405) {
         toast.error("Create failed: The API endpoint doesn't support POST requests.");
       } else if (error.status === 403) {
         toast.error("Create failed: You don't have permission to create curricula.");
+      } else if (error.status === 409) {
+        toast.error("A curriculum with this name already exists for this department");
       } else {
         toast.error(error.message || "Failed to create curriculum");
       }
@@ -353,57 +385,64 @@ export default function AdminCurriculumPage() {
       />
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[550px]">
           <DialogHeader>
-            <DialogTitle>Create Curriculum</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-xl font-semibold">Create Curriculum</DialogTitle>
+            <DialogDescription className="text-base">
               Add a new curriculum for the selected department.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
+          <div className="grid gap-5 py-4">
             <div className="grid gap-2">
-              <Label htmlFor="create-name">Name <span className="text-destructive">*</span></Label>
+              <Label htmlFor="create-name" className="text-sm font-medium">Name <span className="text-destructive">*</span></Label>
               <Input
                 id="create-name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="e.g. Bachelor of Science in Computer Science"
+                className="h-11 text-base"
               />
+              <p className="text-xs text-slate-500">Enter a unique name for this curriculum</p>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="create-version" className="text-sm font-medium">Version</Label>
+                <Input
+                  id="create-version"
+                  value={formData.version}
+                  onChange={(e) => setFormData({ ...formData, version: e.target.value })}
+                  placeholder="e.g. 2024"
+                  className="h-11 text-base"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="create-academic-year" className="text-sm font-medium">Academic Year</Label>
+                <Input
+                  id="create-academic-year"
+                  value={formData.academic_year}
+                  onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
+                  placeholder="e.g. 2024/2025"
+                  className="h-11 text-base"
+                />
+              </div>
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="create-version">Version</Label>
-              <Input
-                id="create-version"
-                value={formData.version}
-                onChange={(e) => setFormData({ ...formData, version: e.target.value })}
-                placeholder="e.g. 2024"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-academic-year">Academic Year</Label>
-              <Input
-                id="create-academic-year"
-                value={formData.academic_year}
-                onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
-                placeholder="e.g. 2024/2025"
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-desc">Description</Label>
+              <Label htmlFor="create-desc" className="text-sm font-medium">Description</Label>
               <Textarea
                 id="create-desc"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="Optional description..."
-                className="resize-none h-20"
+                className="resize-none h-24 text-base"
               />
+              <p className="text-xs text-slate-500">Provide additional details about this curriculum (optional)</p>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting} className="h-10 px-6">
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={isSubmitting}>
+            <Button onClick={handleCreate} disabled={isSubmitting} className="h-10 px-6">
               {isSubmitting ? "Creating..." : "Create Curriculum"}
             </Button>
           </DialogFooter>

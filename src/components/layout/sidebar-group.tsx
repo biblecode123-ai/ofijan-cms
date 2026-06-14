@@ -44,7 +44,7 @@ export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
         onClick={() => setIsOpen(!isOpen)}
         className="mb-2 w-full flex items-center justify-between px-4 py-2 group/title transition-all duration-200 hover:bg-white/5 rounded-lg"
       >
-        <h3 className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/30 group-hover/title:text-white/50 transition-colors">
+        <h3 className="text-xs font-semibold tracking-wide text-white/70 group-hover/title:text-white/90 transition-colors">
           {group.title}
         </h3>
         <ChevronRight 

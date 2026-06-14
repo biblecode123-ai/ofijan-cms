@@ -3446,6 +3446,18 @@ export const curriculumApi = {
   courseAnalytics: async (courseId: number) => {
     return fetchApi<any>(`/curriculum/course/${courseId}/analytics`);
   },
+  getDashboardStats: async () => {
+    return fetchApi<any>('/curriculum/dashboard/stats');
+  },
+  getRecentActivity: async () => {
+    return fetchApi<any>('/curriculum/dashboard/recent-activity');
+  },
+  getCoursesByDepartment: async () => {
+    return fetchApi<any>('/curriculum/dashboard/courses-by-department');
+  },
+  getGrowthTrend: async () => {
+    return fetchApi<any>('/curriculum/dashboard/growth-trend');
+  },
 };
 
 // ==============================================================

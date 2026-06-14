@@ -45,7 +45,7 @@ export function SidebarItem({
             "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
             isChildActive
               ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-              : "text-white/60 hover:bg-white/5 hover:text-white/90 border border-transparent",
+              : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
@@ -97,7 +97,7 @@ export function SidebarItem({
                       "group relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-xs font-medium transition-all duration-200 ease-in-out",
                       isChildItemActive
                         ? "bg-gradient-to-r from-white/15 to-transparent text-white shadow-md border border-white/10"
-                        : "text-white/50 hover:text-white/90 hover:bg-white/5 border border-transparent",
+                        : "text-white/70 hover:text-white hover:bg-white/5 border border-transparent",
                       "hover:translate-x-1"
                     )}
                     style={{ animationDelay: `${index * 50}ms` }}
@@ -132,7 +132,7 @@ export function SidebarItem({
         "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
         isActive
           ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-          : "text-white/60 hover:bg-white/5 hover:text-white/90 border border-transparent",
+          : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
         collapsed && "justify-center px-0 w-12 h-12 mx-auto",
         "hover:translate-x-0.5"
       )}

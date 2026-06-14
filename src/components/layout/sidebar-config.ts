@@ -19,6 +19,7 @@ import {
   Sparkles,
   MessageSquare,
   FileDown,
+  FileUp,
   Library,
   AlertCircle,
   BookOpen,
@@ -32,6 +33,10 @@ import {
   Eye,
   Gauge,
   Sliders,
+  FolderTree,
+  Search,
+  Link,
+  Layers,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -42,6 +47,40 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Academic Management",
+        items: [
+          { 
+            title: "Curriculum Dashboard", 
+            href: "/admin/curriculum/dashboard", 
+            icon: BarChart3,
+          },
+          { 
+            title: "Courses", 
+            href: "/admin/courses", 
+            icon: BookOpen,
+          },
+          { 
+            title: "Curriculum Explorer", 
+            href: "/admin/curriculum/explorer", 
+            icon: FolderTree,
+          },
+          { 
+            title: "Curriculum Import", 
+            href: "/admin/curriculum/import", 
+            icon: FileUp,
+          },
+          { 
+            title: "Curriculum Export", 
+            href: "/admin/curriculum/export", 
+            icon: FileDown,
+          },
         ],
       },
     ],
