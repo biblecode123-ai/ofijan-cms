@@ -1,16 +1,18 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { questionApi, topicApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
+import { questionApi, topicApi, examApi, type Question, type Topic, type Exam, type Course, type Chapter, type SubTopic } from "@/lib/api";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, Loader2 } from "lucide-react";
+import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, Loader2, BookOpen, Layers, Filter } from "lucide-react";
 import { aiService } from "@/lib/ai-service";
+import { debounce } from "@/lib/cache";
 
 // AI Question Actions Component
 function AIQuestionActions({ question }: { question: Question }) {
@@ -122,43 +124,50 @@ export default function AdminQuestionsPage() {
   const router = useRouter();
   const [questions, setQuestions] = useState<Question[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
+  const [subTopics, setSubTopics] = useState<SubTopic[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [pagination, setPagination] = useState({
     page: 1,
-    limit: 10,
+    limit: 20,
     total: 0,
     totalPages: 0,
   });
+  
+  // New filters
+  const [filters, setFilters] = useState({
+    course_id: undefined as number | undefined,
+    chapter_id: undefined as number | undefined,
+    topic_id: undefined as number | undefined,
+    sub_topic_id: undefined as number | undefined,
+    domain: undefined as string | undefined,
+    difficulty: undefined as string | undefined,
+    question_type: undefined as string | undefined,
+  });
 
-  const fetchQuestions = async (page = 1, search = "") => {
+  const fetchQuestions = useCallback(async (page = 1, currentSearch = "", currentFilters = filters) => {
     try {
       setLoading(true);
       setError(null);
       
-      const data = await questionApi.getAll();
+      const response = await questionApi.getAll({
+        page,
+        limit: pagination.limit,
+        search: currentSearch,
+        ...currentFilters,
+      });
       
-      let filteredData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
-      if (!Array.isArray(filteredData)) filteredData = [];
-      if (search) {
-        filteredData = filteredData.filter(
-          (q: any) =>
-            q.question_text.toLowerCase().includes(search.toLowerCase()) ||
-            q.id.toString().includes(search)
-        );
-      }
-
-      const total = filteredData.length;
-      const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = filteredData.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
-      );
-
-      setQuestions(paginatedData);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
+      setQuestions(response.data || []);
+      setPagination({
+        page: response.current_page || 1,
+        limit: response.per_page || 20,
+        total: response.total || 0,
+        totalPages: response.last_page || 1,
+      });
     } catch (err: any) {
       console.error("Failed to fetch questions:", err);
       setError(err?.message || "Failed to load questions. Please check your connection.");
@@ -166,7 +175,7 @@ export default function AdminQuestionsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [pagination.limit, filters]);
 
   const fetchExams = async () => {
     try {
@@ -186,26 +195,89 @@ export default function AdminQuestionsPage() {
     }
   };
 
+  const fetchSubTopics = async () => {
+    try {
+      // TODO: Implement when backend API is ready
+      // const data = await curriculumApi.getSubTopics();
+      // setSubTopics(data);
+      setSubTopics([]);
+    } catch (err) {
+      console.error("Failed to fetch subtopics:", err);
+    }
+  };
+
+  const fetchCourses = async () => {
+    try {
+      // TODO: Implement when backend API is ready
+      // const data = await curriculumApi.getCourses();
+      // setCourses(data);
+      setCourses([]);
+    } catch (err) {
+      console.error("Failed to fetch courses:", err);
+    }
+  };
+
+  const fetchChapters = async () => {
+    try {
+      // TODO: Implement when backend API is ready
+      // const data = await curriculumApi.getChapters();
+      // setChapters(data);
+      setChapters([]);
+    } catch (err) {
+      console.error("Failed to fetch chapters:", err);
+    }
+  };
+
   useEffect(() => {
     fetchQuestions();
     fetchTopics();
+    fetchSubTopics();
+    fetchCourses();
+    fetchChapters();
     fetchExams();
   }, []);
 
+  // Debounced search handler
+  const debouncedSearch = useCallback(
+    debounce((query: string) => {
+      fetchQuestions(1, query, filters);
+    }, 500),
+    [fetchQuestions, filters]
+  );
+
   const handleSearch = (query: string) => {
     setSearchQuery(query);
-    fetchQuestions(1, query);
+    debouncedSearch(query);
   };
 
   const handlePageChange = (page: number) => {
-    fetchQuestions(page, searchQuery);
+    fetchQuestions(page, searchQuery, filters);
+  };
+
+  const handleFilterChange = (key: string, value: any) => {
+    const newFilters = { ...filters, [key]: value };
+    
+    // Reset dependent filters when parent filter changes
+    if (key === 'course_id') {
+      newFilters.chapter_id = undefined;
+      newFilters.topic_id = undefined;
+      newFilters.sub_topic_id = undefined;
+    } else if (key === 'chapter_id') {
+      newFilters.topic_id = undefined;
+      newFilters.sub_topic_id = undefined;
+    } else if (key === 'topic_id') {
+      newFilters.sub_topic_id = undefined;
+    }
+    
+    setFilters(newFilters);
+    fetchQuestions(1, searchQuery, newFilters);
   };
 
   const handleApprove = async (question: Question) => {
     try {
       await questionApi.approve(question.id);
       toast.success("Question approved");
-      fetchQuestions(pagination.page, searchQuery);
+      fetchQuestions(pagination.page, searchQuery, filters);
     } catch (err) {
       toast.error("Failed to approve question");
     }
@@ -215,7 +287,7 @@ export default function AdminQuestionsPage() {
     try {
       await questionApi.reject(question.id);
       toast.success("Question rejected");
-      fetchQuestions(pagination.page, searchQuery);
+      fetchQuestions(pagination.page, searchQuery, filters);
     } catch (err) {
       toast.error("Failed to reject question");
     }
@@ -227,21 +299,68 @@ export default function AdminQuestionsPage() {
     try {
       await questionApi.delete(question.id);
       toast.success("Question deleted");
-      fetchQuestions(pagination.page, searchQuery);
+      fetchQuestions(pagination.page, searchQuery, filters);
     } catch (err) {
       toast.error("Failed to delete question");
     }
   };
 
-
-
-
+  // Filter options based on selections
+  const filteredChapters = filters.course_id 
+    ? chapters.filter(c => c.course_id === filters.course_id)
+    : chapters;
+  
+  const filteredTopics = filters.chapter_id
+    ? topics.filter((t: any) => t.chapter_id === filters.chapter_id)
+    : topics;
+  
+  const filteredSubTopics = filters.topic_id
+    ? subTopics.filter(st => st.topic_id === filters.topic_id)
+    : subTopics;
 
   const columns: Column<Question>[] = [
     {
       key: "id",
       header: "ID",
       render: (q) => <span className="text-slate-500">#{q.id}</span>,
+    },
+    {
+      key: "curriculum",
+      header: "Curriculum",
+      render: (q) => (
+        <div className="space-y-1">
+          {q.course && (
+            <div className="flex items-center gap-1">
+              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 text-[10px]">
+                <BookOpen className="h-3 w-3 mr-1" />
+                {q.course.name}
+              </Badge>
+            </div>
+          )}
+          {q.chapter && (
+            <div className="flex items-center gap-1">
+              <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]">
+                <Layers className="h-3 w-3 mr-1" />
+                {q.chapter.name}
+              </Badge>
+            </div>
+          )}
+          {q.topic && (
+            <div className="flex items-center gap-1">
+              <Badge variant="secondary" className="bg-slate-100 text-slate-700 text-[10px]">
+                {q.topic.name || q.topic.topic_name}
+              </Badge>
+            </div>
+          )}
+          {q.sub_topic && (
+            <div className="flex items-center gap-1">
+              <Badge variant="secondary" className="bg-green-50 text-green-700 border-green-200 text-[10px]">
+                {q.sub_topic.name}
+              </Badge>
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       key: "exam_id",
@@ -256,23 +375,10 @@ export default function AdminQuestionsPage() {
       },
     },
     {
-      key: "topic_id",
-      header: "Topic",
-      render: (q) => {
-        const topic = topics.find(t => t.id === q.topic_id);
-        return (
-          <Badge variant="secondary" className="bg-slate-100 text-slate-700">
-            {topic?.name || `Topic ${q.topic_id || "N/A"}`}
-          </Badge>
-        );
-      },
-    },
-    {
       key: "question_text",
       header: "Question",
       render: (q) => (
         <div className="max-w-md">
-
           <div className="truncate font-medium text-slate-900">
             <SafeHTML html={q.question_text} />
           </div>
@@ -287,6 +393,15 @@ export default function AdminQuestionsPage() {
           {q.question_type.replace("_", " ")}
         </Badge>
       ),
+    },
+    {
+      key: "domain",
+      header: "Domain",
+      render: (q) => q.domain ? (
+        <Badge variant="outline" className="capitalize">
+          {q.domain}
+        </Badge>
+      ) : <span className="text-slate-400 text-sm">N/A</span>,
     },
     {
       key: "difficulty",
@@ -470,6 +585,162 @@ export default function AdminQuestionsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Filter Section */}
+      <Card className="border-0 shadow-sm mb-6">
+        <CardContent className="p-4">
+          <div className="flex items-center gap-2 mb-4">
+            <Filter className="h-4 w-4 text-slate-500" />
+            <h3 className="text-sm font-semibold text-slate-700">Filters</h3>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-4">
+            {/* Course Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Course</label>
+              <Select
+                value={filters.course_id?.toString() || "all"}
+                onValueChange={(value) => handleFilterChange('course_id', value === "all" ? undefined : parseInt(value))}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Courses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Courses</SelectItem>
+                  {courses.map((course) => (
+                    <SelectItem key={course.id} value={course.id.toString()}>
+                      {course.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Chapter Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Chapter</label>
+              <Select
+                value={filters.chapter_id?.toString() || "all"}
+                onValueChange={(value) => handleFilterChange('chapter_id', value === "all" ? undefined : parseInt(value))}
+                disabled={!filters.course_id}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Chapters" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Chapters</SelectItem>
+                  {filteredChapters.map((chapter) => (
+                    <SelectItem key={chapter.id} value={chapter.id.toString()}>
+                      {chapter.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Topic Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Topic</label>
+              <Select
+                value={filters.topic_id?.toString() || "all"}
+                onValueChange={(value) => handleFilterChange('topic_id', value === "all" ? undefined : parseInt(value))}
+                disabled={!filters.chapter_id}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Topics" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Topics</SelectItem>
+                  {filteredTopics.map((topic) => (
+                    <SelectItem key={topic.id} value={topic.id.toString()}>
+                      {topic.name || topic.topic_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* SubTopic Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">SubTopic</label>
+              <Select
+                value={filters.sub_topic_id?.toString() || "all"}
+                onValueChange={(value) => handleFilterChange('sub_topic_id', value === "all" ? undefined : parseInt(value))}
+                disabled={!filters.topic_id}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All SubTopics" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All SubTopics</SelectItem>
+                  {filteredSubTopics.map((subTopic) => (
+                    <SelectItem key={subTopic.id} value={subTopic.id.toString()}>
+                      {subTopic.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Domain Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Domain</label>
+              <Select
+                value={filters.domain || "all"}
+                onValueChange={(value) => handleFilterChange('domain', value === "all" ? undefined : value)}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Domains" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Domains</SelectItem>
+                  <SelectItem value="cognitive">Cognitive</SelectItem>
+                  <SelectItem value="affective">Affective</SelectItem>
+                  <SelectItem value="psychomotor">Psychomotor</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Difficulty Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Difficulty</label>
+              <Select
+                value={filters.difficulty || "all"}
+                onValueChange={(value) => handleFilterChange('difficulty', value === "all" ? undefined : value)}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Difficulties" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Difficulties</SelectItem>
+                  <SelectItem value="easy">Easy</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="hard">Hard</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Question Type Filter */}
+            <div>
+              <label className="text-xs text-slate-600 mb-1 block">Question Type</label>
+              <Select
+                value={filters.question_type || "all"}
+                onValueChange={(value) => handleFilterChange('question_type', value === "all" ? undefined : value)}
+              >
+                <SelectTrigger className="h-9">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="mcq">MCQ</SelectItem>
+                  <SelectItem value="true_false">True/False</SelectItem>
+                  <SelectItem value="short_answer">Short Answer</SelectItem>
+                  <SelectItem value="essay">Essay</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <AdminDataTable
         title="Questions"

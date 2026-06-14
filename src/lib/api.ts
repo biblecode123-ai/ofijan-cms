@@ -1281,11 +1281,17 @@ export interface MatchingPair {
 export interface Question {
   id: number;
   question_text: string;
-  question_type: "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
+  question_type: "mcq" | "true_false" | "short_answer" | "essay";
   exam_id: number;
   topic_id?: number;
+  sub_topic_id?: number; // NEW: Primary curriculum anchor
   exam?: Exam;
   topic?: Topic;
+  sub_topic?: SubTopic; // NEW: SubTopic relationship
+  course_id?: number; // Legacy field (kept for backward compatibility)
+  chapter_id?: number; // Legacy field (kept for backward compatibility)
+  course?: Course; // NEW: Course relationship
+  chapter?: Chapter; // NEW: Chapter relationship
   creator_id: number;
   status?: "pending" | "approved" | "rejected" | "draft" | "published";
   is_complete?: boolean;
@@ -1302,7 +1308,8 @@ export interface Question {
     image_url: string;
     sort_order: number;
   }>;
-  difficulty?: string; // Optional difficulty classification (e.g., "easy", "medium", "hard")
+  difficulty?: "easy" | "medium" | "hard"; // NEW: Admin-controlled difficulty
+  domain?: "cognitive" | "affective" | "psychomotor"; // NEW: Learning domain
   group_id?: number;
   group?: QuestionGroup;
   instructions?: Instruction[];
@@ -1335,16 +1342,37 @@ export interface QuestionOption {
 
 export const questionApi = {
   // Admin endpoints
-  getAll: async (): Promise<Question[]> => {
+  getAll: async (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    course_id?: number;
+    chapter_id?: number;
+    topic_id?: number;
+    sub_topic_id?: number;
+    domain?: string;
+    difficulty?: string;
+    question_type?: string;
+  }): Promise<PaginatedResponse<Question>> => {
     try {
-      const response = await fetchApi<any>("/questions");
-      if (!response) return [];
-      if (Array.isArray(response)) return response;
-      if (response.data && Array.isArray(response.data)) return response.data;
-      return [];
+      const queryParams = new URLSearchParams();
+      if (params?.page) queryParams.append('page', params.page.toString());
+      if (params?.limit) queryParams.append('limit', params.limit.toString());
+      if (params?.search) queryParams.append('search', params.search);
+      if (params?.course_id) queryParams.append('course_id', params.course_id.toString());
+      if (params?.chapter_id) queryParams.append('chapter_id', params.chapter_id.toString());
+      if (params?.topic_id) queryParams.append('topic_id', params.topic_id.toString());
+      if (params?.sub_topic_id) queryParams.append('sub_topic_id', params.sub_topic_id.toString());
+      if (params?.domain) queryParams.append('domain', params.domain);
+      if (params?.difficulty) queryParams.append('difficulty', params.difficulty);
+      if (params?.question_type) queryParams.append('question_type', params.question_type);
+
+      const url = queryParams.toString() ? `/questions?${queryParams.toString()}` : '/questions';
+      const response = await fetchApi<PaginatedResponse<Question>>(url);
+      return response || { data: [], current_page: 1, per_page: 20, total: 0, last_page: 1, first_page_url: '', from: 1, last_page_url: '', next_page_url: null, path: '', prev_page_url: null, to: 0 };
     } catch (error) {
       console.error("[API] questionApi.getAll error:", error);
-      return [];
+      return { data: [], current_page: 1, per_page: 20, total: 0, last_page: 1, first_page_url: '', from: 1, last_page_url: '', next_page_url: null, path: '', prev_page_url: null, to: 0 };
     }
   },
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
@@ -1360,6 +1388,7 @@ export const questionApi = {
 
   // Query endpoints
   getByTopic: (topicId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/topic/${topicId}`),
+  getBySubTopic: (subTopicId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/sub-topic/${subTopicId}`),
   getByType: (type: string) => fetchApi<PaginatedResponse<Question>>(`/questions/type/${type}`),
   getApproved: () => fetchApi<PaginatedResponse<Question>>("/questions/approved"),
   getPending: () => fetchApi<PaginatedResponse<Question>>("/questions/pending"),
