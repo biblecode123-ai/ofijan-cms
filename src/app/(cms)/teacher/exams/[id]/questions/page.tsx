@@ -116,7 +116,7 @@ export default function TeacherExamQuestionsViewPage() {
                     // Try to get questions using teacher-friendly approach
                     try {
                         const questions = await questionApi.getAll();
-                        const examQuestions = questions.filter((q: any) => q.exam_id === examId);
+                        const examQuestions = questions.data?.filter((q: any) => q.exam_id === examId) || [];
                         
                         examData = { 
                             status: "fulfilled", 
