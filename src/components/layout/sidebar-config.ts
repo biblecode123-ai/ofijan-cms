@@ -27,6 +27,13 @@ import {
   Gauge,
   FolderTree,
   Layers,
+  Gift,
+  Coins,
+  UserCheck,
+  ShieldAlert,
+  Crown,
+  Award,
+  Share2,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -48,7 +55,6 @@ export const adminSidebarConfig: SidebarConfig = [
         items: [
           { title: "Colleges", href: "/admin/colleges", icon: GraduationCap },
           { title: "Departments", href: "/admin/departments", icon: GraduationCap },
-          { title: "Courses", href: "/admin/courses", icon: BookOpen },
           { title: "Curricula", href: "/admin/curriculum", icon: BookOpen },
           { title: "Blueprints", href: "/admin/blueprints", icon: BrainCircuit },
         ],
@@ -60,8 +66,6 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Curriculum Intelligence",
         items: [
-          { title: "Blueprint Dashboard", href: "/admin/blueprints/dashboard", icon: BrainCircuit },
-          { title: "Curriculum Explorer", href: "/admin/curriculum/explorer", icon: FolderTree },
           { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },
           { title: "Blueprint Analytics", href: "/admin/blueprints/analytics", icon: BarChart3 },
           {
@@ -83,7 +87,6 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Content Library",
         items: [
           { title: "Exams", href: "/admin/exams", icon: FileText },
-          { title: "Topics", href: "/admin/topics", icon: Library },
           { title: "Short Notes", href: "/admin/short-notes", icon: Bookmark },
           { title: "Categories", href: "/admin/categories", icon: Layers },
         ],
@@ -114,6 +117,24 @@ export const adminSidebarConfig: SidebarConfig = [
           { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
           { title: "Activities", href: "/admin/activities", icon: Zap },
           { title: "Milestones", href: "/admin/milestones", icon: Target },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "REFERRALS",
+        items: [
+          { title: "Overview", href: "/admin/referrals", icon: BarChart3 },
+          { title: "Points Settings", href: "/admin/referrals/settings", icon: Coins },
+          { title: "Referral Management", href: "/admin/referrals/management", icon: UserCheck },
+          { title: "Points Ledger", href: "/admin/referrals/ledger", icon: FileText },
+          { title: "Fraud Detection", href: "/admin/referrals/fraud", icon: ShieldAlert },
+          { title: "Premium Control", href: "/admin/referrals/premium", icon: Crown },
+          { title: "Leaderboard", href: "/admin/referrals/leaderboard", icon: Trophy },
+          { title: "Rewards", href: "/admin/referrals/rewards", icon: Gift },
+          { title: "Social Tracking", href: "/admin/referrals/social", icon: Share2 },
         ],
       },
     ],
