@@ -60,7 +60,6 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Curriculum Intelligence",
         items: [
-          { title: "Curriculum Dashboard", href: "/admin/curriculum/dashboard", icon: BarChart3 },
           { title: "Blueprint Dashboard", href: "/admin/blueprints/dashboard", icon: BrainCircuit },
           { title: "Curriculum Explorer", href: "/admin/curriculum/explorer", icon: FolderTree },
           { title: "Blueprint Explorer", href: "/admin/blueprints/explorer", icon: Eye },

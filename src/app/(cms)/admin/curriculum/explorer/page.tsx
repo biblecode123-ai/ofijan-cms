@@ -24,6 +24,7 @@ import {
   Maximize2,
   Minimize2,
   Loader2,
+  GraduationCap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Course as ApiCourse, Chapter as ApiChapter, CurriculumTopic as ApiTopic, SubTopic as ApiSubTopic } from "@/lib/api";
@@ -79,6 +80,34 @@ export default function CurriculumExplorerPage() {
   const [curriculumTree, setCurriculumTree] = useState<CurriculumTree[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+
+  const calculateStats = () => {
+    let totalChapters = 0;
+    let totalTopics = 0;
+    let totalSubTopics = 0;
+
+    curriculumTree.forEach((tree) => {
+      tree.courses.forEach((course) => {
+        totalChapters += course.chapters?.length || 0;
+        course.chapters?.forEach((chapter) => {
+          totalTopics += chapter.topics?.length || 0;
+          chapter.topics?.forEach((topic) => {
+            totalSubTopics += topic.sub_topics?.length || 0;
+          });
+        });
+      });
+    });
+
+    return {
+      totalDepartments: departments.length,
+      totalCourses: curriculumTree.reduce((sum, tree) => sum + tree.courses.length, 0),
+      totalChapters,
+      totalTopics,
+      totalSubTopics,
+    };
+  };
+
+  const stats = calculateStats();
 
   const [expandedDepartments, setExpandedDepartments] = useState<Set<number>>(new Set());
   const [expandedCourses, setExpandedCourses] = useState<Set<number>>(new Set());
@@ -319,6 +348,28 @@ export default function CurriculumExplorerPage() {
             Collapse All
           </Button>
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        {[
+          { label: "Total Departments", value: stats.totalDepartments, icon: GraduationCap, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Total Courses", value: stats.totalCourses, icon: BookOpen, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Total Chapters", value: stats.totalChapters, icon: Layers, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Total Topics", value: stats.totalTopics, icon: FileText, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "Total SubTopics", value: stats.totalSubTopics, icon: FolderTree, color: "text-orange-600", bg: "bg-orange-50" },
+        ].map((stat, i) => (
+          <div key={i} className="bg-white border border-slate-100 rounded-xl p-5 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
+            <div className={cn("p-3 rounded-lg shrink-0", stat.bg)}>
+              <stat.icon className={cn("h-6 w-6", stat.color)} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{stat.label}</p>
+              <p className="text-2xl font-bold text-slate-900 leading-tight">
+                {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
+              </p>
+            </div>
+          </div>
+        ))}
       </div>
 
       <Card className="border-slate-200 shadow-sm">
