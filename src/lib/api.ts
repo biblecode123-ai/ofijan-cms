@@ -1281,7 +1281,7 @@ export interface MatchingPair {
 export interface Question {
   id: number;
   question_text: string;
-  question_type: "mcq" | "true_false" | "short_answer" | "essay";
+  question_type: "mcq" | "true_false" | "short_answer" | "essay" | "matching";
   exam_id: number;
   topic_id?: number;
   sub_topic_id?: number; // NEW: Primary curriculum anchor
