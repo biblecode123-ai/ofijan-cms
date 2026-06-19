@@ -50,10 +50,6 @@ export const queryKeys = {
   user: (id: string) => ["user", id] as const,
   userStats: ["userStats"] as const,
   
-  // Scholarships
-  scholarships: ["scholarships"] as const,
-  scholarship: (id: number) => ["scholarship", id] as const,
-  
   // Quizzes
   quizzes: ["quizzes"] as const,
   quiz: (id: number) => ["quiz", id] as const,
@@ -635,49 +631,7 @@ export function useDeleteUser() {
   });
 }
 
-/**
- * Hook to create a scholarship with automatic cache invalidation
- */
-export function useCreateScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: (data: Partial<Scholarship>) => scholarshipApi.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
-    },
-  });
-}
 
-/**
- * Hook to update a scholarship with automatic cache invalidation
- */
-export function useUpdateScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<Scholarship> }) => 
-      scholarshipApi.update(id, data),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarship(id) });
-    },
-  });
-}
-
-/**
- * Hook to delete a scholarship with automatic cache invalidation
- */
-export function useDeleteScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: (id: number) => scholarshipApi.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
-    },
-  });
-}
 
 /**
  * Hook to create a quiz with automatic cache invalidation

@@ -606,7 +606,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
             questions: []
           }, { status: 200 });
         }
-        if (['/categories', '/scholarship-types', '/study-materials'].includes(fullPath)) {
+        if (['/categories', '/study-materials'].includes(fullPath)) {
           console.warn(`[API Proxy] ${fullPath} 401 returned as empty list`);
           return NextResponse.json({ data: [] }, { status: 200 });
         }
@@ -618,7 +618,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
       if (response.status === 405) {
         if (
-          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/scholarship-types', '/study-materials', '/short-notes', '/instructions'].includes(fullPath)
+          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/study-materials', '/short-notes', '/instructions'].includes(fullPath)
         ) {
           console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
           return NextResponse.json({ data: [] }, { status: 200 });
