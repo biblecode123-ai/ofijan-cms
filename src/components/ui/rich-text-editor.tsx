@@ -1,25 +1,7 @@
 "use client";
 
-import React, { useMemo } from "react";
-import dynamic from "next/dynamic";
+import React, { useEffect, useState, useRef } from "react";
 import "katex/dist/katex.min.css";
-import "react-quill/dist/quill.snow.css";
-
-// Dynamically import ReactQuill to avoid SSR issues
-const ReactQuill = dynamic(
-  async () => {
-    const { default: RQ } = await import("react-quill");
-    return RQ;
-  },
-  {
-    ssr: false,
-    loading: () => (
-      <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
-        <span className="text-slate-400">Loading editor...</span>
-      </div>
-    ),
-  }
-) as any;
 
 interface RichTextEditorProps {
   value: string;
@@ -34,48 +16,112 @@ export const RichTextEditor = ({
   placeholder = "Write something amazing...",
   className = "",
 }: RichTextEditorProps) => {
-  const modules = useMemo(() => ({
-    toolbar: [
-      [{ header: [1, 2, 3, false] }],
-      ["bold", "italic", "underline", "strike"],
-      [{ list: "ordered" }, { list: "bullet" }],
-      [{ script: "sub" }, { script: "super" }],
-      ["link", "image"],
-      ["clean"],
-    ],
-    clipboard: {
-      matchVisual: false,
-    },
-    history: {
-      delay: 2000,
-      maxStack: 500,
-      userOnly: true
-    }
-  }), []);
+  const [mounted, setMounted] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const quillRef = useRef<any>(null);
+  const onChangeRef = useRef(onChange);
+  const isUpdatingRef = useRef(false);
 
-  const formats = [
-    "header",
-    "bold",
-    "italic",
-    "underline",
-    "strike",
-    "list",
-    "script",
-    "link",
-    "image",
-  ];
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || editorRef.current?.dataset.quill) return;
+
+    let cancelled = false;
+
+    const initQuill = async () => {
+      try {
+        const Quill = (await import("quill")).default;
+        await import("react-quill/dist/quill.snow.css");
+
+        if (cancelled || !editorRef.current) return;
+
+        const toolbarOptions = [
+          [{ header: [1, 2, 3, false] }],
+          ["bold", "italic", "underline", "strike"],
+          [{ list: "ordered" }, { list: "bullet" }],
+          [{ script: "sub" }, { script: "super" }],
+          ["link", "image"],
+          ["clean"],
+        ];
+
+        const quill = new Quill(editorRef.current, {
+          theme: "snow",
+          modules: {
+            toolbar: toolbarOptions,
+            clipboard: { matchVisual: false },
+            history: { delay: 2000, maxStack: 500, userOnly: true },
+          },
+          placeholder,
+        });
+
+        if (value) {
+          quill.root.innerHTML = value;
+        }
+
+        editorRef.current.dataset.quill = "true";
+
+        quill.on("text-change", () => {
+          if (isUpdatingRef.current) return;
+          const html = editorRef.current?.querySelector(".ql-editor")?.innerHTML || "";
+          onChangeRef.current(html);
+        });
+
+        quillRef.current = quill;
+      } catch (err) {
+        console.error("Failed to load Quill editor:", err);
+        if (!cancelled) setLoadError(true);
+      }
+    };
+
+    initQuill();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, placeholder]);
+
+  useEffect(() => {
+    if (!mounted || !quillRef.current || loadError) return;
+    const editorEl = editorRef.current?.querySelector(".ql-editor");
+    if (editorEl && editorEl.innerHTML !== value) {
+      isUpdatingRef.current = true;
+      quillRef.current.root.innerHTML = value || "";
+      isUpdatingRef.current = false;
+    }
+  }, [value, mounted, loadError]);
+
+  if (loadError) {
+    return (
+      <div className={className}>
+        <textarea
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="w-full h-[300px] p-4 border border-slate-200 rounded-md resize-y font-sans focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+      </div>
+    );
+  }
+
+  if (!mounted) {
+    return (
+      <div className="h-[300px] w-full animate-pulse bg-slate-100 rounded-md flex items-center justify-center">
+        <span className="text-slate-400">Loading editor...</span>
+      </div>
+    );
+  }
 
   return (
     <div className={`rich-text-editor ${className}`}>
-      <ReactQuill
-        theme="snow"
-        value={value}
-        onChange={onChange}
-        modules={modules}
-        formats={formats}
-        placeholder={placeholder}
-        className="h-[300px] mb-12 bg-white rounded-md overflow-hidden border border-slate-200"
-      />
+      <div ref={editorRef} className="h-[300px] mb-12 bg-white rounded-md overflow-hidden border border-slate-200" />
       <style jsx global>{`
         .ql-container {
           font-family: inherit;

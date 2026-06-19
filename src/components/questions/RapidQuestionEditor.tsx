@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { questionApi, examApi, teacherApi, type Exam, passageApi } from "@/lib/api";
+import { questionApi, examApi, type Exam, passageApi } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -427,11 +427,7 @@ export default function RapidQuestionEditor({
           }))
         }));
 
-        if (isAdmin) {
-          for (const p of payloads) await questionApi.create(p);
-        } else {
-          await teacherApi.addQuestionsToExam(examId!, { questions: payloads });
-        }
+        for (const p of payloads) await questionApi.create(p);
       } else {
         // Standard Types
         let payload: any = {
@@ -458,10 +454,8 @@ export default function RapidQuestionEditor({
 
         if (isEditMode && questionId) {
           await questionApi.update(questionId, payload);
-        } else if (isAdmin) {
-          await questionApi.create(payload);
         } else {
-          await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
+          await questionApi.create(payload);
         }
       }
 
