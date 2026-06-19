@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { getToken } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,7 +68,13 @@ export default function CoursesPage() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/courses");
+      const token = getToken();
+      const response = await fetch("/api/courses", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       
       if (result.success) {
@@ -86,7 +92,13 @@ export default function CoursesPage() {
 
   const fetchColleges = async () => {
     try {
-      const response = await fetch("/api/colleges");
+      const token = getToken();
+      const response = await fetch("/api/colleges", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setColleges(result.data.data || result.data || []);
@@ -98,7 +110,13 @@ export default function CoursesPage() {
 
   const fetchDepartments = async () => {
     try {
-      const response = await fetch("/api/departments");
+      const token = getToken();
+      const response = await fetch("/api/departments", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setDepartments(result.data.data || result.data || []);
@@ -118,8 +136,13 @@ export default function CoursesPage() {
     if (!confirm("Are you sure you want to delete this course?")) return;
     
     try {
+      const token = getToken();
       const response = await fetch(`/api/courses/${id}`, {
         method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       });
       
       if (response.ok) {

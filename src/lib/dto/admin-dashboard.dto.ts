@@ -54,11 +54,6 @@ export interface AdminStatsDTO {
     percentage: number;
     vs_last_month: string;
   };
-  scholarships: {
-    count: number;
-    percentage: number;
-    vs_last_month: string;
-  };
 }
 
 export interface DetailedAnalyticsDTO {

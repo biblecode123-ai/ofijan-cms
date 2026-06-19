@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   questionApi,
   passageApi,
+  teacherApi,
   questionGroupApi,
   type Exam,
   type QuestionGroup,
@@ -260,7 +261,8 @@ export default function EnhancedQuestionEditor({
         });
 
         for (const qPayload of questionsToCreate) {
-          await questionApi.create(qPayload as any);
+          if (isAdmin) await questionApi.create(qPayload as any);
+          else await teacherApi.addQuestionsToExam(examId!, { questions: [qPayload] } as any);
         }
         
         toast.success(`Created ${questionsToCreate.length} questions!`);
@@ -268,9 +270,11 @@ export default function EnhancedQuestionEditor({
         const payload = constructPayload(isFinal ? "published" : "draft");
         if (dbQuestionId) {
           await questionApi.update(dbQuestionId, payload);
-        } else {
+        } else if (isAdmin) {
           const res = await questionApi.create(payload);
           if (res.id) setDbQuestionId(res.id);
+        } else {
+          await teacherApi.addQuestionsToExam(examId!, { questions: [payload] });
         }
         toast.success(isFinal ? "Question published!" : "Draft saved.");
       }

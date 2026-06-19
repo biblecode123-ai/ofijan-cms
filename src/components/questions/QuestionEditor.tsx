@@ -811,9 +811,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             } else {
                 const rawRole = (user?.role as any)?.slug || user?.role || "";
                 const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
-                const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
-                if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
-                    savedQuestion = await questionApi.create(questionData);
+                if (userRole === 'teacher') {
+                    const result = await teacherApi.addQuestionsToExam(examId, { questions: [{ ...questionData }] });
+                    savedQuestion = Array.isArray(result) ? result[0] : result;
                 } else {
                     savedQuestion = await questionApi.create(questionData);
                 }
@@ -1077,9 +1077,15 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 } else {
                     const rawRole = (user?.role as any)?.slug || user?.role || "";
                     const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
-                    console.log('[QuestionEditor] Creating question via questionApi.create');
-                    const result = await questionApi.create(questionData);
-                    savedQuestion = result;
+                    if (userRole === 'teacher') {
+                        console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
+                        const result = await teacherApi.addQuestionsToExam(examId, { questions: [questionData] });
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                    } else {
+                        console.log('[QuestionEditor] Using questionApi.create for admin/encoder');
+                        const result = await questionApi.create(questionData);
+                        savedQuestion = result;
+                    }
                     console.log('[QuestionEditor] Question created successfully:', savedQuestion);
                 }
 

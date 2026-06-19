@@ -24,7 +24,7 @@ const categoryIcons: Record<string, React.ReactNode> = {
   "Mathematics": <FileText className="h-4 w-4" />,
   "News": <Newspaper className="h-4 w-4" />,
   "Past Exam Questions": <FileText className="h-4 w-4" />,
-  "Scholarship Opportunities": <Trophy className="h-4 w-4" />,
+
   "Science": <Microscope className="h-4 w-4" />,
   "Science Subjects": <Microscope className="h-4 w-4" />,
   "Sport": <Gamepad2 className="h-4 w-4" />,
@@ -575,80 +575,6 @@ export function DynamicCategoryForm({ category, metadata, onChange }: DynamicCat
     </CardContent>
   );
 
-  const renderScholarshipForm = () => (
-    <CardContent className="space-y-6 pt-6 bg-slate-50/10">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">
-            Scholarship Type <span className="text-red-500">*</span>
-          </Label>
-          <Select value={metadata.scholarship_type || ''} onValueChange={(value) => handleInputChange('scholarship_type', value)}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select scholarship type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="merit">Merit-based</SelectItem>
-              <SelectItem value="need">Need-based</SelectItem>
-              <SelectItem value="athletic">Athletic</SelectItem>
-              <SelectItem value="minority">Minority</SelectItem>
-              <SelectItem value="international">International</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">
-            Amount <span className="text-red-500">*</span>
-          </Label>
-          <Input
-            placeholder="e.g. $5000, Full Tuition"
-            value={metadata.amount || ''}
-            onChange={(e) => handleInputChange('amount', e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">Education Level</Label>
-          <Select value={metadata.education_level || ''} onValueChange={(value) => handleInputChange('education_level', value)}>
-            <SelectTrigger>
-              <SelectValue placeholder="Select education level" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="undergraduate">Undergraduate</SelectItem>
-              <SelectItem value="graduate">Graduate</SelectItem>
-              <SelectItem value="postgraduate">Postgraduate</SelectItem>
-              <SelectItem value="phd">PhD</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">Application Deadline</Label>
-          <Input
-            type="date"
-            value={metadata.application_deadline || ''}
-            onChange={(e) => handleInputChange('application_deadline', e.target.value)}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">Eligibility Criteria</Label>
-          <Textarea
-            placeholder="Who can apply for this scholarship"
-            value={metadata.eligibility_criteria || ''}
-            onChange={(e) => handleInputChange('eligibility_criteria', e.target.value)}
-            rows={3}
-          />
-        </div>
-        <div className="space-y-2">
-          <Label className="text-slate-700 font-semibold">Application Requirements</Label>
-          <Textarea
-            placeholder="Documents and information needed"
-            value={metadata.application_requirements || ''}
-            onChange={(e) => handleInputChange('application_requirements', e.target.value)}
-            rows={3}
-          />
-        </div>
-      </div>
-    </CardContent>
-  );
-
   const renderScienceForm = () => (
     <CardContent className="space-y-6 pt-6 bg-slate-50/10">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -971,8 +897,7 @@ export function DynamicCategoryForm({ category, metadata, onChange }: DynamicCat
         return renderNewsForm();
       case "Past Exam Questions":
         return renderPastExamQuestionsForm();
-      case "Scholarship Opportunities":
-        return renderScholarshipForm();
+
       case "Science":
         return renderScienceForm();
       case "Science Subjects":

@@ -30,7 +30,6 @@ import {
   userApi,
   questionApi,
   examApi,
-  scholarshipApi,
   dailyQuizApi,
   examAttemptApi,
   userActivityLogApi,
@@ -298,7 +297,6 @@ export default function AdminDashboard() {
         examsRes,
         categoriesRes,
         attemptsRes,
-        scholarshipsRes,
         quizzesRes,
         activityRes,
         attemptsByDayRes,
@@ -311,7 +309,6 @@ export default function AdminDashboard() {
         examApi.getAllNoPagination(),
         categoryApi.getAll(),
         examAttemptApi.getAll(),
-        scholarshipApi.getAll(),
         dailyQuizApi.getAll(),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
@@ -336,7 +333,6 @@ export default function AdminDashboard() {
         : Array.isArray((rawAttempts as any)?.data)
           ? (rawAttempts as any).data
           : [];
-      const scholarships = scholarshipsRes.status === "fulfilled" && Array.isArray(scholarshipsRes.value) ? scholarshipsRes.value : [];
       const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
       const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null)
         ? activityRes.status === "fulfilled" ? activityRes.value : []
