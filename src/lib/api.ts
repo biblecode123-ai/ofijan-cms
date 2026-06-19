@@ -2278,6 +2278,8 @@ export interface AIQuestionsResponse {
 export interface AIAnswerResponse {
   answer: string;
 }
+
+export const aiService = {
   validateContent: (content: string) =>
     fetchApi<any>("/ai/validate-content", { method: "POST", body: JSON.stringify({ content }) }),
   enhanceContent: (content: string, tone: string) =>
