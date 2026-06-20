@@ -1136,6 +1136,98 @@ const DEFAULT_EXAM_TYPES = [
   { id: 3, name: "live", description: "Live competitive exams", is_active: true },
 ];
 
+// ============ UNIVERSITIES ============
+
+export interface University {
+  id: number;
+  name_am: string;
+  name_en: string;
+  institution_type: 'Public' | 'Private';
+  generation?: number | null;
+  distance_from_aa_km: number;
+  weather_description: string;
+  cafe_quality_info: string;
+  restroom_condition?: string | null;
+  utilities_status: string;
+  cost_of_living_index: 'Low' | 'Medium' | 'High';
+  official_website?: string | null;
+  general_notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  campuses?: Campus[];
+  travel_route?: TravelRoute;
+  social_media_handles?: SocialMediaHandle[];
+  reviews_count?: number;
+  reviews_avg_rating?: number;
+}
+
+export interface Campus {
+  id: number;
+  university_id: number;
+  campus_name: string;
+  city: string;
+  departments_summary?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TravelRoute {
+  id: number;
+  university_id: number;
+  primary_transport: 'Bus' | 'Flight' | 'Both';
+  aa_departure_terminal?: string | null;
+  major_transit_cities?: any;
+  estimated_duration?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialMediaHandle {
+  id: number;
+  university_id: number;
+  platform_name: 'Telegram' | 'Facebook' | 'TikTok' | 'YouTube' | 'X';
+  handle_url: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const universityApi = {
+  getAll: (params?: { type?: 'Public' | 'Private' }) => {
+    const queryParams = new URLSearchParams();
+    if (params?.type) queryParams.append('type', params.type);
+    const queryString = queryParams.toString();
+    return fetchApi<University[]>(`/universities${queryString ? `?${queryString}` : ''}`);
+  },
+  getById: (id: number) => fetchApi<University>(`/universities/${id}`),
+  create: async (data: Partial<University>) => {
+    const endpoints = ["/admin/universities", "/universities"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<University>(ep, { method: "POST", body: JSON.stringify(data) });
+      } catch { /* try next */ }
+    }
+    throw new Error("All university creation endpoints failed");
+  },
+  update: async (id: number, data: Partial<University>) => {
+    const endpoints = [`/admin/universities/${id}`, `/universities/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<University>(ep, { method: "PUT", body: JSON.stringify(data) });
+      } catch { /* try next */ }
+    }
+    throw new Error("All university update endpoints failed");
+  },
+  delete: async (id: number) => {
+    const endpoints = [`/admin/universities/${id}`, `/universities/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<void>(ep, { method: "DELETE" });
+      } catch { /* try next */ }
+    }
+    throw new Error("All university delete endpoints failed");
+  },
+};
+
 export const examTypeApi = {
   getAll: async (): Promise<ExamType[]> => {
     try {
