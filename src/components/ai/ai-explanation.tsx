@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { blogApi } from "@/lib/api";
+import { aiService } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,7 +84,7 @@ export function AIExplanation({
         setIsLoading(true);
 
         try {
-            const response = await blogApi.explainQuestion({
+            const response = await aiService.explainQuestion({
                 question: questionText,
                 answer: correctAnswer || "",
                 options: options || [],
@@ -257,7 +257,7 @@ export function AIExplanationInline({
     const getQuickExplanation = async () => {
         setIsLoading(true);
         try {
-            const response = await blogApi.explainQuestion({
+            const response = await aiService.explainQuestion({
                 question: questionText,
                 answer: correctAnswer || "",
                 level: 'brief'
