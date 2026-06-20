@@ -102,11 +102,6 @@ export default function EncoderLibraryPage() {
       color: "bg-blue-500",
       description: "Daily quizzes",
     },
-    {
-      title: "Blog Posts",
-      value: stats.posts,
-      icon: BookOpen,
-      color: "bg-emerald-500",
       description: "Published articles",
     },
   ];

@@ -34,6 +34,7 @@ import {
   Crown,
   Award,
   Share2,
+  Building2,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -53,6 +54,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Academic Structure",
         items: [
+          { title: "Universities", href: "/admin/universities", icon: Building2 },
           { title: "Colleges", href: "/admin/colleges", icon: GraduationCap },
           { title: "Departments", href: "/admin/departments", icon: GraduationCap },
           { title: "Courses", href: "/admin/courses", icon: BookOpen },

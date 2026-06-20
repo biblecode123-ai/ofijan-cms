@@ -135,7 +135,7 @@ export function AITextToolbar({
 
       switch (action.action) {
         case "enhance":
-          response = await aiService.enhanceContent(selectedText, context?.type === "blog" ? "blog" : "question", context);
+          response = await aiService.enhanceContent(selectedText, "question", context);
           break;
         case "grammar":
           response = await aiService.fixGrammar(selectedText);
