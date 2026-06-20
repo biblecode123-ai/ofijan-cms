@@ -66,11 +66,6 @@ export const queryKeys = {
   
   // Telegram
   telegramCampaigns: ["telegramCampaigns"] as const,
-  
-  // Blog
-  posts: ["posts"] as const,
-  post: (id: number) => ["post", id] as const,
-  postSlug: (slug: string) => ["post", "slug", slug] as const,
 };
 
 // Cache durations in milliseconds
