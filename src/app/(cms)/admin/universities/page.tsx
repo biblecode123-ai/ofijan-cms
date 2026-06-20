@@ -65,8 +65,26 @@ export default function AdminUniversitiesPage() {
       setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
     } catch (err: any) {
       console.error("Failed to fetch universities:", err);
-      setError("Failed to load universities. Please check your connection or try again.");
-      toast.error("Failed to load universities.");
+      
+      // Provide specific error messages based on error type
+      if (err.status === 500) {
+        setError("Backend server error. The universities table may not exist in the database. Please run the migration: php artisan migrate");
+        toast.error("Backend server error. Universities table may not be configured.");
+      } else if (err.status === 404) {
+        setError("Universities API endpoint not found. Please check the backend routes.");
+        toast.error("Universities endpoint not found.");
+      } else if (err.status === 403) {
+        setError("Access denied. You don't have permission to view universities.");
+        toast.error("Access denied.");
+      } else if (err.name === 'TypeError' && err.message.includes('fetch')) {
+        setError("Network error. Please check your connection and try again.");
+        toast.error("Network error.");
+      } else {
+        setError("Failed to load universities. Please check your connection or try again.");
+        toast.error("Failed to load universities.");
+      }
+      
+      setUniversities([]);
     } finally {
       setLoading(false);
     }
