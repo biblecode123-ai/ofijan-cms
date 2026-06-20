@@ -50,7 +50,7 @@ export interface AIResponse {
 }
 
 export interface AIContext {
-  type: "exam" | "question" | "admin" | "student" | "general";
+  type: "exam" | "question" | "admin" | "student" | "general" | "blog";
   userId?: number;
   userRole?: "admin" | "encoder" | "teacher" | "student";
   subject?: string;
