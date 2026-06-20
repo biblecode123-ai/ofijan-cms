@@ -123,7 +123,7 @@ export function AIChat({ context, onClose }: AIChatProps) {
 
         // General responses
         if (lowerQuestion.includes("help")) {
-            return "I can help you with:\n\n📚 **Study Assistance** - Explain concepts and answer questions\n\n💡 **Exam Prep** - Break down questions and provide insights\n\n📖 **Content Summary** - Summarize and explain blog posts\n\n🎯 **Study Tips** - Provide effective learning strategies\n\nWhat would you like to explore?";
+            return "I can help you with:\n\n📚 **Study Assistance** - Explain concepts and answer questions\n\n💡 **Exam Prep** - Break down questions and provide insights\n\n🎯 **Study Tips** - Provide effective learning strategies\n\nWhat would you like to explore?";
         }
 
         if (lowerQuestion.includes("study") || lowerQuestion.includes("learn")) {

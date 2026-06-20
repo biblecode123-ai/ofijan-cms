@@ -715,7 +715,6 @@ export interface AdminStatsData {
   total_users: { count: number; percentage: number; vs_last_month: string };
   total_questions: { count: number; percentage: number; vs_last_month: string };
   active_exams: { count: number; percentage: number; vs_last_month: string };
-  scholarships: { count: number; percentage: number; vs_last_month: string };
 }
 
 // Detailed Analytics - temporal and categorical
@@ -771,11 +770,9 @@ export interface DashboardStats {
   totalQuestions: number;
   totalExams: number;
   totalQuizzes: number;
-  totalScholarships: number;
   userGrowthPercentage: number;
   questionGrowthPercentage: number;
   examGrowthPercentage: number;
-  scholarshipGrowthPercentage: number;
   userGrowth: { month: string; users: number }[];
   examAttempts: { day: string; attempts: number }[];
   submissions: { month: string; submissions: number }[];
@@ -2002,14 +1999,12 @@ export const dailyQuizQuestionApi = {
   getByQuiz: (quizId: number) => fetchApi<DailyQuizQuestion[]>(`/daily-quiz-questions/quiz/${quizId}`),
 };
 
-// ============ SCHOLARSHIP TYPES ============
-
 // ============ TELEGRAM CAMPAIGNS ============
 
 export interface TelegramCampaign {
   id: number;
   title: string;
-  campaign_type: "scholarship" | "quiz" | "exam" | "announcement";
+  campaign_type: "quiz" | "exam" | "announcement";
   target_audience: "all" | "students" | "premium";
   message: string;
   scheduled_at?: string;
@@ -2349,15 +2344,7 @@ export const notificationApi = {
   delete: (id: number) => fetchApi<any>(`/notifications/${id}`, { method: "DELETE" }),
 };
 
-// ============ BLOG / POSTS ============
-
-export interface Author {
-  id: number;
-  name: string;
-  email: string;
-  avatar?: string;
-  bio?: string;
-}
+// ============ TELEGRAM CAMPAIGNS ============
 
 export interface AISummaryResponse {
   summary: string;
@@ -2524,12 +2511,6 @@ export const adminApi = {
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
   getSubscriptionPlans: () => fetchApi<any>("/admin/subscription-plans"),
-  
-  // Scholarship Preferences
-  getScholarshipPreferenceStats: () => fetchApi<any>("/student-scholarship-preferences/statistics"),
-  getScholarshipPreferenceOverview: () => fetchApi<any>("/student-scholarship-preferences/dashboard"),
-  getScholarshipPreferences: (query?: string) => fetchApi<any>(`/student-scholarship-preferences${query ? `/search?query=${query}` : ""}`),
-  getScholarshipPreferenceTrends: (timeRange: string) => fetchApi<any>(`/student-scholarship-preferences/trends?time_range=${timeRange}`),
 
   // Admin Analytics APIs (New)
   getAnalyticsDashboard: () => fetchApi<any>("/admin/analytics/dashboard"),
@@ -2586,11 +2567,6 @@ export const encoderApi = {
   createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
   updateQuiz: (id: number, data: any) => fetchApi<any>(`/daily-quizzes/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteQuiz: (id: number) => fetchApi<void>(`/daily-quizzes/${id}`, { method: "DELETE" }),
-
-  // Blog management
-  createPost: (data: any) => fetchApi<any>("/posts", { method: "POST", body: JSON.stringify(data) }),
-  updatePost: (id: number, data: any) => fetchApi<any>(`/posts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  deletePost: (id: number) => fetchApi<void>(`/posts/${id}`, { method: "DELETE" }),
 };
 
 // ============ TEACHER DASHBOARD ============
