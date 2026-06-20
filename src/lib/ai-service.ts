@@ -50,7 +50,7 @@ export interface AIResponse {
 }
 
 export interface AIContext {
-  type: "exam" | "question" | "admin" | "student" | "general" | "blog";
+  type: "exam" | "question" | "admin" | "student" | "general";
   userId?: number;
   userRole?: "admin" | "encoder" | "teacher" | "student";
   subject?: string;
@@ -103,7 +103,7 @@ export const aiService = {
   /**
    * Enhanced content improvement with context awareness
    */
-  async enhanceContent(content: string, type: 'blog' | 'question', context?: AIContext): Promise<AIResponse> {
+  async enhanceContent(content: string, type: 'question', context?: AIContext): Promise<AIResponse> {
     if (!content || content.trim().length < 10) {
       return {
         success: false,

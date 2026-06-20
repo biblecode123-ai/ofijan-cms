@@ -76,8 +76,6 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
         return `Hi! I'm your AI exam assistant. I can help you understand questions and provide hints without giving away answers. What would you like to explore?`;
       case "question":
         return `Hello! I can help you improve this question or generate similar ones. What specific aspect would you like to work on?`;
-      case "blog":
-        return `Hi! I'm here to help enhance your blog content. I can improve writing, fix grammar, or optimize your content for better engagement.`;
       case "admin":
         return `Welcome! I can provide insights about your content, analyze exam quality, and suggest improvements for better student engagement.`;
       default:
@@ -176,7 +174,6 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
     switch (context?.type) {
       case "exam": return <Lightbulb className="h-4 w-4" />;
       case "question": return <BookOpen className="h-4 w-4" />;
-      case "blog": return <Sparkles className="h-4 w-4" />;
       case "admin": return <TrendingUp className="h-4 w-4" />;
       default: return <Bot className="h-4 w-4" />;
     }
@@ -186,7 +183,6 @@ export function AIFloatingWidget({ context, className }: AIFloatingWidgetProps) 
     switch (context?.type) {
       case "exam": return "Exam Helper";
       case "question": return "Question Assistant";
-      case "blog": return "Content Enhancer";
       case "admin": return "Admin Insights";
       default: return "AI Assistant";
     }

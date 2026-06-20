@@ -257,38 +257,6 @@ export function useUser(id: string, options?: {
   });
 }
 
-// ============ SCHOLARSHIP HOOKS ============
-
-/**
- * Hook to fetch all scholarships with caching
- */
-export function useScholarships(options?: {
-  staleTime?: number;
-  enabled?: boolean;
-}) {
-  return useQuery({
-    queryKey: queryKeys.scholarships,
-    queryFn: () => scholarshipApi.getAll(),
-    staleTime: options?.staleTime ?? cacheDurations.medium,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/**
- * Hook to fetch a single scholarship by ID with caching
- */
-export function useScholarship(id: number, options?: {
-  staleTime?: number;
-  enabled?: boolean;
-}) {
-  return useQuery({
-    queryKey: queryKeys.scholarship(id),
-    queryFn: () => scholarshipApi.getById(id),
-    staleTime: options?.staleTime ?? cacheDurations.medium,
-    enabled: options?.enabled ?? id > 0,
-  });
-}
-
 // ============ QUIZ HOOKS ============
 
 /**
