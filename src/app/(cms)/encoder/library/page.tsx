@@ -102,8 +102,6 @@ export default function EncoderLibraryPage() {
       color: "bg-blue-500",
       description: "Daily quizzes",
     },
-      description: "Published articles",
-    },
   ];
 
   if (loading) {
@@ -172,12 +170,6 @@ export default function EncoderLibraryPage() {
               <Link href="/encoder/quizzes">
                 <ClipboardCheck className="mr-2 h-4 w-4" />
                 View All Quizzes
-              </Link>
-            </Button>
-            <Button variant="outline" className="w-full justify-start" asChild>
-              <Link href="/encoder/blog">
-                <BookOpen className="mr-2 h-4 w-4" />
-                View Blog Posts
               </Link>
             </Button>
           </CardContent>

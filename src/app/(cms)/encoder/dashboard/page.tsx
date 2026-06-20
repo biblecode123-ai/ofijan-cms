@@ -105,7 +105,6 @@ export default function EncoderDashboard() {
     { label: "Create Question", icon: Plus, href: "/encoder/questions", iconColor: "text-purple-600", bgColor: "bg-purple-50" },
     { label: "Create Exam", icon: FileText, href: "/encoder/exams", iconColor: "text-orange-600", bgColor: "bg-orange-50" },
     { label: "Generate Quiz", icon: ClipboardCheck, href: "/encoder/quizzes", iconColor: "text-blue-600", bgColor: "bg-blue-50" },
-    { label: "Write Blog Post", icon: BookOpen, href: "/encoder/blog/create", iconColor: "text-emerald-600", bgColor: "bg-emerald-50" },
   ];
 
   const formatDate = (dateString?: string) => {
