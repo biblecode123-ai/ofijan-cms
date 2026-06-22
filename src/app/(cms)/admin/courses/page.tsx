@@ -78,9 +78,10 @@ export default function CoursesPage() {
       });
       const result = await response.json();
       
-      if (result.success) {
-        setCourses(result.data.data || result.data || []);
-      } else {
+      // Directly set courses from possible structures
+      const coursesData = result?.data?.data ?? result?.data ?? [];
+      setCourses(Array.isArray(coursesData) ? coursesData : []);
+      if (!result.success) {
         setError(result.message || "Failed to load courses");
       }
     } catch (err) {
