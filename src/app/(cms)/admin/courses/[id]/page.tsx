@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { getToken } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -67,7 +68,13 @@ export default function EditCoursePage() {
 
   const fetchCourse = async () => {
     try {
-      const response = await fetch(`/api/courses/${id}`);
+      const token = getToken();
+      const response = await fetch(`/api/courses/${id}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         const courseData = result.data.data || result.data;
@@ -97,7 +104,13 @@ export default function EditCoursePage() {
 
   const fetchColleges = async () => {
     try {
-      const response = await fetch("/api/colleges");
+      const token = getToken();
+      const response = await fetch("/api/colleges", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setColleges(result.data.data || result.data || []);
@@ -109,7 +122,13 @@ export default function EditCoursePage() {
 
   const fetchDepartments = async (collegeId: string) => {
     try {
-      const response = await fetch(`/api/departments?college_id=${collegeId}`);
+      const token = getToken();
+      const response = await fetch(`/api/departments?college_id=${collegeId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setDepartments(result.data.data || result.data || []);
@@ -140,9 +159,13 @@ export default function EditCoursePage() {
     setSuccess(false);
 
     try {
+      const token = getToken();
       const response = await fetch(`/api/courses/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           name: formData.name,
           code: formData.code,
@@ -175,8 +198,12 @@ export default function EditCoursePage() {
     if (!confirm("Are you sure you want to delete this course? This action cannot be undone.")) return;
     
     try {
+      const token = getToken();
       const response = await fetch(`/api/courses/${id}`, {
         method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
       });
       
       if (response.ok) {

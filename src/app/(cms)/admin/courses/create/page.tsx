@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getToken } from "@/lib/api";
+import { getToken, fetchApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,37 +44,22 @@ export default function CreateCoursePage() {
     is_active: true,
   });
 
+// Fetch colleges using fetchApi with appropriate cache mode
   const fetchColleges = async () => {
     try {
-      const token = getToken();
-      const response = await fetch("/api/colleges", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-      const result = await response.json();
-      if (result.success) {
-        setColleges(result.data.data || result.data || []);
-      }
+      const data = await fetchApi<any>("/colleges", {}, "semiStatic");
+      // API may return data directly or wrapped in { data: [...] }
+      setColleges(Array.isArray(data) ? data : data?.data || []);
     } catch (err) {
       console.error("Error fetching colleges:", err);
     }
   };
 
+  // Fetch departments for a given college using fetchApi
   const fetchDepartments = async (collegeId: string) => {
     try {
-      const token = getToken();
-      const response = await fetch(`/api/departments?college_id=${collegeId}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-      const result = await response.json();
-      if (result.success) {
-        setDepartments(result.data.data || result.data || []);
-      }
+      const data = await fetchApi<any>(`/departments?college_id=${collegeId}`, {}, "semiStatic");
+      setDepartments(Array.isArray(data) ? data : data?.data || []);
     } catch (err) {
       console.error("Error fetching departments:", err);
     }
