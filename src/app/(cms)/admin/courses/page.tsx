@@ -217,7 +217,7 @@ export default function CoursesPage() {
     return (
       <div className="flex flex-col items-center justify-center h-96 gap-4">
         <p className="text-red-500">{error}</p>
-        <Button onClick={fetchCourses} variant="outline">
+        <Button onClick={() => fetchCourses()} variant="outline">
           <RefreshCw className="h-4 w-4 mr-2" />
           Retry
         </Button>
