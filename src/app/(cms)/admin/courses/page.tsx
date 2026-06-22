@@ -70,20 +70,23 @@ export default function CoursesPage() {
       setLoading(true);
       setError(null);
       const token = getToken();
-      const response = await fetch("/api/courses", {
+      const response = await fetch("/api/curriculum/courses", {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       });
       const result = await response.json();
-      
-      // Directly set courses from possible structures
-      const coursesData = result?.data?.data ?? result?.data ?? [];
-      setCourses(Array.isArray(coursesData) ? coursesData : []);
-      if (!result.success) {
+
+      if (!response.ok) {
         setError(result.message || "Failed to load courses");
+        return;
       }
+
+      // Handle multiple response shapes: paginated or flat
+      const coursesData =
+        result?.data?.data ?? result?.data ?? result ?? [];
+      setCourses(Array.isArray(coursesData) ? coursesData : []);
     } catch (err) {
       console.error("Error fetching courses:", err);
       setError("Failed to load courses. Please try again.");
@@ -102,9 +105,9 @@ export default function CoursesPage() {
         },
       });
       const result = await response.json();
-      if (result.success) {
-        setColleges(result.data.data || result.data || []);
-      }
+      // Handle paginated or flat responses
+      const data = result?.data?.data ?? result?.data ?? result ?? [];
+      setColleges(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching colleges:", err);
     }
@@ -120,9 +123,9 @@ export default function CoursesPage() {
         },
       });
       const result = await response.json();
-      if (result.success) {
-        setDepartments(result.data.data || result.data || []);
-      }
+      // Handle paginated or flat responses
+      const data = result?.data?.data ?? result?.data ?? result ?? [];
+      setDepartments(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching departments:", err);
     }
@@ -136,19 +139,21 @@ export default function CoursesPage() {
 
   const deleteCourse = async (id: number) => {
     if (!confirm("Are you sure you want to delete this course?")) return;
-    
+
     try {
       const token = getToken();
-      const response = await fetch(`/api/courses/${id}`, {
+      const response = await fetch(`/api/curriculum/courses/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       });
-      
+
       if (response.ok) {
         fetchCourses();
+      } else {
+        console.error("Failed to delete course:", response.status);
       }
     } catch (err) {
       console.error("Error deleting course:", err);

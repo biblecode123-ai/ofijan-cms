@@ -69,14 +69,14 @@ export default function EditCoursePage() {
   const fetchCourse = async () => {
     try {
       const token = getToken();
-      const response = await fetch(`/api/courses/${id}`, {
+      const response = await fetch(`/api/curriculum/courses/${id}`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       });
       const result = await response.json();
-      if (result.success) {
+      if (result.success || response.ok) {
         const courseData = result.data.data || result.data;
         setCourse(courseData);
         setFormData({
@@ -85,7 +85,7 @@ export default function EditCoursePage() {
           college_id: courseData.college_id.toString(),
           department_id: courseData.department_id?.toString() || "",
           description: courseData.description || "",
-          credits: courseData.credits.toString(),
+          credits: (courseData.credit_hours ?? courseData.credits ?? "").toString(),
           is_active: courseData.is_active,
         });
         if (courseData.college_id) {
@@ -112,9 +112,9 @@ export default function EditCoursePage() {
         },
       });
       const result = await response.json();
-      if (result.success) {
-        setColleges(result.data.data || result.data || []);
-      }
+      // Handle paginated or flat responses
+      const data = result?.data?.data ?? result?.data ?? result ?? [];
+      setColleges(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching colleges:", err);
     }
@@ -123,16 +123,16 @@ export default function EditCoursePage() {
   const fetchDepartments = async (collegeId: string) => {
     try {
       const token = getToken();
-      const response = await fetch(`/api/departments?college_id=${collegeId}`, {
+      const response = await fetch(`/api/colleges/${collegeId}/departments`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
       });
       const result = await response.json();
-      if (result.success) {
-        setDepartments(result.data.data || result.data || []);
-      }
+      // Handle paginated or flat responses
+      const data = result?.data?.data ?? result?.data ?? result ?? [];
+      setDepartments(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error fetching departments:", err);
     }
@@ -160,7 +160,7 @@ export default function EditCoursePage() {
 
     try {
       const token = getToken();
-      const response = await fetch(`/api/courses/${id}`, {
+      const response = await fetch(`/api/curriculum/courses/${id}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -173,12 +173,13 @@ export default function EditCoursePage() {
           department_id: formData.department_id ? parseInt(formData.department_id) : null,
           description: formData.description,
           credits: parseInt(formData.credits),
+          credit_hours: parseInt(formData.credits),
           is_active: formData.is_active,
         }),
       });
 
       const result = await response.json();
-      if (result.success) {
+      if (result.success || response.ok) {
         setSuccess(true);
         setTimeout(() => {
           router.push("/admin/courses");
@@ -199,7 +200,7 @@ export default function EditCoursePage() {
     
     try {
       const token = getToken();
-      const response = await fetch(`/api/courses/${id}`, {
+      const response = await fetch(`/api/curriculum/courses/${id}`, {
         method: "DELETE",
         headers: {
           Authorization: `Bearer ${token}`,
