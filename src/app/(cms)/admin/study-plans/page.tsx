@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { studyAdminApi, type StudyPlan } from "@/lib/api";
+import { studyAdminApi, departmentApi, type StudyPlan, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { 
   MoreHorizontal, 
   Search, 
@@ -45,7 +53,11 @@ import {
   Clock,
   XCircle,
   TrendingUp,
-  Plus
+  Plus,
+  Trash2,
+  Settings,
+  User,
+  Users
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
@@ -70,9 +82,12 @@ export default function StudyPlansPage() {
     department: "all",
     purpose: "all",
     status: "all",
-    dateStart: "",
-    dateEnd: "",
+    dateRange: "all",
   });
+  const [departments, setDepartments] = useState<Department[]>([]);
+  const [deleteTarget, setDeleteTarget] = useState<StudyPlan | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
 
   const debouncedSetSearch = useMemo(
     () => debounce((value: string) => {
@@ -96,8 +111,7 @@ export default function StudyPlansPage() {
       if (filters.department !== "all") params.department_id = filters.department;
       if (filters.purpose !== "all") params.purpose = filters.purpose;
       if (filters.status !== "all") params.status = filters.status;
-      if (filters.dateStart) params.start_date = filters.dateStart;
-      if (filters.dateEnd) params.end_date = filters.dateEnd;
+      if (filters.dateRange !== "all") params.days = filters.dateRange;
 
       const response: any = await studyAdminApi.getPlans(params);
       
@@ -131,9 +145,32 @@ export default function StudyPlansPage() {
     fetchPlans();
   }, [fetchPlans]);
 
+  useEffect(() => {
+    departmentApi.getAllSimple().then((data: any) => {
+      const list = Array.isArray(data) ? data : data?.data ?? [];
+      setDepartments(list);
+    }).catch(() => {});
+  }, []);
+
   const handleRefresh = async () => {
     apiCache.invalidatePattern("study-plans");
     await fetchPlans();
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    setIsDeleting(true);
+    try {
+      await studyAdminApi.deletePlan(deleteTarget.id);
+      toast.success("Study plan deleted successfully");
+      setDeleteTarget(null);
+      apiCache.invalidatePattern("study-plans");
+      await fetchPlans();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete study plan");
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   return (
@@ -147,6 +184,15 @@ export default function StudyPlansPage() {
           <Button 
             variant="outline" 
             size="sm" 
+            onClick={() => router.push("/admin/study-plans/settings")}
+            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
+          >
+            <Settings className="h-4 w-4 mr-2" />
+            Settings
+          </Button>
+          <Button 
+            variant="outline" 
+            size="sm" 
             onClick={handleRefresh} 
             disabled={isFetching}
             className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
@@ -156,7 +202,7 @@ export default function StudyPlansPage() {
           </Button>
           <Button 
             size="sm" 
-            onClick={() => toast.info("Create Study Plan feature coming soon!")}
+            onClick={() => setIsCreateOpen(true)}
             className="bg-[#594fb6] hover:bg-[#4a41a0] text-white shadow-sm h-9 px-4 rounded-lg font-semibold border-none"
           >
             <Plus className="h-4 w-4 mr-2" />
@@ -227,6 +273,27 @@ export default function StudyPlansPage() {
             </Select>
 
             <Select 
+              value={filters.department} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, department: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <div className="flex items-center gap-2">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <SelectValue placeholder="Department" />
+                </div>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200 max-h-60">
+                <SelectItem value="all">All Departments</SelectItem>
+                {departments.map((dep) => (
+                  <SelectItem key={dep.id} value={String(dep.id)}>{dep.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select 
               value={filters.status} 
               onValueChange={(val) => {
                 setFilters(prev => ({ ...prev, status: val }));
@@ -241,6 +308,25 @@ export default function StudyPlansPage() {
                 <SelectItem value="active">Active</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select 
+              value={filters.dateRange} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, dateRange: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <Calendar className="h-3.5 w-3.5 text-slate-400 mr-2" />
+                <SelectValue placeholder="Date Range" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Time</SelectItem>
+                <SelectItem value="7">Last 7 Days</SelectItem>
+                <SelectItem value="30">Last 30 Days</SelectItem>
+                <SelectItem value="90">Last 90 Days</SelectItem>
               </SelectContent>
             </Select>
 
@@ -355,9 +441,16 @@ export default function StudyPlansPage() {
                           </DropdownMenuItem>
                           <DropdownMenuItem 
                             className="cursor-pointer focus:bg-slate-50"
-                            onClick={() => router.push(`/admin/study-tasks?plan_id=\${plan.id}`)}
+                            onClick={() => router.push(`/admin/study-tasks?plan_id=${plan.id}`)}
                           >
                             <ClipboardList className="mr-2 h-4 w-4 text-slate-400" /> View Tasks
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem 
+                            className="cursor-pointer focus:bg-rose-50 text-rose-600"
+                            onClick={() => setDeleteTarget(plan)}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" /> Delete Plan
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -382,6 +475,67 @@ export default function StudyPlansPage() {
           </div>
         )}
       </div>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <DialogContent className="sm:max-w-[425px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-destructive">Delete Study Plan</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete the study plan for <strong>{safeRender(deleteTarget?.student?.name)}</strong>?
+              This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={isDeleting}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleDelete} disabled={isDeleting}>
+              {isDeleting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : null}
+              {isDeleting ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Plan Dialog */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent className="sm:max-w-[500px] rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Create Study Plan</DialogTitle>
+            <DialogDescription>
+              Navigate to a student profile to create a new study plan, or use bulk generation.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-4">
+            <Button
+              variant="outline"
+              className="w-full justify-start h-12 text-sm font-medium"
+              onClick={() => {
+                setIsCreateOpen(false);
+                router.push("/admin/users");
+              }}
+            >
+              <User className="mr-3 h-4 w-4 text-slate-400" />
+              Go to Students to create a plan
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full justify-start h-12 text-sm font-medium"
+              onClick={() => {
+                setIsCreateOpen(false);
+                toast.info("Bulk generation coming soon!");
+              }}
+            >
+              <Users className="mr-3 h-4 w-4 text-slate-400" />
+              Bulk Generate Study Plans
+            </Button>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo } from "react";
-import { studyAdminApi, type StudyQuiz } from "@/lib/api";
+import { studyAdminApi, departmentApi, type StudyQuiz, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -41,18 +41,25 @@ import {
   BrainCircuit,
   CheckCircle2,
   XCircle,
-  AlertCircle
+  AlertCircle,
+  Calendar,
+  TrendingUp,
+  Trophy,
+  BookOpen,
+  Clock
 } from "lucide-react";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 
 export default function StudyQuizzesPage() {
   const router = useRouter();
   const [quizzes, setQuizzes] = useState<StudyQuiz[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
+  const [stats, setStats] = useState({ total: 0, avgScore: 0, passRate: 0, highScorers: 0 });
   
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -61,9 +68,12 @@ export default function StudyQuizzesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [filters, setFilters] = useState({
+    department: "all",
     difficulty: "all",
-    category: "all",
+    status: "all",
+    dateRange: "all",
   });
+  const [departments, setDepartments] = useState<Department[]>([]);
 
   const debouncedSetSearch = useMemo(
     () => debounce((value: string) => {
@@ -84,8 +94,10 @@ export default function StudyQuizzesPage() {
         q: debouncedSearch,
       };
 
+      if (filters.department !== "all") params.department_id = filters.department;
       if (filters.difficulty !== "all") params.difficulty = filters.difficulty;
-      if (filters.category !== "all") params.category = filters.category;
+      if (filters.status !== "all") params.status = filters.status;
+      if (filters.dateRange !== "all") params.days = filters.dateRange;
 
       const response: any = await studyAdminApi.getQuizzes(params);
       
@@ -98,6 +110,18 @@ export default function StudyQuizzesPage() {
       setTotalItems(total);
       setTotalPages(lastPage);
 
+      const scores = quizList.map((q: StudyQuiz) => (q as any).score || 0);
+      const avg = scores.length > 0 ? Math.round(scores.reduce((a: number, b: number) => a + b, 0) / scores.length) : 0;
+      const passed = scores.filter((s: number) => s >= 50).length;
+      const high = scores.filter((s: number) => s >= 80).length;
+
+      setStats({
+        total,
+        avgScore: avg,
+        passRate: scores.length > 0 ? Math.round((passed / scores.length) * 100) : 0,
+        highScorers: high,
+      });
+
     } catch (err) {
       console.error("[StudyQuizzes] Fetch error:", err);
     } finally {
@@ -109,6 +133,13 @@ export default function StudyQuizzesPage() {
   useEffect(() => {
     fetchQuizzes();
   }, [fetchQuizzes]);
+
+  useEffect(() => {
+    departmentApi.getAllSimple().then((data: any) => {
+      const list = Array.isArray(data) ? data : data?.data ?? [];
+      setDepartments(list);
+    }).catch(() => {});
+  }, []);
 
   const handleRefresh = async () => {
     apiCache.invalidatePattern("study-quizzes");
@@ -136,6 +167,27 @@ export default function StudyQuizzesPage() {
         </div>
       </div>
 
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        {[
+          { label: "Total Quizzes", value: stats.total, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Avg. Score", value: `${stats.avgScore}%`, icon: TrendingUp, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Pass Rate", value: `${stats.passRate}%`, icon: Trophy, color: "text-emerald-600", bg: "bg-emerald-50" },
+          { label: "High Scorers", value: stats.highScorers, icon: BrainCircuit, color: "text-purple-600", bg: "bg-purple-50" },
+        ].map((stat, i) => (
+          <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
+            <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
+              <stat.icon className={cn("h-5 w-5", stat.color)} />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{stat.label}</p>
+              <p className="text-xl font-bold text-slate-900 leading-tight">
+                {typeof stat.value === 'number' ? stat.value.toLocaleString() : stat.value}
+              </p>
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col lg:flex-row items-center gap-2">
           <div className="relative flex-1 w-full">
@@ -153,13 +205,34 @@ export default function StudyQuizzesPage() {
 
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <Select 
+              value={filters.department} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, department: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <div className="flex items-center gap-2">
+                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <SelectValue placeholder="Department" />
+                </div>
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200 max-h-60">
+                <SelectItem value="all">All Departments</SelectItem>
+                {departments.map((dep) => (
+                  <SelectItem key={dep.id} value={String(dep.id)}>{dep.name}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select 
               value={filters.difficulty} 
               onValueChange={(val) => {
                 setFilters(prev => ({ ...prev, difficulty: val }));
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
                 <div className="flex items-center gap-2">
                   <Filter className="h-3.5 w-3.5 text-slate-400" />
                   <SelectValue placeholder="Difficulty" />
@@ -175,18 +248,39 @@ export default function StudyQuizzesPage() {
             </Select>
 
             <Select 
-              value={filters.category} 
+              value={filters.status} 
               onValueChange={(val) => {
-                setFilters(prev => ({ ...prev, category: val }));
+                setFilters(prev => ({ ...prev, status: val }));
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[160px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
-                <SelectValue placeholder="Category" />
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent className="rounded-xl border-slate-200">
-                <SelectItem value="all">All Categories</SelectItem>
-                {/* Categories would typically be fetched from API */}
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="in_progress">In Progress</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select 
+              value={filters.dateRange} 
+              onValueChange={(val) => {
+                setFilters(prev => ({ ...prev, dateRange: val }));
+                setCurrentPage(1);
+              }}
+            >
+              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+                <Calendar className="h-3.5 w-3.5 text-slate-400 mr-2" />
+                <SelectValue placeholder="Date Range" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all">All Time</SelectItem>
+                <SelectItem value="7">Last 7 Days</SelectItem>
+                <SelectItem value="30">Last 30 Days</SelectItem>
+                <SelectItem value="90">Last 90 Days</SelectItem>
               </SelectContent>
             </Select>
 
@@ -274,7 +368,7 @@ export default function StudyQuizzesPage() {
                                 score >= 50 ? "bg-amber-500" : 
                                 "bg-rose-500"
                               )} 
-                              style={{ width: `\${score}%` }} 
+                              style={{ width: `${score}%` }} 
                             />
                           </div>
                         </div>
@@ -306,10 +400,10 @@ export default function StudyQuizzesPage() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48 rounded-xl shadow-lg border-slate-200">
-                            <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Analysis</DropdownMenuLabel>
+                            <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Actions</DropdownMenuLabel>
                             <DropdownMenuItem 
                               className="cursor-pointer focus:bg-slate-50"
-                              onClick={() => router.push(`/admin/study-quizzes/\${quiz.id}`)}
+                              onClick={() => router.push(`/admin/study-quizzes/${quiz.id}`)}
                             >
                               <Eye className="mr-2 h-4 w-4 text-slate-400" /> Detailed Analysis
                             </DropdownMenuItem>
