@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { shortNoteApi, departmentApi, curriculumApi } from "@/lib/api";
+import { getToken, shortNoteApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,11 +45,12 @@ interface Course { id: number; name: string; code?: string; }
 interface Chapter { id: number; name: string; order_index?: number; }
 interface TopicItem { id: number; name?: string; topic_name?: string; }
 
-const extractArray = (res: any) => {
+// Normalise any API response shape into a flat array
+const extractArray = (res: any): any[] => {
   if (!res) return [];
   if (Array.isArray(res)) return res;
-  if (res.data && Array.isArray(res.data)) return res.data;
-  if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
+  if (Array.isArray(res?.data?.data)) return res.data.data;
+  if (Array.isArray(res?.data)) return res.data;
   return [];
 };
 
@@ -84,6 +85,25 @@ interface AssetEntry {
   is_default: boolean;
 }
 
+// ─── Proxy fetch helpers ──────────────────────────────────────────────────────
+
+async function proxyGet(path: string) {
+  const token = getToken();
+  const res = await fetch(path, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.message || `Server error (${res.status})`);
+  }
+  return res.json();
+}
+
+// ─── Page ─────────────────────────────────────────────────────────────────────
+
 export default function CreateShortNotePage() {
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -112,10 +132,12 @@ export default function CreateShortNotePage() {
     loadDepartments();
   }, []);
 
+  // ── Data loaders via proxy ──────────────────────────────────────────────────
+
   const loadDepartments = async () => {
     try {
       setPageLoading(true);
-      const res = await departmentApi.getAllSimple();
+      const res = await proxyGet("/api/departments");
       setDepartments(extractArray(res));
     } catch (err) {
       toast.error("Failed to load departments");
@@ -127,8 +149,19 @@ export default function CreateShortNotePage() {
   const loadCourses = async (deptId: string) => {
     if (!deptId) { setCourses([]); return; }
     try {
-      const res = await curriculumApi.departmentCourses(parseInt(deptId));
-      setCourses(extractArray(res));
+      // Try department-filtered endpoint first; fall back to full list
+      let res: any;
+      try {
+        res = await proxyGet(`/api/curriculum/courses?department_id=${deptId}`);
+      } catch {
+        res = await proxyGet("/api/curriculum/courses");
+      }
+      const all = extractArray(res);
+      // Client-side filter if backend doesn't filter by department_id
+      const filtered = all.filter(
+        (c: any) => !deptId || String(c.department_id) === deptId || all.length <= 50
+      );
+      setCourses(filtered.length > 0 ? filtered : all);
     } catch (err) {
       console.error("Failed to load courses:", err);
       setCourses([]);
@@ -138,7 +171,7 @@ export default function CreateShortNotePage() {
   const loadChapters = async (courseId: string) => {
     if (!courseId) { setChapters([]); return; }
     try {
-      const res = await curriculumApi.getChapters(parseInt(courseId));
+      const res = await proxyGet(`/api/curriculum/chapters/course/${courseId}`);
       setChapters(extractArray(res));
     } catch (err) {
       console.error("Failed to load chapters:", err);
@@ -149,13 +182,15 @@ export default function CreateShortNotePage() {
   const loadTopics = async (chapterId: string) => {
     if (!chapterId) { setTopics([]); return; }
     try {
-      const res = await curriculumApi.getChapterTopics(parseInt(chapterId));
+      const res = await proxyGet(`/api/curriculum/topics/chapter/${chapterId}`);
       setTopics(extractArray(res));
     } catch (err) {
       console.error("Failed to load topics:", err);
       setTopics([]);
     }
   };
+
+  // ── Change handlers ─────────────────────────────────────────────────────────
 
   const handleDepartmentChange = (value: string) => {
     setSelectedDeptId(value);
@@ -189,6 +224,7 @@ export default function CreateShortNotePage() {
     if (value && (level === "chapter" || level === "topic" || level === "sub_topic")) {
       loadChapters(value);
     }
+    if (errors.course_id) setErrors((prev) => ({ ...prev, course_id: "" }));
   };
 
   const handleChapterChange = (value: string) => {
@@ -206,6 +242,8 @@ export default function CreateShortNotePage() {
     setSelectedSubTopicId("");
   };
 
+  // ── Asset management ────────────────────────────────────────────────────────
+
   const addAsset = () => {
     setAssets((prev) => [
       ...prev,
@@ -222,6 +260,8 @@ export default function CreateShortNotePage() {
       prev.map((a, i) => (i === index ? { ...a, [field]: value } : a))
     );
   };
+
+  // ── Validation & submit ─────────────────────────────────────────────────────
 
   const validate = () => {
     const newErrors: Record<string, string> = {};
@@ -257,12 +297,8 @@ export default function CreateShortNotePage() {
         formData.append(`assets[${idx}][type]`, asset.type);
         formData.append(`assets[${idx}][title]`, asset.title);
         formData.append(`assets[${idx}][is_default]`, asset.is_default ? "1" : "0");
-        if (asset.file) {
-          formData.append(`assets[${idx}][file]`, asset.file);
-        }
-        if (asset.url) {
-          formData.append(`assets[${idx}][url]`, asset.url);
-        }
+        if (asset.file) formData.append(`assets[${idx}][file]`, asset.file);
+        if (asset.url) formData.append(`assets[${idx}][url]`, asset.url);
       });
 
       await shortNoteApi.create(formData);
@@ -278,6 +314,8 @@ export default function CreateShortNotePage() {
   const needsChapters = level === "chapter" || level === "topic" || level === "sub_topic";
   const needsTopics = level === "topic" || level === "sub_topic";
   const needsSubTopics = level === "sub_topic";
+
+  // ── Render ──────────────────────────────────────────────────────────────────
 
   if (pageLoading) {
     return (
@@ -310,6 +348,7 @@ export default function CreateShortNotePage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-8">
+        {/* ── Curriculum Location ─────────────────────────────────────────── */}
         <Card className="border-t-4 border-t-amber-500">
           <CardHeader>
             <CardTitle>Curriculum Location</CardTitle>
@@ -319,6 +358,7 @@ export default function CreateShortNotePage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Department */}
               <div className="grid gap-2">
                 <Label>Department <span className="text-destructive">*</span></Label>
                 <Select value={selectedDeptId} onValueChange={handleDepartmentChange}>
@@ -326,13 +366,17 @@ export default function CreateShortNotePage() {
                     <SelectValue placeholder="Select department..." />
                   </SelectTrigger>
                   <SelectContent>
-                    {departments.map((d) => (
+                    {departments.length === 0 ? (
+                      <div className="px-2 py-4 text-sm text-slate-400 text-center">No departments found</div>
+                    ) : departments.map((d) => (
                       <SelectItem key={d.id} value={d.id.toString()}>{d.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
                 {errors.department_id && <p className="text-xs text-destructive">{errors.department_id}</p>}
               </div>
+
+              {/* Level */}
               <div className="grid gap-2">
                 <Label>Level <span className="text-destructive">*</span></Label>
                 <Select value={level} onValueChange={handleLevelChange}>
@@ -349,6 +393,7 @@ export default function CreateShortNotePage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Course */}
               <div className="grid gap-2">
                 <Label>Course <span className="text-destructive">*</span></Label>
                 <Select value={selectedCourseId} onValueChange={handleCourseChange} disabled={!selectedDeptId}>
@@ -356,7 +401,11 @@ export default function CreateShortNotePage() {
                     <SelectValue placeholder={selectedDeptId ? "Select course..." : "Select department first"} />
                   </SelectTrigger>
                   <SelectContent>
-                    {courses.map((c) => (
+                    {courses.length === 0 ? (
+                      <div className="px-2 py-4 text-sm text-slate-400 text-center">
+                        {selectedDeptId ? "No courses found for this department" : "Select a department first"}
+                      </div>
+                    ) : courses.map((c) => (
                       <SelectItem key={c.id} value={c.id.toString()}>
                         {c.code ? `${c.code} - ` : ""}{c.name}
                       </SelectItem>
@@ -366,6 +415,7 @@ export default function CreateShortNotePage() {
                 {errors.course_id && <p className="text-xs text-destructive">{errors.course_id}</p>}
               </div>
 
+              {/* Chapter (conditional) */}
               {needsChapters && (
                 <div className="grid gap-2">
                   <Label>Chapter {needsTopics && <span className="text-destructive">*</span>}</Label>
@@ -374,7 +424,11 @@ export default function CreateShortNotePage() {
                       <SelectValue placeholder={selectedCourseId ? "Select chapter..." : "Select course first"} />
                     </SelectTrigger>
                     <SelectContent>
-                      {chapters.map((c) => (
+                      {chapters.length === 0 ? (
+                        <div className="px-2 py-4 text-sm text-slate-400 text-center">
+                          {selectedCourseId ? "No chapters found" : "Select a course first"}
+                        </div>
+                      ) : chapters.map((c) => (
                         <SelectItem key={c.id} value={c.id.toString()}>
                           {c.order_index ? `${c.order_index}. ` : ""}{c.name}
                         </SelectItem>
@@ -385,42 +439,50 @@ export default function CreateShortNotePage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {needsTopics && (
-                <div className="grid gap-2">
-                  <Label>Topic</Label>
-                  <Select value={selectedTopicId} onValueChange={handleTopicChange} disabled={!selectedChapterId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder={selectedChapterId ? "Select topic..." : "Select chapter first"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {topics.map((t) => (
-                        <SelectItem key={t.id} value={t.id.toString()}>
-                          {t.topic_name || t.name || `Topic #${t.id}`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+            {/* Topics / Sub-topics (conditional) */}
+            {(needsTopics || needsSubTopics) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {needsTopics && (
+                  <div className="grid gap-2">
+                    <Label>Topic</Label>
+                    <Select value={selectedTopicId} onValueChange={handleTopicChange} disabled={!selectedChapterId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder={selectedChapterId ? "Select topic..." : "Select chapter first"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {topics.length === 0 ? (
+                          <div className="px-2 py-4 text-sm text-slate-400 text-center">
+                            {selectedChapterId ? "No topics found" : "Select a chapter first"}
+                          </div>
+                        ) : topics.map((t) => (
+                          <SelectItem key={t.id} value={t.id.toString()}>
+                            {t.topic_name || t.name || `Topic #${t.id}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
 
-              {needsSubTopics && (
-                <div className="grid gap-2">
-                  <Label>Sub Topic</Label>
-                  <Select value={selectedSubTopicId} onValueChange={setSelectedSubTopicId}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select sub topic..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="">None</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-            </div>
+                {needsSubTopics && (
+                  <div className="grid gap-2">
+                    <Label>Sub Topic</Label>
+                    <Select value={selectedSubTopicId} onValueChange={setSelectedSubTopicId} disabled={!selectedTopicId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select sub topic..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">None</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            )}
           </CardContent>
         </Card>
 
+        {/* ── Note Details ────────────────────────────────────────────────── */}
         <Card>
           <CardHeader>
             <CardTitle>Note Details</CardTitle>
@@ -464,13 +526,12 @@ export default function CreateShortNotePage() {
           </CardContent>
         </Card>
 
+        {/* ── Assets ─────────────────────────────────────────────────────── */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>Assets</CardTitle>
-              <CardDescription>
-                Attach files or links in multiple languages.
-              </CardDescription>
+              <CardDescription>Attach files or links in multiple languages.</CardDescription>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={addAsset}>
               <Plus className="h-4 w-4 mr-1" />
@@ -614,6 +675,7 @@ export default function CreateShortNotePage() {
           </CardContent>
         </Card>
 
+        {/* ── Actions ─────────────────────────────────────────────────────── */}
         <div className="flex items-center justify-end gap-3">
           <Button type="button" variant="outline" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
             Cancel
