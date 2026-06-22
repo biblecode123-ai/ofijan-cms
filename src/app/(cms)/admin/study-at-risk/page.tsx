@@ -130,9 +130,9 @@ export default function StudyAtRiskPage() {
       setTotalItems(total);
       setTotalPages(lastPage);
 
-      const avgRisk = studentList.reduce((sum: number, s) => sum + s.risk_score, 0) / (studentList.length || 1);
-      const avgProgress = studentList.reduce((sum: number, s) => sum + (s.completed_tasks / s.total_tasks * 100 || 0), 0) / (studentList.length || 1);
-      const highRisk = studentList.filter(s => s.risk_score >= 80).length;
+      const avgRisk = studentList.reduce((sum: number, s: AtRiskStudent) => sum + s.risk_score, 0) / (studentList.length || 1);
+      const avgProgress = studentList.reduce((sum: number, s: AtRiskStudent) => sum + (s.completed_tasks / s.total_tasks * 100 || 0), 0) / (studentList.length || 1);
+      const highRisk = studentList.filter((s: AtRiskStudent) => s.risk_score >= 80).length;
 
       setStats({
         total,
