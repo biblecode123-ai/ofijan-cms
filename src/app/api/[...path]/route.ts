@@ -297,19 +297,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   }
 
   // Gracefully mock missing/unsupported endpoints
-  if (fullPath === '/courses' || fullPath.startsWith('/courses/')) {
-    if (request.method === 'GET') {
-      if (fullPath.match(/^\/courses\/\d+$/)) {
-        const courseId = parseInt(fullPath.split('/')[2]);
-        return NextResponse.json({
-          success: true,
-          data: { id: courseId, name: `Course ${courseId}`, code: `CS-${courseId}`, is_active: true }
-        });
-      }
-      return NextResponse.json({ success: true, data: [] });
-    }
-    return NextResponse.json({ success: true, message: 'Operation successful' });
-  }
 
   if (fullPath === '/milestones' || fullPath.startsWith('/milestones/')) {
     if (request.method === 'GET') {
