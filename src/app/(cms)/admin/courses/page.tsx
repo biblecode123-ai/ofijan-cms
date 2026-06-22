@@ -39,6 +39,7 @@ interface Course {
   department_name: string;
   description: string;
   credits: number;
+  credit_hours: number;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -287,7 +288,7 @@ export default function CoursesPage() {
                       <TableCell>{course.name}</TableCell>
                       <TableCell>{course.college_name}</TableCell>
                       <TableCell>{course.department_name}</TableCell>
-                      <TableCell>{course.credits}</TableCell>
+                      <TableCell>{course.credit_hours ?? course.credits}</TableCell>
                       <TableCell>
                         {course.is_active ? (
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
