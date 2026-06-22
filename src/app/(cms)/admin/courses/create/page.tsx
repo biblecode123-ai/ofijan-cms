@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { getToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -45,7 +46,13 @@ export default function CreateCoursePage() {
 
   const fetchColleges = async () => {
     try {
-      const response = await fetch("/api/colleges");
+      const token = getToken();
+      const response = await fetch("/api/colleges", {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setColleges(result.data.data || result.data || []);
@@ -57,7 +64,13 @@ export default function CreateCoursePage() {
 
   const fetchDepartments = async (collegeId: string) => {
     try {
-      const response = await fetch(`/api/departments?college_id=${collegeId}`);
+      const token = getToken();
+      const response = await fetch(`/api/departments?college_id=${collegeId}`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
       const result = await response.json();
       if (result.success) {
         setDepartments(result.data.data || result.data || []);
@@ -87,9 +100,10 @@ export default function CreateCoursePage() {
     setSuccess(false);
 
     try {
-      const response = await fetch("/api/courses", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const token = getToken();
+const response = await fetch("/api/courses", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           name: formData.name,
           code: formData.code,
