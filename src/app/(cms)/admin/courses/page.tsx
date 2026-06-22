@@ -66,28 +66,53 @@ export default function CoursesPage() {
   const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  const fetchCourses = async () => {
+  const fetchCourses = async (deptsList?: Department[]) => {
     try {
       setLoading(true);
       setError(null);
       const token = getToken();
-      const response = await fetch("/api/curriculum/courses", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-      });
-      const result = await response.json();
 
-      if (!response.ok) {
-        setError(result.message || "Failed to load courses");
+      let targetDepts = deptsList || departments;
+      if (targetDepts.length === 0) {
+        const response = await fetch("/api/departments", {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        });
+        const result = await response.json();
+        const data = result?.data?.data ?? result?.data ?? result ?? [];
+        targetDepts = Array.isArray(data) ? data : [];
+        setDepartments(targetDepts);
+      }
+
+      if (targetDepts.length === 0) {
+        setCourses([]);
         return;
       }
 
-      // Handle multiple response shapes: paginated or flat
-      const coursesData =
-        result?.data?.data ?? result?.data ?? result ?? [];
-      setCourses(Array.isArray(coursesData) ? coursesData : []);
+      // Fetch courses for each department in parallel
+      const coursesPromises = targetDepts.map(async (dept) => {
+        try {
+          const response = await fetch(`/api/curriculum/department/${dept.id}/courses`, {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          });
+          if (!response.ok) return [];
+          const result = await response.json();
+          const data = result?.data?.data ?? result?.data ?? result ?? [];
+          return Array.isArray(data) ? data : [];
+        } catch (err) {
+          console.error(`Error fetching courses for department ${dept.id}:`, err);
+          return [];
+        }
+      });
+
+      const coursesResults = await Promise.all(coursesPromises);
+      const allCourses = coursesResults.flat();
+      setCourses(allCourses);
     } catch (err) {
       console.error("Error fetching courses:", err);
       setError("Failed to load courses. Please try again.");
@@ -126,16 +151,22 @@ export default function CoursesPage() {
       const result = await response.json();
       // Handle paginated or flat responses
       const data = result?.data?.data ?? result?.data ?? result ?? [];
-      setDepartments(Array.isArray(data) ? data : []);
+      const depts = Array.isArray(data) ? data : [];
+      setDepartments(depts);
+      return depts;
     } catch (err) {
       console.error("Error fetching departments:", err);
+      return [];
     }
   };
 
   useEffect(() => {
-    fetchCourses();
-    fetchColleges();
-    fetchDepartments();
+    const init = async () => {
+      await fetchColleges();
+      const depts = await fetchDepartments();
+      await fetchCourses(depts);
+    };
+    init();
   }, []);
 
   const deleteCourse = async (id: number) => {
