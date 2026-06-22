@@ -374,7 +374,7 @@ export default function StudyAtRiskPage() {
                 </TableRow>
               ) : (
                 students.map((student) => {
-                  const priorityIcon = getPriorityIcon(student.risk_score);
+                  const PriorityIcon = getPriorityIcon(student.risk_score);
                   const progress = student.total_tasks > 0 ? (student.completed_tasks / student.total_tasks) * 100 : 0;
                   return (
                     <TableRow key={student.id} className="group hover:bg-slate-50/50 transition-colors">
@@ -408,7 +408,7 @@ export default function StudyAtRiskPage() {
                             getRiskColor(student.risk_score)
                           )}
                         >
-                          <priorityIcon className="h-3 w-3 mr-1 inline" />
+                          <PriorityIcon className="h-3 w-3 mr-1 inline" />
                           {getRiskLabel(student.risk_score)} ({student.risk_score}%)
                         </Badge>
                       </TableCell>
