@@ -125,12 +125,13 @@ export default function ExamQuestionsPage() {
       const response: any = await examApi.getQuestions(examId);
 
       const examData = response?.data ?? response;
-      const examQuestions = (Array.isArray(examData?.questions) ? examData.questions : []).map((q: any) => ({
+      const questionsData = Array.isArray(examData?.exam_questions) ? examData.exam_questions : Array.isArray(examData?.questions) ? examData.questions : [];
+      const examQuestions = questionsData.map((q: any) => ({
         id: q.id,
-        question_id: q.id,
+        question_id: q.question_id ?? q.id,
         order_number: q.order_number ?? 0,
         points: q.points ?? 1,
-        question: q,
+        question: q.question ?? q,
       }));
 
       let analyticsData: any = null;
