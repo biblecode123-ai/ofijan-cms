@@ -44,6 +44,8 @@
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.49.3",
     "react-quill": "^2.0.0",
+    "react-remove-scroll": "^2.5.7",
+    "react-remove-scroll-bar": "^2.3.4",
     "react-window": "^1.8.10",
     "recharts": "^2.10.4",
     "sonner": "^1.3.1",
