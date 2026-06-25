@@ -486,24 +486,34 @@ export default function AdminDashboard() {
 
   return (
     <DashboardErrorBoundary onRetry={fetchAll}>
-      <div className="space-y-8">
+      <div className="space-y-8 pb-4">
       {/* Page Header */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <BarChart3 className="h-6 w-6 text-primary" />
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-brand/10">
+              <BarChart3 className="h-6 w-6 text-brand" />
+            </div>
+            <h1 className="text-3xl font-bold text-slate-900 tracking-tight">Dashboard</h1>
           </div>
-          <p className="text-slate-500 mt-1">Platform overview and insights from real-time data.</p>
+          <p className="text-slate-500 text-sm font-medium">Platform overview and real-time insights</p>
         </div>
-        <div className="flex items-center gap-3 mt-4 sm:mt-0">
+        <div className="flex items-center gap-2">
           {lastUpdated && (
-            <span className="text-sm text-slate-500 flex items-center gap-1">
-              <Calendar className="h-3.5 w-3.5" />
-              Updated: {lastUpdated.toLocaleTimeString()}
-            </span>
+            <div className="px-3 py-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-slate-400" />
+              <span className="text-sm text-slate-600 font-medium">
+                {lastUpdated.toLocaleTimeString()}
+              </span>
+            </div>
           )}
-          <Button variant="outline" size="sm" onClick={fetchAll} disabled={loading}>
+          <Button 
+            variant="outline" 
+            size="sm" 
+            onClick={fetchAll} 
+            disabled={loading}
+            className="rounded-lg border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+          >
             <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
@@ -511,7 +521,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {statsCards.map((stat, i) => (
           <StatsCard
             key={i}

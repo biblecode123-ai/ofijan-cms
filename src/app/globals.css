@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -24,8 +26,18 @@
   }
 
   :root {
-    /* Brand Colors - Change these to update brand theme */
-    /* Main Trade Color: #594fb6 (Purple/Violet) */
+    /* ===== BRAND CONFIGURATION ===== */
+    /* Change these color values to instantly update all brand colors throughout the app */
+    /* Main Brand Color: #594fb6 (Purple/Violet) */
+    --brand-primary: #594fb6;
+    --brand-primary-hover: #4a41a0;
+    --brand-primary-light: #e8e6f4;
+    --brand-primary-dark: #3d3578;
+    
+    /* Font Family */
+    --font-family-primary: 'Quicksand', sans-serif;
+    
+    /* Legacy color mappings (kept for backwards compatibility) */
     --tade-color: 246 41% 51%;
     --tade-color-hover: 246 41% 41%;
     --tade-color-light: 246 41% 90%;
@@ -103,6 +115,12 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 252 59% 70%;
     /* Lighter purple for dark mode */
+    
+    /* Brand colors remain the same in dark mode */
+    --brand-primary: #594fb6;
+    --brand-primary-hover: #4a41a0;
+    --brand-primary-light: #e8e6f4;
+    --brand-primary-dark: #3d3578;
   }
 }
 
@@ -113,10 +131,11 @@
 
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-family-primary);
   }
 }
 
-/* Custom scrollbar */
+/* Custom scrollbar using brand colors */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -127,12 +146,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #594fb6;
+  background: var(--brand-primary);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #4a41a0;
+  background: var(--brand-primary-hover);
 }
 
 /* Animation utilities */

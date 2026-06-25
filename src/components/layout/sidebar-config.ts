@@ -127,7 +127,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "REFERRALS",
+        title: "Referrals",
         items: [
           { title: "Overview", href: "/admin/referrals", icon: BarChart3 },
           { title: "Points Settings", href: "/admin/referrals/settings", icon: Coins },

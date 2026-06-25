@@ -42,35 +42,32 @@ export function SidebarItem({
         <button
           onClick={() => setIsOpen(!isOpen)}
           className={cn(
-            "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
+            "group relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-all duration-300 ease-in-out",
             isChildActive
-              ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-              : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
+              ? "bg-slate-100 text-slate-900 border border-slate-200 shadow-sm"
+              : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 border border-transparent",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
         >
-          {isChildActive && !collapsed && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-r-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
-          )}
           <div className={cn(
-            "relative flex items-center justify-center rounded-lg transition-all duration-300",
+            "relative flex items-center justify-center rounded-md transition-all duration-300",
             isChildActive 
-              ? "bg-white/20 p-2.5" 
-              : "bg-white/5 p-2.5 group-hover:bg-white/10"
+              ? "bg-slate-200 p-2" 
+              : "bg-slate-100 p-2 group-hover:bg-slate-150"
           )}>
             <Icon className={cn(
               "h-4.5 w-4.5 shrink-0 transition-transform duration-300",
-              isChildActive ? "text-white" : "text-white/70 group-hover:text-white",
+              isChildActive ? "text-slate-700" : "text-slate-600 group-hover:text-slate-700",
               "group-hover:scale-110"
             )} />
           </div>
           {!collapsed && (
             <>
-              <span className="flex-1 text-left">{title}</span>
+              <span className="flex-1 text-left text-slate-700">{title}</span>
               <ChevronRight
                 className={cn(
-                  "h-4 w-4 shrink-0 transition-all duration-300 text-white/40",
+                  "h-4 w-4 shrink-0 transition-all duration-300 text-slate-300",
                   isExpanded && "rotate-90"
                 )}
               />
@@ -83,10 +80,10 @@ export function SidebarItem({
           <div 
             className={cn(
               "overflow-hidden transition-all duration-300 ease-in-out",
-              isExpanded ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0"
+              isExpanded ? "max-h-96 opacity-100 mt-1.5" : "max-h-0 opacity-0"
             )}
           >
-            <div className="ml-4 flex flex-col gap-1 border-l-2 border-white/10 pl-4 py-2">
+            <div className="ml-3 flex flex-col gap-1 border-l-2 border-slate-300 pl-3 py-1">
               {children.map((child, index) => {
                 const isChildItemActive = pathname === child.href;
                 return (
@@ -94,24 +91,21 @@ export function SidebarItem({
                     key={child.href}
                     href={child.href}
                     className={cn(
-                      "group relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-xs font-medium transition-all duration-200 ease-in-out",
+                      "group relative flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-medium transition-all duration-200 ease-in-out",
                       isChildItemActive
-                        ? "bg-gradient-to-r from-white/15 to-transparent text-white shadow-md border border-white/10"
-                        : "text-white/70 hover:text-white hover:bg-white/5 border border-transparent",
-                      "hover:translate-x-1"
+                        ? "bg-slate-100 text-slate-900 border border-slate-200 shadow-sm"
+                        : "text-slate-600 hover:text-slate-900 hover:bg-slate-50 border border-transparent",
+                      "hover:translate-x-0.5"
                     )}
                     style={{ animationDelay: `${index * 50}ms` }}
                   >
-                    {isChildItemActive && (
-                      <div className="absolute -left-4 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-gradient-to-b from-white/70 to-white/40 shadow-[0_0_8px_rgba(255,255,255,0.4)]" />
-                    )}
                     <div className={cn(
-                      "flex items-center justify-center rounded-md transition-all duration-200",
-                      isChildItemActive ? "bg-white/20 p-1.5" : "bg-white/5 p-1.5"
+                      "flex items-center justify-center rounded transition-all duration-200",
+                      isChildItemActive ? "bg-slate-200 p-1" : "bg-slate-100 p-1"
                     )}>
                       <child.icon className={cn(
-                        "h-3.5 w-3.5 shrink-0 transition-opacity",
-                        isChildItemActive ? "text-white" : "text-white/50 group-hover:text-white/80"
+                        "h-3 w-3 shrink-0 transition-colors",
+                        isChildItemActive ? "text-slate-700" : "text-slate-500 group-hover:text-slate-600"
                       )} />
                     </div>
                     <span className="flex-1">{child.title}</span>
@@ -129,42 +123,36 @@ export function SidebarItem({
     <Link
       href={href}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
+        "group relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-sm font-medium transition-all duration-300 ease-in-out",
         isActive
-          ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-          : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
+          ? "bg-slate-100 text-slate-900 border border-slate-200 shadow-sm"
+          : "text-slate-700 hover:bg-slate-50 hover:text-slate-900 border border-transparent",
         collapsed && "justify-center px-0 w-12 h-12 mx-auto",
         "hover:translate-x-0.5"
       )}
       title={collapsed ? title : undefined}
     >
-      {isActive && !collapsed && (
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-r-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
-      )}
       <div className={cn(
-        "relative flex items-center justify-center rounded-lg transition-all duration-300",
+        "relative flex items-center justify-center rounded-md transition-all duration-300",
         isActive 
-          ? "bg-white/20 p-2.5" 
-          : "bg-white/5 p-2.5 group-hover:bg-white/10"
+          ? "bg-slate-200 p-2" 
+          : "bg-slate-100 p-2 group-hover:bg-slate-150"
       )}>
         <Icon className={cn(
           "h-4.5 w-4.5 shrink-0 transition-transform duration-300",
-          isActive ? "text-white" : "text-white/70 group-hover:text-white",
+          isActive ? "text-slate-700" : "text-slate-600 group-hover:text-slate-700",
           "group-hover:scale-110"
         )} />
       </div>
       {!collapsed && (
         <>
-          <span className="flex-1">{title}</span>
+          <span className="flex-1 text-slate-700">{title}</span>
           {badge && (
-            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-gradient-to-br from-white/20 to-white/10 text-white px-2 text-[10px] font-bold border border-white/10 shadow-sm">
+            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-slate-100 text-slate-600 px-2 text-[10px] font-semibold border border-slate-200 shadow-sm">
               {badge}
             </span>
           )}
         </>
-      )}
-      {isActive && collapsed && (
-        <div className="absolute right-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-l-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
       )}
     </Link>
   );

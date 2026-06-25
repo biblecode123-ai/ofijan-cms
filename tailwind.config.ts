@@ -86,11 +86,11 @@ const config: Config = {
           900: "#0F172A",
         },
         brand: {
-          DEFAULT: "#594fb6",
-          hover: "#4a41a0",
-          light: "#e8e6f4",
-          dark: "#3d3578",
-          accent: "#594fb6",
+          DEFAULT: "var(--brand-primary)",
+          hover: "var(--brand-primary-hover)",
+          light: "var(--brand-primary-light)",
+          dark: "var(--brand-primary-dark)",
+          accent: "var(--brand-primary)",
         },
       },
       borderRadius: {
@@ -99,7 +99,8 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
-        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
+        sans: ["var(--font-family-primary)", "'Quicksand'", "system-ui", "sans-serif"],
+        quicksand: ["var(--font-family-primary)", "'Quicksand'", "sans-serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
       },
       keyframes: {

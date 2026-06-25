@@ -39,17 +39,17 @@ export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
   }
 
   return (
-    <div className="mb-4">
+    <div className="mb-6">
       <button 
         onClick={() => setIsOpen(!isOpen)}
-        className="mb-2 w-full flex items-center justify-between px-4 py-2 group/title transition-all duration-200 hover:bg-white/5 rounded-lg"
+        className="mb-3 w-full flex items-center justify-between px-4 py-2 group/title transition-all duration-200"
       >
-        <h3 className="text-xs font-semibold tracking-wide text-white/70 group-hover/title:text-white/90 transition-colors">
+        <h3 className="text-xs font-semibold tracking-wide text-slate-600 group-hover/title:text-slate-900 transition-colors">
           {group.title}
         </h3>
         <ChevronRight 
           className={cn(
-            "h-3.5 w-3.5 text-white/20 transition-transform duration-300 ease-in-out",
+            "h-3.5 w-3.5 text-slate-300 transition-transform duration-300 ease-in-out",
             isOpen && "rotate-90"
           )} 
         />
