@@ -350,7 +350,7 @@ export default function TeacherQuestionStatsPage() {
                                                                         {question.question_text}
                                                                     </p>
                                                                     <div className="flex items-center gap-2 text-sm text-slate-500">
-                                                                        <span>Topic: {question.topic}</span>
+                                                                        <span>Topic: {typeof question.topic === 'object' ? (question.topic as any)?.topic_name || (question.topic as any)?.name || 'Topic' : question.topic}</span>
                                                                         <span>•</span>
                                                                         <span>Difficulty Score: {question.difficulty_score}/100</span>
                                                                     </div>

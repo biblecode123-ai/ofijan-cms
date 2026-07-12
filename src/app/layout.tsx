@@ -155,12 +155,6 @@ export default function RootLayout({
                                     'bookmarks', 'history', 'downloads', 'commands', 'contextMenus',
                                     'notifications', 'browserAction', 'pageAction', 'action',
                                     'management', 'sessions', 'topSites', 'omnibox'];
-                  for (var i = 0; i < chromeKeys.length; i++) {
-                    var key = chromeKeys[i];
-                    if (window.chrome[key]) {
-                      patchEvents(window.chrome[key]);
-                    }
-                  }
                   var _patchVisited = new WeakSet();
                   function patchEvents(obj) {
                     if (typeof obj !== 'object' || obj === null || _patchVisited.has(obj)) return;
@@ -175,6 +169,12 @@ export default function RootLayout({
                           patchEvents(obj[prop]);
                         }
                       }
+                    }
+                  }
+                  for (var i = 0; i < chromeKeys.length; i++) {
+                    var key = chromeKeys[i];
+                    if (window.chrome[key]) {
+                      patchEvents(window.chrome[key]);
                     }
                   }
                  

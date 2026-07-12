@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, memo } from "react";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -283,7 +284,7 @@ function AdminDataTableInner<T extends { id: string | number }>({
                         <TableCell key={column.key}>
                           {column.render
                             ? column.render(item)
-                            : (item as any)[column.key]}
+                            : safeRender((item as any)[column.key])}
                         </TableCell>
                       ))}
                       {(onView || onEdit || onDelete || actions) && (

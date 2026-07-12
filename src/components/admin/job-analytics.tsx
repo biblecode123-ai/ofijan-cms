@@ -413,8 +413,8 @@ export function JobAnalytics() {
                       {job.title}
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
-                      <Badge variant="secondary" className="bg-[#594fb6]50 text-[#594fb6]700 border-0 font-black text-[10px] uppercase px-3 py-1 rounded-lg">
-                        {job.department}
+                        <Badge variant="secondary" className="bg-[#594fb6]50 text-[#594fb6]700 border-0 font-black text-[10px] uppercase px-3 py-1 rounded-lg">
+                        {typeof job.department === 'object' ? (job.department as any)?.name || (job.department as any)?.slug || 'Department' : job.department}
                       </Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">

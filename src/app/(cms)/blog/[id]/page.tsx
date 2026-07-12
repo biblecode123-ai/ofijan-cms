@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AIChatButton } from "@/components/ai/ai-chat";
+import { safeRender } from "@/lib/utils/safe-render";
 
 export default function BlogPostPage() {
     const params = useParams();
@@ -242,7 +243,9 @@ export default function BlogPostPage() {
                         {post.category_id && (
                             <Badge variant="secondary" className="bg-violet-100 text-violet-700">
                                 <Tag className="h-3 w-3 mr-1" />
-                                {post.category_id}
+                                {typeof post.category_id === 'object'
+                                    ? safeRender((post.category_id as any)?.name || (post.category_id as any)?.slug || 'Category')
+                                    : post.category_id}
                             </Badge>
                         )}
                         {post.status && (

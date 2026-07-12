@@ -510,7 +510,7 @@ export default function ExcelUploadPage() {
                             {q.question_text}
                           </p>
                           {q.topic && (
-                            <span className="text-[11px] text-slate-400">{q.topic}</span>
+                            <span className="text-[11px] text-slate-400">{typeof q.topic === 'object' ? (q.topic as any)?.topic_name || (q.topic as any)?.name || 'Topic' : q.topic}</span>
                           )}
                           {q.error && (
                             <p className="text-[11px] text-red-500 mt-1">{q.error}</p>
