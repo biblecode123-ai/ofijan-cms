@@ -471,9 +471,9 @@ export default function BlogPostPage() {
                     <section className="mb-8">
                         <h2 className="text-xl font-bold mb-4">Related Topics</h2>
                         <div className="flex flex-wrap gap-2">
-                            {post.tags.map((tag: any) => (
-                                <Badge key={tag.id || tag} variant="outline" className="cursor-pointer hover:bg-slate-100">
-                                    {tag.name || tag}
+                            {post.tags.map((tag: any, index: number) => (
+                                <Badge key={typeof tag === 'string' ? tag : tag.id || index} variant="outline" className="cursor-pointer hover:bg-slate-100">
+                                    {typeof tag === 'string' ? tag : safeRender(tag.name || tag.slug || tag.id || 'Tag')}
                                 </Badge>
                             ))}
                         </div>
