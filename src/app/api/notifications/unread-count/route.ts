@@ -90,8 +90,8 @@ export async function GET(request: NextRequest) {
     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
       // In development, try local backend first, then fallback to production
       const fallbackResult = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api/notifications/unread-count`,
-        `${PRODUCTION_API_URL}/api/notifications/unread-count`,
+        `${LARAVEL_API_URL}/api/v1/notifications/unread-count`,
+        `${PRODUCTION_API_URL}/api/v1/notifications/unread-count`,
         options,
         '/notifications/unread-count'
       );
@@ -99,7 +99,7 @@ export async function GET(request: NextRequest) {
       backendUsed = fallbackResult.backend;
     } else {
       // Production or same URLs - use single backend
-      const url = `${LARAVEL_API_URL}/api/notifications/unread-count`;
+      const url = `${LARAVEL_API_URL}/api/v1/notifications/unread-count`;
       response = await fetchWithTimeout(url, options, 5000);
       backendUsed = 'primary';
     }

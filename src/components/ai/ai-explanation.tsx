@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { blogApi } from "@/lib/api";
+import { aiService } from "@/lib/ai-service";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -84,18 +84,18 @@ export function AIExplanation({
         setIsLoading(true);
 
         try {
-            const response = await blogApi.explainQuestion({
+            const response = await aiService.explainQuestion({
                 question: questionText,
                 answer: correctAnswer || "",
                 options: options || [],
-                level: level
+                level: level as any
             });
 
-            if (response.success && response.data?.explanation) {
-                setExplanation(response.data.explanation);
+            if (response.success && response.explanation) {
+                setExplanation(response.explanation);
                 toast.success("Explanation generated successfully!");
             } else {
-                throw new Error(response.message || "Failed to generate explanation");
+                throw new Error(response.error || "Failed to generate explanation");
             }
         } catch (error: any) {
             console.error("[AI] Error generating explanation:", error);
@@ -257,14 +257,14 @@ export function AIExplanationInline({
     const getQuickExplanation = async () => {
         setIsLoading(true);
         try {
-            const response = await blogApi.explainQuestion({
+            const response = await aiService.explainQuestion({
                 question: questionText,
                 answer: correctAnswer || "",
                 level: 'brief'
             });
             
-            if (response.success && response.data?.explanation) {
-                setExplanation(response.data.explanation);
+            if (response.success && response.explanation) {
+                setExplanation(response.explanation);
             }
         } catch (error) {
             console.error("[AI] Error getting quick explanation:", error);

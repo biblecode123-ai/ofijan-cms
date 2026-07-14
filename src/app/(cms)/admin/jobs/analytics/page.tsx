@@ -22,10 +22,6 @@ export default function JobAnalyticsPage() {
               Admin
             </Link>
             <ChevronRight className="h-2 w-2" />
-            <Link href="/admin/blog" className="hover:text-blue-600 transition-colors">
-              Blog
-            </Link>
-            <ChevronRight className="h-2 w-2" />
             <span className="text-slate-600">Job Analytics</span>
           </nav>
         </div>

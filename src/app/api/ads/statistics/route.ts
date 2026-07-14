@@ -5,7 +5,7 @@ const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.verce
 
 export async function GET(request: NextRequest) {
   try {
-    const url = `${LARAVEL_API_URL}/api/ads/statistics`;
+    const url = `${LARAVEL_API_URL}/api/v1/ads/statistics`;
     
     // Get headers from original request
     const headers: HeadersInit = {

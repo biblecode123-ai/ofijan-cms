@@ -7,7 +7,6 @@ import { Separator } from "@/components/ui/separator";
 import { 
   Sparkles, 
   RefreshCw, 
-  CheckCircle, 
   BookOpen, 
   Lightbulb,
   Loader2,
@@ -58,13 +57,6 @@ export function AITextToolbar({
       icon: RefreshCw,
       action: "rewrite",
       description: "Rewrite with better flow"
-    },
-    {
-      id: "grammar",
-      label: "Fix Grammar",
-      icon: CheckCircle,
-      action: "grammar",
-      description: "Fix grammar and spelling"
     },
     {
       id: "explain",
@@ -135,10 +127,7 @@ export function AITextToolbar({
 
       switch (action.action) {
         case "enhance":
-          response = await aiService.enhanceContent(selectedText, context?.type === "blog" ? "blog" : "question", context);
-          break;
-        case "grammar":
-          response = await aiService.fixGrammar(selectedText);
+          response = await aiService.enhanceContent(selectedText, "question", context);
           break;
         case "explain":
           response = await aiService.explainQuestion(

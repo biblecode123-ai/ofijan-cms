@@ -10,7 +10,7 @@ async function proxyToBackend(
   body?: any
 ) {
   try {
-    const url = `${LARAVEL_API_URL}/api/ads/${id}`;
+    const url = `${LARAVEL_API_URL}/api/v1/ads/${id}`;
     
     // Get headers from original request
     const headers: HeadersInit = {

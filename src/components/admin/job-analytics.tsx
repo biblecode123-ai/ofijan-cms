@@ -32,7 +32,6 @@ import {
   Activity,
   BarChart as BarChartIcon
 } from "lucide-react";
-import { blogApi } from "@/lib/api";
 import { toast } from "sonner";
 import {
   BarChart,
@@ -59,7 +58,15 @@ export function JobAnalytics() {
   const fetchAnalytics = async () => {
     try {
       setLoading(true);
-      const result = await blogApi.getJobAnalytics();
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const response = await fetch('/api/v1/admin/jobs/analytics', {
+        headers: {
+          'Accept': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!response.ok) throw new Error('Failed to fetch');
+      const result = await response.json();
       setData(result);
     } catch (error) {
       console.error("Failed to fetch job analytics:", error);

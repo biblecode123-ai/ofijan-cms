@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
   // Test backend connection
   const startTime = Date.now();
   try {
-    const response = await fetch(`${LARAVEL_API_URL}/api/health`, {
+    const response = await fetch(`${LARAVEL_API_URL}/api/v1/health`, {
       method: 'GET',
       headers: {
         'Accept': 'application/json',

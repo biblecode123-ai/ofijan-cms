@@ -20,7 +20,7 @@ export interface HealthCheckResult {
  * @param timeout - Timeout in milliseconds
  */
 export async function checkAPIHealth(
-  endpoint: string = "/api/health",
+  endpoint: string = "/api/v1/health",
   timeout: number = DEFAULT_TIMEOUT
 ): Promise<HealthCheckResult> {
   const startTime = performance.now();
@@ -68,7 +68,7 @@ export async function checkAPIHealth(
 export async function waitForAPI(
   maxRetries: number = DEFAULT_RETRIES,
   delay: number = DEFAULT_DELAY,
-  endpoint: string = "/api/health"
+  endpoint: string = "/api/v1/health"
 ): Promise<boolean> {
   for (let i = 0; i < maxRetries; i++) {
     const health = await checkAPIHealth(endpoint);
@@ -239,7 +239,7 @@ export async function diagnoseAPIIssues(): Promise<{
   // Test 1: Basic connectivity
   let canConnect = false;
   try {
-    const health = await checkAPIHealth("/api/health", 3000);
+    const health = await checkAPIHealth("/api/v1/health", 3000);
     canConnect = health.healthy;
     if (!health.healthy) {
       issues.push(`Health check failed: ${health.error || "Unknown error"}`);
@@ -251,7 +251,7 @@ export async function diagnoseAPIIssues(): Promise<{
   // Test 2: Check CORS
   let corsEnabled = false;
   try {
-    const response = await fetch("/api/health", { method: "OPTIONS" });
+    const response = await fetch("/api/v1/health", { method: "OPTIONS" });
     corsEnabled = response.ok;
   } catch {
     issues.push("CORS preflight check failed");
@@ -262,7 +262,7 @@ export async function diagnoseAPIIssues(): Promise<{
   const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
   if (token) {
     try {
-      const response = await fetch("/api/user", {
+      const response = await fetch("/api/v1/user", {
         headers: { Authorization: `Bearer ${token}` },
       });
       authWorking = response.ok;

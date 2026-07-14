@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     let response: Response;
     let backendUsed: string;
     
-    const url = `${LARAVEL_API_URL}/api/login`;
+    const url = `${LARAVEL_API_URL}/api/v1/login`;
     console.log(`[Login API] Requesting: ${url}`);
     
     try {

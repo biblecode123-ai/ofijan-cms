@@ -4,7 +4,6 @@ import {
   categoryApi, 
   questionApi, 
   userApi, 
-  scholarshipApi, 
   dailyQuizApi,
   leaderboardApi,
   adminApi,
@@ -13,7 +12,6 @@ import {
   type ExamCategory,
   type Question,
   type User,
-  type Scholarship,
   type DailyQuiz,
   type DailyQuizCreatePayload,
   type Leaderboard,
@@ -50,10 +48,6 @@ export const queryKeys = {
   user: (id: string) => ["user", id] as const,
   userStats: ["userStats"] as const,
   
-  // Scholarships
-  scholarships: ["scholarships"] as const,
-  scholarship: (id: number) => ["scholarship", id] as const,
-  
   // Quizzes
   quizzes: ["quizzes"] as const,
   quiz: (id: number) => ["quiz", id] as const,
@@ -72,11 +66,6 @@ export const queryKeys = {
   
   // Telegram
   telegramCampaigns: ["telegramCampaigns"] as const,
-  
-  // Blog
-  posts: ["posts"] as const,
-  post: (id: number) => ["post", id] as const,
-  postSlug: (slug: string) => ["post", "slug", slug] as const,
 };
 
 // Cache durations in milliseconds
@@ -265,38 +254,6 @@ export function useUser(id: string, options?: {
     queryFn: () => userApi.getById(id),
     staleTime: options?.staleTime ?? cacheDurations.medium,
     enabled: options?.enabled ?? !!id,
-  });
-}
-
-// ============ SCHOLARSHIP HOOKS ============
-
-/**
- * Hook to fetch all scholarships with caching
- */
-export function useScholarships(options?: {
-  staleTime?: number;
-  enabled?: boolean;
-}) {
-  return useQuery({
-    queryKey: queryKeys.scholarships,
-    queryFn: () => scholarshipApi.getAll(),
-    staleTime: options?.staleTime ?? cacheDurations.medium,
-    enabled: options?.enabled ?? true,
-  });
-}
-
-/**
- * Hook to fetch a single scholarship by ID with caching
- */
-export function useScholarship(id: number, options?: {
-  staleTime?: number;
-  enabled?: boolean;
-}) {
-  return useQuery({
-    queryKey: queryKeys.scholarship(id),
-    queryFn: () => scholarshipApi.getById(id),
-    staleTime: options?.staleTime ?? cacheDurations.medium,
-    enabled: options?.enabled ?? id > 0,
   });
 }
 
@@ -631,50 +588,6 @@ export function useDeleteUser() {
     mutationFn: (id: string) => userApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: queryKeys.users });
-    },
-  });
-}
-
-/**
- * Hook to create a scholarship with automatic cache invalidation
- */
-export function useCreateScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: (data: Partial<Scholarship>) => scholarshipApi.create(data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
-    },
-  });
-}
-
-/**
- * Hook to update a scholarship with automatic cache invalidation
- */
-export function useUpdateScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: ({ id, data }: { id: number; data: Partial<Scholarship> }) => 
-      scholarshipApi.update(id, data),
-    onSuccess: (_, { id }) => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarship(id) });
-    },
-  });
-}
-
-/**
- * Hook to delete a scholarship with automatic cache invalidation
- */
-export function useDeleteScholarship() {
-  const queryClient = useQueryClient();
-  
-  return useMutation({
-    mutationFn: (id: number) => scholarshipApi.delete(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: queryKeys.scholarships });
     },
   });
 }

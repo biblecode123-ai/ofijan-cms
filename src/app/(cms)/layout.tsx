@@ -124,8 +124,7 @@ export default function CMSLayout({
               context={{
                 type: pathname.includes('/admin/exams') ? 'exam' :
                   pathname.includes('/admin/questions') ? 'question' :
-                    pathname.includes('/admin/blog') ? 'blog' :
-                      pathname.includes('/admin') ? 'admin' : 'general',
+                    pathname.includes('/admin') ? 'admin' : 'general',
                 userRole: userRole as "admin" | "encoder" | "teacher" | "student"
               }}
             />
@@ -138,8 +137,7 @@ export default function CMSLayout({
                 context={{
                   type: pathname.includes('/admin/exams') ? 'exam' :
                     pathname.includes('/admin/questions') ? 'question' :
-                      pathname.includes('/admin/blog') ? 'blog' :
-                        pathname.includes('/admin') ? 'admin' : 'general',
+                      pathname.includes('/admin') ? 'admin' : 'general',
                   userRole: userRole as "admin" | "encoder" | "teacher" | "student"
                 }}
               />

@@ -4,8 +4,8 @@
 // Use the Next.js proxy on the client, direct URL on the server
 const isServer = typeof window === 'undefined';
 const API_URL = isServer 
-  ? (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com/api')
-  : '/api';
+  ? (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com/api/v1')
+  : '/api/v1';
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {

@@ -38,9 +38,6 @@ export function AIProvider({ children, defaultRole }: AIProviderProps) {
     if (pathname.includes('/admin/questions') || pathname.includes('/questions/')) {
       return { type: 'question' as const, userRole: userRole || undefined };
     }
-    if (pathname.includes('/admin/blog') || pathname.includes('/blog/')) {
-      return { type: 'blog' as const, userRole: userRole || undefined };
-    }
     if (pathname.includes('/admin/dashboard') || pathname.includes('/admin/')) {
       return { type: 'admin' as const, userRole: userRole || undefined };
     }

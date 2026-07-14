@@ -93,19 +93,6 @@ export const schemas = {
     .min(1, 'Points must be at least 1')
     .max(100, 'Points must be less than 100'),
   
-  // Blog data
-  blogTitle: z.string()
-    .min(3, 'Title must be at least 3 characters')
-    .max(255, 'Title must be less than 255 characters'),
-  
-  blogSlug: z.string()
-    .regex(patterns.slug, 'Invalid slug format')
-    .optional(),
-  
-  blogContent: z.string()
-    .min(10, 'Content must be at least 10 characters')
-    .max(50000, 'Content must be less than 50,000 characters'),
-  
   // General text fields
   name: z.string()
     .min(2, 'Name must be at least 2 characters')

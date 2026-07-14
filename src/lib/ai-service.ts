@@ -15,7 +15,7 @@ async function fetchApi<T>(
 ): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-    'https://ofijan.barakaagroplc.com/api'; // Default to production backend
+    'https://ofijan.barakaagroplc.com/api/v1'; // Default to production backend
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
@@ -50,33 +50,12 @@ export interface AIResponse {
 }
 
 export interface AIContext {
-  type: "exam" | "question" | "blog" | "admin" | "student" | "general";
+  type: "exam" | "question" | "admin" | "student" | "general";
   userId?: number;
   userRole?: "admin" | "encoder" | "teacher" | "student";
   subject?: string;
   difficulty?: string;
   metadata?: Record<string, any>;
-}
-
-export interface HeadlineOption {
-  headline: string;
-  explanation: string;
-  score: number;
-}
-
-export interface ValidationScores {
-  originality: number;
-  value: number;
-  engagement: number;
-}
-
-export interface OptimizeHeadlineResponse extends AIResponse {
-  options?: HeadlineOption[];
-}
-
-export interface ValidateContentResponse extends AIResponse {
-  scores?: ValidationScores;
-  notes?: string;
 }
 
 export interface ExplainQuestionResponse extends AIResponse {
@@ -103,7 +82,7 @@ export const aiService = {
   /**
    * Enhanced content improvement with context awareness
    */
-  async enhanceContent(content: string, type: 'blog' | 'question', context?: AIContext): Promise<AIResponse> {
+  async enhanceContent(content: string, type: 'question', context?: AIContext): Promise<AIResponse> {
     if (!content || content.trim().length < 10) {
       return {
         success: false,
@@ -338,121 +317,4 @@ export const aiService = {
       };
     }
   },
-
-  /**
-   * Existing methods (preserved for compatibility)
-   */
-  async optimizeHeadline(content: string): Promise<OptimizeHeadlineResponse> {
-    if (!content || content.trim().length < 5) {
-      return {
-        success: false,
-        content: content,
-        error: "Headline too short to optimize."
-      };
-    }
-
-    try {
-      const response = await fetchApi<any>("/ai/optimize-headline", {
-        method: "POST",
-        body: JSON.stringify({ content })
-      });
-
-      if (response?.success) {
-        return {
-          success: true,
-          content: response.content || content,
-          options: response.options
-        };
-      } else {
-        return {
-          success: false,
-          content: content,
-          error: response?.error || "Failed to optimize headline."
-        };
-      }
-    } catch (error: any) {
-      console.error("Headline optimization failed:", error);
-      return {
-        success: false,
-        content: content,
-        error: error.message || "Network error occurred."
-      };
-    }
-  },
-
-  async validateContent(title: string, content: string): Promise<ValidateContentResponse> {
-    if ((!title || title.trim().length < 3) && (!content || content.trim().length < 20)) {
-      return {
-        success: false,
-        content: content,
-        error: "Title and content too short to validate."
-      };
-    }
-
-    try {
-      const response = await fetchApi<any>("/ai/validate-content", {
-        method: "POST",
-        body: JSON.stringify({ title, content })
-      });
-
-      if (response?.success) {
-        return {
-          success: true,
-          content: response.content || content,
-          scores: response.scores,
-          notes: response.notes
-        };
-      } else {
-        return {
-          success: false,
-          content: content,
-          error: response?.error || "Failed to validate content."
-        };
-      }
-    } catch (error: any) {
-      console.error("Content validation failed:", error);
-      return {
-        success: false,
-        content: content,
-        error: error.message || "Network error occurred."
-      };
-    }
-  },
-
-  async fixGrammar(content: string): Promise<AIResponse> {
-    if (!content || content.trim().length < 10) {
-      return {
-        success: false,
-        content: content,
-        error: "Content too short to fix."
-      };
-    }
-
-    try {
-      const response = await fetchApi<any>("/ai/fix-grammar", {
-        method: "POST",
-        body: JSON.stringify({ content })
-      });
-
-      if (response?.success) {
-        return {
-          success: true,
-          content: response.content || content,
-          data: response.data
-        };
-      } else {
-        return {
-          success: false,
-          content: content,
-          error: response?.error || "Failed to fix grammar."
-        };
-      }
-    } catch (error: any) {
-      return {
-        success: false,
-        content: content,
-        error: error.message || "Network error occurred."
-      };
-    }
-  }
 };

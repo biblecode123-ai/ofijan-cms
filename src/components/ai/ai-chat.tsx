@@ -32,7 +32,7 @@ interface Message {
 
 interface AIChatProps {
     context?: {
-        type: "exam" | "question" | "blog" | "general";
+        type: "exam" | "question" | "general";
         title?: string;
         content?: string;
         questionId?: number;
@@ -60,8 +60,6 @@ export function AIChat({ context, onClose }: AIChatProps) {
                 return "Hello! I'm your AI study assistant. I can help you understand exam questions, explain concepts, and provide study tips. What would you like to know about your exam?";
             case "question":
                 return "Hi! I'm here to help explain this question. Ask me about the correct answer, the concepts involved, or anything else you'd like to understand better.";
-            case "blog":
-                return "Welcome! I'm your AI reading assistant. I can help summarize blog posts, explain complex ideas, or answer questions about the content you're reading.";
             default:
                 return "Hello! I'm your AI assistant. How can I help you today? I can assist with studying, explain concepts, answer questions, or provide guidance on various topics.";
         }

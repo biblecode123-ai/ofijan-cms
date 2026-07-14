@@ -15,7 +15,7 @@ export interface ChartData {
   stats: {
     totalUsers: number; paidUsers: number; totalQuestions: number; activeExams: number;
     totalQuizzes: number;
-    userGrowth: number; questionGrowth: number; examGrowth: number; scholarshipGrowth: number;
+    userGrowth: number; questionGrowth: number; examGrowth: number;
   };
   attemptStats: {
     totalAttempts: number; completedAttempts: number; ongoingAttempts: number;
