@@ -1345,6 +1345,44 @@ export const questionApi = {
   }),
 };
 
+// ============ QUESTION QUALITY ============
+
+export interface QuestionQualityLabel {
+  label: string;
+  type: "complete" | "incomplete" | "missing_correct_answer" | "missing_explanation" | "missing_topic";
+}
+
+export interface QuestionQuality {
+  id: number;
+  question_id: number;
+  labels: QuestionQualityLabel[];
+  is_complete: boolean;
+}
+
+export interface QuestionQualityStatistics {
+  complete: number;
+  incomplete: number;
+  missing_correct_answer: number;
+  missing_explanation: number;
+  missing_topic: number;
+}
+
+export const questionQualityApi = {
+  getAll: (params?: { search?: string; quality?: string[]; page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.append("search", params.search);
+    if (params?.quality && params.quality.length > 0) {
+      params.quality.forEach(q => searchParams.append("quality[]", q));
+    }
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    const query = searchParams.toString();
+    return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`);
+  },
+  getStatistics: () =>
+    fetchApi<QuestionQualityStatistics>("/questions/quality/statistics"),
+};
+
 // ============ QUESTION OPTIONS ============
 
 export const questionOptionApi = {
@@ -2860,6 +2898,123 @@ export const templateApi = {
   },
 };
 
+// ============ STUDY PLANS ============
+
+export interface StudyPlan {
+  id: number;
+  student_id: number;
+  student_name: string;
+  department: string;
+  institution?: string;
+  exam_type: string;
+  target_duration_days: number;
+  start_date: string;
+  expected_completion_date: string;
+  current_progress: number;
+  completed_topics: number;
+  remaining_topics: number;
+  status: "active" | "completed" | "paused" | "expired";
+  last_activity: string;
+  created_at: string;
+}
+
+export interface StudyPlanDetail extends StudyPlan {
+  selected_courses: string[];
+  target_study_days: number;
+  daily_study_goal: number;
+  overall_progress: number;
+  questions_answered: number;
+  correct_answers: number;
+  average_score: number;
+  total_study_time: number;
+  current_streak: number;
+  estimated_completion_date: string;
+  last_topic_studied?: string;
+  last_question_attempted?: string;
+  last_login?: string;
+  last_study_session?: string;
+  study_duration?: number;
+  consecutive_study_streak?: number;
+  learning_timeline: StudyPlanTopic[];
+}
+
+export interface StudyPlanTopic {
+  id: number;
+  name: string;
+  type: "course" | "chapter" | "topic" | "subtopic";
+  children?: StudyPlanTopic[];
+  completed: boolean;
+  completed_date?: string;
+  progress_percentage: number;
+  questions_completed: number;
+  study_note_available: boolean;
+  questions_count: number;
+  average_score?: number;
+  estimated_reading_time?: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  subtopic_id?: number;
+  study_note_id?: number;
+}
+
+export interface StudyPlanAnalytics {
+  active_plans: number;
+  completed_plans: number;
+  students_studying: number;
+  average_completion_rate: number;
+  average_daily_study_time: number;
+  most_studied_courses: { name: string; count: number }[];
+  most_skipped_topics: { name: string; count: number }[];
+  topics_missing_content: number;
+  total_topics: number;
+  topics_with_study_notes: number;
+  topics_missing_study_notes: number;
+  topics_without_questions: number;
+  total_study_materials: number;
+  total_questions: number;
+  average_questions_per_topic: number;
+}
+
+export const studyPlanApi = {
+  getAll: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    department?: string;
+    institution?: string;
+    exam_type?: string;
+    status?: string;
+    progress_min?: number;
+    progress_max?: number;
+    date_from?: string;
+    date_to?: string;
+    last_activity_from?: string;
+    last_activity_to?: string;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.search) searchParams.append("search", params.search);
+    if (params?.department) searchParams.append("department", params.department);
+    if (params?.institution) searchParams.append("institution", params.institution);
+    if (params?.exam_type) searchParams.append("exam_type", params.exam_type);
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.progress_min !== undefined) searchParams.append("progress_min", params.progress_min.toString());
+    if (params?.progress_max !== undefined) searchParams.append("progress_max", params.progress_max.toString());
+    if (params?.date_from) searchParams.append("date_from", params.date_from);
+    if (params?.date_to) searchParams.append("date_to", params.date_to);
+    if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
+    if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
+    const query = searchParams.toString();
+    return fetchApi<any>(`/study-plans${query ? `?${query}` : ""}`);
+  },
+  getById: (id: number) =>
+    fetchApi<StudyPlanDetail>(`/study-plans/${id}`),
+  getStatistics: () =>
+    fetchApi<StudyPlanAnalytics>("/study-plans/statistics"),
+};
+
 // Export default
 export default {
   user: userApi,
@@ -2889,4 +3044,5 @@ export default {
   template: templateApi,
   templateCategory: templateCategoryApi,
   studyMaterial: studyMaterialApi,
+  studyPlan: studyPlanApi,
 };

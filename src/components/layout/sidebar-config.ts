@@ -21,6 +21,8 @@ import {
   FileDown,
   Library,
   AlertCircle,
+  BookOpen,
+  ClipboardList,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -111,6 +113,15 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
             ],
           },
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
+            icon: ClipboardList,
+            children: [
+              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
+              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
+            ],
+          },
         ],
       },
     ],
@@ -192,6 +203,14 @@ export const encoderSidebarConfig: SidebarConfig = [
               { title: "Upload Material", href: "/encoder/study-materials/upload", icon: PlusCircle },
             ],
           },
+          {
+            title: "Study Plans",
+            href: "/encoder/study-plans",
+            icon: ClipboardList,
+            children: [
+              { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
+            ],
+          },
         ],
       },
     ],
@@ -241,6 +260,15 @@ export const teacherSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
               { title: "Upload Material", href: "/teacher/study-materials/upload", icon: PlusCircle },
+            ],
+          },
+          {
+            title: "Study Plans",
+            href: "/teacher/study-plans",
+            icon: ClipboardList,
+            children: [
+              { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
+              { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
             ],
           },
         ],

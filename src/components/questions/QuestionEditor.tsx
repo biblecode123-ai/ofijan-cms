@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, type Topic, type Exam, type Question, type QuestionOption, type Passage } from "@/lib/api";
+import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, questionQualityApi, type Topic, type Exam, type Question, type QuestionOption, type Passage, type QuestionQuality } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ import {
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
+import { QuestionQualityPanel } from "@/components/questions/QuestionQualityPanel";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -67,6 +68,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [existingQuestion, setExistingQuestion] = useState<Question | null>(null);
     const [topics, setTopics] = useState<Topic[]>([]);
     const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
+
+    // Question Quality
+    const [questionQuality, setQuestionQuality] = useState<QuestionQuality | null>(null);
+    const [qualityLoading, setQualityLoading] = useState(false);
 
     // Passage States (NEW)
     const [isPassageBased, setIsPassageBased] = useState(false);
@@ -160,6 +165,23 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             console.error("Failed to fetch passages:", err);
         } finally {
             setLoadingPassages(false);
+        }
+    };
+
+    const fetchQuestionQuality = async (qId: number) => {
+        try {
+            setQualityLoading(true);
+            const result = await questionQualityApi.getAll({ page: 1, limit: 500 });
+            const data = result?.data || result || [];
+            const items = Array.isArray(data) ? data : [];
+            const match = items.find((item: any) => item.question_id === qId);
+            if (match) {
+                setQuestionQuality(match);
+            }
+        } catch (err) {
+            console.error("Failed to fetch question quality:", err);
+        } finally {
+            setQualityLoading(false);
         }
     };
 
@@ -266,6 +288,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         } catch (ruleErr) {
                             console.warn("No shuffle rule found or error fetching it:", ruleErr);
                         }
+
+                        // Fetch Question Quality
+                        fetchQuestionQuality(questionId);
 
                         console.log("Successfully loaded question data for editing");
                     }
@@ -1068,7 +1093,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 }
 
                 toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");
-                
+
+                if (isEditMode && savedQuestionId) {
+                    fetchQuestionQuality(savedQuestionId);
+                }
+
                 if (addAnother) {
                     resetFormFields();
                     if (typeof window !== 'undefined') {
@@ -2099,6 +2128,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                     {/* SIDEBAR: ACTIONS */}
                     <div className="space-y-6">
+                        {isEditMode && (
+                            <QuestionQualityPanel quality={questionQuality} loading={qualityLoading} />
+                        )}
                         <div className="bg-white rounded-xl border border-slate-200 shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08)] sticky top-6 overflow-hidden">
                             <div className="px-5 py-4 border-b border-slate-100">
                                 <div className="flex items-center gap-2.5">
