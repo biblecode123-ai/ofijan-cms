@@ -17,6 +17,17 @@ const nextConfig = {
     ]
   },
   
+  // API proxy to Laravel backend
+  async rewrites() {
+    const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com';
+    return [
+      {
+        source: '/api/v1/:path*',
+        destination: `${backendUrl}/api/:path*`,
+      },
+    ];
+  },
+  
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '**' },
