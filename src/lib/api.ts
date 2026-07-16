@@ -1,16 +1,9 @@
 // API Service for Ofijan CMS Backend
-// All requests go through Next.js API proxy to avoid CORS issues
 
-// Backend configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
-
-// Proxy URL - always use this to avoid CORS with production backend
-// The proxy handles authentication and forwards to the correct backend
-const API_URL = process.env.NODE_ENV === 'development' ? '/api/v1' : `${LARAVEL_API_URL}/api/v1`;
+// Backend configuration - always point to the Laravel backend
+const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
+  .replace(/\/api\/?$/, '');
+const API_URL = `${LARAVEL_API_URL}/api/v1`;
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
@@ -201,42 +194,8 @@ export async function fetchApi<T>(
   let response: Response;
   let backendUsed: string;
 
-  // Use intelligent fallback logic
-  if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
-    // In development, try local backend first, then fallback to production
-    try {
-      const fallbackResult = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api${endpoint}`,
-        `${PRODUCTION_API_URL}/api${endpoint}`,
-        {
-          ...options,
-          headers,
-          credentials: 'include',
-          next: cacheMode ? {
-            revalidate: cacheOptions.revalidate,
-          } : undefined,
-        },
-        endpoint
-      );
-      response = fallbackResult.response;
-      backendUsed = fallbackResult.backend;
-    } catch (error: any) {
-      console.error(`[API] Both backends failed for ${endpoint}:`, error.message);
-      
-      // Retry on network errors (up to MAX_RETRIES)
-      if (retryCount < MAX_RETRIES) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to any backend server. ` +
-        `Local: ${LARAVEL_API_URL}, Production: ${PRODUCTION_API_URL}`
-      );
-    }
-  } else {
-    // Production or same URLs - use single backend
+  // Always hit Laravel backend directly
+  {
     const fullUrl = `${API_URL}${endpoint}`;
     
     try {
@@ -250,10 +209,8 @@ export async function fetchApi<T>(
       });
       backendUsed = 'primary';
     } catch (networkError: any) {
-      // Network error - could be no connection, or server down
       console.error(`[API] Network error for ${endpoint}:`, networkError);
 
-      // Retry on network errors (up to MAX_RETRIES)
       if (retryCount < MAX_RETRIES) {
         console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
         await delay(RETRY_DELAY * (retryCount + 1));

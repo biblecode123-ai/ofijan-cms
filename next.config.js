@@ -19,7 +19,8 @@ const nextConfig = {
   
   // API proxy to Laravel backend
   async rewrites() {
-    const backendUrl = process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com';
+    const rawUrl = process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com';
+    const backendUrl = rawUrl.replace(/\/api\/?$/, '');
     return [
       {
         source: '/api/v1/:path*',

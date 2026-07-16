@@ -23,6 +23,7 @@ import {
   AlertCircle,
   BookOpen,
   ClipboardList,
+  Building2,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -92,6 +93,24 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Colleges", href: "/admin/colleges", icon: List },
               { title: "Departments", href: "/admin/departments", icon: List },
               { title: "Curriculum", href: "/admin/curriculum", icon: GraduationCap },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Universities",
+        items: [
+          {
+            title: "Universities",
+            href: "/admin/universities",
+            icon: Building2,
+            children: [
+              { title: "Browse Universities", href: "/admin/universities", icon: List },
+              { title: "Add University", href: "/admin/universities/create", icon: PlusCircle },
             ],
           },
         ],
