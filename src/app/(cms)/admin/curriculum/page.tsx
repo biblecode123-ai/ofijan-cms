@@ -3,7 +3,6 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, type Department, type Course, type Chapter } from "@/lib/api";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -13,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
   Building2, BookOpen, FileText, List, Plus, Loader2, ArrowLeft, Edit3, Trash2,
-  ChevronRight, GraduationCap, Layers, BookMarked
+  ChevronRight, GraduationCap, Layers, BookMarked, Search
 } from "lucide-react";
 
 type Level = "departments" | "courses" | "chapters" | "topics" | "subtopics";
@@ -36,6 +35,7 @@ export default function CurriculumPage() {
   const [level, setLevel] = useState<Level>("departments");
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
 
   const [department, setDepartment] = useState<Department | null>(null);
   const [course, setCourse] = useState<Course | null>(null);
@@ -127,6 +127,12 @@ export default function CurriculumPage() {
   }, [level, departmentId, courseId, chapterId, topicId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const filteredData = data.filter((item: any) => {
+    if (!search) return true;
+    const name = (item.name || item.topic_name || item.title || "").toLowerCase();
+    return name.includes(search.toLowerCase());
+  });
 
   const openCreate = () => {
     const defaults: Record<string, any> = {};
@@ -256,134 +262,277 @@ export default function CurriculumPage() {
   const meta = levelMeta[level];
   const parentName = department?.name || course?.name || chapter?.name || topic?.topic_name || topic?.name || "";
 
+  const breadcrumbs = [
+    { label: "Departments", onClick: () => navigateTo({}), active: level === "departments" },
+  ];
+  if (departmentId && department) breadcrumbs.push({ label: department.name, onClick: () => navigateTo({ departmentId }), active: level === "courses" });
+  if (courseId && course) breadcrumbs.push({ label: course.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId }), active: level === "chapters" });
+  if (chapterId && chapter) breadcrumbs.push({ label: chapter.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId }), active: level === "topics" });
+  if (topicId && topic) breadcrumbs.push({ label: topic.topic_name || topic.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId: chapterId!, topicId }), active: level === "subtopics" });
+
+  const tableColumns = {
+    departments: ["#", "Department", "College"],
+    courses: ["#", "Code", "Course Name", "Credits", "Status"],
+    chapters: ["#", "Order", "Chapter Name", "Description"],
+    topics: ["#", "Topic Name", "Difficulty", "Description"],
+    subtopics: ["#", "Title", "Content Preview"],
+  };
+
   return (
     <div className="min-h-screen bg-[#f9fafb] pb-20">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
-        <div>
-          <div className="flex items-center gap-3 mb-1">
+      <div className="max-w-6xl mx-auto">
+        {/* Breadcrumbs */}
+        {breadcrumbs.length > 1 && (
+          <nav className="flex items-center gap-1.5 text-sm font-medium text-slate-400 mb-4">
+            {breadcrumbs.map((crumb, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && <ChevronRight className="h-3.5 w-3.5" />}
+                <button
+                  onClick={crumb.onClick}
+                  className={`hover:text-[#594fb6] transition-colors ${crumb.active ? "text-slate-800 font-bold" : ""}`}
+                >
+                  {crumb.label}
+                </button>
+              </React.Fragment>
+            ))}
+          </nav>
+        )}
+
+        {/* Header */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+          <div className="flex items-center gap-3">
             {level !== "departments" && (
-              <Button variant="ghost" size="icon" onClick={goBack} className="h-8 w-8 rounded-xl">
+              <Button variant="ghost" size="icon" onClick={goBack} className="h-9 w-9 rounded-xl">
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             )}
-            <h1 className="text-3xl font-black text-slate-900 tracking-tight">{meta.title}</h1>
-            {parentName && (
-              <Badge variant="secondary" className="rounded-xl px-3 py-1 text-sm font-bold">
-                <GraduationCap className="h-3.5 w-3.5 mr-1" />
-                {parentName}
-              </Badge>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 flex items-center justify-center">
+              <meta.icon className="h-5 w-5 text-[#594fb6]" />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">{meta.title}</h1>
+              {parentName && (
+                <p className="text-xs text-slate-400 font-medium">{parentName}</p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Input
+                placeholder={`Search ${meta.title.toLowerCase()}...`}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9 h-10 w-64 rounded-xl border-slate-200 bg-white text-sm"
+              />
+            </div>
+            <Button onClick={openCreate} className="h-10 rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-200 text-sm">
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add {meta.label}
+            </Button>
+          </div>
+        </div>
+
+        {/* Content */}
+        {loading ? (
+          <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
+          </div>
+        ) : filteredData.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white rounded-2xl border border-slate-100">
+            <List className="h-12 w-12 mb-3 text-slate-200" />
+            <p className="text-base font-bold">{search ? "No results match your search" : `No ${meta.title.toLowerCase()} found`}</p>
+            {!search && (
+              <Button onClick={openCreate} variant="outline" className="mt-4 rounded-xl font-bold text-sm">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add First {meta.label}
+              </Button>
             )}
           </div>
-          <p className="text-slate-500 font-medium ml-11">
-            {level === "departments"
-              ? "Select a department to manage its curriculum"
-              : `Manage ${meta.label.toLowerCase()}s in ${parentName}`}
-          </p>
-        </div>
-        {level !== "departments" && (
-          <Button onClick={openCreate} className="h-11 rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-200">
-            <Plus className="mr-2 h-4 w-4" />
-            Add {meta.label}
-          </Button>
+        ) : (
+          <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
+                  {tableColumns[level].map((col) => (
+                    <th key={col} className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">
+                      {col}
+                    </th>
+                  ))}
+                  <th className="text-right text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3 w-40">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {filteredData.map((item: any, idx) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-slate-50/50 transition-colors group"
+                  >
+                    {/* Row Number */}
+                    <td className="px-5 py-3.5 text-sm text-slate-400 font-medium tabular-nums">
+                      {idx + 1}
+                    </td>
+
+                    {/* Level-specific columns */}
+                    {level === "departments" && (
+                      <>
+                        <td className="px-5 py-3.5">
+                          <button
+                            onClick={() => drillDown(item)}
+                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
+                          >
+                            {item.name}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3.5 text-sm text-slate-500">
+                          {item.college?.name || <span className="text-slate-300">-</span>}
+                        </td>
+                      </>
+                    )}
+
+                    {level === "courses" && (
+                      <>
+                        <td className="px-5 py-3.5">
+                          {item.code ? (
+                            <Badge variant="secondary" className="rounded-lg px-2 py-0.5 text-xs font-bold">{item.code}</Badge>
+                          ) : (
+                            <span className="text-slate-300 text-sm">-</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <button
+                            onClick={() => drillDown(item)}
+                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
+                          >
+                            {item.name}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3.5 text-sm text-slate-500 tabular-nums">
+                          {item.credit_hours != null ? `${item.credit_hours}h` : <span className="text-slate-300">-</span>}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {item.is_active === false ? (
+                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 text-red-500 border-red-200">Inactive</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 text-emerald-600 border-emerald-200">Active</Badge>
+                          )}
+                        </td>
+                      </>
+                    )}
+
+                    {level === "chapters" && (
+                      <>
+                        <td className="px-5 py-3.5 text-sm text-slate-500 tabular-nums font-medium">
+                          {item.order_index != null ? item.order_index : <span className="text-slate-300">-</span>}
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <button
+                            onClick={() => drillDown(item)}
+                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
+                          >
+                            {item.name}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-xs truncate">
+                          {item.description || <span className="text-slate-300">-</span>}
+                        </td>
+                      </>
+                    )}
+
+                    {level === "topics" && (
+                      <>
+                        <td className="px-5 py-3.5">
+                          <button
+                            onClick={() => drillDown(item)}
+                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
+                          >
+                            {item.topic_name || item.name}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3.5">
+                          {item.difficulty || item.difficulty_level ? (
+                            <Badge
+                              variant="secondary"
+                              className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
+                                (item.difficulty || item.difficulty_level) === "easy" || (item.difficulty || item.difficulty_level) === "beginner"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : (item.difficulty || item.difficulty_level) === "medium" || (item.difficulty || item.difficulty_level) === "intermediate"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-red-50 text-red-700"
+                              }`}
+                            >
+                              {item.difficulty || item.difficulty_level}
+                            </Badge>
+                          ) : (
+                            <span className="text-slate-300 text-sm">-</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-xs truncate">
+                          {item.description || <span className="text-slate-300">-</span>}
+                        </td>
+                      </>
+                    )}
+
+                    {level === "subtopics" && (
+                      <>
+                        <td className="px-5 py-3.5 font-bold text-slate-800 text-sm">
+                          {item.title || item.name}
+                        </td>
+                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-sm truncate">
+                          {item.content || <span className="text-slate-300">-</span>}
+                        </td>
+                      </>
+                    )}
+
+                    {/* Actions */}
+                    <td className="px-5 py-3.5">
+                      <div className="flex items-center justify-end gap-1">
+                        {level !== "departments" && level !== "subtopics" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => drillDown(item)}
+                            className="h-8 rounded-lg text-xs font-bold text-[#594fb6] hover:bg-purple-50"
+                          >
+                            View
+                            <ChevronRight className="ml-1 h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => openEdit(item)}
+                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleDelete(item)}
+                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Footer */}
+            <div className="border-t border-slate-100 bg-slate-50/30 px-5 py-2.5">
+              <p className="text-xs font-medium text-slate-400">
+                {filteredData.length} {filteredData.length === 1 ? "item" : "items"}
+                {search && data.length !== filteredData.length && ` of ${data.length} total`}
+              </p>
+            </div>
+          </div>
         )}
       </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-10 w-10 animate-spin text-[#594fb6]" />
-        </div>
-      ) : data.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-          <List className="h-16 w-16 mb-4 text-slate-200" />
-          <p className="text-lg font-bold">No {meta.title.toLowerCase()} found</p>
-          {level !== "departments" && (
-            <Button onClick={openCreate} variant="outline" className="mt-4 rounded-xl font-bold">
-              <Plus className="mr-2 h-4 w-4" />
-              Add First {meta.label}
-            </Button>
-          )}
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.map((item: any) => (
-            <Card key={item.id} className="group hover:shadow-lg transition-all border-slate-100 rounded-2xl overflow-hidden">
-              <CardContent className="p-0">
-                <div className="p-5">
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-bold text-slate-800 truncate">{item.name || item.topic_name || item.title}</h3>
-                      <p className="text-xs text-slate-400 font-medium mt-0.5">
-                        {item.code && <span className="mr-2">{item.code}</span>}
-                        {item.is_active === false && <Badge variant="outline" className="text-[10px] px-1.5 py-0">Inactive</Badge>}
-                      </p>
-                    </div>
-                    <div className="flex gap-1 shrink-0">
-                      {level !== "subtopics" && level !== "departments" && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" onClick={() => drillDown(item)}>
-                          <ChevronRight className="h-4 w-4 text-slate-400" />
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  {item.description && (
-                    <p className="text-sm text-slate-500 line-clamp-2 mb-3">{item.description}</p>
-                  )}
-                  <div className="flex items-center gap-3 text-xs font-bold text-slate-400">
-                    {item.credit_hours != null && <span>{item.credit_hours} cr</span>}
-                    {item.topics_count != null && <span>{item.topics_count} topics</span>}
-                    {item.questions_count != null && <span>{item.questions_count} Qs</span>}
-                  </div>
-                </div>
-                <div className="flex border-t border-slate-50 bg-slate-50/50">
-                  {level !== "subtopics" && level !== "departments" && (
-                    <button onClick={() => drillDown(item)} className="flex-1 py-2.5 text-xs font-bold text-[#594fb6] hover:bg-slate-100 transition-colors">
-                      View {level === "courses" ? "Chapters" : level === "chapters" ? "Topics" : level === "topics" ? "Subtopics" : ""}
-                    </button>
-                  )}
-                  {level !== "departments" && (
-                    <>
-                      <div className="w-px bg-slate-200" />
-                      <button onClick={() => openEdit(item)} className="flex-1 py-2.5 text-xs font-bold text-amber-600 hover:bg-slate-100 transition-colors">
-                        <Edit3 className="h-3 w-3 inline mr-1" />Edit
-                      </button>
-                      <div className="w-px bg-slate-200" />
-                      <button onClick={() => handleDelete(item)} className="flex-1 py-2.5 text-xs font-bold text-red-500 hover:bg-slate-100 transition-colors">
-                        <Trash2 className="h-3 w-3 inline mr-1" />Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {/* Departments level - simple card grid */}
-      {level === "departments" && data.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {data.map((dept: any) => (
-            <Card key={dept.id} className="group hover:shadow-lg transition-all border-slate-100 rounded-2xl cursor-pointer" onClick={() => navigateTo({ departmentId: String(dept.id) })}>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-4">
-                  <div className="h-12 w-12 rounded-2xl bg-purple-50 flex items-center justify-center group-hover:bg-purple-100 transition-colors">
-                    <Building2 className="h-6 w-6 text-[#594fb6]" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-800 text-lg">{dept.name}</h3>
-                    {dept.college?.name && (
-                      <p className="text-xs text-slate-400 font-medium">{dept.college.name}</p>
-                    )}
-                  </div>
-                  <ChevronRight className="h-5 w-5 text-slate-300 ml-auto group-hover:text-[#594fb6] transition-colors" />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
 
       {/* Create/Edit Dialog */}
       <Dialog open={dialog.open} onOpenChange={(open) => !open && setDialog({ open: false, mode: "create" })}>

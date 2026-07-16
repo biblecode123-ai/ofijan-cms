@@ -900,6 +900,36 @@ export interface Department {
   created_at: string;
 }
 
+export interface University {
+  id: number;
+  name_en: string;
+  name_am?: string;
+  institution_type?: string;
+  generation?: number;
+  distance_from_aa_km?: number;
+  weather_description?: string;
+  cafe_quality_info?: string;
+  restroom_condition?: string;
+  utilities_status?: string;
+  cost_of_living_index?: string;
+  official_website?: string;
+  general_notes?: string;
+  reviews_count?: number;
+  reviews_avg_rating?: number;
+  campuses?: any[];
+  created_at?: string;
+}
+
+export const universityApi = {
+  getAll: () => fetchAllPages<University>("/universities"),
+  getById: (id: number) => fetchApi<University>(`/universities/${id}`),
+  create: (data: Partial<University>) =>
+    fetchApi<University>("/universities", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<University>) =>
+    fetchApi<University>(`/universities/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/universities/${id}`, { method: "DELETE" }),
+};
+
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
   getAllSimple: () => fetchAllPages<College>("/colleges"),
