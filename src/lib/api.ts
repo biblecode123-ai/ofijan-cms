@@ -10,7 +10,7 @@ const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
 
 // Proxy URL - always use this to avoid CORS with production backend
 // The proxy handles authentication and forwards to the correct backend
-const API_URL = '/api/v1';
+const API_URL = process.env.NODE_ENV === 'development' ? '/api/v1' : `${LARAVEL_API_URL}/api/v1`;
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
