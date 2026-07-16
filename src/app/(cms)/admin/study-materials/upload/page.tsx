@@ -237,12 +237,12 @@ export default function UploadStudyMaterialPage() {
 
                 <div className="space-y-2">
                   <Label htmlFor="topic" className="text-sm font-semibold text-slate-700">Topic</Label>
-                  <Select value={topicId} onValueChange={setTopicId}>
+                  <Select value={topicId} onValueChange={(val) => setTopicId(val === "none" ? "" : val)}>
                     <SelectTrigger className="h-11">
                       <SelectValue placeholder="Select topic" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">No topic (General)</SelectItem>
+                      <SelectItem value="none">No topic (General)</SelectItem>
                       {topics.map((t) => (
                         <SelectItem key={t.id} value={String(t.id)}>
                           {t.topic_name || t.name}
