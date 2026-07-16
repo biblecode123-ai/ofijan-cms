@@ -24,7 +24,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { FileText, Bookmark, Book, Download, Trash2, Edit, FileDown, Plus } from "lucide-react";
-import { studyMaterialApi, departmentApi, type StudyMaterial } from "@/lib/api";
+import { studyMaterialApi, type StudyMaterial } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -34,7 +34,6 @@ export default function AdminStudyMaterialsPage() {
   const typeFilter = searchParams.get("type");
   
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,10 +55,7 @@ export default function AdminStudyMaterialsPage() {
         params.type = typeFilter;
       }
 
-      const [matsRes, depsRes] = await Promise.all([
-        studyMaterialApi.getAll(params),
-        departmentApi.getAll(),
-      ]);
+      const matsRes = await studyMaterialApi.getAll(params);
       
       const extractArray = (res: any) => {
         if (!res) return [];
@@ -69,7 +65,6 @@ export default function AdminStudyMaterialsPage() {
       };
 
       setMaterials(extractArray(matsRes));
-      setDepartments(extractArray(depsRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
       setError("Failed to load study materials. Please try again.");
@@ -153,12 +148,13 @@ export default function AdminStudyMaterialsPage() {
       render: (item) => getTypeBadge(item.type)
     },
     {
-      key: "department",
-      header: "Department",
+      key: "topic",
+      header: "Course / Topic",
       render: (item) => (
-        <span className="text-sm text-slate-600">
-          {item.department?.name || departments.find(d => d.id === item.department_id)?.name || "All"}
-        </span>
+        <div className="text-sm text-slate-600">
+          {item.course ? <span className="block text-xs text-slate-400">{item.course.name}</span> : null}
+          <span>{item.topic?.topic_name || item.topic?.name || "-"}</span>
+        </div>
       )
     },
     {

@@ -980,6 +980,92 @@ export const departmentApi = {
   delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
 };
 
+// ============ COURSES & CHAPTERS ============
+
+export interface Course {
+  id: number;
+  code?: string;
+  name: string;
+  description?: string;
+  credit_hours?: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  departments?: Department[];
+  chapters?: Chapter[];
+}
+
+export interface Chapter {
+  id: number;
+  course_id: number;
+  name: string;
+  order_index: number;
+  description?: string;
+  learning_objectives?: string[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  course?: Course;
+  topics_count?: number;
+  topics?: Topic[];
+}
+
+export const courseApi = {
+  getAll: (params?: { department_id?: number; search?: string; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.department_id) query.append('department_id', String(params.department_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/courses${qs ? `?${qs}` : ''}`);
+  },
+  getByDepartment: (departmentId: number) =>
+    fetchApi<Course[]>(`/courses/department/${departmentId}`),
+  getById: (id: number) => fetchApi<Course>(`/courses/${id}`),
+  create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
+    fetchApi<Course>("/courses", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
+    fetchApi<Course>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+};
+
+export const chapterApi = {
+  getAll: (params?: { course_id?: number; search?: string; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.course_id) query.append('course_id', String(params.course_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/chapters${qs ? `?${qs}` : ''}`);
+  },
+  getByCourse: (courseId: number) =>
+    fetchApi<Chapter[]>(`/chapters/course/${courseId}`),
+  getById: (id: number) => fetchApi<Chapter>(`/chapters/${id}`),
+  create: (data: Partial<Chapter>) =>
+    fetchApi<Chapter>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Chapter>) =>
+    fetchApi<Chapter>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+};
+
+export const subtopicApi = {
+  getAll: (params?: { topic_id?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.topic_id) query.append('topic_id', String(params.topic_id));
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/subtopics${qs ? `?${qs}` : ''}`);
+  },
+  getByTopic: (topicId: number) =>
+    fetchApi<any[]>(`/subtopics/topic/${topicId}`),
+  getById: (id: number) => fetchApi<any>(`/subtopics/${id}`),
+  create: (data: any) =>
+    fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<any>) =>
+    fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+};
+
 export const milestoneApi = {
   getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
   getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
@@ -1140,6 +1226,7 @@ export const topicApi = {
     }
   },
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
+  getByChapter: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
   create: (data: Partial<Topic>) =>
     fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
@@ -2720,13 +2807,19 @@ export interface StudyMaterial {
   original_filename: string;
   file_extension: string;
   file_size: number;
-  department_id: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
   created_by: number;
   is_active: boolean;
   download_count: number;
   created_at: string;
   updated_at: string;
-  department?: { id: number; name: string };
+  course?: { id: number; name: string };
+  chapter?: { id: number; name: string };
+  topic?: { id: number; name: string; topic_name?: string };
+  subTopic?: { id: number; name: string };
   creator?: { id: number; name: string };
 }
 

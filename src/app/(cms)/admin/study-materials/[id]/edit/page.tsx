@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
-import { studyMaterialApi, departmentApi, type StudyMaterial } from "@/lib/api";
+import { studyMaterialApi, type StudyMaterial } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,14 +26,14 @@ export default function EditStudyMaterialPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
-  const [departments, setDepartments] = useState<any[]>([]);
   const [material, setMaterial] = useState<StudyMaterial | null>(null);
+  const [topics, setTopics] = useState<any[]>([]);
   
   // Form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<string>("");
-  const [departmentId, setDepartmentId] = useState<string>("");
+  const [topicId, setTopicId] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
 
   useEffect(() => {
@@ -45,21 +45,21 @@ export default function EditStudyMaterialPage() {
   const loadData = async () => {
     try {
       setIsFetching(true);
-      const [matsRes, depsRes] = await Promise.all([
+      const [matsRes, topicsRes] = await Promise.all([
         studyMaterialApi.getById(id),
-        departmentApi.getAll(),
+        import("@/lib/api").then(m => m.topicApi.getAll()),
       ]);
       
       const mat = (matsRes as any).data || matsRes;
-      const deps = Array.isArray(depsRes) ? depsRes : (depsRes as any).data || [];
+      const topicList = Array.isArray(topicsRes) ? topicsRes : (topicsRes as any)?.data || [];
       
       setMaterial(mat);
-      setDepartments(deps);
+      setTopics(topicList);
       
       setTitle(mat.title || "");
       setDescription(mat.description || "");
       setType(mat.type || "");
-      setDepartmentId(mat.department_id?.toString() || "");
+      setTopicId(mat.topic_id?.toString() || "");
     } catch (error) {
       toast.error("Failed to load material data");
       router.push("/admin/study-materials");
@@ -89,8 +89,8 @@ export default function EditStudyMaterialPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("type", type);
-      if (departmentId) {
-        formData.append("department_id", departmentId);
+      if (topicId) {
+        formData.append("topic_id", topicId);
       }
       if (file) {
         formData.append("file", file);
@@ -177,17 +177,17 @@ export default function EditStudyMaterialPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="department">Department (Optional)</Label>
+                  <Label htmlFor="topic">Topic (Optional)</Label>
                   <select
-                    id="department"
-                    value={departmentId}
-                    onChange={(e) => setDepartmentId(e.target.value)}
+                    id="topic"
+                    value={topicId}
+                    onChange={(e) => setTopicId(e.target.value)}
                     className="w-full px-3 py-2 border rounded-md text-sm"
                   >
-                    <option value="">All Departments</option>
-                    {departments.map((dept) => (
-                      <option key={dept.id} value={dept.id}>
-                        {dept.name}
+                    <option value="">No topic</option>
+                    {topics.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.topic_name || t.name}
                       </option>
                     ))}
                   </select>

@@ -91,6 +91,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Colleges", href: "/admin/colleges", icon: List },
               { title: "Departments", href: "/admin/departments", icon: List },
+              { title: "Curriculum", href: "/admin/curriculum", icon: GraduationCap },
             ],
           },
         ],

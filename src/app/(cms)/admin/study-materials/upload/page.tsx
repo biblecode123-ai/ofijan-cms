@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
-import { studyMaterialApi, departmentApi } from "@/lib/api";
+import { studyMaterialApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,30 +38,31 @@ export default function UploadStudyMaterialPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
-  const [departments, setDepartments] = useState<any[]>([]);
   
   // Form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<string>("short_note");
-  const [departmentId, setDepartmentId] = useState<string>("all");
+  const [topicId, setTopicId] = useState<string>("");
+  const [topics, setTopics] = useState<any[]>([]);
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Load departments on mount
+  // Load topics on mount
   useEffect(() => {
     if (isAuthenticated) {
-      loadDepartments();
+      loadTopics();
     }
   }, [isAuthenticated]);
 
-  const loadDepartments = async () => {
+  const loadTopics = async () => {
     try {
-      const response = await departmentApi.getAll();
-      setDepartments(response);
+      const { topicApi } = await import("@/lib/api");
+      const response = await topicApi.getAll();
+      const list = Array.isArray(response) ? response : (response as any)?.data || [];
+      setTopics(list);
     } catch (error) {
-      console.error("Failed to load departments:", error);
-      toast.error("Failed to load departments");
+      console.error("Failed to load topics:", error);
     }
   };
 
@@ -111,8 +112,8 @@ export default function UploadStudyMaterialPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("type", type);
-      if (departmentId && departmentId !== "all") {
-        formData.append("department_id", departmentId);
+      if (topicId) {
+        formData.append("topic_id", topicId);
       }
       formData.append("file", file);
 
@@ -235,16 +236,16 @@ export default function UploadStudyMaterialPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="department" className="text-sm font-semibold text-slate-700">Department</Label>
-                  <Select value={departmentId} onValueChange={setDepartmentId}>
+                  <Label htmlFor="topic" className="text-sm font-semibold text-slate-700">Topic</Label>
+                  <Select value={topicId} onValueChange={setTopicId}>
                     <SelectTrigger className="h-11">
-                      <SelectValue placeholder="Select department" />
+                      <SelectValue placeholder="Select topic" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Departments (General)</SelectItem>
-                      {departments.map((dept) => (
-                        <SelectItem key={dept.id} value={String(dept.id)}>
-                          {dept.name}
+                      <SelectItem value="">No topic (General)</SelectItem>
+                      {topics.map((t) => (
+                        <SelectItem key={t.id} value={String(t.id)}>
+                          {t.topic_name || t.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -261,7 +262,7 @@ export default function UploadStudyMaterialPage() {
               <div>
                 <h4 className="text-sm font-bold text-blue-900">Upload Tips</h4>
                 <p className="text-xs text-blue-700 mt-1 leading-relaxed">
-                  Use clear, descriptive titles. Students search by title and department first.
+                  Use clear, descriptive titles. Students search by title and topic first.
                 </p>
               </div>
             </div>
