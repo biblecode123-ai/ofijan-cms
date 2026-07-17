@@ -32,7 +32,11 @@ import {
   MessageSquare,
   Repeat,
   GraduationCap,
-  Briefcase
+  Briefcase,
+  Sparkles,
+  Eye,
+  EyeOff,
+  Key,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
@@ -76,6 +80,12 @@ export default function AdminSettingsPage() {
     telegram_default_channel_username: "",
     telegram_job_market_channel_id: "-1002042007865",
     telegram_job_market_channel_username: "Globaljobs12",
+
+    // AI Settings
+    ai_api_key: "",
+    ai_model: "gpt-4.1-mini",
+    ai_base_url: "https://api.openai.com/v1",
+    ai_timeout: 60,
   });
 
   const [activeTab, setActiveTab] = useState("guest");
@@ -200,6 +210,10 @@ export default function AdminSettingsPage() {
         telegram_default_channel_username: "",
         telegram_job_market_channel_id: "-1002042007865",
         telegram_job_market_channel_username: "Globaljobs12",
+        ai_api_key: "",
+        ai_model: "gpt-4.1-mini",
+        ai_base_url: "https://api.openai.com/v1",
+        ai_timeout: 60,
       });
       setMessage({ type: 'success', text: "Settings reset to defaults!" });
       setTimeout(() => setMessage(null), 3000);
@@ -213,6 +227,7 @@ export default function AdminSettingsPage() {
   const tabs = [
     { id: "guest", label: "Guest Access", icon: Users },
     { id: "exam", label: "Exam Settings", icon: BookOpen },
+    { id: "ai", label: "AI", icon: Sparkles },
     { id: "telegram", label: "Telegram", icon: Send },
     { id: "plans", label: "Subscription Plans", icon: CreditCard },
   ];
@@ -478,6 +493,108 @@ export default function AdminSettingsPage() {
               </div>
             </CardContent>
           </Card>
+        )}
+
+        {/* AI Settings Tab */}
+        {activeTab === "ai" && (
+          <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
+              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
+                <div className="flex items-center gap-6">
+                  <div className="p-4 bg-purple-500/10 rounded-2xl">
+                    <Sparkles className="h-8 w-8 text-purple-500" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">
+                      AI Configuration
+                    </CardTitle>
+                    <p className="text-slate-500 font-inter mt-1 font-medium">
+                      Configure AI provider for question analysis, explanations, and content generation
+                    </p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-10 space-y-12">
+                <div className="p-6 rounded-2xl bg-purple-50/50 border border-purple-100">
+                  <p className="text-sm text-purple-700 font-inter font-medium leading-relaxed">
+                    <span className="font-bold">How it works:</span> These settings control the AI provider used for automatic content analysis, question explanations, and filling missing exam data. Works with OpenAI-compatible APIs.
+                  </p>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Key className="h-4 w-4 text-purple-500" />
+                    <Label htmlFor="ai_api_key" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Key</Label>
+                  </div>
+                  <Input
+                    id="ai_api_key"
+                    type="password"
+                    value={settings.ai_api_key || ""}
+                    onChange={(e) => updateSetting('ai_api_key', e.target.value)}
+                    placeholder="sk-..."
+                    className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
+                  />
+                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Your AI provider API key. Falls back to server .env if empty.</p>
+                </div>
+
+                <div className="grid gap-10 lg:grid-cols-2">
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Globe className="h-4 w-4 text-purple-500" />
+                      <Label htmlFor="ai_base_url" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Base URL</Label>
+                    </div>
+                    <Input
+                      id="ai_base_url"
+                      value={settings.ai_base_url || "https://api.openai.com/v1"}
+                      onChange={(e) => updateSetting('ai_base_url', e.target.value)}
+                      placeholder="https://api.openai.com/v1"
+                      className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
+                    />
+                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Change for OpenRouter, Groq, Together, or self-hosted providers</p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <BookOpen className="h-4 w-4 text-purple-500" />
+                      <Label htmlFor="ai_model" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Model</Label>
+                    </div>
+                    <Input
+                      id="ai_model"
+                      value={settings.ai_model || "gpt-4.1-mini"}
+                      onChange={(e) => updateSetting('ai_model', e.target.value)}
+                      placeholder="gpt-4.1-mini"
+                      className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
+                    />
+                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Model name to use for AI generation</p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Clock className="h-4 w-4 text-purple-500" />
+                    <Label htmlFor="ai_timeout" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Request Timeout (seconds)</Label>
+                  </div>
+                  <Input
+                    id="ai_timeout"
+                    type="number"
+                    min="10"
+                    max="120"
+                    value={settings.ai_timeout || 60}
+                    onChange={(e) => updateSetting('ai_timeout', parseInt(e.target.value))}
+                    className="h-16 text-2xl font-black border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-inter w-48 shadow-sm text-center"
+                  />
+                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Maximum time to wait for AI response</p>
+                </div>
+
+                <div className="pt-6 border-t border-slate-100">
+                  <p className="text-xs text-slate-400 font-medium font-inter leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
+                    <span className="font-bold text-slate-600 block mb-1">Supported Providers</span>
+                    OpenAI, OpenRouter, Groq, Together AI, Azure OpenAI, or any OpenAI-compatible endpoint. Just change the Base URL and API Key.
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
         )}
 
         {/* Subscription Plans Tab */}
