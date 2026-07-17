@@ -353,13 +353,24 @@ export async function fetchApi<T>(
  * Returns a flat array of all items across all pages.
  */
 async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
-  const fetchPage = async (pageNum: number): Promise<any> => {
+  const token = getToken();
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const fetchRaw = async (pageNum: number): Promise<any> => {
     const sep = endpoint.includes('?') ? '&' : '?';
-    return await fetchApi<any>(`${endpoint}${sep}page=${pageNum}`);
+    const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
+    const response = await fetch(url, { headers, credentials: 'include' });
+    if (!response.ok) throw new Error(`Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`);
+    return await response.json();
   };
 
   try {
-    const firstData = await fetchPage(1);
+    const firstData = await fetchRaw(1);
     
     // Check if response is paginated (Laravel common formats)
     const paginationMeta = firstData.meta?.pagination;
@@ -390,11 +401,17 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     const pagePromises = [];
     for (let page = 2; page <= lastPage; page++) {
       const sep = endpoint.includes('?') ? '&' : '?';
+      const url = `${API_URL}${endpoint}${sep}page=${page}`;
       pagePromises.push(
-        fetchApi<any>(`${endpoint}${sep}page=${page}`).catch(e => {
-          console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
-          return { data: [] };
-        })
+        fetch(url, { headers, credentials: 'include' })
+          .then(async (resp) => {
+            if (!resp.ok) throw new Error(`Page ${page} failed`);
+            return await resp.json();
+          })
+          .catch(e => {
+            console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
+            return { data: [] };
+          })
       );
     }
 

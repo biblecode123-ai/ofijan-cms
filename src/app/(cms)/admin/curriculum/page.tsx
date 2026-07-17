@@ -48,22 +48,22 @@ const ROUTE_FETCHERS: Record<string, (parentId: number, page: number) => Promise
   course: async (parentId, page) => {
     const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });
     const data = res?.data || res || [];
-    return { items: Array.isArray(data) ? data : [], total: res?.meta?.total || res?.total || 0 };
+    return { items: Array.isArray(data) ? data : [], total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0 };
   },
   chapter: async (parentId, page) => {
     const res = await chapterApi.getAll({ course_id: parentId, per_page: 20 });
     const data = res?.data || res || [];
-    return { items: Array.isArray(data) ? data : [], total: res?.meta?.total || res?.total || 0 };
+    return { items: Array.isArray(data) ? data : [], total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0 };
   },
   topic: async (parentId, page) => {
     const res = await topicApi.getAll({ chapter_id: parentId, per_page: 20 });
     const data = res?.data || res || [];
-    return { items: Array.isArray(data) ? data : [], total: res?.meta?.total || res?.total || 0 };
+    return { items: Array.isArray(data) ? data : [], total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0 };
   },
   subtopic: async (parentId, page) => {
     const res = await subtopicApi.getAll({ topic_id: parentId, per_page: 20 });
     const data = res?.data || res || [];
-    return { items: Array.isArray(data) ? data : [], total: res?.meta?.total || res?.total || 0 };
+    return { items: Array.isArray(data) ? data : [], total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0 };
   },
 };
 

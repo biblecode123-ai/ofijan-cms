@@ -59,6 +59,7 @@ interface AdminDataTableProps<T> {
   onSearch?: (query: string) => void;
   onRetry?: () => void;
   searchPlaceholder?: string;
+  searchValue?: string;
   onAdd?: () => void;
   addLabel?: string;
   customAdd?: string;
@@ -87,6 +88,7 @@ export function AdminDataTable<T extends { id: string | number }>({
   onSearch,
   onRetry,
   searchPlaceholder = "Search...",
+  searchValue,
   onAdd,
   addLabel = "Add New",
   customAdd,
@@ -98,7 +100,8 @@ export function AdminDataTable<T extends { id: string | number }>({
   emptyMessage = "No data found",
   filters,
 }: AdminDataTableProps<T>) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [internalSearchQuery, setInternalSearchQuery] = useState("");
+  const searchQuery = searchValue !== undefined ? searchValue : internalSearchQuery;
 
   const handleSearch = () => {
     onSearch?.(searchQuery);
@@ -108,6 +111,10 @@ export function AdminDataTable<T extends { id: string | number }>({
     if (e.key === "Enter") {
       handleSearch();
     }
+  };
+
+  const handleSearchInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setInternalSearchQuery(e.target.value);
   };
 
   return (
@@ -144,7 +151,7 @@ export function AdminDataTable<T extends { id: string | number }>({
               type="search"
               placeholder={searchPlaceholder}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleSearchInputChange}
               onKeyDown={handleKeyDown}
               className="pl-10"
             />

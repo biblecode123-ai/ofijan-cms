@@ -82,7 +82,7 @@ const [examStats, setExamStats] = useState<any>(null);
     }
 
     if (categoryFilter) {
-      result = result.filter((e) => e.category_id === categoryFilter);
+      result = result.filter((e) => String(e.category_id) === String(categoryFilter));
     }
 
     return result;
@@ -486,6 +486,7 @@ const [examStats, setExamStats] = useState<any>(null);
         onPageChange={handlePageChange}
         onSearch={handleSearch}
         searchPlaceholder="Search exams..."
+        searchValue={searchQuery}
         onAdd={() => router.push('/admin/exams/create')}
         addLabel="Create Exam"
         onEdit={handleEdit}
