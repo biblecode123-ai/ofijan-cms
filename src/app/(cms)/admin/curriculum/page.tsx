@@ -354,7 +354,6 @@ export default function CurriculumPage() {
                     <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3 w-12">#</th>
                     <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Name</th>
 
-                    {level === "department" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">College</th>}
                     {level === "course" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Code</th>}
                     {level === "course" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Credits</th>}
                     {level === "course" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Status</th>}
@@ -364,7 +363,6 @@ export default function CurriculumPage() {
                     {level === "topic" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Description</th>}
                     {level === "subtopic" && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Content Preview</th>}
 
-                    {canDrill && <th className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">Children</th>}
                     <th className="text-right text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3 w-40">Actions</th>
                   </tr>
                 </thead>
@@ -389,9 +387,6 @@ export default function CurriculumPage() {
                       </td>
 
                       {/* Level-specific columns */}
-                      {level === "department" && (
-                        <td className="px-5 py-3.5 text-sm text-slate-500">{item.college?.name || <span className="text-slate-300">-</span>}</td>
-                      )}
                       {level === "course" && (
                         <td className="px-5 py-3.5 text-sm">
                           {item.code ? <Badge variant="secondary" className="rounded-lg px-2 py-0.5 text-xs font-bold">{item.code}</Badge> : <span className="text-slate-300">-</span>}
@@ -438,13 +433,6 @@ export default function CurriculumPage() {
                       )}
                       {level === "subtopic" && (
                         <td className="px-5 py-3.5 text-sm text-slate-500 max-w-sm truncate">{item.content || <span className="text-slate-300">-</span>}</td>
-                      )}
-
-                      {/* Children count */}
-                      {canDrill && (
-                        <td className="px-5 py-3.5 text-sm text-slate-400">
-                          {item.children_count || item.topics_count || item.chapters_count || item.courses_count || ""}
-                        </td>
                       )}
 
                       {/* Actions */}
