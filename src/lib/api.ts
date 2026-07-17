@@ -362,7 +362,9 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     const firstData = await fetchPage(1);
     
     // Check if response is paginated (Laravel common formats)
+    const paginationMeta = firstData.meta?.pagination;
     const isPaginated = (firstData.meta && firstData.meta.last_page) || 
+                        (paginationMeta && paginationMeta.total_pages) ||
                         (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
                         (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
     
@@ -377,6 +379,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
     const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
     const lastPage = Math.min(
       firstData.meta?.last_page || 
+      paginationMeta?.total_pages ||
       firstData.last_page || 
       firstData.pagination?.total_pages || 
       1, 
