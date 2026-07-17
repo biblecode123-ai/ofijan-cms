@@ -1,8 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, type Department, type Course, type Chapter } from "@/lib/api";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -11,174 +10,258 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import {
-  Building2, BookOpen, FileText, List, Plus, Loader2, ArrowLeft, Edit3, Trash2,
-  ChevronRight, GraduationCap, Layers, BookMarked, Search
+  Building2, BookOpen, FileText, List, Plus, Loader2,
+  ChevronRight, ChevronDown, GraduationCap, Layers, BookMarked, Search,
+  Edit3, Trash2, Minus, FolderTree
 } from "lucide-react";
 
-type Level = "departments" | "courses" | "chapters" | "topics" | "subtopics";
+type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
+
+const LEVEL_CONFIG: Record<LevelType, { icon: any; label: string; plural: string }> = {
+  department: { icon: Building2, label: "Department", plural: "Departments" },
+  course: { icon: BookOpen, label: "Course", plural: "Courses" },
+  chapter: { icon: FileText, label: "Chapter", plural: "Chapters" },
+  topic: { icon: Layers, label: "Topic", plural: "Topics" },
+  subtopic: { icon: BookMarked, label: "Subtopic", plural: "Subtopics" },
+};
+
+const CHILD_TYPE: Record<LevelType, LevelType | null> = {
+  department: "course",
+  course: "chapter",
+  chapter: "topic",
+  topic: "subtopic",
+  subtopic: null,
+};
+
+const PARENT_TYPE: Record<LevelType, LevelType | null> = {
+  department: null,
+  course: "department",
+  chapter: "course",
+  topic: "chapter",
+  subtopic: "topic",
+};
 
 interface CrudDialog {
   open: boolean;
   mode: "create" | "edit";
+  level: LevelType;
+  parentId?: number;
+  parentName?: string;
   item?: any;
 }
 
+const PER_PAGE = 20;
+
 export default function CurriculumPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const departmentId = searchParams.get("departmentId");
-  const courseId = searchParams.get("courseId");
-  const chapterId = searchParams.get("chapterId");
-  const topicId = searchParams.get("topicId");
-
-  const [level, setLevel] = useState<Level>("departments");
+  const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any[]>([]);
   const [search, setSearch] = useState("");
 
-  const [department, setDepartment] = useState<Department | null>(null);
-  const [course, setCourse] = useState<Course | null>(null);
-  const [chapter, setChapter] = useState<any | null>(null);
-  const [topic, setTopic] = useState<any | null>(null);
+  // Tree expansion & children state
+  // key = "department-5" | "course-12" etc.
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [children, setChildren] = useState<Record<string, { items: any[]; page: number; total: number; loading: boolean; loaded: boolean }>>({});
 
-  const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create" });
+  const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
   const [form, setForm] = useState<Record<string, any>>({});
 
-  useEffect(() => {
-    if (departmentId) setLevel("courses");
-    else if (courseId) setLevel("chapters");
-    else if (chapterId) setLevel("topics");
-    else if (topicId) setLevel("subtopics");
-    else setLevel("departments");
-  }, [departmentId, courseId, chapterId, topicId]);
+  const toggleExpand = useCallback((type: LevelType, id: number) => {
+    const key = `${type}-${id}`;
+    setExpanded((prev) => {
+      const next = { ...prev };
+      if (next[key]) {
+        delete next[key];
+      } else {
+        next[key] = true;
+      }
+      return next;
+    });
+  }, []);
 
-  const navigateTo = useCallback((params: Record<string, string | undefined>) => {
-    const sp = new URLSearchParams();
-    if (params.departmentId) sp.set("departmentId", params.departmentId);
-    if (params.courseId) sp.set("courseId", params.courseId);
-    if (params.chapterId) sp.set("chapterId", params.chapterId);
-    if (params.topicId) sp.set("topicId", params.topicId);
-    const qs = sp.toString();
-    router.push(`/admin/curriculum${qs ? `?${qs}` : ""}`);
-  }, [router]);
+  const loadChildren = useCallback(async (type: LevelType, id: number, page = 1) => {
+    const key = `${type}-${id}`;
+    const childType = CHILD_TYPE[type];
+    if (!childType) return;
 
-  const fetchData = useCallback(async () => {
-    setLoading(true);
+    setChildren((prev) => ({
+      ...prev,
+      [key]: { ...prev[key], items: page === 1 ? [] : prev[key]?.items || [], loading: true, loaded: false, page, total: prev[key]?.total || 0 },
+    }));
+
     try {
-      switch (level) {
-        case "departments": {
-          const depts = await departmentApi.getAllSimple();
-          setData(Array.isArray(depts) ? depts : []);
+      let result: any[];
+      let total = 0;
+
+      switch (childType) {
+        case "course": {
+          const res = await courseApi.getAll({ department_id: id, per_page: PER_PAGE });
+          const data = res?.data || res || [];
+          result = Array.isArray(data) ? data : [];
+          total = res?.meta?.total || res?.total || result.length;
           break;
         }
-        case "courses": {
-          if (departmentId) {
-            const [dept, courses] = await Promise.all([
-              departmentApi.getById(Number(departmentId)),
-              courseApi.getByDepartment(Number(departmentId)),
-            ]);
-            setDepartment(dept || null);
-            setData(Array.isArray(courses) ? courses : []);
-          }
+        case "chapter": {
+          const res = await chapterApi.getAll({ course_id: id, per_page: PER_PAGE });
+          const data = res?.data || res || [];
+          result = Array.isArray(data) ? data : [];
+          total = res?.meta?.total || res?.total || result.length;
           break;
         }
-        case "chapters": {
-          if (courseId) {
-            const [crs, chapters] = await Promise.all([
-              courseApi.getById(Number(courseId)),
-              chapterApi.getByCourse(Number(courseId)),
-            ]);
-            setCourse(crs || null);
-            setData(Array.isArray(chapters) ? chapters : []);
-          }
+        case "topic": {
+          const res = await topicApi.getAll({ chapter_id: id, per_page: PER_PAGE });
+          const data = res?.data || res || [];
+          result = Array.isArray(data) ? data : [];
+          total = res?.meta?.total || res?.total || result.length;
           break;
         }
-        case "topics": {
-          if (chapterId) {
-            const [ch, topicsRes] = await Promise.all([
-              chapterApi.getById(Number(chapterId)),
-              topicApi.getByChapter(Number(chapterId)),
-            ]);
-            setChapter(ch || null);
-            const topicList = Array.isArray(topicsRes) ? topicsRes : topicsRes?.data || [];
-            setData(topicList);
-          }
+        case "subtopic": {
+          const res = await subtopicApi.getAll({ topic_id: id, per_page: PER_PAGE });
+          const data = res?.data || res || [];
+          result = Array.isArray(data) ? data : [];
+          total = res?.meta?.total || res?.total || result.length;
           break;
         }
-        case "subtopics": {
-          if (topicId) {
-            const [tp, subtopics] = await Promise.all([
-              topicApi.getById(Number(topicId)),
-              subtopicApi.getByTopic(Number(topicId)),
-            ]);
-            setTopic(tp || null);
-            setData(Array.isArray(subtopics) ? subtopics : []);
-          }
-          break;
+        default:
+          result = [];
+      }
+
+      setChildren((prev) => ({
+        ...prev,
+        [key]: {
+          items: page === 1 ? result : [...(prev[key]?.items || []), ...result],
+          page,
+          total,
+          loading: false,
+          loaded: true,
+        },
+      }));
+    } catch (err: any) {
+      toast.error(`Failed to load ${CHILD_TYPE[type]}s`);
+      console.error(err);
+      setChildren((prev) => ({
+        ...prev,
+        [key]: { items: [], page, total: 0, loading: false, loaded: true },
+      }));
+    }
+  }, []);
+
+  const handleLoadMore = useCallback((type: LevelType, id: number) => {
+    const key = `${type}-${id}`;
+    const state = children[key];
+    if (!state) return;
+    loadChildren(type, id, state.page + 1);
+  }, [children, loadChildren]);
+
+  // When a node is expanded, load children if not yet loaded
+  useEffect(() => {
+    const loadMissing = async () => {
+      for (const key of Object.keys(expanded)) {
+        const state = children[key];
+        if (!state || (!state.loaded && !state.loading)) {
+          const [type, idStr] = key.split("-");
+          loadChildren(type as LevelType, Number(idStr));
         }
       }
-    } catch (err: any) {
-      toast.error("Failed to load data");
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [level, departmentId, courseId, chapterId, topicId]);
+    };
+    loadMissing();
+  }, [expanded, children, loadChildren]);
 
-  useEffect(() => { fetchData(); }, [fetchData]);
+  // Fetch all departments on mount
+  useEffect(() => {
+    (async () => {
+      setLoading(true);
+      try {
+        const depts = await departmentApi.getAllSimple();
+        setDepartments(Array.isArray(depts) ? depts : []);
+      } catch (err: any) {
+        toast.error("Failed to load departments");
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
 
-  const filteredData = data.filter((item: any) => {
+  const filteredDepartments = departments.filter((d) => {
     if (!search) return true;
-    const name = (item.name || item.topic_name || item.title || "").toLowerCase();
-    return name.includes(search.toLowerCase());
+    const s = search.toLowerCase();
+    return (
+      (d.name || "").toLowerCase().includes(s) ||
+      (d.college?.name || "").toLowerCase().includes(s)
+    );
   });
 
-  const openCreate = () => {
+  const openCreate = (level: LevelType, parentId?: number, parentName?: string) => {
     const defaults: Record<string, any> = {};
-    switch (level) {
-      case "courses": defaults.department_ids = departmentId ? [Number(departmentId)] : []; break;
-      case "chapters": defaults.course_id = courseId ? Number(courseId) : 0; break;
-      case "topics": defaults.chapter_id = chapterId ? Number(chapterId) : 0; break;
-      case "subtopics": defaults.topic_id = topicId ? Number(topicId) : 0; break;
-    }
+    if (level === "course" && parentId) defaults.department_ids = [parentId];
+    if (level === "chapter" && parentId) defaults.course_id = parentId;
+    if (level === "topic" && parentId) defaults.chapter_id = parentId;
+    if (level === "subtopic" && parentId) defaults.topic_id = parentId;
     setForm(defaults);
-    setDialog({ open: true, mode: "create" });
+    setDialog({ open: true, mode: "create", level, parentId, parentName });
   };
 
-  const openEdit = (item: any) => {
+  const openEdit = (level: LevelType, item: any) => {
     setForm({ ...item });
-    setDialog({ open: true, mode: "edit", item });
+    setDialog({ open: true, mode: "edit", level, item });
+  };
+
+  const refreshParent = (level: LevelType, parentId?: number) => {
+    if (!parentId) {
+      // Refresh departments root
+      departmentApi.getAllSimple().then((depts) => {
+        setDepartments(Array.isArray(depts) ? depts : []);
+      });
+      return;
+    }
+    const parentType = PARENT_TYPE[level];
+    if (parentType) {
+      // Clear so it reloads
+      const key = `${parentType}-${parentId}`;
+      setChildren((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      // Re-expand triggers reload
+      setExpanded((prev) => {
+        const next = { ...prev };
+        next[key] = true;
+        return next;
+      });
+    }
   };
 
   const handleSave = async () => {
     try {
       const isEdit = dialog.mode === "edit" && dialog.item;
-      switch (level) {
-        case "courses": {
+      switch (dialog.level) {
+        case "course": {
           if (isEdit) {
             await courseApi.update(dialog.item.id, form);
             toast.success("Course updated");
           } else {
-            await courseApi.create({ ...form, department_id: Number(departmentId) });
+            await courseApi.create({ ...form, department_id: Number(dialog.parentId) });
             toast.success("Course created");
           }
+          refreshParent("course", dialog.parentId);
           break;
         }
-        case "chapters": {
+        case "chapter": {
           if (isEdit) {
             await chapterApi.update(dialog.item.id, form);
             toast.success("Chapter updated");
           } else {
-            await chapterApi.create({ ...form, course_id: Number(courseId) });
+            await chapterApi.create({ ...form, course_id: Number(dialog.parentId) });
             toast.success("Chapter created");
           }
+          refreshParent("chapter", dialog.parentId);
           break;
         }
-        case "topics": {
+        case "topic": {
           const topicData = isEdit
             ? { name: form.topic_name || form.name, description: form.description }
-            : { name: form.name || form.topic_name, chapter_id: Number(chapterId), description: form.description };
+            : { name: form.name || form.topic_name, chapter_id: Number(dialog.parentId), description: form.description };
           if (isEdit) {
             await topicApi.update(dialog.item.id, topicData);
             toast.success("Topic updated");
@@ -186,12 +269,13 @@ export default function CurriculumPage() {
             await topicApi.create(topicData);
             toast.success("Topic created");
           }
+          refreshParent("topic", dialog.parentId);
           break;
         }
-        case "subtopics": {
+        case "subtopic": {
           const subData = isEdit
             ? { title: form.title || form.name, content: form.content }
-            : { title: form.name || form.title, topic_id: Number(topicId), content: form.content };
+            : { title: form.name || form.title, topic_id: Number(dialog.parentId), content: form.content };
           if (isEdit) {
             await subtopicApi.update(dialog.item.id, subData);
             toast.success("Subtopic updated");
@@ -199,335 +283,172 @@ export default function CurriculumPage() {
             await subtopicApi.create(subData);
             toast.success("Subtopic created");
           }
+          refreshParent("subtopic", dialog.parentId);
           break;
         }
       }
-      setDialog({ open: false, mode: "create" });
-      fetchData();
+      setDialog({ open: false, mode: "create", level: "department" });
     } catch (err: any) {
       toast.error(err?.message || "Failed to save");
     }
   };
 
-  const handleDelete = async (item: any) => {
-    if (!confirm(`Delete this ${level.slice(0, -1)}? This cannot be undone.`)) return;
+  const handleDelete = async (level: LevelType, item: any) => {
+    if (!confirm(`Delete this ${level}? This cannot be undone.`)) return;
     try {
       switch (level) {
-        case "courses": await courseApi.delete(item.id); break;
-        case "chapters": await chapterApi.delete(item.id); break;
-        case "topics": await topicApi.delete(item.id); break;
-        case "subtopics": await subtopicApi.delete(item.id); break;
+        case "course": await courseApi.delete(item.id); break;
+        case "chapter": await chapterApi.delete(item.id); break;
+        case "topic": await topicApi.delete(item.id); break;
+        case "subtopic": await subtopicApi.delete(item.id); break;
       }
-      toast.success(`${level.slice(0, -1)} deleted`);
-      fetchData();
+      toast.success(`${level} deleted`);
+      // Find parent from the item
+      const parentId = item.department_id || item.course_id || item.chapter_id || item.topic_id;
+      refreshParent(level, parentId);
     } catch (err: any) {
       toast.error("Failed to delete");
     }
   };
 
-  const drillDown = (item: any) => {
-    switch (level) {
-      case "departments":
-        navigateTo({ departmentId: String(item.id) });
-        break;
-      case "courses":
-        navigateTo({ departmentId: departmentId!, courseId: String(item.id) });
-        break;
-      case "chapters":
-        navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId: String(item.id) });
-        break;
-      case "topics":
-        navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId: chapterId!, topicId: String(item.id) });
-        break;
+  const renderChildren = (parentType: LevelType, parentId: number, depth: number) => {
+    const key = `${parentType}-${parentId}`;
+    if (!expanded[key]) return null;
+
+    const state = children[key];
+    const childType = CHILD_TYPE[parentType];
+    if (!childType) return null;
+
+    if (!state || state.loading) {
+      return (
+        <div className="flex items-center gap-2 py-2" style={{ paddingLeft: `${depth * 24 + 48}px` }}>
+          <Loader2 className="h-4 w-4 animate-spin text-[#594fb6]" />
+          <span className="text-sm text-slate-400">Loading {LEVEL_CONFIG[childType].plural.toLowerCase()}...</span>
+        </div>
+      );
     }
-  };
 
-  const goBack = () => {
-    switch (level) {
-      case "courses": navigateTo({}); break;
-      case "chapters": navigateTo({ departmentId: departmentId! }); break;
-      case "topics": navigateTo({ departmentId: departmentId!, courseId: courseId! }); break;
-      case "subtopics": navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId: chapterId! }); break;
+    if (state.items.length === 0) {
+      return (
+        <div className="flex items-center justify-between py-2" style={{ paddingLeft: `${depth * 24 + 48}px` }}>
+          <span className="text-sm text-slate-400">No {LEVEL_CONFIG[childType].plural.toLowerCase()} found</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => openCreate(childType, parentId)}
+            className="h-7 rounded-lg text-xs font-bold text-[#594fb6] hover:bg-purple-50"
+          >
+            <Plus className="mr-1 h-3 w-3" />
+            Add {LEVEL_CONFIG[childType].label}
+          </Button>
+        </div>
+      );
     }
-  };
 
-  const levelMeta = {
-    departments: { title: "Departments", icon: Building2, label: "Department" },
-    courses: { title: "Courses", icon: BookOpen, label: "Course" },
-    chapters: { title: "Chapters", icon: FileText, label: "Chapter" },
-    topics: { title: "Topics", icon: Layers, label: "Topic" },
-    subtopics: { title: "Subtopics", icon: BookMarked, label: "Subtopic" },
-  };
-
-  const meta = levelMeta[level];
-  const parentName = department?.name || course?.name || chapter?.name || topic?.topic_name || topic?.name || "";
-
-  const breadcrumbs = [
-    { label: "Departments", onClick: () => navigateTo({}), active: level === "departments" },
-  ];
-  if (departmentId && department) breadcrumbs.push({ label: department.name, onClick: () => navigateTo({ departmentId }), active: level === "courses" });
-  if (courseId && course) breadcrumbs.push({ label: course.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId }), active: level === "chapters" });
-  if (chapterId && chapter) breadcrumbs.push({ label: chapter.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId }), active: level === "topics" });
-  if (topicId && topic) breadcrumbs.push({ label: topic.topic_name || topic.name, onClick: () => navigateTo({ departmentId: departmentId!, courseId: courseId!, chapterId: chapterId!, topicId }), active: level === "subtopics" });
-
-  const tableColumns = {
-    departments: ["#", "Department", "College"],
-    courses: ["#", "Code", "Course Name", "Credits", "Status"],
-    chapters: ["#", "Order", "Chapter Name", "Description"],
-    topics: ["#", "Topic Name", "Difficulty", "Description"],
-    subtopics: ["#", "Title", "Content Preview"],
+    return (
+      <>
+        {state.items.map((child: any) => (
+          <React.Fragment key={`${childType}-${child.id}`}>
+            <TreeRow
+              item={child}
+              type={childType}
+              depth={depth + 1}
+              expanded={expanded}
+              childrenState={children}
+              onToggle={toggleExpand}
+              onLoadChildren={loadChildren}
+              onEdit={(item) => openEdit(childType, item)}
+              onDelete={(item) => handleDelete(childType, item)}
+              onCreateChild={(parentId) => {
+                const ct = CHILD_TYPE[childType];
+                if (ct) openCreate(ct, parentId, child.name || child.topic_name || child.title);
+              }}
+              onLoadMore={handleLoadMore}
+            />
+            {renderChildren(childType, child.id, depth + 1)}
+          </React.Fragment>
+        ))}
+        {state.total > state.items.length && (
+          <div style={{ paddingLeft: `${(depth + 1) * 24 + 48}px` }} className="py-1.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => handleLoadMore(parentType, parentId)}
+              className="h-7 rounded-lg text-xs font-bold text-[#594fb6] hover:bg-purple-50"
+            >
+              <Plus className="mr-1 h-3 w-3" />
+              Show {Math.min(PER_PAGE, state.total - state.items.length)} more ({state.items.length} of {state.total})
+            </Button>
+          </div>
+        )}
+      </>
+    );
   };
 
   return (
     <div className="min-h-screen bg-[#f9fafb] pb-20">
       <div className="max-w-6xl mx-auto">
-        {/* Breadcrumbs */}
-        {breadcrumbs.length > 1 && (
-          <nav className="flex items-center gap-1.5 text-sm font-medium text-slate-400 mb-4">
-            {breadcrumbs.map((crumb, i) => (
-              <React.Fragment key={i}>
-                {i > 0 && <ChevronRight className="h-3.5 w-3.5" />}
-                <button
-                  onClick={crumb.onClick}
-                  className={`hover:text-[#594fb6] transition-colors ${crumb.active ? "text-slate-800 font-bold" : ""}`}
-                >
-                  {crumb.label}
-                </button>
-              </React.Fragment>
-            ))}
-          </nav>
-        )}
-
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-3">
-            {level !== "departments" && (
-              <Button variant="ghost" size="icon" onClick={goBack} className="h-9 w-9 rounded-xl">
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-            )}
             <div className="h-10 w-10 rounded-xl bg-purple-50 flex items-center justify-center">
-              <meta.icon className="h-5 w-5 text-[#594fb6]" />
+              <FolderTree className="h-5 w-5 text-[#594fb6]" />
             </div>
             <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">{meta.title}</h1>
-              {parentName && (
-                <p className="text-xs text-slate-400 font-medium">{parentName}</p>
-              )}
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight">Curriculum</h1>
+              <p className="text-xs text-slate-400 font-medium">Departments &gt; Courses &gt; Chapters &gt; Topics &gt; Subtopics</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <Input
-                placeholder={`Search ${meta.title.toLowerCase()}...`}
+                placeholder="Search departments..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-9 h-10 w-64 rounded-xl border-slate-200 bg-white text-sm"
               />
             </div>
-            <Button onClick={openCreate} className="h-10 rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-200 text-sm">
-              <Plus className="mr-1.5 h-4 w-4" />
-              Add {meta.label}
-            </Button>
           </div>
         </div>
 
-        {/* Content */}
+        {/* Tree */}
         {loading ? (
           <div className="flex items-center justify-center py-20">
             <Loader2 className="h-8 w-8 animate-spin text-[#594fb6]" />
           </div>
-        ) : filteredData.length === 0 ? (
+        ) : filteredDepartments.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400 bg-white rounded-2xl border border-slate-100">
             <List className="h-12 w-12 mb-3 text-slate-200" />
-            <p className="text-base font-bold">{search ? "No results match your search" : `No ${meta.title.toLowerCase()} found`}</p>
-            {!search && (
-              <Button onClick={openCreate} variant="outline" className="mt-4 rounded-xl font-bold text-sm">
-                <Plus className="mr-1.5 h-4 w-4" />
-                Add First {meta.label}
-              </Button>
-            )}
+            <p className="text-base font-bold">{search ? "No departments match your search" : "No departments found"}</p>
           </div>
         ) : (
           <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/50">
-                  {tableColumns[level].map((col) => (
-                    <th key={col} className="text-left text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3">
-                      {col}
-                    </th>
-                  ))}
-                  <th className="text-right text-xs font-bold text-slate-500 uppercase tracking-wider px-5 py-3 w-40">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-50">
-                {filteredData.map((item: any, idx) => (
-                  <tr
-                    key={item.id}
-                    className="hover:bg-slate-50/50 transition-colors group"
-                  >
-                    {/* Row Number */}
-                    <td className="px-5 py-3.5 text-sm text-slate-400 font-medium tabular-nums">
-                      {idx + 1}
-                    </td>
+            <div className="divide-y divide-slate-50">
+              {filteredDepartments.map((dept) => (
+                <div key={dept.id}>
+                  <TreeRow
+                    item={dept}
+                    type="department"
+                    depth={0}
+                    expanded={expanded}
+                    childrenState={children}
+                    onToggle={toggleExpand}
+                    onLoadChildren={loadChildren}
+                    onEdit={(item) => openEdit("course", item)}
+                    onDelete={(item) => handleDelete("course", item)}
+                    onCreateChild={(parentId) => openCreate("course", parentId, dept.name)}
+                    onLoadMore={handleLoadMore}
+                  />
+                  {renderChildren("department", dept.id, 0)}
+                </div>
+              ))}
+            </div>
 
-                    {/* Level-specific columns */}
-                    {level === "departments" && (
-                      <>
-                        <td className="px-5 py-3.5">
-                          <button
-                            onClick={() => drillDown(item)}
-                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
-                          >
-                            {item.name}
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-sm text-slate-500">
-                          {item.college?.name || <span className="text-slate-300">-</span>}
-                        </td>
-                      </>
-                    )}
-
-                    {level === "courses" && (
-                      <>
-                        <td className="px-5 py-3.5">
-                          {item.code ? (
-                            <Badge variant="secondary" className="rounded-lg px-2 py-0.5 text-xs font-bold">{item.code}</Badge>
-                          ) : (
-                            <span className="text-slate-300 text-sm">-</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <button
-                            onClick={() => drillDown(item)}
-                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
-                          >
-                            {item.name}
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-sm text-slate-500 tabular-nums">
-                          {item.credit_hours != null ? `${item.credit_hours}h` : <span className="text-slate-300">-</span>}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {item.is_active === false ? (
-                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 text-red-500 border-red-200">Inactive</Badge>
-                          ) : (
-                            <Badge variant="outline" className="text-[10px] px-2 py-0.5 text-emerald-600 border-emerald-200">Active</Badge>
-                          )}
-                        </td>
-                      </>
-                    )}
-
-                    {level === "chapters" && (
-                      <>
-                        <td className="px-5 py-3.5 text-sm text-slate-500 tabular-nums font-medium">
-                          {item.order_index != null ? item.order_index : <span className="text-slate-300">-</span>}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <button
-                            onClick={() => drillDown(item)}
-                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
-                          >
-                            {item.name}
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-xs truncate">
-                          {item.description || <span className="text-slate-300">-</span>}
-                        </td>
-                      </>
-                    )}
-
-                    {level === "topics" && (
-                      <>
-                        <td className="px-5 py-3.5">
-                          <button
-                            onClick={() => drillDown(item)}
-                            className="font-bold text-slate-800 hover:text-[#594fb6] transition-colors text-sm"
-                          >
-                            {item.topic_name || item.name}
-                          </button>
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {item.difficulty || item.difficulty_level ? (
-                            <Badge
-                              variant="secondary"
-                              className={`rounded-lg px-2 py-0.5 text-xs font-bold ${
-                                (item.difficulty || item.difficulty_level) === "easy" || (item.difficulty || item.difficulty_level) === "beginner"
-                                  ? "bg-emerald-50 text-emerald-700"
-                                  : (item.difficulty || item.difficulty_level) === "medium" || (item.difficulty || item.difficulty_level) === "intermediate"
-                                  ? "bg-amber-50 text-amber-700"
-                                  : "bg-red-50 text-red-700"
-                              }`}
-                            >
-                              {item.difficulty || item.difficulty_level}
-                            </Badge>
-                          ) : (
-                            <span className="text-slate-300 text-sm">-</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-xs truncate">
-                          {item.description || <span className="text-slate-300">-</span>}
-                        </td>
-                      </>
-                    )}
-
-                    {level === "subtopics" && (
-                      <>
-                        <td className="px-5 py-3.5 font-bold text-slate-800 text-sm">
-                          {item.title || item.name}
-                        </td>
-                        <td className="px-5 py-3.5 text-sm text-slate-500 max-w-sm truncate">
-                          {item.content || <span className="text-slate-300">-</span>}
-                        </td>
-                      </>
-                    )}
-
-                    {/* Actions */}
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center justify-end gap-1">
-                        {level !== "departments" && level !== "subtopics" && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => drillDown(item)}
-                            className="h-8 rounded-lg text-xs font-bold text-[#594fb6] hover:bg-purple-50"
-                          >
-                            View
-                            <ChevronRight className="ml-1 h-3.5 w-3.5" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => openEdit(item)}
-                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => handleDelete(item)}
-                          className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {/* Footer */}
             <div className="border-t border-slate-100 bg-slate-50/30 px-5 py-2.5">
               <p className="text-xs font-medium text-slate-400">
-                {filteredData.length} {filteredData.length === 1 ? "item" : "items"}
-                {search && data.length !== filteredData.length && ` of ${data.length} total`}
+                {filteredDepartments.length} {filteredDepartments.length === 1 ? "department" : "departments"}
+                {search && departments.length !== filteredDepartments.length && ` of ${departments.length} total`}
               </p>
             </div>
           </div>
@@ -535,16 +456,19 @@ export default function CurriculumPage() {
       </div>
 
       {/* Create/Edit Dialog */}
-      <Dialog open={dialog.open} onOpenChange={(open) => !open && setDialog({ open: false, mode: "create" })}>
+      <Dialog open={dialog.open} onOpenChange={(open) => !open && setDialog({ open: false, mode: "create", level: "department" })}>
         <DialogContent className="sm:max-w-lg rounded-2xl">
           <DialogHeader>
             <DialogTitle className="text-xl font-black">
-              {dialog.mode === "create" ? `Create ${meta.label}` : `Edit ${meta.label}`}
+              {dialog.mode === "create" ? `Create ${LEVEL_CONFIG[dialog.level].label}` : `Edit ${LEVEL_CONFIG[dialog.level].label}`}
             </DialogTitle>
+            {dialog.parentName && (
+              <p className="text-sm text-slate-400 font-medium">in {dialog.parentName}</p>
+            )}
           </DialogHeader>
 
           <div className="space-y-4 py-4">
-            {level === "courses" && (
+            {dialog.level === "course" && (
               <>
                 <div className="space-y-2">
                   <Label className="font-bold text-slate-700">Course Name *</Label>
@@ -567,7 +491,7 @@ export default function CurriculumPage() {
               </>
             )}
 
-            {level === "chapters" && (
+            {dialog.level === "chapter" && (
               <>
                 <div className="space-y-2">
                   <Label className="font-bold text-slate-700">Chapter Name *</Label>
@@ -584,7 +508,7 @@ export default function CurriculumPage() {
               </>
             )}
 
-            {level === "topics" && (
+            {dialog.level === "topic" && (
               <>
                 <div className="space-y-2">
                   <Label className="font-bold text-slate-700">Topic Name *</Label>
@@ -597,7 +521,7 @@ export default function CurriculumPage() {
               </>
             )}
 
-            {level === "subtopics" && (
+            {dialog.level === "subtopic" && (
               <>
                 <div className="space-y-2">
                   <Label className="font-bold text-slate-700">Subtopic Title *</Label>
@@ -612,7 +536,7 @@ export default function CurriculumPage() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialog({ open: false, mode: "create" })} className="rounded-xl font-bold">
+            <Button variant="outline" onClick={() => setDialog({ open: false, mode: "create", level: "department" })} className="rounded-xl font-bold">
               Cancel
             </Button>
             <Button onClick={handleSave} className="rounded-xl bg-[#594fb6] hover:bg-[#483f9a] font-bold shadow-lg shadow-purple-100">
@@ -621,6 +545,157 @@ export default function CurriculumPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// ─── Tree Row Component ──────────────────────────────────────────────────────────
+
+interface TreeRowProps {
+  item: any;
+  type: LevelType;
+  depth: number;
+  expanded: Record<string, boolean>;
+  childrenState: Record<string, { items: any[]; page: number; total: number; loading: boolean; loaded: boolean }>;
+  onToggle: (type: LevelType, id: number) => void;
+  onLoadChildren: (type: LevelType, id: number) => void;
+  onEdit: (item: any) => void;
+  onDelete: (item: any) => void;
+  onCreateChild: (parentId: number) => void;
+  onLoadMore: (type: LevelType, id: number) => void;
+}
+
+function TreeRow({
+  item, type, depth, expanded, childrenState,
+  onToggle, onLoadChildren, onEdit, onDelete, onCreateChild, onLoadMore,
+}: TreeRowProps) {
+  const key = `${type}-${item.id}`;
+  const isExpanded = !!expanded[key];
+  const state = childrenState[key];
+  const childType = CHILD_TYPE[type];
+  const hasExpand = childType !== null;
+  const config = LEVEL_CONFIG[type];
+
+  const handleClick = () => {
+    if (!hasExpand) return;
+    onToggle(type, item.id);
+    if (!state || (!state.loaded && !state.loading)) {
+      onLoadChildren(type, item.id);
+    }
+  };
+
+  const indent = depth * 24;
+
+  const name = item.name || item.topic_name || item.title || "";
+  const subtitle = (() => {
+    switch (type) {
+      case "department": return item.college?.name || "";
+      case "course": return item.code || "";
+      case "chapter": return item.description || "";
+      case "topic": return item.difficulty || item.difficulty_level || "";
+      case "subtopic": return item.content ? item.content.substring(0, 60) + (item.content.length > 60 ? "..." : "") : "";
+    }
+  })();
+
+  return (
+    <div
+      className="flex items-center gap-2 px-4 py-2.5 hover:bg-slate-50/50 transition-colors group cursor-pointer"
+      style={{ paddingLeft: `${indent + 16}px` }}
+      onClick={handleClick}
+    >
+      {/* Expand chevron */}
+      <div className="w-5 h-5 flex items-center justify-center flex-shrink-0">
+        {hasExpand ? (
+          isExpanded ? (
+            <ChevronDown className="h-4 w-4 text-slate-400" />
+          ) : (
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          )
+        ) : (
+          <Minus className="h-3.5 w-3.5 text-slate-300" />
+        )}
+      </div>
+
+      {/* Icon */}
+      <div className="h-7 w-7 rounded-lg bg-purple-50 flex items-center justify-center flex-shrink-0">
+        <config.icon className="h-3.5 w-3.5 text-[#594fb6]" />
+      </div>
+
+      {/* Name */}
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="font-bold text-sm text-slate-800 truncate">{name}</span>
+          {(type === "course" || type === "chapter") && item.is_active === false && (
+            <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-red-500 border-red-200">Inactive</Badge>
+          )}
+        </div>
+        {subtitle && (
+          <p className="text-xs text-slate-400 truncate">{subtitle}</p>
+        )}
+      </div>
+
+      {/* Metadata badges */}
+      <div className="hidden md:flex items-center gap-2 flex-shrink-0">
+        {type === "course" && item.credit_hours != null && (
+          <Badge variant="secondary" className="rounded-lg text-[10px] px-2 py-0.5 font-bold">{item.credit_hours}h</Badge>
+        )}
+        {type === "chapter" && item.order_index != null && (
+          <Badge variant="secondary" className="rounded-lg text-[10px] px-2 py-0.5 font-bold">#{item.order_index}</Badge>
+        )}
+        {type === "topic" && (item.difficulty || item.difficulty_level) && (
+          <Badge
+            variant="secondary"
+            className={`rounded-lg text-[10px] px-2 py-0.5 font-bold ${
+              (item.difficulty || item.difficulty_level) === "easy" || (item.difficulty || item.difficulty_level) === "beginner"
+                ? "bg-emerald-50 text-emerald-700"
+                : (item.difficulty || item.difficulty_level) === "medium" || (item.difficulty || item.difficulty_level) === "intermediate"
+                ? "bg-amber-50 text-amber-700"
+                : "bg-red-50 text-red-700"
+            }`}
+          >
+            {item.difficulty || item.difficulty_level}
+          </Badge>
+        )}
+        {type === "chapter" && state && (
+          <span className="text-xs text-slate-400 font-medium tabular-nums">{state.items.length} topics</span>
+        )}
+        {type === "course" && state && (
+          <span className="text-xs text-slate-400 font-medium tabular-nums">{state.items.length} chapters</span>
+        )}
+      </div>
+
+      {/* Actions */}
+      <div className="flex items-center gap-0.5 flex-shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" onClick={(e) => e.stopPropagation()}>
+        {childType && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onCreateChild(item.id)}
+            className="h-7 w-7 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
+            title={`Add ${childType}`}
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => onEdit(item)}
+          className="h-7 w-7 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+        >
+          <Edit3 className="h-3.5 w-3.5" />
+        </Button>
+        {type !== "department" && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onDelete(item)}
+            className="h-7 w-7 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

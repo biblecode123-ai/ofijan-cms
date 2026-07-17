@@ -12,17 +12,11 @@ import {
   Settings,
   CreditCard,
   BarChart,
-  Bookmark,
   PlusCircle,
   List,
   Target,
-  Sparkles,
   MessageSquare,
-  FileDown,
-  Library,
   AlertCircle,
-  BookOpen,
-  ClipboardList,
   Building2,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
@@ -120,35 +114,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Study Management",
-        items: [
-          {
-            title: "Study Material",
-            href: "/admin/study-materials",
-            icon: Library,
-            children: [
-              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
-              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
-              { title: "Exam Blueprints", href: "/admin/study-materials?type=blueprint", icon: FileText },
-              { title: "Short Notes", href: "/admin/study-materials?type=short_note", icon: Bookmark },
-            ],
-          },
-          {
-            title: "Study Plans",
-            href: "/admin/study-plans",
-            icon: ClipboardList,
-            children: [
-              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
-              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Marketing",
         items: [
           { title: "Ads", href: "/admin/ads", icon: Megaphone },
@@ -209,32 +174,6 @@ export const encoderSidebarConfig: SidebarConfig = [
       },
     ],
   },
-  {
-    groups: [
-      {
-        title: "Study Management",
-        items: [
-          {
-            title: "Study Material",
-            href: "/encoder/study-materials",
-            icon: Library,
-            children: [
-              { title: "Browse Materials", href: "/encoder/study-materials", icon: List },
-              { title: "Upload Material", href: "/encoder/study-materials/upload", icon: PlusCircle },
-            ],
-          },
-          {
-            title: "Study Plans",
-            href: "/encoder/study-plans",
-            icon: ClipboardList,
-            children: [
-              { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
-            ],
-          },
-        ],
-      },
-    ],
-  },
 ];
 
 // Teacher Sidebar Configuration - With nested sub-menus
@@ -262,33 +201,6 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/teacher/exams", icon: List },
               { title: "Create Exam", href: "/teacher/exams/create", icon: PlusCircle },
               { title: "Questions", href: "/teacher/questions", icon: FileQuestion },
-            ],
-          },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Study Management",
-        items: [
-          {
-            title: "Study Material",
-            href: "/teacher/study-materials",
-            icon: Library,
-            children: [
-              { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
-              { title: "Upload Material", href: "/teacher/study-materials/upload", icon: PlusCircle },
-            ],
-          },
-          {
-            title: "Study Plans",
-            href: "/teacher/study-plans",
-            icon: ClipboardList,
-            children: [
-              { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
-              { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
             ],
           },
         ],

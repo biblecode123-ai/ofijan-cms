@@ -1199,7 +1199,14 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: () => fetchAllPages<Topic>("/topics"),
+  getAll: (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.chapter_id) query.append('chapter_id', String(params.chapter_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/topics${qs ? `?${qs}` : ''}`);
+  },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
       const response = await fetchApi<any>("/topics?per_page=500");
