@@ -18,6 +18,7 @@ import {
   MessageSquare,
   AlertCircle,
   Building2,
+  Layers,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -87,6 +88,23 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Colleges", href: "/admin/colleges", icon: List },
               { title: "Departments", href: "/admin/departments", icon: List },
               { title: "Curriculum", href: "/admin/curriculum", icon: GraduationCap },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Blueprint Management",
+        items: [
+          {
+            title: "Blueprints",
+            href: "/admin/blueprints",
+            icon: Layers,
+            children: [
+              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
             ],
           },
         ],

@@ -950,7 +950,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getAllSimple: () => fetchAllPages<Department>("/departments"),
+  getAllSimple: () => fetchApi<Department[]>("/departments/list-all"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
@@ -3102,6 +3102,141 @@ export const studyPlanApi = {
     fetchApi<StudyPlanAnalytics>("/study-plans/statistics"),
 };
 
+// =====================
+// Blueprint API
+// =====================
+export interface BlueprintArea {
+  id: number;
+  blueprint_id: number;
+  name: string;
+  description?: string;
+  weight_percentage: number;
+  order_index?: number;
+  questions_count?: number;
+  competencies?: BlueprintCompetency[];
+}
+
+export interface BlueprintCompetency {
+  id: number;
+  blueprint_area_id: number;
+  name: string;
+  description?: string;
+  order_index?: number;
+  questions_count?: number;
+}
+
+export interface Blueprint {
+  id: number;
+  department_id: number;
+  name: string;
+  description?: string;
+  status?: boolean;
+  created_at?: string;
+  areas?: BlueprintArea[];
+}
+
+export interface BlueprintCoverage {
+  blueprint: { id: number; name: string };
+  total_questions: number;
+  unique_question_ids: number[];
+  areas: {
+    id: number;
+    name: string;
+    weight_percentage: number;
+    question_count: number;
+    competencies: {
+      id: number;
+      name: string;
+      question_count: number;
+      question_ids: number[];
+    }[];
+  }[];
+}
+
+export const blueprintApi = {
+  listByDepartment: (departmentId: number) =>
+    fetchApi<Blueprint[]>(`/blueprints/department/${departmentId}`),
+
+  tree: (departmentId: number) =>
+    fetchApi<Blueprint[]>(`/blueprints/tree/${departmentId}`),
+
+  getById: (id: number) =>
+    fetchApi<Blueprint>(`/blueprints/${id}`),
+
+  create: (data: Partial<Blueprint>) =>
+    fetchApi<Blueprint>("/blueprints", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: number, data: Partial<Blueprint>) =>
+    fetchApi<Blueprint>(`/blueprints/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  delete: (id: number) =>
+    fetchApi<void>(`/blueprints/${id}`, { method: "DELETE" }),
+
+  coverage: (id: number) =>
+    fetchApi<BlueprintCoverage>(`/blueprints/${id}/coverage`),
+
+  availableQuestions: (id: number, courseId?: number) => {
+    const params = courseId ? `?course_id=${courseId}` : "";
+    fetchApi<any[]>(`/blueprints/${id}/available-questions${params}`);
+  },
+
+  // Area CRUD
+  createArea: (data: Partial<BlueprintArea>) =>
+    fetchApi<BlueprintArea>("/blueprints/areas", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateArea: (id: number, data: Partial<BlueprintArea>) =>
+    fetchApi<BlueprintArea>(`/blueprints/areas/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteArea: (id: number) =>
+    fetchApi<void>(`/blueprints/areas/${id}`, { method: "DELETE" }),
+
+  // Competency CRUD
+  createCompetency: (data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>("/blueprints/competencies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateCompetency: (id: number, data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>(`/blueprints/competencies/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteCompetency: (id: number) =>
+    fetchApi<void>(`/blueprints/competencies/${id}`, { method: "DELETE" }),
+
+  // Question linking
+  linkQuestion: (data: {
+    question_id: number;
+    blueprint_area_id: number;
+    competency_id?: number;
+    weight?: number;
+  }) =>
+    fetchApi<any>("/blueprints/link-question", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  unlinkQuestion: (data: { question_id: number; blueprint_area_id: number }) =>
+    fetchApi<any>("/blueprints/unlink-question", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+};
+
 // Export default
 export default {
   user: userApi,
@@ -3132,4 +3267,5 @@ export default {
   templateCategory: templateCategoryApi,
   studyMaterial: studyMaterialApi,
   studyPlan: studyPlanApi,
+  blueprint: blueprintApi,
 };
