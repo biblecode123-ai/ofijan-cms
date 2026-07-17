@@ -41,7 +41,7 @@ const ROUTE_FETCHERS: Record<string, (parentId: number, page: number) => Promise
       return { items: cachedDepartments, total: cachedDepartments.length };
     }
     const res = await departmentApi.getAll();
-    const items = Array.isArray(res) ? res : res?.data || [];
+    const items = Array.isArray(res) ? res : [];
     cachedDepartments = items;
     return { items, total: items.length };
   },
