@@ -270,7 +270,7 @@ export default function AdminBlueprintsPage() {
 
   const selectedDept = departments.find((d) => d.id === selectedDeptId);
   const totalWeight = (blueprint: Blueprint) =>
-    blueprint.areas?.reduce((sum, a) => sum + (a.weight_percentage || 0), 0) ?? 0;
+    blueprint.areas?.reduce((sum, a) => sum + (Number(a.weight_percentage) || 0), 0) ?? 0;
 
   if (!selectedDeptId) {
     return (
