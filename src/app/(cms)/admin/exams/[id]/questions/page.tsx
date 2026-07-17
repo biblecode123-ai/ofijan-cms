@@ -529,9 +529,10 @@ export default function ExamQuestionsViewPage() {
       }
 
       fetchData();
-    } catch (err) {
+    } catch (err: any) {
+      const msg = err?.message || "AI fill failed for this question";
       console.error(`Failed to fill question ${questionId}:`, err);
-      toast.error("AI fill failed for this question");
+      toast.error(msg);
       setFillingQuestionId(null);
     }
   };

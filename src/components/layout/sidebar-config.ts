@@ -154,8 +154,15 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Settings",
         items: [
-          { title: "System Settings", href: "/admin/settings", icon: Settings },
-          { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
+          {
+            title: "Settings",
+            href: "/admin/settings",
+            icon: Settings,
+            children: [
+              { title: "System Settings", href: "/admin/settings", icon: Settings },
+              { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
+            ],
+          },
         ],
       },
     ],

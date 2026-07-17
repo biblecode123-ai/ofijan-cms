@@ -71,6 +71,7 @@ export function Header({ className }: HeaderProps) {
 
   const fetchNotifications = useCallback(async () => {
     if (!user?.id) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const response = await notificationApi.getAll();
       if (response && Array.isArray(response)) {
@@ -95,11 +96,16 @@ export function Header({ className }: HeaderProps) {
     if (user) {
       fetchNotifications();
 
-      // Optional: Refresh count every 2 minutes
       const interval = setInterval(fetchNotifications, 120000);
       return () => clearInterval(interval);
     }
   }, [user, fetchNotifications]);
+
+  useEffect(() => {
+    const handleOnline = () => fetchNotifications();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [fetchNotifications]);
 
   const markAllRead = async () => {
     try {

@@ -212,7 +212,7 @@ export async function fetchApi<T>(
     } catch (networkError: any) {
       console.error(`[API] Network error for ${endpoint}:`, networkError);
 
-      if (retryCount < MAX_RETRIES) {
+      if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
         console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
         await delay(RETRY_DELAY * (retryCount + 1));
         return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
