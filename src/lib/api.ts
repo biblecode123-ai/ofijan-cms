@@ -3183,7 +3183,7 @@ export const blueprintApi = {
 
   availableQuestions: (id: number, courseId?: number) => {
     const params = courseId ? `?course_id=${courseId}` : "";
-    fetchApi<any[]>(`/blueprints/${id}/available-questions${params}`);
+    return fetchApi<any[]>(`/blueprints/${id}/available-questions${params}`);
   },
 
   // Area CRUD

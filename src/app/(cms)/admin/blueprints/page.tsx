@@ -86,7 +86,7 @@ export default function AdminBlueprintsPage() {
 
   const fetchDepartments = async () => {
     try {
-      const res = await departmentApi.getAll();
+      const res: any = await departmentApi.getAll();
       const list = Array.isArray(res) ? res : res?.data && Array.isArray(res.data) ? res.data : res?.data?.data && Array.isArray(res.data.data) ? res.data.data : [];
       setDepartments(list);
     } catch {
@@ -97,7 +97,7 @@ export default function AdminBlueprintsPage() {
   const fetchBlueprints = async (deptId: number) => {
     setLoading(true);
     try {
-      const res = await blueprintApi.listByDepartment(deptId);
+      const res: any = await blueprintApi.listByDepartment(deptId);
       const list = Array.isArray(res) ? res : res?.data && Array.isArray(res.data) ? res.data : res?.data?.data && Array.isArray(res.data.data) ? res.data.data : [];
       setBlueprints(list);
     } catch {
