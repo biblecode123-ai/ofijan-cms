@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { adminApi } from "@/lib/api";
+import { adminApi, planApi as paymentsPlanApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,9 +37,16 @@ import {
   Eye,
   EyeOff,
   Key,
+  Image as ImageIcon,
+  ShieldCheck,
+  ExternalLink,
+  Edit,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
+import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import Image from "next/image";
 
 // Types for settings
 interface SystemSettings {
@@ -97,10 +104,20 @@ export default function AdminSettingsPage() {
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Partial<Plan> | null>(null);
 
+  // Payment requests state
+  const [payments, setPayments] = useState<any[]>([]);
+  const [selectedPayment, setSelectedPayment] = useState<any | null>(null);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pagination, setPagination] = useState<any>(undefined);
+
   // Fetch initial data
   useEffect(() => {
     fetchSettings();
     fetchPlans();
+    fetchPayments();
   }, []);
 
   const fetchPlans = async () => {
@@ -115,6 +132,67 @@ export default function AdminSettingsPage() {
     } finally {
       setIsLoadingPlans(false);
     }
+  };
+
+  const fetchPayments = async (page = 1, status = "all") => {
+    try {
+      setPaymentsLoading(true);
+      const data = await adminApi.getAllPayments({ page, limit: 10, status });
+      if (data && (data as any).data && (data as any).data.data) {
+        setPayments((data as any).data.data);
+        setPagination({
+          page: (data as any).data.current_page,
+          limit: (data as any).data.per_page,
+          total: (data as any).data.total,
+          totalPages: (data as any).data.last_page,
+        });
+      } else if (data && (data as any).payments) {
+        setPayments((data as any).payments);
+        setPagination(undefined);
+      } else if (Array.isArray(data)) {
+        setPayments(data);
+        setPagination(undefined);
+      } else {
+        setPayments([]);
+        setPagination(undefined);
+      }
+    } catch (error) {
+      console.error("Failed to fetch payments:", error);
+      setPayments([]);
+    } finally {
+      setPaymentsLoading(false);
+    }
+  };
+
+  const handleApprovePayment = async () => {
+    if (!selectedPayment) return;
+    try {
+      await adminApi.approvePayment(selectedPayment.id);
+      toast.success("Payment approved! User is now Premium.");
+      setIsPreviewOpen(false);
+      fetchPayments(currentPage, statusFilter);
+    } catch (error) {
+      toast.error("Failed to approve payment request.");
+    }
+  };
+
+  const handleRejectPayment = async () => {
+    if (!selectedPayment) return;
+    try {
+      await adminApi.rejectPayment(selectedPayment.id);
+      toast.warning("Payment request rejected.");
+      setIsPreviewOpen(false);
+      fetchPayments(currentPage, statusFilter);
+    } catch (error) {
+      toast.error("Failed to reject payment request.");
+    }
+  };
+
+  const getFullImageUrl = (path: string) => {
+    if (!path) return "/placeholder-image.png";
+    if (path.startsWith("http")) return path;
+    const baseUrl = process.env.NEXT_PUBLIC_API_URL?.replace("/api", "") || "http://localhost:8000";
+    return `${baseUrl}/storage/${path}`;
   };
 
   const handleSavePlan = async (e: React.FormEvent) => {
@@ -227,9 +305,10 @@ export default function AdminSettingsPage() {
   const tabs = [
     { id: "guest", label: "Guest Access", icon: Users },
     { id: "exam", label: "Exam Settings", icon: BookOpen },
+    { id: "payments", label: "Payments", icon: CreditCard },
+    { id: "plans", label: "Subscription Plans", icon: Briefcase },
     { id: "ai", label: "AI", icon: Sparkles },
     { id: "telegram", label: "Telegram", icon: Send },
-    { id: "plans", label: "Subscription Plans", icon: CreditCard },
   ];
 
   if (loading) {
