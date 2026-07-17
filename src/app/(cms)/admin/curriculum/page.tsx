@@ -33,10 +33,17 @@ const CHILD_OF: Record<LevelType, LevelType | null> = {
   subtopic: "topic",
 };
 
+let cachedDepartments: any[] | null = null;
+
 const ROUTE_FETCHERS: Record<string, (parentId: number, page: number) => Promise<{ items: any[]; total: number }>> = {
   department: async () => {
-    const depts = await departmentApi.getAllSimple();
-    return { items: Array.isArray(depts) ? depts : [], total: Array.isArray(depts) ? depts.length : 0 };
+    if (cachedDepartments) {
+      return { items: cachedDepartments, total: cachedDepartments.length };
+    }
+    const res = await departmentApi.getAll();
+    const items = Array.isArray(res) ? res : res?.data || [];
+    cachedDepartments = items;
+    return { items, total: items.length };
   },
   course: async (parentId, page) => {
     const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });

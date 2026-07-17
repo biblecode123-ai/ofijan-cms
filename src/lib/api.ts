@@ -950,7 +950,7 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getAllSimple: () => fetchApi<Department[]>("/departments/list-all"),
+  getAllSimple: () => fetchAllPages<Department>("/departments"),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
