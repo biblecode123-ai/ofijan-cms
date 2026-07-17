@@ -93,7 +93,7 @@ export default function AdminBlueprintsPage() {
 
   // Load departments
   useEffect(() => {
-    departmentApi.list().then((res) => {
+    departmentApi.getAll().then((res) => {
       const data = (res as any).data ?? res;
       setDepartments(Array.isArray(data) ? data : []);
     }).catch(() => toast.error("Failed to load departments"));
