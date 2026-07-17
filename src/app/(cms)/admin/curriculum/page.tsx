@@ -14,6 +14,7 @@ import {
   Building2, BookOpen, FileText, Plus, Loader2, Search,
   Edit3, Trash2, ChevronRight, GraduationCap, Layers, BookMarked, FolderTree, ArrowLeft, List
 } from "lucide-react";
+import { Pagination } from "@/components/ui/pagination";
 
 type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
 
@@ -97,6 +98,7 @@ export default function CurriculumPage() {
 
   const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
   const [form, setForm] = useState<Record<string, any>>({});
+  const [clientPage, setClientPage] = useState(1);
 
   // Store parent names for dialog context
   const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
@@ -255,6 +257,16 @@ export default function CurriculumPage() {
     return name.includes(s);
   });
 
+  const ITEMS_PER_PAGE = 10;
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
+  const safeClientPage = Math.min(clientPage, totalPages);
+  const paginatedItems = filteredItems.slice((safeClientPage - 1) * ITEMS_PER_PAGE, safeClientPage * ITEMS_PER_PAGE);
+
+  // Reset to page 1 when search, level, or path changes
+  useEffect(() => {
+    setClientPage(1);
+  }, [search, level, path]);
+
   return (
     <div className="min-h-screen bg-[#f9fafb] pb-20">
       <div className="max-w-6xl mx-auto">
@@ -357,9 +369,9 @@ export default function CurriculumPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-50">
-                  {filteredItems.map((item: any, idx) => (
+                  {paginatedItems.map((item: any, idx) => (
                     <tr key={item.id} className="hover:bg-slate-50/50 transition-colors group">
-                      <td className="px-5 py-3.5 text-sm text-slate-400 font-medium tabular-nums">{idx + 1}</td>
+                      <td className="px-5 py-3.5 text-sm text-slate-400 font-medium tabular-nums">{(safeClientPage - 1) * ITEMS_PER_PAGE + idx + 1}</td>
 
                       {/* Name - clickable */}
                       <td className="px-5 py-3.5">
@@ -470,6 +482,19 @@ export default function CurriculumPage() {
                 {total > 0 && !search && ` (${total} total)`}
               </p>
             </div>
+
+            {/* Pagination */}
+            {filteredItems.length > ITEMS_PER_PAGE && (
+              <div className="border-t border-slate-100 px-5 py-3">
+                <Pagination
+                  currentPage={safeClientPage}
+                  totalPages={totalPages}
+                  onPageChange={setClientPage}
+                  totalItems={filteredItems.length}
+                  pageSize={ITEMS_PER_PAGE}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

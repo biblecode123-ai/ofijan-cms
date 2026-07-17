@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,10 @@ import {
   FolderOpen,
   Check,
   Shuffle,
+  Sparkles,
+  RefreshCw,
+  Zap,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -95,6 +99,13 @@ export default function ExamQuestionsViewPage() {
     shuffle_notes: ""
   });
   const [isSavingShuffle, setIsSavingShuffle] = useState(false);
+
+  // Quality analysis state
+  const [qualityMap, setQualityMap] = useState<Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }>>({});
+  const [analyzingQuality, setAnalyzingQuality] = useState(false);
+  const [fillingMissing, setFillingMissing] = useState(false);
+  const [fillProgress, setFillProgress] = useState({ current: 0, total: 0, filled: 0, errors: 0 });
+  const [showFillDialog, setShowFillDialog] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -308,6 +319,138 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  // Analyze quality for all questions in this exam
+  const analyzeAllQuestions = async () => {
+    const questionIds = questions.map((eq) => eq.question_id || eq.question?.id).filter(Boolean);
+    if (questionIds.length === 0) return;
+
+    setAnalyzingQuality(true);
+    const newQualityMap: Record<number, any> = {};
+
+    try {
+      // Analyze each question in parallel (batched)
+      const results = await Promise.allSettled(
+        questionIds.map(async (qId) => {
+          try {
+            const analysis = await aiContentReadinessApi.contentAnalysis(qId);
+            return { qId, analysis };
+          } catch {
+            // Fallback: compute quality locally
+            const eq = questions.find((q) => (q.question_id || q.question?.id) === qId);
+            const q = eq?.question;
+            if (!q) return { qId, analysis: null };
+
+            const labels: { type: string; label: string }[] = [];
+            const hasCorrectAnswer = q.options?.some((o) => o.is_correct) || !!q.answer;
+            const hasExplanation = !!q.explanation;
+            const hasTopic = !!q.topic_id;
+            const hasSubtopic = !!(q as any).sub_topic_id;
+
+            if (!hasCorrectAnswer) labels.push({ type: "missing_correct_answer", label: "Missing Answer" });
+            if (!hasExplanation) labels.push({ type: "missing_explanation", label: "Missing Explanation" });
+            if (!hasTopic) labels.push({ type: "missing_topic", label: "Missing Topic" });
+            if (!hasSubtopic) labels.push({ type: "missing_subtopic", label: "Missing Subtopic" });
+
+            return {
+              qId,
+              analysis: {
+                is_complete: labels.length === 0,
+                labels,
+              },
+            };
+          }
+        })
+      );
+
+      for (const result of results) {
+        if (result.status === "fulfilled" && result.value?.analysis) {
+          const { qId, analysis } = result.value;
+          newQualityMap[qId] = {
+            is_complete: analysis.is_complete ?? (analysis.labels?.length === 0),
+            labels: analysis.labels || [],
+          };
+        }
+      }
+
+      setQualityMap(newQualityMap);
+      const incompleteCount = Object.values(newQualityMap).filter((q: any) => !q.is_complete).length;
+      if (incompleteCount > 0) {
+        toast.info(`${incompleteCount} question(s) have missing data`);
+      } else {
+        toast.success("All questions are complete!");
+      }
+    } catch (err) {
+      console.error("Quality analysis failed:", err);
+      toast.error("Failed to analyze question quality");
+    } finally {
+      setAnalyzingQuality(false);
+    }
+  };
+
+  // Fill all missing data using AI
+  const handleFillAllMissing = async () => {
+    const incompleteQuestionIds = Object.entries(qualityMap)
+      .filter(([_, q]) => !q.is_complete)
+      .map(([qId]) => Number(qId));
+
+    if (incompleteQuestionIds.length === 0) {
+      toast.info("No incomplete questions to fill. Run quality analysis first.");
+      return;
+    }
+
+    setFillingMissing(true);
+    setShowFillDialog(true);
+    setFillProgress({ current: 0, total: incompleteQuestionIds.length, filled: 0, errors: 0 });
+
+    let filled = 0;
+    let errors = 0;
+
+    for (let i = 0; i < incompleteQuestionIds.length; i++) {
+      const qId = incompleteQuestionIds[i];
+      setFillProgress((prev) => ({ ...prev, current: i + 1 }));
+
+      try {
+        // Determine what's missing for this question
+        const qLabels = qualityMap[qId]?.labels || [];
+        const generate: string[] = [];
+
+        for (const label of qLabels) {
+          if (label.type === "missing_correct_answer") generate.push("correct_answer");
+          if (label.type === "missing_explanation") generate.push("explanation");
+          if (label.type === "missing_topic") generate.push("topic");
+          if (label.type === "missing_subtopic") generate.push("subtopic");
+        }
+
+        if (generate.length === 0) continue;
+
+        // Generate AI suggestions
+        const result = await aiContentReadinessApi.aiImprove(qId, generate);
+
+        // Auto-approve all suggestions
+        if (result?.suggestions) {
+          for (const suggestion of result.suggestions) {
+            if (suggestion?.id) {
+              await aiContentReadinessApi.approveSuggestion(suggestion.id, true);
+            }
+          }
+        }
+
+        filled++;
+        setFillProgress((prev) => ({ ...prev, filled }));
+      } catch (err) {
+        console.error(`Failed to fill question ${qId}:`, err);
+        errors++;
+        setFillProgress((prev) => ({ ...prev, errors }));
+      }
+    }
+
+    setFillingMissing(false);
+    toast.success(`AI fill complete: ${filled} filled, ${errors} errors`);
+
+    // Re-analyze to update quality map
+    await analyzeAllQuestions();
+  };
+
   const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
     if (!confirm("Are you sure you want to delete this question?")) return;
     try {
@@ -442,6 +585,40 @@ export default function ExamQuestionsViewPage() {
           </Button>
           <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
           <Badge variant="secondary">{questions.length} Questions</Badge>
+
+          {/* Quality Analysis & Fill Buttons */}
+          <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={analyzeAllQuestions}
+              disabled={analyzingQuality || questions.length === 0}
+              className="h-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 border-indigo-200"
+            >
+              {analyzingQuality ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Analyze Quality
+            </Button>
+            {Object.keys(qualityMap).length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleFillAllMissing}
+                disabled={fillingMissing || Object.values(qualityMap).every((q) => q.is_complete)}
+                className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
+              >
+                {fillingMissing ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                )}
+                Fill All Missing ({Object.values(qualityMap).filter((q) => !q.is_complete).length})
+              </Button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -504,6 +681,26 @@ export default function ExamQuestionsViewPage() {
                                   <CheckCircle2 className="h-3 w-3" /> Answer: {correctOption.option_text}
                                 </div>
                               )}
+                              {/* Quality labels for matching */}
+                              {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
+                                  {qualityMap[qId].labels.map((label) => (
+                                    <Badge
+                                      key={label.type}
+                                      variant="outline"
+                                      className={cn(
+                                        "text-[10px] py-0 h-4 font-medium",
+                                        label.type === "missing_correct_answer" && "text-red-600 bg-red-50 border-red-200",
+                                        label.type === "missing_explanation" && "text-amber-600 bg-amber-50 border-amber-200",
+                                        label.type === "missing_topic" && "text-blue-600 bg-blue-50 border-blue-200",
+                                        label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200"
+                                      )}
+                                    >
+                                      {label.label}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
                             </div>
                           );
                         })}
@@ -545,6 +742,32 @@ export default function ExamQuestionsViewPage() {
                                     {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-slate-500"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
                                     <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">{(question.question_type || "").replace("_", " ")}</Badge>
                                     {diffConfig && (<Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}><BarChart3 className="h-2.5 w-2.5 mr-0.5" />{diffConfig.label}{correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}</Badge>)}
+
+                                    {/* Quality labels */}
+                                    {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                      <div className="flex flex-wrap items-center gap-1 ml-1">
+                                        {qualityMap[qId].labels.map((label) => (
+                                          <Badge
+                                            key={label.type}
+                                            variant="outline"
+                                            className={cn(
+                                              "text-[10px] py-0 h-4 font-medium",
+                                              label.type === "missing_correct_answer" && "text-red-600 bg-red-50 border-red-200",
+                                              label.type === "missing_explanation" && "text-amber-600 bg-amber-50 border-amber-200",
+                                              label.type === "missing_topic" && "text-blue-600 bg-blue-50 border-blue-200",
+                                              label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200"
+                                            )}
+                                          >
+                                            {label.label}
+                                          </Badge>
+                                        ))}
+                                      </div>
+                                    )}
+                                    {qualityMap[qId] && qualityMap[qId].is_complete && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-emerald-600 bg-emerald-50 border-emerald-200">
+                                        <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Complete
+                                      </Badge>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -800,6 +1023,89 @@ export default function ExamQuestionsViewPage() {
               ) : (
                 "Save Shuffle Rule"
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Fill All Missing Progress Dialog */}
+      <Dialog open={showFillDialog} onOpenChange={(open) => !open && !fillingMissing && setShowFillDialog(false)}>
+        <DialogContent className="sm:max-w-md" onPointerDownOutside={(e) => fillingMissing && e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Zap className="h-5 w-5 text-emerald-500" />
+              AI Fill Missing Data
+            </DialogTitle>
+            <DialogDescription>
+              {fillingMissing
+                ? "AI is analyzing and filling missing data. Please do not close this dialog."
+                : "Review the results and close when ready."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="py-4 space-y-4">
+            {/* Progress bar */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium text-slate-700">Progress</span>
+                <span className="text-slate-500">
+                  {fillProgress.current} / {fillProgress.total}
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                  style={{
+                    width: fillProgress.total > 0
+                      ? `${(fillProgress.current / fillProgress.total) * 100}%`
+                      : "0%",
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* Stats */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-center">
+                <p className="text-2xl font-bold text-emerald-700">{fillProgress.filled}</p>
+                <p className="text-xs text-emerald-600 font-medium">Filled</p>
+              </div>
+              <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-center">
+                <p className="text-2xl font-bold text-red-700">{fillProgress.errors}</p>
+                <p className="text-xs text-red-600 font-medium">Errors</p>
+              </div>
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-center">
+                <p className="text-2xl font-bold text-slate-700">{fillProgress.total - fillProgress.current}</p>
+                <p className="text-xs text-slate-600 font-medium">Remaining</p>
+              </div>
+            </div>
+
+            {fillingMissing && (
+              <div className="flex items-center gap-2 text-sm text-slate-500">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
+                <span>Processing question {fillProgress.current} of {fillProgress.total}...</span>
+              </div>
+            )}
+
+            {!fillingMissing && fillProgress.current > 0 && (
+              <div className="rounded-lg bg-blue-50 border border-blue-200 p-3">
+                <p className="text-sm font-medium text-blue-800">
+                  {fillProgress.filled > 0
+                    ? `Successfully filled ${fillProgress.filled} question(s) with AI-generated data.`
+                    : "No questions were filled."}
+                  {fillProgress.errors > 0 && ` ${fillProgress.errors} question(s) had errors.`}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setShowFillDialog(false)}
+              disabled={fillingMissing}
+            >
+              {fillingMissing ? "Processing..." : "Close"}
             </Button>
           </DialogFooter>
         </DialogContent>

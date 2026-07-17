@@ -25,6 +25,22 @@ const getToken = () => {
 };
 
 /**
+ * Handle 401 responses - clear token and signal auth expiry.
+ * Debounced so parallel 401s only trigger one redirect.
+ */
+let _lastAuthErrorTime = 0;
+const handleAuthError = () => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("token");
+    const now = Date.now();
+    if (now - _lastAuthErrorTime > 2000) {
+      _lastAuthErrorTime = now;
+      window.dispatchEvent(new CustomEvent('auth:token-expired'));
+    }
+  }
+};
+
+/**
  * Build URL from key array, handling objects as query parameters
  */
 function buildUrl(key: any[]): string {
@@ -75,6 +91,9 @@ export async function fetcher<T>(key: any[]): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -118,6 +137,9 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -157,6 +179,9 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -194,6 +219,9 @@ export async function deleteFetcher<T>(key: any[]): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 

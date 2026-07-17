@@ -144,18 +144,19 @@ const sanitizeErrorMessage = (msg: any): string => {
 };
 
 /**
- * Handle authentication errors (401) - only clear token, do NOT force redirect.
- * The CMS layout's auth state management will handle redirects gracefully.
- * Forcing window.location.href causes infinite redirect loops when optional
- * endpoints (e.g. analytics) return 401 for non-critical data.
+ * Handle authentication errors (401) - clear token and signal redirect to login.
+ * Debounced so multiple parallel 401s only trigger one redirect.
  */
+let _lastAuthErrorTime = 0;
 const handleAuthError = () => {
   if (typeof window !== "undefined") {
-    // Only clear token - keep user object so session can be validated
-    // Do NOT force redirect here to prevent disrupting page navigation
     localStorage.removeItem("token");
-    // Signal to auth store that re-auth is needed via a custom event
-    window.dispatchEvent(new CustomEvent('auth:token-expired'));
+    // Debounce: only dispatch event once per 2 seconds to avoid redirect storms
+    const now = Date.now();
+    if (now - _lastAuthErrorTime > 2000) {
+      _lastAuthErrorTime = now;
+      window.dispatchEvent(new CustomEvent('auth:token-expired'));
+    }
   }
 };
 
@@ -246,14 +247,7 @@ export async function fetchApi<T>(
     // Handle specific status codes
     switch (response.status) {
       case 401:
-        // Only trigger auth error for non-public endpoints to avoid wiping session
-        // on optional data fetches (analytics, stats, etc.)
-        if (endpoint.includes('/login') || endpoint.includes('/auth')) {
-          handleAuthError();
-        } else {
-          // For other endpoints, just clear the token silently
-          removeToken();
-        }
+        handleAuthError();
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
       case 403:
@@ -1482,6 +1476,46 @@ export const questionQualityApi = {
   },
   getStatistics: () =>
     fetchApi<QuestionQualityStatistics>("/questions/quality/statistics"),
+};
+
+// ============ AI CONTENT READINESS ============
+
+export const aiContentReadinessApi = {
+  contentAnalysis: (questionId: number) =>
+    fetchApi<any>(`/questions/${questionId}/content-analysis`),
+
+  aiImprove: (questionId: number, generate: string[]) =>
+    fetchApi<any>(`/questions/${questionId}/ai-improve`, {
+      method: "POST",
+      body: JSON.stringify({ generate }),
+    }),
+
+  bulkScan: (examId: number, filters?: { missing_explanation?: boolean; missing_answer?: boolean }) =>
+    fetchApi<any>("/content-readiness/ai-scan", {
+      method: "POST",
+      body: JSON.stringify({ filters: { exam_id: examId, ...filters }, limit: 200 }),
+    }),
+
+  getSuggestions: (params?: { status?: string; question_id?: number; per_page?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.question_id) searchParams.append("question_id", params.question_id.toString());
+    if (params?.per_page) searchParams.append("per_page", params.per_page.toString());
+    const query = searchParams.toString();
+    return fetchApi<any>(`/ai-suggestions${query ? `?${query}` : ""}`);
+  },
+
+  approveSuggestion: (suggestionId: number, apply = true) =>
+    fetchApi<any>(`/ai-suggestions/${suggestionId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ apply }),
+    }),
+
+  rejectSuggestion: (suggestionId: number, reason?: string) =>
+    fetchApi<any>(`/ai-suggestions/${suggestionId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
 };
 
 // ============ QUESTION OPTIONS ============
