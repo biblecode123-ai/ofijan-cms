@@ -3159,50 +3159,75 @@ export const studyPlanApi = {
 // =====================
 // Blueprint API
 // =====================
-export interface BlueprintArea {
+export interface BlueprintOutcome {
+  id: number;
+  blueprint_course_id: number;
+  chapter_id?: number;
+  topic_id?: number;
+  subtopic_id?: number;
+  objective_statement: string;
+  outcome_share_percentage: number;
+  chapter?: { id: number; name: string; title?: string };
+  topic?: { id: number; topic_name: string };
+  subtopic?: { id: number; name: string; title?: string };
+}
+
+export interface BlueprintItemDistribution {
+  id: number;
+  blueprint_course_id: number;
+  cognitive_items: number;
+  attitude_items: number;
+  psychomotor_items: number;
+  total_items: number;
+}
+
+export interface BlueprintCourse {
+  id: number;
+  blueprint_theme_id: number;
+  course_id: number;
+  weight_percentage: number;
+  course?: { id: number; name: string; code?: string };
+  item_distribution?: BlueprintItemDistribution;
+  outcomes?: BlueprintOutcome[];
+}
+
+export interface BlueprintTheme {
   id: number;
   blueprint_id: number;
   name: string;
-  description?: string;
-  weight_percentage: number;
-  order_index?: number;
-  questions_count?: number;
-  competencies?: BlueprintCompetency[];
-}
-
-export interface BlueprintCompetency {
-  id: number;
-  blueprint_area_id: number;
-  name: string;
-  description?: string;
-  order_index?: number;
-  questions_count?: number;
+  theme_share_percentage: number;
+  courses?: BlueprintCourse[];
 }
 
 export interface Blueprint {
   id: number;
   department_id: number;
-  name: string;
-  description?: string;
-  status?: boolean;
+  academic_year_ec: string;
+  published_date?: string;
+  compiled_by?: string;
   created_at?: string;
-  areas?: BlueprintArea[];
+  updated_at?: string;
+  themes?: BlueprintTheme[];
+  themes_count?: number;
 }
 
 export interface BlueprintCoverage {
-  blueprint: { id: number; name: string };
-  total_questions: number;
-  unique_question_ids: number[];
-  areas: {
+  blueprint: { id: number; academic_year_ec: string; published_date?: string; compiled_by?: string };
+  total_items: number;
+  themes: {
     id: number;
     name: string;
-    weight_percentage: number;
-    question_count: number;
-    competencies: {
+    theme_share_percentage: number;
+    total_items: number;
+    courses: {
       id: number;
-      name: string;
-      question_count: number;
-      question_ids: number[];
+      course_name: string;
+      weight_percentage: number;
+      total_items: number;
+      cognitive_items: number;
+      attitude_items: number;
+      psychomotor_items: number;
+      outcomes_count: number;
     }[];
   }[];
 }
@@ -3235,60 +3260,60 @@ export const blueprintApi = {
   coverage: (id: number) =>
     fetchApi<BlueprintCoverage>(`/blueprints/${id}/coverage`),
 
-  availableQuestions: (id: number, courseId?: number) => {
-    const params = courseId ? `?course_id=${courseId}` : "";
-    return fetchApi<any[]>(`/blueprints/${id}/available-questions${params}`);
-  },
-
-  // Area CRUD
-  createArea: (data: Partial<BlueprintArea>) =>
-    fetchApi<BlueprintArea>("/blueprints/areas", {
+  // Theme CRUD
+  createTheme: (data: Partial<BlueprintTheme>) =>
+    fetchApi<BlueprintTheme>("/blueprints/themes", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  updateArea: (id: number, data: Partial<BlueprintArea>) =>
-    fetchApi<BlueprintArea>(`/blueprints/areas/${id}`, {
+  updateTheme: (id: number, data: Partial<BlueprintTheme>) =>
+    fetchApi<BlueprintTheme>(`/blueprints/themes/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
 
-  deleteArea: (id: number) =>
-    fetchApi<void>(`/blueprints/areas/${id}`, { method: "DELETE" }),
+  deleteTheme: (id: number) =>
+    fetchApi<void>(`/blueprints/themes/${id}`, { method: "DELETE" }),
 
-  // Competency CRUD
-  createCompetency: (data: Partial<BlueprintCompetency>) =>
-    fetchApi<BlueprintCompetency>("/blueprints/competencies", {
+  // Blueprint Course CRUD
+  createCourse: (data: Partial<BlueprintCourse>) =>
+    fetchApi<BlueprintCourse>("/blueprints/courses", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  updateCompetency: (id: number, data: Partial<BlueprintCompetency>) =>
-    fetchApi<BlueprintCompetency>(`/blueprints/competencies/${id}`, {
+  updateCourse: (id: number, data: Partial<BlueprintCourse>) =>
+    fetchApi<BlueprintCourse>(`/blueprints/courses/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
     }),
 
-  deleteCompetency: (id: number) =>
-    fetchApi<void>(`/blueprints/competencies/${id}`, { method: "DELETE" }),
+  deleteCourse: (id: number) =>
+    fetchApi<void>(`/blueprints/courses/${id}`, { method: "DELETE" }),
 
-  // Question linking
-  linkQuestion: (data: {
-    question_id: number;
-    blueprint_area_id: number;
-    competency_id?: number;
-    weight?: number;
-  }) =>
-    fetchApi<any>("/blueprints/link-question", {
+  // Item Distribution
+  upsertItemDistribution: (blueprintCourseId: number, data: Partial<BlueprintItemDistribution>) =>
+    fetchApi<BlueprintItemDistribution>(`/blueprints/courses/${blueprintCourseId}/item-distribution`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  // Outcome CRUD
+  createOutcome: (data: Partial<BlueprintOutcome>) =>
+    fetchApi<BlueprintOutcome>("/blueprints/outcomes", {
       method: "POST",
       body: JSON.stringify(data),
     }),
 
-  unlinkQuestion: (data: { question_id: number; blueprint_area_id: number }) =>
-    fetchApi<any>("/blueprints/unlink-question", {
-      method: "POST",
+  updateOutcome: (id: number, data: Partial<BlueprintOutcome>) =>
+    fetchApi<BlueprintOutcome>(`/blueprints/outcomes/${id}`, {
+      method: "PUT",
       body: JSON.stringify(data),
     }),
+
+  deleteOutcome: (id: number) =>
+    fetchApi<void>(`/blueprints/outcomes/${id}`, { method: "DELETE" }),
 };
 
 // Export default

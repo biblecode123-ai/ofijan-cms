@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import {
@@ -32,12 +32,20 @@ import {
   ChevronRight,
   ChevronDown,
   BarChart3,
+  BookOpen,
   Target,
-  CheckCircle,
   AlertTriangle,
   ArrowLeft,
 } from "lucide-react";
-import { blueprintApi, departmentApi, type Blueprint, type BlueprintArea, type BlueprintCompetency, type BlueprintCoverage } from "@/lib/api";
+import {
+  blueprintApi,
+  departmentApi,
+  courseApi,
+  type Blueprint,
+  type BlueprintTheme,
+  type BlueprintCourse,
+  type BlueprintCoverage,
+} from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
 interface Department {
@@ -51,226 +59,214 @@ export default function AdminBlueprintsPage() {
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedBlueprint, setExpandedBlueprint] = useState<number | null>(null);
-  const [expandedArea, setExpandedArea] = useState<number | null>(null);
+  const [expandedTheme, setExpandedTheme] = useState<number | null>(null);
 
-  const [isCreateBlueprintOpen, setIsCreateBlueprintOpen] = useState(false);
-  const [isEditBlueprintOpen, setIsEditBlueprintOpen] = useState(false);
-  const [isDeleteBlueprintOpen, setIsDeleteBlueprintOpen] = useState(false);
-  const [selectedBlueprint, setSelectedBlueprint] = useState<Blueprint | null>(null);
+  // Dialog states
+  const [isCreateBpOpen, setIsCreateBpOpen] = useState(false);
+  const [isEditBpOpen, setIsEditBpOpen] = useState(false);
+  const [isDeleteBpOpen, setIsDeleteBpOpen] = useState(false);
+  const [selectedBp, setSelectedBp] = useState<Blueprint | null>(null);
 
-  const [isCreateAreaOpen, setIsCreateAreaOpen] = useState(false);
-  const [isEditAreaOpen, setIsEditAreaOpen] = useState(false);
-  const [isDeleteAreaOpen, setIsDeleteAreaOpen] = useState(false);
-  const [selectedArea, setSelectedArea] = useState<BlueprintArea | null>(null);
+  const [isCreateThemeOpen, setIsCreateThemeOpen] = useState(false);
+  const [isEditThemeOpen, setIsEditThemeOpen] = useState(false);
+  const [isDeleteThemeOpen, setIsDeleteThemeOpen] = useState(false);
+  const [selectedTheme, setSelectedTheme] = useState<BlueprintTheme | null>(null);
 
-  const [isCreateCompetencyOpen, setIsCreateCompetencyOpen] = useState(false);
-  const [isEditCompetencyOpen, setIsEditCompetencyOpen] = useState(false);
-  const [isDeleteCompetencyOpen, setIsDeleteCompetencyOpen] = useState(false);
-  const [selectedCompetency, setSelectedCompetency] = useState<BlueprintCompetency | null>(null);
+  const [isCreateCourseOpen, setIsCreateCourseOpen] = useState(false);
+  const [isEditCourseOpen, setIsEditCourseOpen] = useState(false);
+  const [isDeleteCourseOpen, setIsDeleteCourseOpen] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState<BlueprintCourse | null>(null);
+
+  const [isDistOpen, setIsDistOpen] = useState(false);
 
   const [isCoverageOpen, setIsCoverageOpen] = useState(false);
   const [coverageData, setCoverageData] = useState<BlueprintCoverage | null>(null);
 
-  const [blueprintForm, setBlueprintForm] = useState({ name: "", description: "" });
-  const [areaForm, setAreaForm] = useState({ name: "", description: "", weight_percentage: "" });
-  const [competencyForm, setCompetencyForm] = useState({ name: "", description: "" });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  // Forms
+  const [bpForm, setBpForm] = useState({ academic_year_ec: "", published_date: "", compiled_by: "" });
+  const [themeForm, setThemeForm] = useState({ name: "", theme_share_percentage: "" });
+  const [courseForm, setCourseForm] = useState({ course_id: "", weight_percentage: "" });
+  const [distForm, setDistForm] = useState({ cognitive_items: "", attitude_items: "", psychomotor_items: "" });
 
+  const [submitting, setSubmitting] = useState(false);
+  const [courses, setCourses] = useState<{ id: number; name: string; code?: string }[]>([]);
+
+  // Load departments
   useEffect(() => {
-    fetchDepartments();
+    departmentApi.list().then((res) => {
+      const data = (res as any).data ?? res;
+      setDepartments(Array.isArray(data) ? data : []);
+    }).catch(() => toast.error("Failed to load departments"));
   }, []);
 
-  useEffect(() => {
-    if (selectedDeptId) fetchBlueprints(selectedDeptId);
+  // Load blueprints when dept changes
+  const loadBlueprints = useCallback(() => {
+    if (!selectedDeptId) return;
+    setLoading(true);
+    blueprintApi.tree(selectedDeptId).then((res) => {
+      const data = (res as any).data ?? res;
+      setBlueprints(Array.isArray(data) ? data : []);
+    }).catch(() => toast.error("Failed to load blueprints"))
+      .finally(() => setLoading(false));
   }, [selectedDeptId]);
 
-  const fetchDepartments = async () => {
-    try {
-      const res: any = await departmentApi.getAll();
-      const list = Array.isArray(res) ? res : res?.data && Array.isArray(res.data) ? res.data : res?.data?.data && Array.isArray(res.data.data) ? res.data.data : [];
-      setDepartments(list);
-    } catch {
-      toast.error("Failed to load departments");
-    }
-  };
+  useEffect(() => { loadBlueprints(); }, [loadBlueprints]);
 
-  const fetchBlueprints = async (deptId: number) => {
-    setLoading(true);
-    try {
-      const res: any = await blueprintApi.listByDepartment(deptId);
-      const list = Array.isArray(res) ? res : res?.data && Array.isArray(res.data) ? res.data : res?.data?.data && Array.isArray(res.data.data) ? res.data.data : [];
-      setBlueprints(list);
-    } catch {
-      toast.error("Failed to load blueprints");
-    } finally {
-      setLoading(false);
+  // Load courses for department
+  useEffect(() => {
+    if (selectedDeptId) {
+      courseApi.getByDepartment(selectedDeptId).then((res: any) => {
+        const data = res?.data ?? res;
+        setCourses(Array.isArray(data) ? data : []);
+      }).catch(() => {});
     }
-  };
-
-  const extractArray = (res: any) => {
-    if (!res) return [];
-    if (Array.isArray(res)) return res;
-    if (res.data && Array.isArray(res.data)) return res.data;
-    if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-    return [];
-  };
+  }, [selectedDeptId]);
 
   // Blueprint CRUD
-  const handleCreateBlueprint = async () => {
-    if (!blueprintForm.name.trim()) { toast.error("Name is required"); return; }
-    if (!selectedDeptId) { toast.error("Select a department first"); return; }
-    setIsSubmitting(true);
+  const handleCreateBp = async () => {
+    if (!selectedDeptId || !bpForm.academic_year_ec) return;
+    setSubmitting(true);
     try {
-      await blueprintApi.create({ name: blueprintForm.name, description: blueprintForm.description, department_id: selectedDeptId });
+      await blueprintApi.create({ department_id: selectedDeptId, ...bpForm });
       toast.success("Blueprint created");
-      setIsCreateBlueprintOpen(false);
-      setBlueprintForm({ name: "", description: "" });
-      fetchBlueprints(selectedDeptId);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to create blueprint");
-    } finally { setIsSubmitting(false); }
+      setIsCreateBpOpen(false);
+      setBpForm({ academic_year_ec: "", published_date: "", compiled_by: "" });
+      loadBlueprints();
+    } catch { toast.error("Failed to create blueprint"); }
+    setSubmitting(false);
   };
 
-  const handleEditBlueprint = async () => {
-    if (!selectedBlueprint) return;
-    setIsSubmitting(true);
+  const handleEditBp = async () => {
+    if (!selectedBp) return;
+    setSubmitting(true);
     try {
-      await blueprintApi.update(selectedBlueprint.id, { name: blueprintForm.name, description: blueprintForm.description });
+      await blueprintApi.update(selectedBp.id, bpForm);
       toast.success("Blueprint updated");
-      setIsEditBlueprintOpen(false);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to update blueprint");
-    } finally { setIsSubmitting(false); }
+      setIsEditBpOpen(false);
+      loadBlueprints();
+    } catch { toast.error("Failed to update blueprint"); }
+    setSubmitting(false);
   };
 
-  const handleDeleteBlueprint = async () => {
-    if (!selectedBlueprint) return;
-    setIsSubmitting(true);
+  const handleDeleteBp = async () => {
+    if (!selectedBp) return;
+    setSubmitting(true);
     try {
-      await blueprintApi.delete(selectedBlueprint.id);
+      await blueprintApi.delete(selectedBp.id);
       toast.success("Blueprint deleted");
-      setIsDeleteBlueprintOpen(false);
+      setIsDeleteBpOpen(false);
       setExpandedBlueprint(null);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to delete blueprint");
-    } finally { setIsSubmitting(false); }
+      loadBlueprints();
+    } catch { toast.error("Failed to delete blueprint"); }
+    setSubmitting(false);
   };
 
-  // Area CRUD
-  const handleCreateArea = async () => {
-    if (!areaForm.name.trim() || !selectedBlueprint) { toast.error("Name is required"); return; }
-    setIsSubmitting(true);
+  // Theme CRUD
+  const handleCreateTheme = async () => {
+    if (!selectedBp || !themeForm.name || !themeForm.theme_share_percentage) return;
+    setSubmitting(true);
     try {
-      await blueprintApi.createArea({
-        blueprint_id: selectedBlueprint.id,
-        name: areaForm.name,
-        description: areaForm.description,
-        weight_percentage: parseFloat(areaForm.weight_percentage) || 0,
+      await blueprintApi.createTheme({ blueprint_id: selectedBp.id, name: themeForm.name, theme_share_percentage: Number(themeForm.theme_share_percentage) });
+      toast.success("Theme created");
+      setIsCreateThemeOpen(false);
+      setThemeForm({ name: "", theme_share_percentage: "" });
+      loadBlueprints();
+    } catch { toast.error("Failed to create theme"); }
+    setSubmitting(false);
+  };
+
+  const handleEditTheme = async () => {
+    if (!selectedTheme) return;
+    setSubmitting(true);
+    try {
+      await blueprintApi.updateTheme(selectedTheme.id, { name: themeForm.name, theme_share_percentage: Number(themeForm.theme_share_percentage) });
+      toast.success("Theme updated");
+      setIsEditThemeOpen(false);
+      loadBlueprints();
+    } catch { toast.error("Failed to update theme"); }
+    setSubmitting(false);
+  };
+
+  const handleDeleteTheme = async () => {
+    if (!selectedTheme) return;
+    setSubmitting(true);
+    try {
+      await blueprintApi.deleteTheme(selectedTheme.id);
+      toast.success("Theme deleted");
+      setIsDeleteThemeOpen(false);
+      setExpandedTheme(null);
+      loadBlueprints();
+    } catch { toast.error("Failed to delete theme"); }
+    setSubmitting(false);
+  };
+
+  // Course CRUD
+  const handleCreateCourse = async () => {
+    if (!selectedTheme || !courseForm.course_id || !courseForm.weight_percentage) return;
+    setSubmitting(true);
+    try {
+      await blueprintApi.createCourse({ blueprint_theme_id: selectedTheme.id, course_id: Number(courseForm.course_id), weight_percentage: Number(courseForm.weight_percentage) });
+      toast.success("Course added to blueprint");
+      setIsCreateCourseOpen(false);
+      setCourseForm({ course_id: "", weight_percentage: "" });
+      loadBlueprints();
+    } catch { toast.error("Failed to add course"); }
+    setSubmitting(false);
+  };
+
+  const handleEditCourse = async () => {
+    if (!selectedCourse) return;
+    setSubmitting(true);
+    try {
+      await blueprintApi.updateCourse(selectedCourse.id, { course_id: Number(courseForm.course_id), weight_percentage: Number(courseForm.weight_percentage) });
+      toast.success("Course updated");
+      setIsEditCourseOpen(false);
+      loadBlueprints();
+    } catch { toast.error("Failed to update course"); }
+    setSubmitting(false);
+  };
+
+  const handleDeleteCourse = async () => {
+    if (!selectedCourse) return;
+    setSubmitting(true);
+    try {
+      await blueprintApi.deleteCourse(selectedCourse.id);
+      toast.success("Course removed");
+      setIsDeleteCourseOpen(false);
+      loadBlueprints();
+    } catch { toast.error("Failed to remove course"); }
+    setSubmitting(false);
+  };
+
+  // Item Distribution
+  const handleSaveDist = async () => {
+    if (!selectedCourse) return;
+    const cog = Number(distForm.cognitive_items) || 0;
+    const att = Number(distForm.attitude_items) || 0;
+    const psy = Number(distForm.psychomotor_items) || 0;
+    setSubmitting(true);
+    try {
+      await blueprintApi.upsertItemDistribution(selectedCourse.id, {
+        cognitive_items: cog, attitude_items: att, psychomotor_items: psy, total_items: cog + att + psy,
       });
-      toast.success("Area created");
-      setIsCreateAreaOpen(false);
-      setAreaForm({ name: "", description: "", weight_percentage: "" });
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to create area");
-    } finally { setIsSubmitting(false); }
-  };
-
-  const handleEditArea = async () => {
-    if (!selectedArea) return;
-    setIsSubmitting(true);
-    try {
-      await blueprintApi.updateArea(selectedArea.id, {
-        name: areaForm.name,
-        description: areaForm.description,
-        weight_percentage: parseFloat(areaForm.weight_percentage) || selectedArea.weight_percentage,
-      });
-      toast.success("Area updated");
-      setIsEditAreaOpen(false);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to update area");
-    } finally { setIsSubmitting(false); }
-  };
-
-  const handleDeleteArea = async () => {
-    if (!selectedArea) return;
-    setIsSubmitting(true);
-    try {
-      await blueprintApi.deleteArea(selectedArea.id);
-      toast.success("Area deleted");
-      setIsDeleteAreaOpen(false);
-      setExpandedArea(null);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to delete area");
-    } finally { setIsSubmitting(false); }
-  };
-
-  // Competency CRUD
-  const handleCreateCompetency = async () => {
-    if (!competencyForm.name.trim() || !selectedArea) { toast.error("Name is required"); return; }
-    setIsSubmitting(true);
-    try {
-      await blueprintApi.createCompetency({
-        blueprint_area_id: selectedArea.id,
-        name: competencyForm.name,
-        description: competencyForm.description,
-      });
-      toast.success("Competency created");
-      setIsCreateCompetencyOpen(false);
-      setCompetencyForm({ name: "", description: "" });
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to create competency");
-    } finally { setIsSubmitting(false); }
-  };
-
-  const handleEditCompetency = async () => {
-    if (!selectedCompetency) return;
-    setIsSubmitting(true);
-    try {
-      await blueprintApi.updateCompetency(selectedCompetency.id, {
-        name: competencyForm.name,
-        description: competencyForm.description,
-      });
-      toast.success("Competency updated");
-      setIsEditCompetencyOpen(false);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to update competency");
-    } finally { setIsSubmitting(false); }
-  };
-
-  const handleDeleteCompetency = async () => {
-    if (!selectedCompetency) return;
-    setIsSubmitting(true);
-    try {
-      await blueprintApi.deleteCompetency(selectedCompetency.id);
-      toast.success("Competency deleted");
-      setIsDeleteCompetencyOpen(false);
-      fetchBlueprints(selectedDeptId!);
-    } catch (e: any) {
-      toast.error(e.message || "Failed to delete competency");
-    } finally { setIsSubmitting(false); }
+      toast.success("Item distribution saved");
+      setIsDistOpen(false);
+      loadBlueprints();
+    } catch { toast.error("Failed to save distribution"); }
+    setSubmitting(false);
   };
 
   // Coverage
-  const handleViewCoverage = async (bp: Blueprint) => {
+  const handleShowCoverage = async (bp: Blueprint) => {
     try {
       const res = await blueprintApi.coverage(bp.id);
-      setCoverageData(res as unknown as BlueprintCoverage);
+      setCoverageData((res as any).data ?? res);
       setIsCoverageOpen(true);
-    } catch {
-      toast.error("Failed to load coverage data");
-    }
+    } catch { toast.error("Failed to load coverage"); }
   };
 
-  const selectedDept = departments.find((d) => d.id === selectedDeptId);
-  const totalWeight = (blueprint: Blueprint) =>
-    blueprint.areas?.reduce((sum, a) => sum + (Number(a.weight_percentage) || 0), 0) ?? 0;
+  const themeTotal = (bp: Blueprint) =>
+    bp.themes?.reduce((sum, t) => sum + (Number(t.theme_share_percentage) || 0), 0) ?? 0;
 
   if (!selectedDeptId) {
     return (
@@ -280,25 +276,15 @@ export default function AdminBlueprintsPage() {
           <p className="text-slate-500 mt-1">Select a department to manage its exam blueprints.</p>
         </div>
         <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-blue-600" />
-              Select Department
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Select
-              value={selectedDeptId?.toString() || ""}
-              onValueChange={(v) => setSelectedDeptId(parseInt(v))}
-            >
-              <SelectTrigger className="w-full max-w-md">
-                <SelectValue placeholder="Choose a department..." />
+          <CardContent className="p-6">
+            <Label>Department</Label>
+            <Select onValueChange={(v) => setSelectedDeptId(Number(v))}>
+              <SelectTrigger className="mt-1">
+                <SelectValue placeholder="Select department" />
               </SelectTrigger>
               <SelectContent>
                 {departments.map((d) => (
-                  <SelectItem key={d.id} value={d.id.toString()}>
-                    {safeRender(d.name)}
-                  </SelectItem>
+                  <SelectItem key={d.id} value={String(d.id)}>{safeRender(d.name)}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -308,44 +294,37 @@ export default function AdminBlueprintsPage() {
     );
   }
 
+  const deptName = departments.find((d) => d.id === selectedDeptId)?.name ?? "";
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={() => { setSelectedDeptId(null); setBlueprints([]); setExpandedBlueprint(null); }}>
-          <ArrowLeft className="h-4 w-4 mr-1" />
-          Back
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            Blueprints — {safeRender(selectedDept?.name)}
-          </h1>
-          <p className="text-slate-500 mt-1">Manage exam blueprints, areas, and competencies.</p>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => { setSelectedDeptId(null); setBlueprints([]); }}>
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">Exam Blueprints</h1>
+            <p className="text-slate-500 mt-1">{deptName}</p>
+          </div>
         </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Button onClick={() => { setBlueprintForm({ name: "", description: "" }); setIsCreateBlueprintOpen(true); }}>
-          <Plus className="h-4 w-4 mr-1" />
-          Create Blueprint
+        <Button onClick={() => { setBpForm({ academic_year_ec: "", published_date: "", compiled_by: "" }); setIsCreateBpOpen(true); }}>
+          <Plus className="h-4 w-4 mr-2" /> New Blueprint
         </Button>
       </div>
 
       {loading ? (
-        <div className="text-center py-12 text-slate-400">Loading blueprints...</div>
+        <div className="text-center py-12 text-slate-500">Loading...</div>
       ) : blueprints.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-slate-400">
-            No blueprints found. Create one to get started.
-          </CardContent>
-        </Card>
+        <Card><CardContent className="p-12 text-center text-slate-500">No blueprints yet. Create one to get started.</CardContent></Card>
       ) : (
         <div className="space-y-4">
           {blueprints.map((bp) => {
             const isExpanded = expandedBlueprint === bp.id;
-            const weight = totalWeight(bp);
-            const weightOk = Math.abs(weight - 100) < 0.01;
+            const tTotal = themeTotal(bp);
+            const tOk = Math.abs(tTotal - 100) < 0.5;
             return (
-              <Card key={bp.id} className="overflow-hidden">
+              <Card key={bp.id}>
                 <div
                   className="flex items-center justify-between px-6 py-4 cursor-pointer hover:bg-slate-50 transition-colors"
                   onClick={() => setExpandedBlueprint(isExpanded ? null : bp.id)}
@@ -354,100 +333,90 @@ export default function AdminBlueprintsPage() {
                     {isExpanded ? <ChevronDown className="h-5 w-5 text-slate-400" /> : <ChevronRight className="h-5 w-5 text-slate-400" />}
                     <Layers className="h-5 w-5 text-blue-600" />
                     <div>
-                      <span className="font-semibold text-slate-900">{safeRender(bp.name)}</span>
-                      {bp.description && <span className="text-slate-400 ml-2 text-sm">— {bp.description}</span>}
+                      <span className="font-semibold text-slate-900">{safeRender(bp.academic_year_ec)}</span>
+                      {bp.published_date && <span className="text-slate-400 ml-2 text-sm">— {bp.published_date}</span>}
+                      {bp.compiled_by && <span className="text-slate-400 ml-2 text-xs">by {bp.compiled_by}</span>}
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <Badge variant={weightOk ? "default" : "destructive"} className="text-xs">
-                      {weight.toFixed(0)}% weight
+                    <Badge variant={tOk ? "default" : "destructive"} className="text-xs">
+                      {tTotal.toFixed(0)}% theme weight
                     </Badge>
                     <Badge variant="outline" className="text-xs">
-                      {bp.areas?.length ?? 0} areas
+                      {bp.themes?.length ?? 0} themes
                     </Badge>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setBlueprintForm({ name: bp.name, description: bp.description || "" }); setSelectedBlueprint(bp); setIsEditBlueprintOpen(true); }}
-                      className="p-1 hover:bg-slate-100 rounded"
-                    >
+                    <button onClick={(e) => { e.stopPropagation(); setBpForm({ academic_year_ec: bp.academic_year_ec, published_date: bp.published_date || "", compiled_by: bp.compiled_by || "" }); setSelectedBp(bp); setIsEditBpOpen(true); }} className="p-1 hover:bg-slate-100 rounded">
                       <Pencil className="h-4 w-4 text-slate-500" />
                     </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setSelectedBlueprint(bp); setIsDeleteBlueprintOpen(true); }}
-                      className="p-1 hover:bg-red-50 rounded"
-                    >
+                    <button onClick={(e) => { e.stopPropagation(); setSelectedBp(bp); setIsDeleteBpOpen(true); }} className="p-1 hover:bg-red-50 rounded">
                       <Trash2 className="h-4 w-4 text-red-500" />
+                    </button>
+                    <button onClick={(e) => { e.stopPropagation(); handleShowCoverage(bp); }} className="p-1 hover:bg-blue-50 rounded">
+                      <BarChart3 className="h-4 w-4 text-blue-500" />
                     </button>
                   </div>
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t bg-slate-50/50 px-6 py-4">
-                    <div className="flex justify-between items-center mb-3">
-                      <h3 className="font-medium text-slate-700">Areas</h3>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => handleViewCoverage(bp)}>
-                          <BarChart3 className="h-4 w-4 mr-1" />
-                          Coverage
-                        </Button>
-                        <Button size="sm" onClick={() => { setSelectedBlueprint(bp); setAreaForm({ name: "", description: "", weight_percentage: "" }); setIsCreateAreaOpen(true); }}>
-                          <Plus className="h-4 w-4 mr-1" />
-                          Add Area
-                        </Button>
-                      </div>
+                  <div className="border-t px-6 py-4 space-y-3 bg-slate-50/50">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-medium text-slate-700">Themes</h3>
+                      <Button size="sm" variant="outline" onClick={() => { setThemeForm({ name: "", theme_share_percentage: "" }); setSelectedBp(bp); setIsCreateThemeOpen(true); }}>
+                        <Plus className="h-3 w-3 mr-1" /> Add Theme
+                      </Button>
                     </div>
-
-                    {(!bp.areas || bp.areas.length === 0) ? (
-                      <p className="text-sm text-slate-400 py-4">No areas defined. Add an area to start building the blueprint.</p>
+                    {(bp.themes ?? []).length === 0 ? (
+                      <p className="text-sm text-slate-400">No themes yet.</p>
                     ) : (
-                      <div className="space-y-3">
-                        {bp.areas.map((area) => {
-                          const areaExpanded = expandedArea === area.id;
+                      <div className="space-y-2">
+                        {(bp.themes ?? []).map((theme) => {
+                          const isThemeExpanded = expandedTheme === theme.id;
                           return (
-                            <div key={area.id} className="bg-white rounded-lg border border-slate-200 overflow-hidden">
-                              <div
-                                className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50"
-                                onClick={() => setExpandedArea(areaExpanded ? null : area.id)}
-                              >
+                            <div key={theme.id} className="bg-white rounded-lg border">
+                              <div className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-slate-50" onClick={() => setExpandedTheme(isThemeExpanded ? null : theme.id)}>
                                 <div className="flex items-center gap-2">
-                                  {areaExpanded ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
-                                  <Target className="h-4 w-4 text-emerald-600" />
-                                  <span className="font-medium text-slate-800 text-sm">{safeRender(area.name)}</span>
-                                  <Badge variant="secondary" className="text-xs">{area.weight_percentage}%</Badge>
-                                  {area.questions_count !== undefined && (
-                                    <span className="text-xs text-slate-400">{area.questions_count} questions</span>
-                                  )}
+                                  {isThemeExpanded ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+                                  <Target className="h-4 w-4 text-green-600" />
+                                  <span className="font-medium text-slate-800">{safeRender(theme.name)}</span>
                                 </div>
-                                <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                                  <button onClick={() => { setSelectedArea(area); setAreaForm({ name: area.name, description: area.description || "", weight_percentage: area.weight_percentage.toString() }); setIsEditAreaOpen(true); }} className="p-1 hover:bg-slate-100 rounded"><Pencil className="h-3.5 w-3.5 text-slate-500" /></button>
-                                  <button onClick={() => { setSelectedArea(area); setIsDeleteAreaOpen(true); }} className="p-1 hover:bg-red-50 rounded"><Trash2 className="h-3.5 w-3.5 text-red-500" /></button>
+                                <div className="flex items-center gap-2">
+                                  <Badge variant="secondary" className="text-xs">{Number(theme.theme_share_percentage).toFixed(1)}%</Badge>
+                                  <Badge variant="outline" className="text-xs">{theme.courses?.length ?? 0} courses</Badge>
+                                  <button onClick={(e) => { e.stopPropagation(); setSelectedTheme(theme); setThemeForm({ name: theme.name, theme_share_percentage: String(theme.theme_share_percentage) }); setIsEditThemeOpen(true); }} className="p-1 hover:bg-slate-100 rounded"><Pencil className="h-3 w-3 text-slate-500" /></button>
+                                  <button onClick={(e) => { e.stopPropagation(); setSelectedTheme(theme); setIsDeleteThemeOpen(true); }} className="p-1 hover:bg-red-50 rounded"><Trash2 className="h-3 w-3 text-red-500" /></button>
                                 </div>
                               </div>
 
-                              {areaExpanded && (
-                                <div className="border-t bg-slate-50/50 px-4 py-3">
-                                  <div className="flex justify-between items-center mb-2">
-                                    <span className="text-xs font-medium text-slate-500 uppercase tracking-wide">Competencies</span>
-                                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { setSelectedArea(area); setCompetencyForm({ name: "", description: "" }); setIsCreateCompetencyOpen(true); }}>
-                                      <Plus className="h-3 w-3 mr-1" />
-                                      Add
+                              {isThemeExpanded && (
+                                <div className="border-t px-4 py-3 space-y-2 bg-slate-50/30">
+                                  <div className="flex items-center justify-between">
+                                    <span className="text-sm font-medium text-slate-600">Courses</span>
+                                    <Button size="sm" variant="ghost" onClick={() => { setCourseForm({ course_id: "", weight_percentage: "" }); setSelectedTheme(theme); setIsCreateCourseOpen(true); }}>
+                                      <Plus className="h-3 w-3 mr-1" /> Add Course
                                     </Button>
                                   </div>
-                                  {(!area.competencies || area.competencies.length === 0) ? (
-                                    <p className="text-xs text-slate-400 py-2">No competencies defined.</p>
+                                  {(theme.courses ?? []).length === 0 ? (
+                                    <p className="text-xs text-slate-400">No courses assigned.</p>
                                   ) : (
                                     <div className="space-y-1">
-                                      {area.competencies.map((comp) => (
-                                        <div key={comp.id} className="flex items-center justify-between px-3 py-2 bg-white rounded border border-slate-100">
+                                      {(theme.courses ?? []).map((bc) => (
+                                        <div key={bc.id} className="flex items-center justify-between bg-white rounded border px-3 py-2">
                                           <div className="flex items-center gap-2">
-                                            <CheckCircle className="h-3.5 w-3.5 text-slate-400" />
-                                            <span className="text-sm text-slate-700">{safeRender(comp.name)}</span>
-                                            {comp.questions_count !== undefined && (
-                                              <span className="text-xs text-slate-400">({comp.questions_count})</span>
+                                            <BookOpen className="h-3 w-3 text-purple-500" />
+                                            <span className="text-sm">{safeRender(bc.course?.name ?? `Course #${bc.course_id}`)}</span>
+                                            <Badge variant="secondary" className="text-xs">{Number(bc.weight_percentage).toFixed(1)}%</Badge>
+                                            {bc.item_distribution && (
+                                              <Badge variant="outline" className="text-xs">
+                                                {bc.item_distribution.total_items} items
+                                              </Badge>
                                             )}
                                           </div>
-                                          <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-                                            <button onClick={() => { setSelectedCompetency(comp); setCompetencyForm({ name: comp.name, description: comp.description || "" }); setIsEditCompetencyOpen(true); }} className="p-1 hover:bg-slate-100 rounded"><Pencil className="h-3 w-3 text-slate-400" /></button>
-                                            <button onClick={() => { setSelectedCompetency(comp); setIsDeleteCompetencyOpen(true); }} className="p-1 hover:bg-red-50 rounded"><Trash2 className="h-3 w-3 text-red-400" /></button>
+                                          <div className="flex items-center gap-1">
+                                            <button onClick={() => { setSelectedCourse(bc); setDistForm({ cognitive_items: String(bc.item_distribution?.cognitive_items ?? ""), attitude_items: String(bc.item_distribution?.attitude_items ?? ""), psychomotor_items: String(bc.item_distribution?.psychomotor_items ?? "") }); setIsDistOpen(true); }} className="p-1 hover:bg-blue-50 rounded" title="Item Distribution">
+                                              <BarChart3 className="h-3 w-3 text-blue-500" />
+                                            </button>
+                                            <button onClick={() => { setSelectedCourse(bc); setCourseForm({ course_id: String(bc.course_id), weight_percentage: String(bc.weight_percentage) }); setSelectedTheme(theme); setIsEditCourseOpen(true); }} className="p-1 hover:bg-slate-100 rounded"><Pencil className="h-3 w-3 text-slate-500" /></button>
+                                            <button onClick={() => { setSelectedCourse(bc); setIsDeleteCourseOpen(true); }} className="p-1 hover:bg-red-50 rounded"><Trash2 className="h-3 w-3 text-red-500" /></button>
                                           </div>
                                         </div>
                                       ))}
@@ -468,234 +437,172 @@ export default function AdminBlueprintsPage() {
         </div>
       )}
 
-      {/* Blueprint Dialogs */}
-      <Dialog open={isCreateBlueprintOpen} onOpenChange={setIsCreateBlueprintOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Create Blueprint</DialogTitle>
-            <DialogDescription>Define a new exam blueprint for {safeRender(selectedDept?.name)}.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={blueprintForm.name} onChange={(e) => setBlueprintForm({ ...blueprintForm, name: e.target.value })} placeholder="e.g. Nursing Exit Exam" />
+      {/* Create Blueprint Dialog */}
+      <Dialog open={isCreateBpOpen} onOpenChange={setIsCreateBpOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Create Blueprint</DialogTitle><DialogDescription>Define the exam blueprint for this department.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div><Label>Academic Year (E.C.) *</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} placeholder="e.g. 2018 E.C." /></div>
+            <div><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} placeholder="e.g. January, 2026" /></div>
+            <div><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} placeholder="e.g. Department Curriculum Committee" /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsCreateBpOpen(false)}>Cancel</Button><Button onClick={handleCreateBp} disabled={submitting}>{submitting ? "Creating..." : "Create"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Blueprint Dialog */}
+      <Dialog open={isEditBpOpen} onOpenChange={setIsEditBpOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Blueprint</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div><Label>Academic Year (E.C.)</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} /></div>
+            <div><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} /></div>
+            <div><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsEditBpOpen(false)}>Cancel</Button><Button onClick={handleEditBp} disabled={submitting}>{submitting ? "Saving..." : "Save"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Blueprint Dialog */}
+      <Dialog open={isDeleteBpOpen} onOpenChange={setIsDeleteBpOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Blueprint</DialogTitle><DialogDescription>This will delete the blueprint and all its themes, courses, and outcomes. This cannot be undone.</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="outline" onClick={() => setIsDeleteBpOpen(false)}>Cancel</Button><Button variant="destructive" onClick={handleDeleteBp} disabled={submitting}>{submitting ? "Deleting..." : "Delete"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Theme Dialog */}
+      <Dialog open={isCreateThemeOpen} onOpenChange={setIsCreateThemeOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add Theme</DialogTitle><DialogDescription>Themes group related courses within a blueprint.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div><Label>Name *</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} placeholder="e.g. Microbial and Industrial Biotechnology" /></div>
+            <div><Label>Theme Share % *</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} placeholder="e.g. 40" /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsCreateThemeOpen(false)}>Cancel</Button><Button onClick={handleCreateTheme} disabled={submitting}>{submitting ? "Creating..." : "Create"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Theme Dialog */}
+      <Dialog open={isEditThemeOpen} onOpenChange={setIsEditThemeOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Theme</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div><Label>Name</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} /></div>
+            <div><Label>Theme Share %</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsEditThemeOpen(false)}>Cancel</Button><Button onClick={handleEditTheme} disabled={submitting}>{submitting ? "Saving..." : "Save"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Theme Dialog */}
+      <Dialog open={isDeleteThemeOpen} onOpenChange={setIsDeleteThemeOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Delete Theme</DialogTitle><DialogDescription>This will remove the theme and all its courses.</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="outline" onClick={() => setIsDeleteThemeOpen(false)}>Cancel</Button><Button variant="destructive" onClick={handleDeleteTheme} disabled={submitting}>{submitting ? "Deleting..." : "Delete"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Create Course Dialog */}
+      <Dialog open={isCreateCourseOpen} onOpenChange={setIsCreateCourseOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add Course to Theme</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Course *</Label>
+              <Select value={courseForm.course_id} onValueChange={(v) => setCourseForm({ ...courseForm, course_id: v })}>
+                <SelectTrigger className="mt-1"><SelectValue placeholder="Select course" /></SelectTrigger>
+                <SelectContent>
+                  {courses.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>{safeRender(c.code ? `${c.code} - ${c.name}` : c.name)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={blueprintForm.description} onChange={(e) => setBlueprintForm({ ...blueprintForm, description: e.target.value })} placeholder="Optional description..." className="resize-none h-20" />
+            <div><Label>Weight % *</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} placeholder="e.g. 15.5" /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsCreateCourseOpen(false)}>Cancel</Button><Button onClick={handleCreateCourse} disabled={submitting}>{submitting ? "Adding..." : "Add"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Course Dialog */}
+      <Dialog open={isEditCourseOpen} onOpenChange={setIsEditCourseOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Course</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>Course</Label>
+              <Select value={courseForm.course_id} onValueChange={(v) => setCourseForm({ ...courseForm, course_id: v })}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {courses.map((c) => (
+                    <SelectItem key={c.id} value={String(c.id)}>{safeRender(c.code ? `${c.code} - ${c.name}` : c.name)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div><Label>Weight %</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} /></div>
+          </div>
+          <DialogFooter><Button variant="outline" onClick={() => setIsEditCourseOpen(false)}>Cancel</Button><Button onClick={handleEditCourse} disabled={submitting}>{submitting ? "Saving..." : "Save"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete Course Dialog */}
+      <Dialog open={isDeleteCourseOpen} onOpenChange={setIsDeleteCourseOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Remove Course</DialogTitle><DialogDescription>Remove this course from the theme?</DialogDescription></DialogHeader>
+          <DialogFooter><Button variant="outline" onClick={() => setIsDeleteCourseOpen(false)}>Cancel</Button><Button variant="destructive" onClick={handleDeleteCourse} disabled={submitting}>{submitting ? "Removing..." : "Remove"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Item Distribution Dialog */}
+      <Dialog open={isDistOpen} onOpenChange={setIsDistOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Item Distribution</DialogTitle><DialogDescription>Set the question item counts per learning domain for this course.</DialogDescription></DialogHeader>
+          <div className="space-y-4">
+            <div><Label>Cognitive Items</Label><Input type="number" min="0" value={distForm.cognitive_items} onChange={(e) => setDistForm({ ...distForm, cognitive_items: e.target.value })} placeholder="e.g. 20" /></div>
+            <div><Label>Attitude Items</Label><Input type="number" min="0" value={distForm.attitude_items} onChange={(e) => setDistForm({ ...distForm, attitude_items: e.target.value })} placeholder="e.g. 5" /></div>
+            <div><Label>Psychomotor Items</Label><Input type="number" min="0" value={distForm.psychomotor_items} onChange={(e) => setDistForm({ ...distForm, psychomotor_items: e.target.value })} placeholder="e.g. 5" /></div>
+            <div className="text-sm text-slate-500">
+              Total: {(Number(distForm.cognitive_items) || 0) + (Number(distForm.attitude_items) || 0) + (Number(distForm.psychomotor_items) || 0)}
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateBlueprintOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleCreateBlueprint} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Create Blueprint"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isEditBlueprintOpen} onOpenChange={setIsEditBlueprintOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Edit Blueprint</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={blueprintForm.name} onChange={(e) => setBlueprintForm({ ...blueprintForm, name: e.target.value })} />
-            </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={blueprintForm.description} onChange={(e) => setBlueprintForm({ ...blueprintForm, description: e.target.value })} className="resize-none h-20" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditBlueprintOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleEditBlueprint} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isDeleteBlueprintOpen} onOpenChange={setIsDeleteBlueprintOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Blueprint</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{safeRender(selectedBlueprint?.name)}</strong>? All areas and competencies will be lost.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsDeleteBlueprintOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteBlueprint} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete Blueprint"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Area Dialogs */}
-      <Dialog open={isCreateAreaOpen} onOpenChange={setIsCreateAreaOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Add Area</DialogTitle>
-            <DialogDescription>Add a new blueprint area with a weight percentage.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={areaForm.name} onChange={(e) => setAreaForm({ ...areaForm, name: e.target.value })} placeholder="e.g. Anatomy & Physiology" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Weight % <span className="text-destructive">*</span></Label>
-              <Input type="number" min="0" max="100" value={areaForm.weight_percentage} onChange={(e) => setAreaForm({ ...areaForm, weight_percentage: e.target.value })} placeholder="e.g. 40" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={areaForm.description} onChange={(e) => setAreaForm({ ...areaForm, description: e.target.value })} className="resize-none h-20" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateAreaOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleCreateArea} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add Area"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isEditAreaOpen} onOpenChange={setIsEditAreaOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Edit Area</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={areaForm.name} onChange={(e) => setAreaForm({ ...areaForm, name: e.target.value })} />
-            </div>
-            <div className="grid gap-2">
-              <Label>Weight %</Label>
-              <Input type="number" min="0" max="100" value={areaForm.weight_percentage} onChange={(e) => setAreaForm({ ...areaForm, weight_percentage: e.target.value })} />
-            </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={areaForm.description} onChange={(e) => setAreaForm({ ...areaForm, description: e.target.value })} className="resize-none h-20" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditAreaOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleEditArea} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isDeleteAreaOpen} onOpenChange={setIsDeleteAreaOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Area</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{safeRender(selectedArea?.name)}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsDeleteAreaOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteArea} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete Area"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Competency Dialogs */}
-      <Dialog open={isCreateCompetencyOpen} onOpenChange={setIsCreateCompetencyOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Add Competency</DialogTitle>
-            <DialogDescription>Add a competency to <strong>{safeRender(selectedArea?.name)}</strong>.</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={competencyForm.name} onChange={(e) => setCompetencyForm({ ...competencyForm, name: e.target.value })} placeholder="e.g. Identify skeletal system components" />
-            </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={competencyForm.description} onChange={(e) => setCompetencyForm({ ...competencyForm, description: e.target.value })} className="resize-none h-20" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCreateCompetencyOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleCreateCompetency} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Add Competency"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isEditCompetencyOpen} onOpenChange={setIsEditCompetencyOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Edit Competency</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label>Name <span className="text-destructive">*</span></Label>
-              <Input value={competencyForm.name} onChange={(e) => setCompetencyForm({ ...competencyForm, name: e.target.value })} />
-            </div>
-            <div className="grid gap-2">
-              <Label>Description</Label>
-              <Textarea value={competencyForm.description} onChange={(e) => setCompetencyForm({ ...competencyForm, description: e.target.value })} className="resize-none h-20" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditCompetencyOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleEditCompetency} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isDeleteCompetencyOpen} onOpenChange={setIsDeleteCompetencyOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Competency</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete <strong>{safeRender(selectedCompetency?.name)}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsDeleteCompetencyOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button variant="destructive" onClick={handleDeleteCompetency} disabled={isSubmitting}>{isSubmitting ? "Deleting..." : "Delete"}</Button>
-          </DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setIsDistOpen(false)}>Cancel</Button><Button onClick={handleSaveDist} disabled={submitting}>{submitting ? "Saving..." : "Save"}</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       {/* Coverage Dialog */}
       <Dialog open={isCoverageOpen} onOpenChange={setIsCoverageOpen}>
-        <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-blue-600" />
-              Blueprint Coverage
-            </DialogTitle>
-            <DialogDescription>{safeRender(coverageData?.blueprint?.name)}</DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader><DialogTitle>Blueprint Coverage</DialogTitle></DialogHeader>
           {coverageData && (
-            <div className="space-y-4 py-2">
-              <div className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-blue-600" />
-                  <span className="text-sm font-medium">{coverageData.total_questions} total questions</span>
-                </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-4 text-center">
+                <div className="bg-blue-50 rounded-lg p-3"><div className="text-2xl font-bold text-blue-600">{coverageData.total_items}</div><div className="text-xs text-slate-500">Total Items</div></div>
+                <div className="bg-green-50 rounded-lg p-3"><div className="text-2xl font-bold text-green-600">{coverageData.themes.length}</div><div className="text-xs text-slate-500">Themes</div></div>
+                <div className="bg-purple-50 rounded-lg p-3"><div className="text-2xl font-bold text-purple-600">{coverageData.themes.reduce((s, t) => s + t.courses.length, 0)}</div><div className="text-xs text-slate-500">Courses</div></div>
               </div>
-              {coverageData.areas.map((area) => (
-                <div key={area.id} className="bg-slate-50 rounded-lg p-4 space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium text-slate-800">{safeRender(area.name)}</span>
-                    <div className="flex items-center gap-2">
-                      <Badge variant="secondary">{area.weight_percentage}%</Badge>
-                      <Badge variant="outline">{area.question_count} questions</Badge>
-                    </div>
+              <Separator />
+              {coverageData.themes.map((theme) => (
+                <div key={theme.id} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium">{safeRender(theme.name)}</span>
+                    <Badge variant="secondary">{Number(theme.theme_share_percentage).toFixed(1)}% — {theme.total_items} items</Badge>
                   </div>
-                  {area.competencies.length > 0 && (
-                    <div className="pl-4 space-y-1">
-                      {area.competencies.map((comp) => (
-                        <div key={comp.id} className="flex justify-between text-sm text-slate-600">
-                          <span>{safeRender(comp.name)}</span>
-                          <span className="text-slate-400">{comp.question_count}</span>
-                        </div>
-                      ))}
+                  {theme.courses.map((c) => (
+                    <div key={c.id} className="flex items-center justify-between bg-slate-50 rounded px-3 py-2 text-sm">
+                      <span>{safeRender(c.course_name)}</span>
+                      <div className="flex items-center gap-2 text-xs text-slate-500">
+                        <span>{Number(c.weight_percentage).toFixed(1)}%</span>
+                        <span>|</span>
+                        <span>C:{c.cognitive_items}</span>
+                        <span>A:{c.attitude_items}</span>
+                        <span>P:{c.psychomotor_items}</span>
+                        <span>|</span>
+                        <span>{c.total_items} items</span>
+                      </div>
                     </div>
-                  )}
+                  ))}
                 </div>
               ))}
             </div>
