@@ -106,6 +106,7 @@ export default function ExamQuestionsViewPage() {
   const [fillingMissing, setFillingMissing] = useState(false);
   const [fillProgress, setFillProgress] = useState({ current: 0, total: 0, filled: 0, errors: 0 });
   const [showFillDialog, setShowFillDialog] = useState(false);
+  const [fillingQuestionId, setFillingQuestionId] = useState<number | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -451,6 +452,61 @@ export default function ExamQuestionsViewPage() {
     await analyzeAllQuestions();
   };
 
+  // Fill missing data for a single question
+  const handleFillSingle = async (questionId: number) => {
+    setFillingQuestionId(questionId);
+
+    try {
+      const analysis = await aiContentReadinessApi.contentAnalysis(questionId);
+      const labels = analysis?.labels || [];
+      const incomplete = analysis?.incomplete === true;
+      const generate: string[] = [];
+
+      for (const label of labels) {
+        if (label.type === "missing_correct_answer") generate.push("correct_answer");
+        if (label.type === "missing_explanation") generate.push("explanation");
+        if (label.type === "missing_topic") generate.push("topic");
+        if (label.type === "missing_subtopic") generate.push("subtopic");
+      }
+
+      if (!incomplete && generate.length === 0) {
+        toast.info("Question is already complete. Nothing to fill.");
+        setFillingQuestionId(null);
+        return;
+      }
+
+      toast.info(`AI is filling ${generate.length} missing field(s)...`);
+
+      const result = await aiContentReadinessApi.aiImprove(questionId, generate);
+
+      if (result?.suggestions) {
+        for (const suggestion of result.suggestions) {
+          if (suggestion?.id) {
+            await aiContentReadinessApi.approveSuggestion(suggestion.id, true);
+          }
+        }
+      }
+
+      toast.success("Question filled successfully");
+      setFillingQuestionId(null);
+
+      // Re-analyze this question to update labels
+      const updated = await aiContentReadinessApi.contentAnalysis(questionId);
+      if (updated) {
+        setQualityMap((prev) => ({
+          ...prev,
+          [questionId]: updated,
+        }));
+      }
+
+      fetchData();
+    } catch (err) {
+      console.error(`Failed to fill question ${questionId}:`, err);
+      toast.error("AI fill failed for this question");
+      setFillingQuestionId(null);
+    }
+  };
+
   const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
     if (!confirm("Are you sure you want to delete this question?")) return;
     try {
@@ -671,6 +727,11 @@ export default function ExamQuestionsViewPage() {
                                   <p className="text-sm text-slate-800">{question.question_text}</p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
+                                  {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                    <Button variant="ghost" size="icon" className="h-6 w-6 text-purple-600 hover:text-purple-700 hover:bg-purple-50" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
+                                      {fillingQuestionId === qId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
+                                    </Button>
+                                  )}
                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => handleShuffleClick(qId, question.question_text)}><Shuffle className="h-3 w-3" /></Button>
                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3 w-3" /></Button>
                                   <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}</Button>
@@ -772,6 +833,12 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 flex-shrink-0">
+                                {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                  <Button variant="outline" size="sm" className="h-8 px-2.5 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
+                                    {fillingQuestionId === qId ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
+                                    {fillingQuestionId === qId ? "Filling..." : "Fill"}
+                                  </Button>
+                                )}
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={() => handleShuffleClick(qId, question.question_text)}><Shuffle className="h-3.5 w-3.5 mr-1" />Shuffle</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Trash2 className="h-3.5 w-3.5 mr-1" />Delete</>}</Button>
