@@ -333,8 +333,29 @@ export default function ExamQuestionsViewPage() {
       const results = await Promise.allSettled(
         questionIds.map(async (qId) => {
           try {
-            const analysis = await aiContentReadinessApi.contentAnalysis(qId);
-            return { qId, analysis };
+            const data = await aiContentReadinessApi.contentAnalysis(qId);
+            // Backend returns { quality, missing_fields, question_id }
+            // Convert to { labels, is_complete } format
+            const missingFields: string[] = data?.missing_fields || [];
+            const typeLabelMap: Record<string, string> = {
+              correct_answer: "Missing Answer",
+              explanation: "Missing Explanation",
+              topic: "Missing Topic",
+              subtopic: "Missing Subtopic",
+              difficulty: "Missing Difficulty",
+              bloom_level: "Missing Bloom Level",
+            };
+            const labels = missingFields.map((f: string) => ({
+              type: `missing_${f}`,
+              label: typeLabelMap[f] || `Missing ${f}`,
+            }));
+            return {
+              qId,
+              analysis: {
+                is_complete: missingFields.length === 0,
+                labels,
+              },
+            };
           } catch {
             // Fallback: compute quality locally
             const eq = questions.find((q) => (q.question_id || q.question?.id) === qId);
@@ -457,17 +478,13 @@ export default function ExamQuestionsViewPage() {
     setFillingQuestionId(questionId);
 
     try {
-      const analysis = await aiContentReadinessApi.contentAnalysis(questionId);
-      const labels = analysis?.labels || [];
-      const incomplete = analysis?.incomplete === true;
-      const generate: string[] = [];
-
-      for (const label of labels) {
-        if (label.type === "missing_correct_answer") generate.push("correct_answer");
-        if (label.type === "missing_explanation") generate.push("explanation");
-        if (label.type === "missing_topic") generate.push("topic");
-        if (label.type === "missing_subtopic") generate.push("subtopic");
-      }
+      const data = await aiContentReadinessApi.contentAnalysis(questionId);
+      // Backend returns { quality, missing_fields }
+      const missingFields: string[] = data?.missing_fields || [];
+      const incomplete = missingFields.length > 0;
+      const generate: string[] = missingFields.filter((f: string) =>
+        ["correct_answer", "explanation", "topic", "subtopic"].includes(f)
+      );
 
       if (!incomplete && generate.length === 0) {
         toast.info("Question is already complete. Nothing to fill.");
@@ -493,9 +510,21 @@ export default function ExamQuestionsViewPage() {
       // Re-analyze this question to update labels
       const updated = await aiContentReadinessApi.contentAnalysis(questionId);
       if (updated) {
+        const mf: string[] = updated?.missing_fields || [];
+        const typeLabelMap: Record<string, string> = {
+          correct_answer: "Missing Answer",
+          explanation: "Missing Explanation",
+          topic: "Missing Topic",
+          subtopic: "Missing Subtopic",
+          difficulty: "Missing Difficulty",
+          bloom_level: "Missing Bloom Level",
+        };
         setQualityMap((prev) => ({
           ...prev,
-          [questionId]: updated,
+          [questionId]: {
+            is_complete: mf.length === 0,
+            labels: mf.map((f: string) => ({ type: `missing_${f}`, label: typeLabelMap[f] || `Missing ${f}` })),
+          },
         }));
       }
 
