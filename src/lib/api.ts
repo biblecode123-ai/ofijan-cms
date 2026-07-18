@@ -2214,9 +2214,10 @@ const feedbackFetchFallback = async <T>(singular: string, plural: string): Promi
   const endpoints = [singular, plural, "/feedbacks/all", "/admin/feedbacks", "/admin/feedback"];
   for (const ep of endpoints) {
     try {
-      return await fetchApi<T>(ep);
+      const res = await fetch(`${API_URL}${ep}`, { credentials: "include" });
+      if (res.ok) return await res.json() as T;
     } catch {
-      continue;
+      // silent
     }
   }
   return (singular === "/feedback" ? [] : null) as T;
