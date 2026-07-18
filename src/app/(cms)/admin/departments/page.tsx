@@ -221,10 +221,11 @@ export default function AdminDepartmentsPage() {
 
       if (successCount > 0) {
         const newCategoryId = parseInt(bulkCategoryId);
+        const newCategory = examCategories.find((c) => c.id === newCategoryId);
         setDepartments((prev) =>
           prev.map((d) =>
             selectedIds.has(d.id)
-              ? { ...d, category_id: newCategoryId }
+              ? { ...d, category_id: newCategoryId, category: newCategory || d.category }
               : d
           )
         );
@@ -318,6 +319,9 @@ export default function AdminDepartmentsPage() {
                 name: formData.name,
                 college_id: parseInt(formData.college_id),
                 category_id: formData.category_id ? parseInt(formData.category_id) : d.category_id,
+                category: formData.category_id
+                  ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.category
+                  : d.category,
                 description: formData.description || d.description,
               }
             : d
@@ -525,7 +529,15 @@ export default function AdminDepartmentsPage() {
         <div className="flex items-center gap-2">
           <Tag className="h-4 w-4 text-purple-500" />
           <span className="text-slate-600 text-sm">
-            {safeRender(item.category?.name || item.category?.category_name || (item.category_id ? `Category #${item.category_id}` : "-"))}
+            {(() => {
+              const catName = item.category?.name || item.category?.category_name;
+              if (catName) return safeRender(catName);
+              if (item.category_id) {
+                const found = examCategories.find((c) => c.id === item.category_id);
+                return safeRender(found?.name || found?.category_name || `#${item.category_id}`);
+              }
+              return "-";
+            })()}
           </span>
         </div>
       </TableCell>
