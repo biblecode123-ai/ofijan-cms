@@ -42,7 +42,6 @@ export default function UploadStudyMaterialPage() {
   // Form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [type, setType] = useState<string>("short_note");
   const [topicId, setTopicId] = useState<string>("");
   const [topics, setTopics] = useState<any[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -111,7 +110,6 @@ export default function UploadStudyMaterialPage() {
       const formData = new FormData();
       formData.append("title", title);
       formData.append("description", description);
-      formData.append("type", type);
       if (topicId) {
         formData.append("topic_id", topicId);
       }
@@ -217,24 +215,7 @@ export default function UploadStudyMaterialPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-                <div className="space-y-2">
-                  <Label htmlFor="type" className="text-sm font-semibold text-slate-700">
-                    Material Type <span className="text-red-500">*</span>
-                  </Label>
-                  <Select value={type} onValueChange={setType}>
-                    <SelectTrigger className="h-11">
-                      <SelectValue placeholder="Select type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="blueprint">Exam Blueprint</SelectItem>
-                      <SelectItem value="short_note">Short Note</SelectItem>
-                      <SelectItem value="book">Book / PDF</SelectItem>
-                      <SelectItem value="other">Other Resources</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
+              <div className="pt-2">
                 <div className="space-y-2">
                   <Label htmlFor="topic" className="text-sm font-semibold text-slate-700">Topic</Label>
                   <Select value={topicId} onValueChange={(val) => setTopicId(val === "none" ? "" : val)}>
