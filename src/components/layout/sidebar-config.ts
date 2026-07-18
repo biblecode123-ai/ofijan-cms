@@ -18,6 +18,7 @@ import {
   Building2,
   Layers,
   Calendar,
+  BookMarked,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -85,6 +86,15 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Plans", href: "/admin/study-plans", icon: List },
               { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
+            ],
+          },
+          {
+            title: "Study Materials",
+            href: "/admin/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
+              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
             ],
           },
         ],
@@ -224,6 +234,14 @@ export const encoderSidebarConfig: SidebarConfig = [
               { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
             ],
           },
+          {
+            title: "Study Materials",
+            href: "/encoder/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/encoder/study-materials", icon: List },
+            ],
+          },
         ],
       },
     ],
@@ -302,6 +320,14 @@ export const teacherSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
               { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
+            ],
+          },
+          {
+            title: "Study Materials",
+            href: "/teacher/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
             ],
           },
         ],
