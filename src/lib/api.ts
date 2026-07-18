@@ -978,8 +978,19 @@ export const departmentApi = {
     }
     throw new Error("All department creation endpoints failed");
   },
-  update: (id: number, data: Partial<Department>) =>
-    fetchApi<Department>(`/departments/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  update: async (id: number, data: Partial<Department>) => {
+    const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Department>(ep, { method: "PUT", body: JSON.stringify(data) });
+      } catch {
+        try {
+          return await fetchApi<Department>(ep, { method: "PATCH", body: JSON.stringify(data) });
+        } catch { /* try next endpoint */ }
+      }
+    }
+    throw new Error("All department update endpoints failed");
+  },
   delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
 };
 

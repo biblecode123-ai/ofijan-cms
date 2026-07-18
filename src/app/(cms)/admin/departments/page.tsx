@@ -202,7 +202,16 @@ export default function AdminDepartmentsPage() {
 
     try {
       const results = await Promise.allSettled(
-        ids.map((id) => departmentApi.update(id, { category_id: parseInt(bulkCategoryId) } as any))
+        ids.map((id) => {
+          const dept = departments.find((d) => d.id === id);
+          const payload: any = {
+            name: dept?.name || "",
+            college_id: dept?.college_id || 0,
+            category_id: parseInt(bulkCategoryId),
+          };
+          if (dept?.description) payload.description = dept.description;
+          return departmentApi.update(id, payload);
+        })
       );
 
       results.forEach((r) => {
@@ -285,10 +294,12 @@ export default function AdminDepartmentsPage() {
       const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
-        description: formData.description
       };
       if (formData.category_id) {
         payload.category_id = parseInt(formData.category_id);
+      }
+      if (formData.description) {
+        payload.description = formData.description;
       }
       await departmentApi.update(selectedDepartment.id, payload);
 
