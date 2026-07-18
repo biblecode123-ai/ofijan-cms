@@ -41,6 +41,7 @@ import {
   ShieldCheck,
   ExternalLink,
   Edit,
+  XCircle,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
@@ -572,6 +573,154 @@ export default function AdminSettingsPage() {
               </div>
             </CardContent>
           </Card>
+        )}
+
+        {/* Payments Tab */}
+        {activeTab === "payments" && (
+          <div className="space-y-6">
+            <Card className="border-slate-200 shadow-sm hover:shadow-md transition-shadow duration-300 overflow-hidden rounded-3xl">
+              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-8">
+                <div className="flex items-center gap-4">
+                  <div className="p-3 bg-primary/10 rounded-2xl">
+                    <CreditCard className="h-6 w-6 text-primary" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-2xl font-bold text-slate-900 font-outfit tracking-tight">Payment Requests</CardTitle>
+                    <p className="text-slate-500 font-inter mt-1">Review student payment proofs and activate premium subscriptions</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-8 space-y-6">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                    <p className="text-sm font-medium text-amber-800">Pending Approval</p>
+                    <p className="text-2xl font-bold text-amber-900 mt-1">{payments.filter((p: any) => p.status === "pending").length}</p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
+                    <p className="text-sm font-medium text-green-800">Total Approved</p>
+                    <p className="text-2xl font-bold text-green-900 mt-1">{payments.filter((p: any) => p.status === "approved").length}</p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+                    <p className="text-sm font-medium text-blue-800">Total Processed</p>
+                    <p className="text-2xl font-bold text-blue-900 mt-1">{payments.length}</p>
+                  </div>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <Select value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setCurrentPage(1); fetchPayments(1, val); }}>
+                    <SelectTrigger className="w-full sm:w-[180px]">
+                      <SelectValue placeholder="Filter by status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="pending">Pending</SelectItem>
+                      <SelectItem value="approved">Approved</SelectItem>
+                      <SelectItem value="rejected">Rejected</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <AdminDataTable
+                  title="Payment Requests"
+                  description="Verify student payment receipts to activate premium subscriptions."
+                  data={payments}
+                  columns={[
+                    { key: "id", header: "ID", render: (item: any) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span> },
+                    { key: "student", header: "Student", render: (item: any) => (
+                      <div className="flex flex-col">
+                        <span className="font-medium text-slate-900">{item.user?.name || "Unknown User"}</span>
+                        <span className="text-xs text-slate-500">{item.user?.email || item.user_id}</span>
+                      </div>
+                    )},
+                    { key: "plan", header: "Plan", render: (item: any) => <Badge variant="outline" className="bg-slate-50 text-slate-700">{item.plan?.name || `Plan #${item.plan_id}`}</Badge> },
+                    { key: "amount", header: "Amount", render: (item: any) => <span className="font-bold text-slate-900">ETB {(item.amount || 0).toLocaleString()}</span> },
+                    { key: "status", header: "Status", render: (item: any) => {
+                      const variants: Record<string, string> = { pending: "warning", approved: "success", rejected: "destructive" };
+                      return <Badge variant={variants[item.status] as any} className="capitalize">{item.status}</Badge>;
+                    }},
+                    { key: "created_at", header: "Date", render: (item: any) => (
+                      <div className="flex items-center gap-1.5 text-slate-500 text-sm">
+                        <Clock className="h-3.5 w-3.5" />
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </div>
+                    )},
+                  ]}
+                  actions={[{ label: "Review Proof", icon: Eye, onClick: (item: any) => { setSelectedPayment(item); setIsPreviewOpen(true); } }]}
+                  loading={paymentsLoading}
+                  emptyMessage="No payment requests found."
+                  pagination={pagination}
+                  onPageChange={(page) => { setCurrentPage(page); fetchPayments(page, statusFilter); }}
+                />
+              </CardContent>
+            </Card>
+
+            {/* Review Payment Dialog */}
+            <div className="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-900/80 backdrop-blur-xl p-4"
+              style={{ display: isPreviewOpen ? "flex" : "none" }}>
+              <Card className="w-full max-w-lg shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)] border-none overflow-hidden bg-white rounded-[2.5rem]">
+                <CardHeader className="bg-slate-50 border-b border-slate-100 px-10 py-8">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle className="text-2xl font-black text-slate-900 font-outfit">Review Payment Proof</CardTitle>
+                      <p className="text-sm text-slate-400 font-bold font-inter mt-1">Verify screenshot before approving</p>
+                    </div>
+                    <Button variant="ghost" size="icon" className="rounded-2xl hover:bg-slate-200" onClick={() => setIsPreviewOpen(false)}>
+                      <X className="h-6 w-6" />
+                    </Button>
+                  </div>
+                </CardHeader>
+                {selectedPayment && (
+                  <CardContent className="p-8 space-y-4">
+                    <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100 text-sm">
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Student</p>
+                        <p className="font-semibold">{selectedPayment.user?.name}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Plan</p>
+                        <p className="font-semibold text-primary">{selectedPayment.plan?.name}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Amount Paid</p>
+                        <p className="font-bold">ETB {(selectedPayment.amount || 0).toLocaleString()}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Date</p>
+                        <p className="font-semibold">{selectedPayment.created_at ? new Date(selectedPayment.created_at).toLocaleString() : "N/A"}</p>
+                      </div>
+                    </div>
+                    <div className="relative min-h-[300px] w-full bg-slate-200 rounded-2xl overflow-hidden flex items-center justify-center border-2 border-dashed border-slate-300">
+                      {selectedPayment.screenshot ? (
+                        <img src={getFullImageUrl(selectedPayment.screenshot)} alt="Payment Proof" className="max-h-[400px] w-full object-contain" />
+                      ) : (
+                        <div className="text-center p-6 text-slate-500">
+                          <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-20" />
+                          <p>No screenshot provided</p>
+                        </div>
+                      )}
+                    </div>
+                    <div className="bg-blue-50 p-4 rounded-2xl flex gap-3 items-start border border-blue-100">
+                      <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
+                      <p className="text-xs text-blue-800 leading-relaxed">
+                        <span className="font-bold">Premium Upgrade:</span> Approving will immediately grant <strong>Premium</strong> status based on plan duration.
+                      </p>
+                    </div>
+                    <div className="flex justify-between items-center pt-4 border-t border-slate-100">
+                      <Button variant="destructive" className="gap-2" onClick={handleRejectPayment} disabled={selectedPayment?.status !== "pending"}>
+                        <XCircle className="h-4 w-4" /> Reject
+                      </Button>
+                      <div className="flex gap-2">
+                        <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>Cancel</Button>
+                        <Button className="gap-2 bg-green-600 hover:bg-green-700" onClick={handleApprovePayment} disabled={selectedPayment?.status !== "pending"}>
+                          <CheckCircle className="h-4 w-4" /> Approve & Upgrade
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                )}
+              </Card>
+            </div>
+          </div>
         )}
 
         {/* AI Settings Tab */}

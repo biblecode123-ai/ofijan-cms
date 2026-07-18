@@ -80,12 +80,13 @@ export default function AdminBlueprintsPage() {
   const [courseForm, setCourseForm] = useState({ course_id: "", weight_percentage: "", credit_hours: "3" });
   const [distForm, setDistForm] = useState({ cognitive_items: "", attitude_items: "", psychomotor_items: "" });
   const [objectivesForm, setObjectivesForm] = useState({ general_objective: "", specific_objectives: "" });
+  const [structuredObjectives, setStructuredObjectives] = useState<{content: string; outcome: string; share: number}[]>([]);
 
   const [submitting, setSubmitting] = useState(false);
   const [courses, setCourses] = useState<{ id: number; name: string; code?: string }[]>([]);
 
   useEffect(() => {
-    departmentApi.list().then((res) => {
+    departmentApi.getAll().then((res: any) => {
       const data = (res as any).data ?? res;
       setDepartments(Array.isArray(data) ? data : []);
     }).catch(() => toast.error("Failed to load departments"));
@@ -460,7 +461,7 @@ export default function AdminBlueprintsPage() {
                                                   <button onClick={() => { setSelectedCourse(bc); setDistForm({ cognitive_items: String(dist?.cognitive_items ?? ""), attitude_items: String(dist?.attitude_items ?? ""), psychomotor_items: String(dist?.psychomotor_items ?? "") }); setIsDistOpen(true); }} className="p-1 hover:bg-blue-50 rounded" title="Item Distribution">
                                                     <BarChart3 className="h-3 w-3 text-blue-500" />
                                                   </button>
-                                                  <button onClick={() => { setSelectedCourse(bc); setObjectivesForm({ general_objective: bc.general_objective || "", specific_objectives: (bc.specific_objectives || []).join("\n") }); setIsObjectivesOpen(true); }} className="p-1 hover:bg-green-50 rounded" title="Objectives">
+                                                  <button onClick={() => { setSelectedCourse(bc); const so = bc.specific_objectives || []; const hasStructured = so.length > 0 && typeof so[0] === 'object'; setStructuredObjectives(hasStructured ? so as any : []); setObjectivesForm({ general_objective: bc.general_objective || "", specific_objectives: hasStructured ? (so as any[]).map((s: any) => s.content + ' | ' + s.outcome + ' | ' + s.share + '%').join("\n") : so.join("\n") }); setIsObjectivesOpen(true); }} className="p-1 hover:bg-green-50 rounded" title="Objectives">
                                                     <FileText className="h-3 w-3 text-green-500" />
                                                   </button>
                                                   <button onClick={() => { setSelectedCourse(bc); setCourseForm({ course_id: String(bc.course_id), weight_percentage: String(bc.weight_percentage), credit_hours: String(bc.credit_hours || 3) }); setSelectedTheme(theme); setIsEditCourseOpen(true); }} className="p-1 hover:bg-slate-100 rounded"><Pencil className="h-3 w-3 text-slate-500" /></button>
@@ -646,7 +647,7 @@ export default function AdminBlueprintsPage() {
 
       {/* Objectives */}
       <Dialog open={isObjectivesOpen} onOpenChange={setIsObjectivesOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Course Objectives</DialogTitle><DialogDescription>Define the general objective and specific objectives for this course.</DialogDescription></DialogHeader>
           <div className="space-y-4">
             <div>
@@ -657,6 +658,31 @@ export default function AdminBlueprintsPage() {
               <Label>Specific Objectives (one per line)</Label>
               <Textarea value={objectivesForm.specific_objectives} onChange={(e) => setObjectivesForm({ ...objectivesForm, specific_objectives: e.target.value })} placeholder={"e.g.\nunderstanding the formal definition of limit and continuity\nevaluating limits of functions\ndetermining points of discontinuity"} rows={8} />
             </div>
+            {structuredObjectives.length > 0 && (
+              <div>
+                <Label className="text-slate-600">Structured Specific Objectives (from blueprint)</Label>
+                <div className="border rounded-lg overflow-hidden mt-1">
+                  <table className="w-full text-xs">
+                    <thead className="bg-slate-100 text-slate-600">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">Content</th>
+                        <th className="text-left px-3 py-2 font-medium">Learning Outcome</th>
+                        <th className="text-center px-2 py-2 font-medium w-20">Weight</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {structuredObjectives.map((obj, i) => (
+                        <tr key={i} className="hover:bg-slate-50">
+                          <td className="px-3 py-2">{obj.content}</td>
+                          <td className="px-3 py-2 text-slate-600">{obj.outcome}</td>
+                          <td className="text-center px-2 py-2">{obj.share}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setIsObjectivesOpen(false)}>Cancel</Button><Button onClick={handleSaveObjectives} disabled={submitting}>Save</Button></DialogFooter>
         </DialogContent>

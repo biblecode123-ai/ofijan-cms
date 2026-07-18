@@ -3187,7 +3187,7 @@ export interface BlueprintCourse {
   course_id: number;
   weight_percentage: number;
   general_objective?: string;
-  specific_objectives?: string[];
+  specific_objectives?: (string | { content: string; outcome: string; share: number })[];
   credit_hours?: number;
   course?: { id: number; name: string; code?: string };
   item_distribution?: BlueprintItemDistribution;
