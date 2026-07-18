@@ -3121,7 +3121,7 @@ export interface StudyPlanAnalytics {
 }
 
 export const studyPlanApi = {
-  getAll: (params?: {
+  getAll: async (params?: {
     page?: number;
     limit?: number;
     search?: string;
@@ -3151,12 +3151,26 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    return fetchApi<any>(`/study-plans${query ? `?${query}` : ""}`);
+    try {
+      return await fetchApi<any>(`/study-plans${query ? `?${query}` : ""}`);
+    } catch {
+      return { data: [], meta: { current_page: 1, last_page: 1, per_page: 10, total: 0 } };
+    }
   },
-  getById: (id: number) =>
-    fetchApi<StudyPlanDetail>(`/study-plans/${id}`),
-  getStatistics: () =>
-    fetchApi<StudyPlanAnalytics>("/study-plans/statistics"),
+  getById: async (id: number) => {
+    try {
+      return await fetchApi<StudyPlanDetail>(`/study-plans/${id}`);
+    } catch {
+      return null as any;
+    }
+  },
+  getStatistics: async () => {
+    try {
+      return await fetchApi<StudyPlanAnalytics>("/study-plans/statistics");
+    } catch {
+      return null as any;
+    }
+  },
 };
 
 // =====================
