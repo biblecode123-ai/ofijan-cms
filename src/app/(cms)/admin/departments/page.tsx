@@ -220,6 +220,14 @@ export default function AdminDepartmentsPage() {
       });
 
       if (successCount > 0) {
+        const newCategoryId = parseInt(bulkCategoryId);
+        setDepartments((prev) =>
+          prev.map((d) =>
+            selectedIds.has(d.id)
+              ? { ...d, category_id: newCategoryId }
+              : d
+          )
+        );
         toast.success(`Updated ${successCount} department(s) successfully`);
       }
       if (failCount > 0) {
@@ -228,7 +236,6 @@ export default function AdminDepartmentsPage() {
 
       setSelectedIds(new Set());
       setBulkCategoryId("");
-      fetchDepartments();
     } catch {
       toast.error("Bulk update failed");
     } finally {
@@ -303,10 +310,23 @@ export default function AdminDepartmentsPage() {
       }
       await departmentApi.update(selectedDepartment.id, payload);
 
+      setDepartments((prev) =>
+        prev.map((d) =>
+          d.id === selectedDepartment.id
+            ? {
+                ...d,
+                name: formData.name,
+                college_id: parseInt(formData.college_id),
+                category_id: formData.category_id ? parseInt(formData.category_id) : d.category_id,
+                description: formData.description || d.description,
+              }
+            : d
+        )
+      );
+
       toast.success("Department updated successfully");
       setIsEditOpen(false);
       resetForm();
-      fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to update department:", error);
       if (error.status === 405) {
@@ -501,12 +521,14 @@ export default function AdminDepartmentsPage() {
                           <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
                         </div>
                       </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Tag className="h-4 w-4 text-purple-500" />
-                          <span className="text-slate-600 text-sm">{safeRender(item.category?.name || item.category?.category_name || "-")}</span>
-                        </div>
-                      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-purple-500" />
+          <span className="text-slate-600 text-sm">
+            {safeRender(item.category?.name || item.category?.category_name || (item.category_id ? `Category #${item.category_id}` : "-"))}
+          </span>
+        </div>
+      </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <BookOpen className="h-4 w-4 text-blue-500" />
