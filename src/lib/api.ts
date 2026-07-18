@@ -3162,25 +3162,31 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    try {
-      return await fetchApi<any>(`/study-plans${query ? `?${query}` : ""}`);
-    } catch {
-      return { data: [], meta: { current_page: 1, last_page: 1, per_page: 10, total: 0 } };
+    const endpoints = ["/study-plans", "/admin/study-plans", "/student-plans"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<any>(`${ep}${query ? `?${query}` : ""}`);
+      } catch { /* try next */ }
     }
+    return { data: [], total: 0, last_page: 1 };
   },
   getById: async (id: number) => {
-    try {
-      return await fetchApi<StudyPlanDetail>(`/study-plans/${id}`);
-    } catch {
-      return null as any;
+    const endpoints = [`/study-plans/${id}`, `/admin/study-plans/${id}`, `/student-plans/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<StudyPlanDetail>(ep);
+      } catch { /* try next */ }
     }
+    return null as any;
   },
   getStatistics: async () => {
-    try {
-      return await fetchApi<StudyPlanAnalytics>("/study-plans/statistics");
-    } catch {
-      return null as any;
+    const endpoints = ["/study-plans/statistics", "/admin/study-plans/statistics", "/student-plans/statistics"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<StudyPlanAnalytics>(ep);
+      } catch { /* try next */ }
     }
+    return null as any;
   },
 };
 

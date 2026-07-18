@@ -72,14 +72,30 @@ export default function AdminStudyPlansPage() {
       if (dateTo) params.date_to = dateTo;
 
       const result = await studyPlanApi.getAll(params);
-      const responseData = result?.data || result || [];
-      const items = Array.isArray(responseData) ? responseData : [];
 
-      const total = result?.total || result?.meta?.total || items.length;
-      const totalPages = result?.last_page || result?.meta?.last_page || Math.ceil(total / pagination.limit);
-      const pageItems = Array.isArray(responseData) ? responseData.slice(0, pagination.limit) : items;
+      let items: StudyPlan[] = [];
+      let total = 0;
+      let totalPages = 1;
 
-      setPlans(pageItems);
+      if (Array.isArray(result)) {
+        items = result;
+        total = result.length;
+        totalPages = Math.ceil(total / pagination.limit);
+      } else if (result?.data && Array.isArray(result.data)) {
+        items = result.data;
+        total = result.total || result.meta?.total || items.length;
+        totalPages = result.last_page || result.meta?.last_page || Math.ceil(total / pagination.limit);
+      } else if (result?.plans && Array.isArray(result.plans)) {
+        items = result.plans;
+        total = result.total || items.length;
+        totalPages = result.last_page || Math.ceil(total / pagination.limit);
+      } else if (result?.items && Array.isArray(result.items)) {
+        items = result.items;
+        total = result.total || items.length;
+        totalPages = result.last_page || Math.ceil(total / pagination.limit);
+      }
+
+      setPlans(items);
       setPagination({ page, limit: pagination.limit, total, totalPages });
     } catch (err: any) {
       console.error("Failed to fetch study plans:", err);
