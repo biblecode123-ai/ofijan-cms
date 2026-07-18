@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Building2,
   Layers,
+  Calendar,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -72,6 +73,24 @@ export const adminSidebarConfig: SidebarConfig = [
       },
     ],
   },
+  {
+    groups: [
+      {
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
+              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 
   {
     groups: [
@@ -120,7 +139,6 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: Building2,
             children: [
               { title: "Browse Universities", href: "/admin/universities", icon: List },
-              { title: "Add University", href: "/admin/universities/create", icon: PlusCircle },
             ],
           },
         ],
@@ -193,6 +211,23 @@ export const encoderSidebarConfig: SidebarConfig = [
       },
     ],
   },
+  {
+    groups: [
+      {
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/encoder/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 ];
 
 // Teacher Sidebar Configuration - With nested sub-menus
@@ -251,6 +286,24 @@ export const teacherSidebarConfig: SidebarConfig = [
         items: [
           { title: "Student Results", href: "/teacher/results", icon: BarChart },
           { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/teacher/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
+              { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
+            ],
+          },
         ],
       },
     ],
