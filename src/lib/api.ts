@@ -910,6 +910,8 @@ export interface Department {
   name: string;
   college_id: number;
   college?: College;
+  category_id?: number;
+  category?: ExamCategory;
   description?: string;
   created_at: string;
 }

@@ -22,8 +22,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { BookOpen, School } from "lucide-react";
-import { departmentApi, collegeApi } from "@/lib/api";
+import { BookOpen, School, Tag } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
 interface College {
@@ -31,11 +31,19 @@ interface College {
   name: string;
 }
 
+interface ExamCategory {
+  id: number;
+  name?: string;
+  category_name?: string;
+}
+
 interface Department {
   id: number;
   name: string;
   college_id: number;
   college?: College;
+  category_id?: number;
+  category?: ExamCategory;
   description?: string;
   exams_count?: number;
   created_at?: string;
@@ -44,6 +52,7 @@ interface Department {
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [colleges, setColleges] = useState<College[]>([]);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +65,7 @@ export default function AdminDepartmentsPage() {
   const [formData, setFormData] = useState({
     name: "",
     college_id: "",
+    category_id: "",
     description: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -73,9 +83,10 @@ export default function AdminDepartmentsPage() {
       setLoading(true);
       setError(null);
 
-      const [depsRes, collegesRes] = await Promise.all([
+      const [depsRes, collegesRes, categoriesRes] = await Promise.all([
         departmentApi.getAll(),
-        collegeApi.getAll()
+        collegeApi.getAll(),
+        categoryApi.getAll()
       ]);
       
       const extractArray = (res: any) => {
@@ -90,6 +101,7 @@ export default function AdminDepartmentsPage() {
       setDepartments(deps);
       setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
       setColleges(extractArray(collegesRes));
+      setExamCategories(extractArray(categoriesRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
       setError("Failed to load departments. Please check your connection or try again.");
@@ -158,11 +170,14 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
         description: formData.description
       };
+      if (formData.category_id) {
+        payload.category_id = parseInt(formData.category_id);
+      }
       console.log("[Departments] Creating department with data:", payload);
       await departmentApi.create(payload);
 
@@ -201,11 +216,14 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
         description: formData.description
       };
+      if (formData.category_id) {
+        payload.category_id = parseInt(formData.category_id);
+      }
       console.log("[Departments] Updating department ID:", selectedDepartment.id, "with data:", payload);
       await departmentApi.update(selectedDepartment.id, payload);
 
@@ -259,7 +277,7 @@ export default function AdminDepartmentsPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", college_id: "", description: "" });
+    setFormData({ name: "", college_id: "", category_id: "", description: "" });
     setSelectedDepartment(null);
   };
 
@@ -273,6 +291,7 @@ export default function AdminDepartmentsPage() {
     setFormData({
       name: dept.name || "",
       college_id: dept.college_id?.toString() || "",
+      category_id: dept.category_id?.toString() || "",
       description: dept.description || "",
     });
     setIsEditOpen(true);
@@ -303,6 +322,16 @@ export default function AdminDepartmentsPage() {
         <div className="flex items-center gap-2">
           <School className="h-4 w-4 text-slate-400" />
           <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
+        </div>
+      ),
+    },
+    {
+      key: "category",
+      header: "Exam Category",
+      render: (item: Department) => (
+        <div className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-purple-500" />
+          <span className="text-slate-600 text-sm">{safeRender(item.category?.name || item.category?.category_name || "-")}</span>
         </div>
       ),
     },
@@ -384,6 +413,24 @@ export default function AdminDepartmentsPage() {
               </Select>
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="create-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+              >
+                <SelectTrigger id="create-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {examCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
+                      {cat.name || cat.category_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="create-desc">Description</Label>
               <Textarea
                 id="create-desc"
@@ -435,6 +482,24 @@ export default function AdminDepartmentsPage() {
                   {colleges.map((college) => (
                     <SelectItem key={college.id} value={college.id.toString()}>
                       {college.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+              >
+                <SelectTrigger id="edit-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {examCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
+                      {cat.name || cat.category_name}
                     </SelectItem>
                   ))}
                 </SelectContent>
