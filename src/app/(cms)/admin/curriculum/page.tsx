@@ -5,7 +5,7 @@ import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/l
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -494,6 +494,7 @@ export default function CurriculumPage() {
             <DialogTitle className="text-xl font-black">
               {dialog.mode === "create" ? `Create ${LEVEL_META[level].label}` : `Edit ${LEVEL_META[level].label}`}
             </DialogTitle>
+            <DialogDescription className="sr-only">{dialog.mode === "create" ? "Fill in the details to create a new item" : "Update the details of this item"}</DialogDescription>
             {parentName && <p className="text-sm text-slate-400 font-medium">Under: {parentName}</p>}
           </DialogHeader>
 
