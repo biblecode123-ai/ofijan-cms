@@ -298,7 +298,7 @@ export default function AIImportDashboardPage() {
                 {/* Guidelines Section */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="flex gap-3 p-4 bg-blue-50 border border-blue-100 rounded-xl">
-                    <Info className="h-5 w-5 text-blue-600 shrink-0" />
+                    <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
                     <div>
                       <h4 className="text-sm font-bold text-blue-900">Upload Tips</h4>
                       <p className="text-xs text-blue-700 mt-1 leading-relaxed">
