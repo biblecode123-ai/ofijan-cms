@@ -3,7 +3,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
-import { studyMaterialApi } from "@/lib/api";
+import { studyMaterialApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,31 +38,134 @@ export default function UploadStudyMaterialPage() {
   const router = useRouter();
   const { isAuthenticated, isLoading: authLoading } = useAuthStore();
   const [isLoading, setIsLoading] = useState(false);
-  
+
   // Form state
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [topicId, setTopicId] = useState<string>("");
-  const [topics, setTopics] = useState<any[]>([]);
+  const [type, setType] = useState<string>("short_note");
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Load topics on mount
+  // Hierarchy state
+  const [courses, setCourses] = useState<any[]>([]);
+  const [chapters, setChapters] = useState<any[]>([]);
+  const [topics, setTopics] = useState<any[]>([]);
+  const [subTopics, setSubTopics] = useState<any[]>([]);
+
+  const [courseId, setCourseId] = useState<string>("");
+  const [chapterId, setChapterId] = useState<string>("");
+  const [topicId, setTopicId] = useState<string>("");
+  const [subTopicId, setSubTopicId] = useState<string>("");
+
+  const [loadingCourses, setLoadingCourses] = useState(false);
+  const [loadingChapters, setLoadingChapters] = useState(false);
+  const [loadingTopics, setLoadingTopics] = useState(false);
+  const [loadingSubTopics, setLoadingSubTopics] = useState(false);
+
+  // Load courses on mount
   useEffect(() => {
     if (isAuthenticated) {
-      loadTopics();
+      loadCourses();
     }
   }, [isAuthenticated]);
 
-  const loadTopics = async () => {
+  const loadCourses = async () => {
     try {
-      const { topicApi } = await import("@/lib/api");
-      const response = await topicApi.getAll();
+      setLoadingCourses(true);
+      const response = await courseApi.getAll({ per_page: 500 });
+      const list = Array.isArray(response) ? response : (response as any)?.data || [];
+      setCourses(list);
+    } catch (error) {
+      console.error("Failed to load courses:", error);
+    } finally {
+      setLoadingCourses(false);
+    }
+  };
+
+  const loadChapters = async (courseId: number) => {
+    try {
+      setLoadingChapters(true);
+      const response = await chapterApi.getByCourse(courseId);
+      const list = Array.isArray(response) ? response : (response as any)?.data || [];
+      setChapters(list);
+    } catch (error) {
+      console.error("Failed to load chapters:", error);
+    } finally {
+      setLoadingChapters(false);
+    }
+  };
+
+  const loadTopics = async (chapterId: number) => {
+    try {
+      setLoadingTopics(true);
+      const response = await topicApi.getByChapter(chapterId);
       const list = Array.isArray(response) ? response : (response as any)?.data || [];
       setTopics(list);
     } catch (error) {
       console.error("Failed to load topics:", error);
+    } finally {
+      setLoadingTopics(false);
     }
+  };
+
+  const loadSubTopics = async (topicId: number) => {
+    try {
+      setLoadingSubTopics(true);
+      const response = await subtopicApi.getByTopic(topicId);
+      const list = Array.isArray(response) ? response : (response as any)?.data || [];
+      setSubTopics(list);
+    } catch (error) {
+      console.error("Failed to load sub-topics:", error);
+    } finally {
+      setLoadingSubTopics(false);
+    }
+  };
+
+  // Handle hierarchy changes - cascade resets
+  const handleCourseChange = (val: string) => {
+    const id = val === "none" ? "" : val;
+    setCourseId(id);
+    // Reset all children
+    setChapterId("");
+    setTopicId("");
+    setSubTopicId("");
+    setChapters([]);
+    setTopics([]);
+    setSubTopics([]);
+    // Load chapters for selected course
+    if (id) {
+      loadChapters(Number(id));
+    }
+  };
+
+  const handleChapterChange = (val: string) => {
+    const id = val === "none" ? "" : val;
+    setChapterId(id);
+    // Reset children
+    setTopicId("");
+    setSubTopicId("");
+    setTopics([]);
+    setSubTopics([]);
+    // Load topics for selected chapter
+    if (id) {
+      loadTopics(Number(id));
+    }
+  };
+
+  const handleTopicChange = (val: string) => {
+    const id = val === "none" ? "" : val;
+    setTopicId(id);
+    // Reset children
+    setSubTopicId("");
+    setSubTopics([]);
+    // Load sub-topics for selected topic
+    if (id) {
+      loadSubTopics(Number(id));
+    }
+  };
+
+  const handleSubTopicChange = (val: string) => {
+    setSubTopicId(val === "none" ? "" : val);
   };
 
   const handleFileDrop = useCallback((e: React.DragEvent) => {
@@ -71,7 +174,6 @@ export default function UploadStudyMaterialPage() {
     const files = e.dataTransfer.files;
     if (files.length > 0) {
       const selectedFile = files[0];
-      // Basic validation
       if (selectedFile.size > 50 * 1024 * 1024) {
         toast.error("File size exceeds 50MB limit");
         return;
@@ -93,12 +195,17 @@ export default function UploadStudyMaterialPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!title.trim()) {
       toast.error("Please enter a title");
       return;
     }
-    
+
+    if (!courseId) {
+      toast.error("Please select a course");
+      return;
+    }
+
     if (!file) {
       toast.error("Please upload a file");
       return;
@@ -106,17 +213,19 @@ export default function UploadStudyMaterialPage() {
 
     try {
       setIsLoading(true);
-      
+
       const formData = new FormData();
       formData.append("title", title);
       formData.append("description", description);
-      if (topicId) {
-        formData.append("topic_id", topicId);
-      }
+      formData.append("type", type);
+      formData.append("course_id", courseId);
+      if (chapterId) formData.append("chapter_id", chapterId);
+      if (topicId) formData.append("topic_id", topicId);
+      if (subTopicId) formData.append("sub_topic_id", subTopicId);
       formData.append("file", file);
 
       await studyMaterialApi.create(formData);
-      
+
       toast.success("Study material uploaded successfully!");
       router.push("/admin/study-materials");
       router.refresh();
@@ -215,23 +324,134 @@ export default function UploadStudyMaterialPage() {
                 />
               </div>
 
-              <div className="pt-2">
+              {/* Hierarchy Selectors */}
+              <div className="pt-2 space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="topic" className="text-sm font-semibold text-slate-700">Topic</Label>
-                  <Select value={topicId} onValueChange={(val) => setTopicId(val === "none" ? "" : val)}>
+                  <Label className="text-sm font-semibold text-slate-700">
+                    Material Type <span className="text-red-500">*</span>
+                  </Label>
+                  <Select value={type} onValueChange={(val) => setType(val)}>
                     <SelectTrigger className="h-11">
-                      <SelectValue placeholder="Select topic" />
+                      <SelectValue placeholder="Select material type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">No topic (General)</SelectItem>
-                      {topics.map((t) => (
-                        <SelectItem key={t.id} value={String(t.id)}>
-                          {t.topic_name || t.name}
+                      <SelectItem value="short_note">Short Note</SelectItem>
+                      <SelectItem value="blueprint">Blueprint</SelectItem>
+                      <SelectItem value="book">Book</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-2 mb-2">
+                  <Bookmark className="h-4 w-4 text-primary" />
+                  <Label className="text-sm font-semibold text-slate-700">Classification</Label>
+                </div>
+
+                {/* Course - Required */}
+                <div className="space-y-2">
+                  <Label htmlFor="course" className="text-sm font-semibold text-slate-700">
+                    Course / Subject <span className="text-red-500">*</span>
+                  </Label>
+                  <Select value={courseId} onValueChange={handleCourseChange} disabled={loadingCourses}>
+                    <SelectTrigger className="h-11">
+                      <SelectValue placeholder={loadingCourses ? "Loading courses..." : "Select course"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No course (General)</SelectItem>
+                      {courses.map((c) => (
+                        <SelectItem key={c.id} value={String(c.id)}>
+                          {c.name} {c.code ? `(${c.code})` : ""}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+
+                {/* Chapter - Conditional */}
+                {courseId && (
+                  <div className="space-y-2 animate-in fade-in duration-200">
+                    <Label htmlFor="chapter" className="text-sm font-semibold text-slate-700">Chapter</Label>
+                    <Select value={chapterId} onValueChange={handleChapterChange} disabled={loadingChapters}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder={loadingChapters ? "Loading chapters..." : "Select chapter (optional)"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No chapter (Course level)</SelectItem>
+                        {chapters.map((ch) => (
+                          <SelectItem key={ch.id} value={String(ch.id)}>
+                            {ch.name}
+                          </SelectItem>
+                        ))}
+                        {chapters.length === 0 && !loadingChapters && (
+                          <SelectItem value="none" disabled>No chapters available</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Topic - Conditional */}
+                {chapterId && (
+                  <div className="space-y-2 animate-in fade-in duration-200">
+                    <Label htmlFor="topic" className="text-sm font-semibold text-slate-700">Topic</Label>
+                    <Select value={topicId} onValueChange={handleTopicChange} disabled={loadingTopics}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder={loadingTopics ? "Loading topics..." : "Select topic (optional)"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No topic (Chapter level)</SelectItem>
+                        {topics.map((t) => (
+                          <SelectItem key={t.id} value={String(t.id)}>
+                            {t.topic_name || t.name}
+                          </SelectItem>
+                        ))}
+                        {topics.length === 0 && !loadingTopics && (
+                          <SelectItem value="none" disabled>No topics available</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Sub-topic - Conditional */}
+                {topicId && (
+                  <div className="space-y-2 animate-in fade-in duration-200">
+                    <Label htmlFor="sub-topic" className="text-sm font-semibold text-slate-700">Sub-topic</Label>
+                    <Select value={subTopicId} onValueChange={handleSubTopicChange} disabled={loadingSubTopics}>
+                      <SelectTrigger className="h-11">
+                        <SelectValue placeholder={loadingSubTopics ? "Loading sub-topics..." : "Select sub-topic (optional)"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No sub-topic (Topic level)</SelectItem>
+                        {subTopics.map((st) => (
+                          <SelectItem key={st.id} value={String(st.id)}>
+                            {st.name}
+                          </SelectItem>
+                        ))}
+                        {subTopics.length === 0 && !loadingSubTopics && (
+                          <SelectItem value="none" disabled>No sub-topics available</SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
+                {/* Hierarchy level indicator */}
+                {courseId && (
+                  <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                    <Info className="h-4 w-4 text-blue-600 shrink-0" />
+                    <p className="text-xs text-blue-700 font-medium">
+                      Material will be saved at{" "}
+                      <span className="font-bold">
+                        {!chapterId && "Course level"}
+                        {chapterId && !topicId && "Chapter level"}
+                        {topicId && !subTopicId && "Topic level"}
+                        {subTopicId && "Sub-topic level"}
+                      </span>
+                    </p>
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -376,4 +596,3 @@ export default function UploadStudyMaterialPage() {
     </div>
   );
 }
-
