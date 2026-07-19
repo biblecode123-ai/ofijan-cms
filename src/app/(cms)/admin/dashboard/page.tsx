@@ -328,9 +328,11 @@ export default function AdminDashboard() {
       setRawQuestions(questions);
       setRawExams(exams);
       setRawCategories(categories);
-      const aiDocs = aiDocsRes.status === "fulfilled" && (aiDocsRes.value as any)?.data
-        ? (aiDocsRes.value as any).data
-        : Array.isArray(aiDocsRes.value) ? aiDocsRes.value : [];
+      const aiDocs = aiDocsRes.status === "fulfilled"
+        ? (aiDocsRes.value as any)?.data
+          ? (aiDocsRes.value as any).data
+          : Array.isArray(aiDocsRes.value) ? aiDocsRes.value : []
+        : [];
       setAiDocuments(aiDocs);
       const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
       const attempts = Array.isArray(rawAttempts)
