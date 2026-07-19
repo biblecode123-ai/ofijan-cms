@@ -93,6 +93,7 @@ function FileInfoCard({ file, onRemove }: { file: File; onRemove: () => void }) 
 
 export default function AIImportDashboardPage() {
   const router = useRouter();
+  const [isMounted, setIsMounted] = useState(false);
   const [view, setView] = useState<"dashboard" | "list">("dashboard");
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,6 +103,18 @@ export default function AIImportDashboardPage() {
   const [search, setSearch] = useState("");
   const [pagination, setPagination] = useState({ page: 1, perPage: 10, total: 0, totalPages: 1 });
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  if (!isMounted) {
+    return (
+      <div className="flex h-[400px] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   const fetchDocuments = useCallback(async (page = 1) => {
     setLoading(true);
@@ -136,9 +149,7 @@ export default function AIImportDashboardPage() {
       const doc = await api.aiImport.upload(formData);
       toast.success(`"${selectedFile.name}" uploaded.`);
       setSelectedFile(null);
-      if (typeof window !== 'undefined') {
-        router.push(`/admin/ai-import/process?documentId=${doc.id}`);
-      }
+      router.push(`/admin/ai-import/process?documentId=${doc.id}`);
     } catch (error: any) {
       toast.error(error?.data?.message || "Upload failed");
     } finally {
@@ -206,7 +217,7 @@ export default function AIImportDashboardPage() {
       header: "Actions",
       render: (doc) => (
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { if (typeof window !== 'undefined') router.push(`/admin/ai-import/${doc.id}`); }} title="View">
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => router.push(`/admin/ai-import/${doc.id}`)} title="View">
             <Eye className="h-3.5 w-3.5" />
           </Button>
           {(doc.status === "uploaded" || doc.status === "failed") && (
@@ -231,7 +242,7 @@ export default function AIImportDashboardPage() {
             variant="outline"
             size="icon"
             className="rounded-full hover:bg-slate-100 transition-colors"
-            onClick={() => { if (typeof window !== 'undefined') router.back(); }}
+            onClick={() => router.back()}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -262,7 +273,7 @@ export default function AIImportDashboardPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => { if (typeof window !== 'undefined') router.push("/admin/ai-import/settings"); }}
+            onClick={() => router.push("/admin/ai-import/settings")}
             className="h-8 text-xs"
           >
             <Settings className="h-3.5 w-3.5 mr-1.5" />

@@ -4,10 +4,9 @@ import React, { useState, useEffect, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { Settings2, HelpCircle, Loader2 } from "lucide-react";
+import { Settings2, HelpCircle, Loader2, ChevronDown } from "lucide-react";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import type { ImportConfig } from "./types";
 
@@ -78,11 +77,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingDept(true);
       const response = await departmentApi.getAllSimple();
-      console.log("[AI Import] Departments API response:", response);
-      const normalized = normalize(response);
-      console.log("[AI Import] Normalized departments:", normalized);
-      console.log("[AI Import] Department IDs:", normalized.map((d: any) => resolveId(d)));
-      setDepartments(normalized);
+      setDepartments(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load departments:", error);
       setDepartments([]);
@@ -94,7 +89,6 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   useEffect(() => { loadDepartments(); }, [loadDepartments]);
 
   const handleDepartmentChange = async (val: string) => {
-    console.log("[AI Import] Department changed to:", val);
     update("department", val);
     update("course", "");
     update("chapter", "");
@@ -108,11 +102,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingCourse(true);
       const response = await courseApi.getAll({ department_id: Number(val), per_page: 500 });
-      console.log("[AI Import] Courses API response:", response);
-      const normalized = normalize(response);
-      console.log("[AI Import] Normalized courses:", normalized);
-      console.log("[AI Import] Course IDs:", normalized.map((c: any) => resolveId(c)));
-      setCourses(normalized);
+      setCourses(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load courses:", error);
       setCourses([]);
@@ -122,7 +112,6 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleCourseChange = async (val: string) => {
-    console.log("[AI Import] Course changed to:", val);
     update("course", val);
     update("chapter", "");
     update("topic", "");
@@ -134,11 +123,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingChapter(true);
       const response = await chapterApi.getByCourse(Number(val));
-      console.log("[AI Import] Chapters API response:", response);
-      const normalized = normalize(response);
-      console.log("[AI Import] Normalized chapters:", normalized);
-      console.log("[AI Import] Chapter IDs:", normalized.map((c: any) => resolveId(c)));
-      setChapters(normalized);
+      setChapters(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load chapters:", error);
       setChapters([]);
@@ -148,7 +133,6 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleChapterChange = async (val: string) => {
-    console.log("[AI Import] Chapter changed to:", val);
     update("chapter", val);
     update("topic", "");
     update("subtopic", "");
@@ -158,11 +142,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingTopic(true);
       const response = await topicApi.getByChapter(Number(val));
-      console.log("[AI Import] Topics API response:", response);
-      const normalized = normalize(response);
-      console.log("[AI Import] Normalized topics:", normalized);
-      console.log("[AI Import] Topic IDs:", normalized.map((t: any) => resolveId(t)));
-      setTopics(normalized);
+      setTopics(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load topics:", error);
       setTopics([]);
@@ -172,7 +152,6 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleTopicChange = async (val: string) => {
-    console.log("[AI Import] Topic changed to:", val);
     update("topic", val);
     update("subtopic", "");
     setSubtopics([]);
@@ -180,11 +159,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingSubtopic(true);
       const response = await subtopicApi.getByTopic(Number(val));
-      console.log("[AI Import] Subtopics API response:", response);
-      const normalized = normalize(response);
-      console.log("[AI Import] Normalized subtopics:", normalized);
-      console.log("[AI Import] Subtopic IDs:", normalized.map((s: any) => resolveId(s)));
-      setSubtopics(normalized);
+      setSubtopics(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load subtopics:", error);
       setSubtopics([]);
@@ -203,49 +178,38 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     disabledSelect?: boolean,
     required?: boolean
   ) => {
-    console.log(`[AI Import] renderSelect - ${label}:`, {
-      value,
-      placeholder,
-      optionsCount: options.length,
-      loading,
-      disabled: disabledSelect,
-      options: options.map((o: any) => ({ id: resolveId(o), label: resolveLabel(o) }))
-    });
     return (
       <div className="space-y-2">
         <Label className="text-sm font-semibold text-slate-700">
           {label}
           {required && <span className="text-red-500"> *</span>}
         </Label>
-        <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
-          <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm">
-            <SelectValue placeholder={loading ? "Loading..." : placeholder} />
-          </SelectTrigger>
-          <SelectContent>
-            {loading ? (
-              <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-400">
-                <Loader2 className="h-3 w-3 animate-spin" /> Loading...
-              </div>
-            ) : options.length === 0 ? (
-              <div className="px-3 py-2 text-xs text-slate-400">No options available</div>
-            ) : (
-              options.map((opt) => {
-                const id = resolveId(opt);
-                const label = resolveLabel(opt);
-                console.log(`[AI Import] Rendering ${label} option:`, { id, label, original: opt });
-                return (
-                  <SelectItem
-                    key={id}
-                    value={id}
-                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
-                  >
-                    {label}
-                  </SelectItem>
-                );
-              })
+        <div className="relative">
+          <select
+            value={value}
+            onChange={(e) => onValueChange(e.target.value)}
+            disabled={disabledSelect || loading}
+            className={cn(
+              "h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50",
+              "disabled:cursor-not-allowed disabled:opacity-60",
+              value ? "" : "text-slate-400"
             )}
-          </SelectContent>
-        </Select>
+          >
+            <option value="" disabled>
+              {loading ? "Loading..." : placeholder}
+            </option>
+            {options.map((opt) => {
+              const id = resolveId(opt);
+              return (
+                <option key={id} value={id} className="text-slate-900">
+                  {resolveLabel(opt)}
+                </option>
+              );
+            })}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        </div>
       </div>
     );
   };
@@ -309,41 +273,33 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           )}
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Question Type</Label>
-            <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
-              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
-                <SelectValue placeholder="Select type" />
-              </SelectTrigger>
-              <SelectContent>
+            <div className="relative">
+              <select
+                value={config.question_type}
+                onChange={(e) => update("question_type", e.target.value)}
+                className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50"
+              >
                 {QUESTION_TYPES.map((qt) => (
-                  <SelectItem 
-                    key={qt.value} 
-                    value={qt.value}
-                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
-                  >
-                    {qt.label}
-                  </SelectItem>
+                  <option key={qt.value} value={qt.value} className="text-slate-900">{qt.label}</option>
                 ))}
-              </SelectContent>
-            </Select>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            </div>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Language</Label>
-            <Select value={config.language} onValueChange={(v) => update("language", v)}>
-              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
-                <SelectValue placeholder="Select language" />
-              </SelectTrigger>
-              <SelectContent>
+            <div className="relative">
+              <select
+                value={config.language}
+                onChange={(e) => update("language", e.target.value)}
+                className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50"
+              >
                 {LANGUAGES.map((l) => (
-                  <SelectItem 
-                    key={l.value} 
-                    value={l.value}
-                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
-                  >
-                    {l.label}
-                  </SelectItem>
+                  <option key={l.value} value={l.value} className="text-slate-900">{l.label}</option>
                 ))}
-              </SelectContent>
-            </Select>
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            </div>
           </div>
         </div>
 

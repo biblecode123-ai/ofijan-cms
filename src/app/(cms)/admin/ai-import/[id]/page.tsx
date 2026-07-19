@@ -50,11 +50,24 @@ const TABS = [
 export default function AIImportDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const router = useRouter();
+  const [isMounted, setIsMounted] = useState(false);
   const [document, setDocument] = useState<SourceDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
+  if (!isMounted) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   useEffect(() => { loadDocument(); }, [resolvedParams.id]);
 
@@ -65,9 +78,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
       setDocument(data);
     } catch {
       toast.error("Failed to load document");
-      if (typeof window !== 'undefined') {
-        router.push("/admin/ai-import");
-      }
+      router.push("/admin/ai-import");
     } finally {
       setLoading(false);
     }
@@ -112,7 +123,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => { if (typeof window !== 'undefined') router.push("/admin/ai-import"); }}>
+          <Button variant="ghost" size="icon" onClick={() => router.push("/admin/ai-import")}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
@@ -142,7 +153,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
             </Button>
           )}
           {(document.status === "processed" || document.status === "extracted") && (
-            <Button onClick={() => { if (typeof window !== 'undefined') router.push(`/admin/ai-import/preview?documentId=${document.id}`); }} variant="outline" size="sm" className="h-8 text-xs">
+            <Button onClick={() => router.push(`/admin/ai-import/preview?documentId=${document.id}`)} variant="outline" size="sm" className="h-8 text-xs">
               <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
             </Button>
           )}
