@@ -30,6 +30,7 @@ import {
   CheckCircle2,
   XCircle,
   Sparkles,
+  ArrowLeft,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -218,19 +219,21 @@ export default function AIImportDashboardPage() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-purple-500 to-violet-600 flex items-center justify-center shadow-sm">
-              <Brain className="h-5 w-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">AI Question Import</h1>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Automatically extract or generate exam questions from PDF, DOCX, DOC, and TXT files.
-              </p>
-            </div>
+    <div className="max-w-6xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-6">
+        <div className="flex items-center gap-4">
+          <Button
+            variant="outline"
+            size="icon"
+            className="rounded-full hover:bg-slate-100 transition-colors"
+            onClick={() => router.back()}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Button>
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">AI Question Import</h1>
+            <p className="text-slate-500 text-sm md:text-base">Automatically extract or generate exam questions from PDF, DOCX, DOC, and TXT files.</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -272,20 +275,27 @@ export default function AIImportDashboardPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="grid grid-cols-1 lg:grid-cols-5 gap-6"
+            className="grid grid-cols-1 lg:grid-cols-12 gap-8"
           >
-            <div className="lg:col-span-3 space-y-6">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900 mb-3">Upload Document</h3>
-                <UploadDropzone onUpload={handleUpload} uploading={uploading} />
-              </div>
+            {/* Left Column - Upload */}
+            <div className="lg:col-span-8 space-y-8">
+              <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
+                <div className="bg-slate-50/50 p-6 border-b border-slate-100">
+                  <h3 className="text-lg font-semibold text-slate-900">Upload Document</h3>
+                  <p className="text-sm text-slate-500 mt-1">Upload a PDF, DOCX, DOC, or TXT file to begin.</p>
+                </div>
+                <div className="p-6 space-y-6">
+                  <UploadDropzone onUpload={handleUpload} uploading={uploading} />
 
-              {selectedFile && (
-                <FileInfoCard file={selectedFile} onRemove={() => setSelectedFile(null)} />
-              )}
+                  {selectedFile && (
+                    <FileInfoCard file={selectedFile} onRemove={() => setSelectedFile(null)} />
+                  )}
+                </div>
+              </Card>
             </div>
 
-            <div className="lg:col-span-2 space-y-6">
+            {/* Right Column - Config & Submit */}
+            <div className="lg:col-span-4 space-y-6">
               <ImportConfigPanel
                 config={importConfig}
                 onChange={setImportConfig}
@@ -295,13 +305,13 @@ export default function AIImportDashboardPage() {
               <Button
                 onClick={handleStartProcessing}
                 disabled={!selectedFile || uploading}
-                className="w-full h-10 text-sm font-medium"
+                className="w-full h-12 text-base font-bold shadow-md shadow-primary/20 hover:translate-y-[-2px] transition-all"
                 size="lg"
               >
                 {uploading ? (
-                  <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> Uploading...</>
+                  <><Loader2 className="h-5 w-5 mr-2 animate-spin" /> Uploading...</>
                 ) : (
-                  <><Sparkles className="h-4 w-4 mr-2" /> Start Processing</>
+                  <><Sparkles className="h-5 w-5 mr-2" /> Start Processing</>
                 )}
               </Button>
             </div>
@@ -313,7 +323,11 @@ export default function AIImportDashboardPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <Card className="border-0 bg-white shadow-lg shadow-slate-200/50">
+            <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
+              <div className="bg-slate-50/50 p-6 border-b border-slate-100">
+                <h3 className="text-lg font-semibold text-slate-900">Documents</h3>
+                <p className="text-sm text-slate-500 mt-1">Previously imported documents.</p>
+              </div>
               <div className="p-0">
                 <AdminDataTable
                   title="Documents"

@@ -44,6 +44,19 @@ const AI_MODELS = [
 const normalize = (response: any): any[] =>
   Array.isArray(response) ? response : (response as any)?.data || [];
 
+// The API returns the primary key under different field names depending on
+// the entity (departments use `id`, but courses/chapters/topics/subtopics may
+// use `course_id`/`chapter_id`/`topic_id`/`sub_topic_id`). Resolving the id
+// generically prevents every option from collapsing to value="undefined",
+// which is what made the selects appear impossible to select.
+const resolveId = (opt: any): string => {
+  const raw = opt?.id ?? opt?.department_id ?? opt?.course_id ?? opt?.chapter_id ?? opt?.topic_id ?? opt?.sub_topic_id ?? opt?.value;
+  return raw === undefined || raw === null ? "" : String(raw);
+};
+
+const resolveLabel = (opt: any): string =>
+  opt?.name || opt?.topic_name || opt?.title || opt?.label || (resolveId(opt) ? `#${resolveId(opt)}` : "Untitled");
+
 export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPanelProps) {
   const update = (key: keyof ImportConfig, value: any) => {
     onChange({ ...config, [key]: value });
@@ -158,12 +171,16 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     options: any[],
     onValueChange: (v: string) => void,
     loading?: boolean,
-    disabledSelect?: boolean
+    disabledSelect?: boolean,
+    required?: boolean
   ) => (
-    <div className="space-y-1.5">
-      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+    <div className="space-y-2">
+      <Label className="text-sm font-semibold text-slate-700">
+        {label}
+        {required && <span className="text-red-500"> *</span>}
+      </Label>
       <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
-        <SelectTrigger className="h-9 text-sm">
+        <SelectTrigger className="h-11 focus-visible:ring-primary transition-all">
           <SelectValue placeholder={loading ? "Loading..." : placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -171,12 +188,17 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-slate-400">
               <Loader2 className="h-3 w-3 animate-spin" /> Loading...
             </div>
+          ) : options.length === 0 ? (
+            <div className="px-2 py-1.5 text-xs text-slate-400">No options available</div>
           ) : (
-            options.map((opt) => (
-              <SelectItem key={opt.id} value={String(opt.id)}>
-                {opt.name || opt.topic_name || opt.title || `#${opt.id}`}
-              </SelectItem>
-            ))
+            options.map((opt) => {
+              const id = resolveId(opt);
+              return (
+                <SelectItem key={id} value={id}>
+                  {resolveLabel(opt)}
+                </SelectItem>
+              );
+            })
           )}
         </SelectContent>
       </Select>
@@ -184,8 +206,8 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   );
 
   return (
-    <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
-      <div className="p-5 border-b border-slate-100 flex items-center gap-2">
+    <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
+      <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
         <Settings2 className="h-4 w-4 text-primary" />
         <h3 className="text-sm font-semibold text-slate-900">Import Configuration</h3>
       </div>
@@ -197,7 +219,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             "Select department",
             departments,
             handleDepartmentChange,
-            loadingDept
+            loadingDept,
+            false,
+            true
           )}
           {renderSelect(
             "Course",
@@ -206,7 +230,8 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             courses,
             handleCourseChange,
             loadingCourse,
-            !config.department
+            !config.department,
+            true
           )}
           {renderSelect(
             "Chapter",
@@ -235,10 +260,10 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             loadingSubtopic,
             !config.topic
           )}
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Question Type</Label>
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold text-slate-700">Question Type</Label>
             <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select type" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select type" /></SelectTrigger>
               <SelectContent>
                 {QUESTION_TYPES.map((qt) => (
                   <SelectItem key={qt.value} value={qt.value}>{qt.label}</SelectItem>
@@ -246,10 +271,10 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Language</Label>
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold text-slate-700">Language</Label>
             <Select value={config.language} onValueChange={(v) => update("language", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select language" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select language" /></SelectTrigger>
               <SelectContent>
                 {LANGUAGES.map((l) => (
                   <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
@@ -260,7 +285,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
         </div>
 
         <div className="space-y-3">
-          <Label className="text-xs font-medium text-slate-600">Import Mode</Label>
+          <Label className="text-sm font-semibold text-slate-700">Import Mode</Label>
           <div className="flex rounded-lg border border-slate-200 overflow-hidden">
             <button
               type="button"
@@ -296,9 +321,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Difficulty Strategy</Label>
+            <Label className="text-sm font-semibold text-slate-700">Difficulty Strategy</Label>
             <Select value={config.difficulty_strategy} onValueChange={(v) => update("difficulty_strategy", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Auto" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Auto" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="auto">Auto Detect</SelectItem>
                 <SelectItem value="easy">Easy</SelectItem>
@@ -309,9 +334,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Bloom's Taxonomy</Label>
+            <Label className="text-sm font-semibold text-slate-700">Bloom's Taxonomy</Label>
             <Select value={config.bloom_strategy} onValueChange={(v) => update("bloom_strategy", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Auto" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Auto" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="auto">Auto Detect</SelectItem>
                 <SelectItem value="remember">Remember</SelectItem>
@@ -324,9 +349,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">AI Model</Label>
+            <Label className="text-sm font-semibold text-slate-700">AI Model</Label>
             <Select value={config.ai_model} onValueChange={(v) => update("ai_model", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select model" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select model" /></SelectTrigger>
               <SelectContent>
                 {AI_MODELS.map((m) => (
                   <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
@@ -335,9 +360,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Duplicate Handling</Label>
+            <Label className="text-sm font-semibold text-slate-700">Duplicate Handling</Label>
             <Select value={config.duplicate_handling} onValueChange={(v) => update("duplicate_handling", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Skip" /></SelectTrigger>
+              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Skip" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="skip">Skip Duplicates</SelectItem>
                 <SelectItem value="replace">Replace Existing</SelectItem>
@@ -349,13 +374,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Chunk Size (characters)</Label>
+            <Label className="text-sm font-semibold text-slate-700">Chunk Size (characters)</Label>
             <div className="relative">
               <Input
                 type="number"
                 value={config.chunk_size}
                 onChange={(e) => update("chunk_size", Number(e.target.value))}
-                className="h-9 text-sm pr-8"
+                className="h-11 text-sm focus-visible:ring-primary transition-all pr-8"
                 min={500}
                 max={10000}
               />
@@ -363,12 +388,12 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Maximum Retry</Label>
+            <Label className="text-sm font-semibold text-slate-700">Maximum Retry</Label>
             <Input
               type="number"
               value={config.maximum_retry}
               onChange={(e) => update("maximum_retry", Number(e.target.value))}
-              className="h-9 text-sm"
+              className="h-11 text-sm focus-visible:ring-primary transition-all"
               min={0}
               max={10}
             />
@@ -376,7 +401,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
         </div>
 
         <div className="space-y-3">
-          <Label className="text-xs font-medium text-slate-600">Options</Label>
+          <Label className="text-sm font-semibold text-slate-700">Options</Label>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             {[
               { key: "generate_explanation" as const, label: "Generate Explanation" },
