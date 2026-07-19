@@ -39,7 +39,7 @@ export function AIStatisticsPanel({ metrics }: { metrics: AIMetrics }) {
       </div>
       <div className="grid grid-cols-2 divide-x divide-y divide-slate-100">
         {METRICS_CONFIG.map(({ key, label, icon: Icon, color }) => {
-          let value = metrics[key];
+          let value: string | number = metrics[key];
           if (key === "avg_response_time") value = `${(value as number).toFixed(1)}s`;
           else if (key === "ai_cost") value = `$${(value as number).toFixed(4)}`;
           else if (key === "tokens_used") value = (value as number).toLocaleString();
