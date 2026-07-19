@@ -180,21 +180,25 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
         {required && <span className="text-red-500"> *</span>}
       </Label>
       <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
-        <SelectTrigger className="h-11 focus-visible:ring-primary transition-all">
+        <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm">
           <SelectValue placeholder={loading ? "Loading..." : placeholder} />
         </SelectTrigger>
         <SelectContent>
           {loading ? (
-            <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-slate-400">
+            <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-400">
               <Loader2 className="h-3 w-3 animate-spin" /> Loading...
             </div>
           ) : options.length === 0 ? (
-            <div className="px-2 py-1.5 text-xs text-slate-400">No options available</div>
+            <div className="px-3 py-2 text-xs text-slate-400">No options available</div>
           ) : (
             options.map((opt) => {
               const id = resolveId(opt);
               return (
-                <SelectItem key={id} value={id}>
+                <SelectItem 
+                  key={id} 
+                  value={id}
+                  className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
+                >
                   {resolveLabel(opt)}
                 </SelectItem>
               );
@@ -206,12 +210,14 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   );
 
   return (
-    <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
-      <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-slate-50/50">
-        <Settings2 className="h-4 w-4 text-primary" />
-        <h3 className="text-sm font-semibold text-slate-900">Import Configuration</h3>
+    <Card className="border-slate-200 shadow-lg overflow-hidden border-t-4 border-t-primary bg-gradient-to-b from-white to-slate-50/50">
+      <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-gradient-to-r from-slate-50 to-white">
+        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+          <Settings2 className="h-4 w-4 text-primary" />
+        </div>
+        <h3 className="text-base font-bold text-slate-900">Import Configuration</h3>
       </div>
-      <div className="p-5 space-y-5">
+      <div className="p-5 space-y-6">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {renderSelect(
             "Department",
@@ -263,10 +269,18 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Question Type</Label>
             <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select type" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Select type" />
+              </SelectTrigger>
               <SelectContent>
                 {QUESTION_TYPES.map((qt) => (
-                  <SelectItem key={qt.value} value={qt.value}>{qt.label}</SelectItem>
+                  <SelectItem 
+                    key={qt.value} 
+                    value={qt.value}
+                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
+                  >
+                    {qt.label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -274,10 +288,18 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Language</Label>
             <Select value={config.language} onValueChange={(v) => update("language", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select language" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Select language" />
+              </SelectTrigger>
               <SelectContent>
                 {LANGUAGES.map((l) => (
-                  <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
+                  <SelectItem 
+                    key={l.value} 
+                    value={l.value}
+                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
+                  >
+                    {l.label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -286,14 +308,14 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
 
         <div className="space-y-3">
           <Label className="text-sm font-semibold text-slate-700">Import Mode</Label>
-          <div className="flex rounded-lg border border-slate-200 overflow-hidden">
+          <div className="flex rounded-xl border border-slate-200 overflow-hidden shadow-sm">
             <button
               type="button"
               onClick={() => update("import_mode", "extract")}
               className={cn(
-                "flex-1 px-4 py-2.5 text-xs font-medium transition-all",
+                "flex-1 px-4 py-3 text-xs font-medium transition-all border-r border-slate-200",
                 config.import_mode === "extract"
-                  ? "bg-primary text-white shadow-sm"
+                  ? "bg-gradient-to-r from-primary to-primary/90 text-white shadow-md"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               )}
             >
@@ -303,16 +325,16 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
               type="button"
               onClick={() => update("import_mode", "generate")}
               className={cn(
-                "flex-1 px-4 py-2.5 text-xs font-medium transition-all",
+                "flex-1 px-4 py-3 text-xs font-medium transition-all",
                 config.import_mode === "generate"
-                  ? "bg-primary text-white shadow-sm"
+                  ? "bg-gradient-to-r from-primary to-primary/90 text-white shadow-md"
                   : "bg-white text-slate-600 hover:bg-slate-50"
               )}
             >
               Generate Questions From Content
             </button>
           </div>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-slate-500 bg-slate-50/80 px-3 py-2 rounded-lg">
             {config.import_mode === "extract"
               ? "AI will find and extract existing questions from your document."
               : "AI will read the content and generate new questions based on the material."}
@@ -323,38 +345,50 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold text-slate-700">Difficulty Strategy</Label>
             <Select value={config.difficulty_strategy} onValueChange={(v) => update("difficulty_strategy", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Auto" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Auto" />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="auto">Auto Detect</SelectItem>
-                <SelectItem value="easy">Easy</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="hard">Hard</SelectItem>
-                <SelectItem value="mixed">Mixed</SelectItem>
+                <SelectItem value="auto" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Auto Detect</SelectItem>
+                <SelectItem value="easy" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Easy</SelectItem>
+                <SelectItem value="medium" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Medium</SelectItem>
+                <SelectItem value="hard" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Hard</SelectItem>
+                <SelectItem value="mixed" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Mixed</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold text-slate-700">Bloom's Taxonomy</Label>
             <Select value={config.bloom_strategy} onValueChange={(v) => update("bloom_strategy", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Auto" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Auto" />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="auto">Auto Detect</SelectItem>
-                <SelectItem value="remember">Remember</SelectItem>
-                <SelectItem value="understand">Understand</SelectItem>
-                <SelectItem value="apply">Apply</SelectItem>
-                <SelectItem value="analyze">Analyze</SelectItem>
-                <SelectItem value="evaluate">Evaluate</SelectItem>
-                <SelectItem value="create">Create</SelectItem>
+                <SelectItem value="auto" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Auto Detect</SelectItem>
+                <SelectItem value="remember" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Remember</SelectItem>
+                <SelectItem value="understand" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Understand</SelectItem>
+                <SelectItem value="apply" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Apply</SelectItem>
+                <SelectItem value="analyze" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Analyze</SelectItem>
+                <SelectItem value="evaluate" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Evaluate</SelectItem>
+                <SelectItem value="create" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Create</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold text-slate-700">AI Model</Label>
             <Select value={config.ai_model} onValueChange={(v) => update("ai_model", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Select model" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Select model" />
+              </SelectTrigger>
               <SelectContent>
                 {AI_MODELS.map((m) => (
-                  <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                  <SelectItem 
+                    key={m.value} 
+                    value={m.value}
+                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
+                  >
+                    {m.label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -362,11 +396,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold text-slate-700">Duplicate Handling</Label>
             <Select value={config.duplicate_handling} onValueChange={(v) => update("duplicate_handling", v)}>
-              <SelectTrigger className="h-11 text-sm focus-visible:ring-primary transition-all"><SelectValue placeholder="Skip" /></SelectTrigger>
+              <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm">
+                <SelectValue placeholder="Skip" />
+              </SelectTrigger>
               <SelectContent>
-                <SelectItem value="skip">Skip Duplicates</SelectItem>
-                <SelectItem value="replace">Replace Existing</SelectItem>
-                <SelectItem value="keep_both">Keep Both</SelectItem>
+                <SelectItem value="skip" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Skip Duplicates</SelectItem>
+                <SelectItem value="replace" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Replace Existing</SelectItem>
+                <SelectItem value="keep_both" className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10">Keep Both</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -380,11 +416,11 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
                 type="number"
                 value={config.chunk_size}
                 onChange={(e) => update("chunk_size", Number(e.target.value))}
-                className="h-11 text-sm focus-visible:ring-primary transition-all pr-8"
+                className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm pr-8"
                 min={500}
                 max={10000}
               />
-              <HelpCircle className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-300" />
+              <HelpCircle className="absolute right-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -393,7 +429,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
               type="number"
               value={config.maximum_retry}
               onChange={(e) => update("maximum_retry", Number(e.target.value))}
-              className="h-11 text-sm focus-visible:ring-primary transition-all"
+              className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm text-sm"
               min={0}
               max={10}
             />
@@ -409,13 +445,16 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
               { key: "generate_tags" as const, label: "Generate Tags" },
               { key: "enable_translation" as const, label: "Enable Translation" },
             ].map(({ key, label }) => (
-              <label key={key} className="flex items-center gap-2 cursor-pointer">
+              <label 
+                key={key} 
+                className="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-slate-50 transition-colors"
+              >
                 <Switch
                   checked={config[key]}
                   onCheckedChange={(v) => update(key, v)}
                   className="data-[state=checked]:bg-primary"
                 />
-                <span className="text-xs text-slate-600">{label}</span>
+                <span className="text-xs text-slate-600 font-medium">{label}</span>
               </label>
             ))}
           </div>
