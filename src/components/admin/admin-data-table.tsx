@@ -77,20 +77,21 @@ interface AdminDataTableProps<T> {
 }
 
 // Memoized action button component to prevent unnecessary re-renders
-const ActionButton = memo(function ActionButton<T extends { id: string | number }>({
+type ActionItem = { id: string | number };
+const ActionButton = memo(function ActionButton({
   item,
   onView,
   onEdit,
   onDelete,
   actions,
 }: {
-  item: T;
-  onView?: (item: T) => void;
-  onEdit?: (item: T) => void;
-  onDelete?: (item: T) => void;
+  item: ActionItem;
+  onView?: (item: ActionItem) => void;
+  onEdit?: (item: ActionItem) => void;
+  onDelete?: (item: ActionItem) => void;
   actions?: Array<{
     label: string;
-    onClick: (item: T) => void;
+    onClick: (item: ActionItem) => void;
     icon?: React.ElementType;
   }>;
 }) {
@@ -290,7 +291,7 @@ export function AdminDataTable<T extends { id: string | number }>({
                       ))}
                       {(onView || onEdit || onDelete || actions) && (
                         <TableCell>
-                          <ActionButton
+                          <ActionButton<T>
                             item={item}
                             onView={onView}
                             onEdit={onEdit}
