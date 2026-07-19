@@ -47,32 +47,49 @@ export default function UploadStudyMaterialPage() {
   const [isDragging, setIsDragging] = useState(false);
 
   // Hierarchy state
+  const [departments, setDepartments] = useState<any[]>([]);
   const [courses, setCourses] = useState<any[]>([]);
   const [chapters, setChapters] = useState<any[]>([]);
   const [topics, setTopics] = useState<any[]>([]);
   const [subTopics, setSubTopics] = useState<any[]>([]);
 
+  const [departmentId, setDepartmentId] = useState<string>("");
   const [courseId, setCourseId] = useState<string>("");
   const [chapterId, setChapterId] = useState<string>("");
   const [topicId, setTopicId] = useState<string>("");
   const [subTopicId, setSubTopicId] = useState<string>("");
 
+  const [loadingDepartments, setLoadingDepartments] = useState(false);
   const [loadingCourses, setLoadingCourses] = useState(false);
   const [loadingChapters, setLoadingChapters] = useState(false);
   const [loadingTopics, setLoadingTopics] = useState(false);
   const [loadingSubTopics, setLoadingSubTopics] = useState(false);
 
-  // Load courses on mount
+  // Load departments on mount
   useEffect(() => {
     if (isAuthenticated) {
-      loadCourses();
+      loadDepartments();
     }
   }, [isAuthenticated]);
 
-  const loadCourses = async () => {
+  const loadDepartments = async () => {
+    try {
+      setLoadingDepartments(true);
+      const { departmentApi } = await import("@/lib/api");
+      const response = await departmentApi.getAllSimple();
+      const list = Array.isArray(response) ? response : (response as any)?.data || [];
+      setDepartments(list);
+    } catch (error) {
+      console.error("Failed to load departments:", error);
+    } finally {
+      setLoadingDepartments(false);
+    }
+  };
+
+  const loadCourses = async (deptId: number) => {
     try {
       setLoadingCourses(true);
-      const response = await courseApi.getAll({ per_page: 500 });
+      const response = await courseApi.getAll({ department_id: deptId, per_page: 500 });
       const list = Array.isArray(response) ? response : (response as any)?.data || [];
       setCourses(list);
     } catch (error) {
@@ -122,6 +139,24 @@ export default function UploadStudyMaterialPage() {
   };
 
   // Handle hierarchy changes - cascade resets
+  const handleDepartmentChange = (val: string) => {
+    const id = val === "none" ? "" : val;
+    setDepartmentId(id);
+    // Reset all children
+    setCourseId("");
+    setChapterId("");
+    setTopicId("");
+    setSubTopicId("");
+    setCourses([]);
+    setChapters([]);
+    setTopics([]);
+    setSubTopics([]);
+    // Load courses for selected department
+    if (id) {
+      loadCourses(Number(id));
+    }
+  };
+
   const handleCourseChange = (val: string) => {
     const id = val === "none" ? "" : val;
     setCourseId(id);
@@ -201,6 +236,11 @@ export default function UploadStudyMaterialPage() {
       return;
     }
 
+    if (!departmentId) {
+      toast.error("Please select a department");
+      return;
+    }
+
     if (!courseId) {
       toast.error("Please select a course");
       return;
@@ -218,6 +258,7 @@ export default function UploadStudyMaterialPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("type", type);
+      formData.append("department_id", departmentId);
       formData.append("course_id", courseId);
       if (chapterId) formData.append("chapter_id", chapterId);
       if (topicId) formData.append("topic_id", topicId);
@@ -348,8 +389,29 @@ export default function UploadStudyMaterialPage() {
                   <Label className="text-sm font-semibold text-slate-700">Classification</Label>
                 </div>
 
-                {/* Course - Required */}
+                {/* Department - Required */}
                 <div className="space-y-2">
+                  <Label htmlFor="department" className="text-sm font-semibold text-slate-700">
+                    Department <span className="text-red-500">*</span>
+                  </Label>
+                  <Select value={departmentId} onValueChange={handleDepartmentChange} disabled={loadingDepartments}>
+                    <SelectTrigger className="h-11">
+                      <SelectValue placeholder={loadingDepartments ? "Loading departments..." : "Select department"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">No department (General)</SelectItem>
+                      {departments.map((d) => (
+                        <SelectItem key={d.id} value={String(d.id)}>
+                          {d.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Course - Conditional on department */}
+                {departmentId && (
+                <div className="space-y-2 animate-in fade-in duration-200">
                   <Label htmlFor="course" className="text-sm font-semibold text-slate-700">
                     Course / Subject <span className="text-red-500">*</span>
                   </Label>
@@ -358,7 +420,7 @@ export default function UploadStudyMaterialPage() {
                       <SelectValue placeholder={loadingCourses ? "Loading courses..." : "Select course"} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">No course (General)</SelectItem>
+                      <SelectItem value="none">No course (Department level)</SelectItem>
                       {courses.map((c) => (
                         <SelectItem key={c.id} value={String(c.id)}>
                           {c.name} {c.code ? `(${c.code})` : ""}
@@ -438,13 +500,14 @@ export default function UploadStudyMaterialPage() {
                 )}
 
                 {/* Hierarchy level indicator */}
-                {courseId && (
+                {departmentId && (
                   <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg border border-blue-100">
                     <Info className="h-4 w-4 text-blue-600 shrink-0" />
                     <p className="text-xs text-blue-700 font-medium">
                       Material will be saved at{" "}
                       <span className="font-bold">
-                        {!chapterId && "Course level"}
+                        {!courseId && "Department level"}
+                        {courseId && !chapterId && "Course level"}
                         {chapterId && !topicId && "Chapter level"}
                         {topicId && !subTopicId && "Topic level"}
                         {subTopicId && "Sub-topic level"}
