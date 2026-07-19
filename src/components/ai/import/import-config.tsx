@@ -12,7 +12,7 @@ import type { ImportConfig } from "./types";
 
 interface ImportConfigPanelProps {
   config: ImportConfig;
-  onChange: (config: ImportConfig) => void;
+  onChange: (value: ImportConfig | ((prev: ImportConfig) => ImportConfig)) => void;
   onStart: () => void;
   disabled?: boolean;
 }
@@ -58,7 +58,7 @@ const resolveLabel = (opt: any): string =>
 
 export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPanelProps) {
   const update = (key: keyof ImportConfig, value: any) => {
-    onChange({ ...config, [key]: value });
+    onChange((prev: ImportConfig) => ({ ...prev, [key]: value }));
   };
 
   const [departments, setDepartments] = useState<any[]>([]);
@@ -101,7 +101,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     if (!val) return;
     try {
       setLoadingCourse(true);
-      const response = await courseApi.getAll({ department_id: Number(val), per_page: 500 });
+      const response = await courseApi.getByDepartment(Number(val));
       setCourses(normalize(response));
     } catch (error) {
       console.error("[AI Import] Failed to load courses:", error);
