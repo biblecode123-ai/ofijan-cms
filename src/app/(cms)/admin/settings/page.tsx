@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useEffect, useState, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useEffect, useState, Suspense, useCallback } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { adminApi, planApi as paymentsPlanApi } from "@/lib/api";
+import api from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,6 +45,13 @@ import {
   ExternalLink,
   Edit,
   XCircle,
+  History,
+  Terminal,
+  Search,
+  ChevronDown,
+  ChevronRight,
+  CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
@@ -58,7 +67,7 @@ interface SystemSettings {
 function AdminSettingsContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram"];
+  const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram", "import-history", "ai-logs"];
   const [activeTab, setActiveTab] = useState(validTabs.includes(tabParam || "") ? tabParam! : "guest");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -318,6 +327,8 @@ function AdminSettingsContent() {
     { id: "plans", label: "Subscription Plans", icon: Briefcase },
     { id: "ai", label: "AI", icon: Sparkles },
     { id: "telegram", label: "Telegram", icon: Send },
+    { id: "import-history", label: "Import History", icon: History },
+    { id: "ai-logs", label: "AI Logs", icon: Terminal },
   ];
 
   if (loading) {
@@ -1205,7 +1216,228 @@ function AdminSettingsContent() {
             </Card>
           </div>
         )}
+
+        {/* Import History Tab */}
+        {activeTab === "import-history" && (
+          <ImportHistorySection />
+        )}
+
+        {/* AI Logs Tab */}
+        {activeTab === "ai-logs" && (
+          <AILogsSection />
+        )}
       </div>
+    </div>
+  );
+}
+
+function ImportHistorySection() {
+  const [documents, setDocuments] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [pagination, setPagination] = useState({ page: 1, perPage: 15, total: 0, totalPages: 1 });
+  const router = useRouter();
+
+  const fetchHistory = useCallback(async (page = 1) => {
+    setLoading(true);
+    try {
+      const data: any = await api.aiImport.getHistory({ page, per_page: pagination.perPage, search: search || undefined });
+      setDocuments(Array.isArray(data) ? data : data.data || []);
+      if (data.current_page) {
+        setPagination((prev) => ({ ...prev, page: data.current_page, total: data.total || 0, totalPages: data.last_page || Math.ceil((data.total || 0) / prev.perPage) }));
+      }
+    } catch { toast.error("Failed to load history"); }
+    finally { setLoading(false); }
+  }, [pagination.perPage, search]);
+
+  useEffect(() => { fetchHistory(); }, [fetchHistory]);
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("Delete this import record?")) return;
+    try { await api.aiImport.delete(id); toast.success("Deleted"); fetchHistory(); }
+    catch { toast.error("Failed to delete"); }
+  };
+
+  const handleRetry = async (id: number) => {
+    try { await api.aiImport.process(id); toast.success("Processing restarted"); router.push(`/admin/ai-import/${id}`); }
+    catch { toast.error("Failed to retry"); }
+  };
+
+  const STATUS_MAP: Record<string, { label: string; variant: string; icon: any }> = {
+    imported: { label: "Imported", variant: "default", icon: CheckCircle2 },
+    failed: { label: "Failed", variant: "destructive", icon: XCircle },
+    processing: { label: "Processing", variant: "secondary", icon: Loader2 },
+    uploaded: { label: "Uploaded", variant: "outline", icon: Clock },
+  };
+
+  const columns: Column<any>[] = [
+    { key: "original_name", header: "Filename", render: (doc) => (
+      <div className="flex items-center gap-2.5">
+        <div className="h-8 w-8 rounded-lg bg-slate-100 flex items-center justify-center"><FileText className="h-4 w-4 text-slate-500" /></div>
+        <div>
+          <p className="text-sm font-medium text-slate-900 truncate max-w-[200px]">{doc.original_name}</p>
+          <p className="text-xs text-slate-400">{doc.size_formatted}</p>
+        </div>
+      </div>
+    )},
+    { key: "department", header: "Department", render: (doc) => <span className="text-sm text-slate-600">{(doc as any).department || "--"}</span> },
+    { key: "questions_found", header: "Questions", render: (doc) => (
+      <div className="text-sm"><span className="font-medium text-slate-900">{doc.questions_found || 0}</span><span className="text-slate-400"> / </span><span className="text-emerald-600 font-medium">{doc.questions_imported || 0}</span></div>
+    )},
+    { key: "created_at", header: "Date", render: (doc) => <span className="text-sm text-slate-500">{new Date(doc.created_at).toLocaleDateString()}</span> },
+    { key: "status", header: "Status", render: (doc) => {
+      const cfg = STATUS_MAP[doc.status] || STATUS_MAP.uploaded; const Icon = cfg.icon;
+      return <Badge variant={cfg.variant as any} className="gap-1 text-[11px]"><Icon className={cn("h-3 w-3", (doc.status === "processing" || doc.status === "extracting") && "animate-spin")} />{cfg.label}</Badge>;
+    }},
+    { key: "id", header: "Actions", render: (doc) => (
+      <div className="flex items-center gap-1">
+        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => router.push(`/admin/ai-import/${doc.id}`)} title="View"><Eye className="h-3.5 w-3.5" /></Button>
+        {(doc.status === "uploaded" || doc.status === "failed") && (<Button variant="ghost" size="icon" className="h-7 w-7 text-primary" onClick={() => handleRetry(doc.id)} title="Retry"><RefreshCw className="h-3.5 w-3.5" /></Button>)}
+        <Button variant="ghost" size="icon" className="h-7 w-7 text-red-500" onClick={() => handleDelete(doc.id)} title="Delete"><Trash2 className="h-3.5 w-3.5" /></Button>
+      </div>
+    )},
+  ];
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
+        <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
+          <div className="flex items-center gap-6">
+            <div className="p-4 bg-indigo-500/10 rounded-2xl"><History className="h-8 w-8 text-indigo-500" /></div>
+            <div>
+              <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">Import History</CardTitle>
+              <p className="text-slate-500 font-inter mt-1 font-medium">View all past AI import sessions and their results.</p>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-8">
+          <AdminDataTable
+            title="Import History"
+            columns={columns}
+            data={documents}
+            loading={loading}
+            searchPlaceholder="Search history..."
+            onSearch={setSearch}
+            searchValue={search}
+            pagination={{ page: pagination.page, limit: pagination.perPage, total: pagination.total, totalPages: pagination.totalPages }}
+            onPageChange={fetchHistory}
+            emptyMessage="No import history found."
+          />
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function AILogsSection() {
+  interface LogEntry { id: string; timestamp: Date; provider: string; model: string; chunk: number; tokens: number; duration: number; status: "success" | "error" | "warning"; request_preview: string; response_preview: string; error?: string; }
+  const MOCK_LOGS: LogEntry[] = Array.from({ length: 50 }, (_, i) => ({
+    id: `log-${i}`,
+    timestamp: new Date(Date.now() - i * 30000 - Math.random() * 60000),
+    provider: ["openai", "anthropic", "google"][i % 3],
+    model: ["gpt-4", "gpt-4-turbo", "claude-3-sonnet", "gemini-pro"][i % 4],
+    chunk: Math.floor(i / 4) + 1,
+    tokens: 200 + Math.floor(Math.random() * 800),
+    duration: Number((1.2 + Math.random() * 4.8).toFixed(2)),
+    status: i % 10 === 0 ? "error" : i % 7 === 0 ? "warning" : "success",
+    request_preview: JSON.stringify({ prompt: `Extract questions from chunk ${Math.floor(i / 4) + 1}`, model: ["gpt-4", "gpt-4-turbo", "claude-3-sonnet", "gemini-pro"][i % 4], temperature: 0.3 }),
+    response_preview: i % 10 === 0 ? JSON.stringify({ error: "Rate limit exceeded" }) : JSON.stringify({ questions: [{ type: "mcq", question: `Sample question ${i}` }] }),
+    error: i % 10 === 0 ? "Rate limit exceeded. Retry in 20s." : undefined,
+  }));
+  const [logs, setLogs] = useState<LogEntry[]>(MOCK_LOGS);
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("all");
+  const [filterProvider, setFilterProvider] = useState("all");
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const filtered = logs.filter((log) => {
+    if (search && !log.request_preview.toLowerCase().includes(search.toLowerCase()) && !log.response_preview.toLowerCase().includes(search.toLowerCase())) return false;
+    if (filterStatus !== "all" && log.status !== filterStatus) return false;
+    if (filterProvider !== "all" && log.provider !== filterProvider) return false;
+    return true;
+  });
+
+  const STATUS_CONFIG = {
+    success: { icon: CheckCircle2, label: "Success", color: "text-emerald-600 bg-emerald-50 border-emerald-200" },
+    warning: { icon: AlertTriangle, label: "Warning", color: "text-amber-600 bg-amber-50 border-amber-200" },
+    error: { icon: XCircle, label: "Error", color: "text-red-600 bg-red-50 border-red-200" },
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
+        <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
+          <div className="flex items-center gap-6">
+            <div className="p-4 bg-purple-500/10 rounded-2xl"><Terminal className="h-8 w-8 text-purple-500" /></div>
+            <div>
+              <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">AI Logs</CardTitle>
+              <p className="text-slate-500 font-inter mt-1 font-medium">Monitor AI processing requests, responses, and errors.</p>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            <div className="relative flex-1 w-full sm:w-72">
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search logs..." className="h-9 pl-8 text-sm" />
+            </div>
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger className="h-9 w-28 text-xs"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Status</SelectItem>
+                <SelectItem value="success">Success</SelectItem>
+                <SelectItem value="warning">Warning</SelectItem>
+                <SelectItem value="error">Error</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={filterProvider} onValueChange={setFilterProvider}>
+              <SelectTrigger className="h-9 w-28 text-xs"><SelectValue placeholder="Provider" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Providers</SelectItem>
+                <SelectItem value="openai">OpenAI</SelectItem>
+                <SelectItem value="anthropic">Anthropic</SelectItem>
+                <SelectItem value="google">Google</SelectItem>
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-slate-400">{filtered.length} of {logs.length} logs</span>
+          </div>
+
+          <div className="divide-y divide-slate-50 border border-slate-100 rounded-2xl overflow-hidden">
+            {filtered.length === 0 ? (
+              <div className="p-10 text-center">
+                <Terminal className="h-10 w-10 text-slate-300 mx-auto mb-3" />
+                <p className="text-sm font-medium text-slate-600">No logs found</p>
+                <p className="text-xs text-slate-400 mt-1">Adjust filters to see more entries.</p>
+              </div>
+            ) : (
+              filtered.map((log) => {
+                const cfg = STATUS_CONFIG[log.status]; const Icon = cfg.icon; const isExpanded = expandedId === log.id;
+                return (
+                  <div key={log.id}>
+                    <button type="button" onClick={() => setExpandedId(isExpanded ? null : log.id)} className="w-full flex items-center gap-4 p-4 text-left hover:bg-slate-50/50 transition-colors">
+                      <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center", cfg.color)}><Icon className="h-4 w-4" /></div>
+                      <div className="flex-1 min-w-0 grid grid-cols-5 gap-3 text-xs">
+                        <div><p className="font-medium text-slate-700">{new Date(log.timestamp).toLocaleTimeString()}</p><p className="text-slate-400">{new Date(log.timestamp).toLocaleDateString()}</p></div>
+                        <div><p className="font-medium text-slate-700 capitalize">{log.provider}</p><p className="text-slate-400 truncate">{log.model}</p></div>
+                        <div><p className="font-medium text-slate-700">Chunk {log.chunk}</p><p className="text-slate-400">{log.tokens} tokens</p></div>
+                        <div><p className="font-medium text-slate-700">{log.duration}s</p><Badge variant="outline" className={cn("text-[10px] mt-0.5", cfg.color)}>{cfg.label}</Badge></div>
+                        <div className="flex items-center">{isExpanded ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}</div>
+                      </div>
+                    </button>
+                    {isExpanded && (
+                      <div className="px-4 pb-4 pl-16 space-y-3">
+                        <div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] font-medium text-slate-500 mb-1.5">Request</p><pre className="text-xs text-slate-700 font-mono whitespace-pre-wrap">{log.request_preview}</pre></div>
+                        {log.error && (<div className="rounded-lg bg-red-50 p-3 border border-red-100"><p className="text-[11px] font-medium text-red-600 mb-1.5">Error</p><p className="text-xs text-red-700">{log.error}</p></div>)}
+                        <div className="rounded-lg bg-slate-50 p-3"><p className="text-[11px] font-medium text-slate-500 mb-1.5">Response</p><pre className="text-xs text-slate-700 font-mono whitespace-pre-wrap">{log.response_preview}</pre></div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

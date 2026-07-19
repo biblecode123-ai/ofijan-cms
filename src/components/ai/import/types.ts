@@ -5,6 +5,7 @@ export interface ImportConfig {
   course: string;
   chapter: string;
   topic: string;
+  subtopic: string;
   question_type: string;
   language: string;
   import_mode: "extract" | "generate";
@@ -102,6 +103,7 @@ export const DEFAULT_IMPORT_CONFIG: ImportConfig = {
   course: "",
   chapter: "",
   topic: "",
+  subtopic: "",
   question_type: "multiple_choice",
   language: "english",
   import_mode: "extract",

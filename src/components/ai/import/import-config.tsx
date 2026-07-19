@@ -1,14 +1,14 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Settings2, HelpCircle } from "lucide-react";
+import { Settings2, HelpCircle, Loader2 } from "lucide-react";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import type { ImportConfig } from "./types";
 
 interface ImportConfigPanelProps {
@@ -18,10 +18,170 @@ interface ImportConfigPanelProps {
   disabled?: boolean;
 }
 
+const QUESTION_TYPES = [
+  { value: "multiple_choice", label: "Multiple Choice" },
+  { value: "true_false", label: "True / False" },
+  { value: "essay", label: "Essay" },
+  { value: "blank", label: "Fill in the Blank" },
+  { value: "matching", label: "Matching" },
+];
+
+const LANGUAGES = [
+  { value: "english", label: "English" },
+  { value: "amharic", label: "Amharic" },
+  { value: "afaan_oromo", label: "Afaan Oromo" },
+  { value: "tigrigna", label: "Tigrigna" },
+];
+
+const AI_MODELS = [
+  { value: "gpt-4", label: "GPT-4" },
+  { value: "gpt-4-turbo", label: "GPT-4 Turbo" },
+  { value: "gpt-3.5-turbo", label: "GPT-3.5 Turbo" },
+  { value: "claude-3", label: "Claude 3" },
+  { value: "gemini-pro", label: "Gemini Pro" },
+];
+
+const normalize = (response: any): any[] =>
+  Array.isArray(response) ? response : (response as any)?.data || [];
+
 export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPanelProps) {
   const update = (key: keyof ImportConfig, value: any) => {
     onChange({ ...config, [key]: value });
   };
+
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [courses, setCourses] = useState<any[]>([]);
+  const [chapters, setChapters] = useState<any[]>([]);
+  const [topics, setTopics] = useState<any[]>([]);
+  const [subtopics, setSubtopics] = useState<any[]>([]);
+
+  const [loadingDept, setLoadingDept] = useState(false);
+  const [loadingCourse, setLoadingCourse] = useState(false);
+  const [loadingChapter, setLoadingChapter] = useState(false);
+  const [loadingTopic, setLoadingTopic] = useState(false);
+  const [loadingSubtopic, setLoadingSubtopic] = useState(false);
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      setLoadingDept(true);
+      const response = await departmentApi.getAllSimple();
+      setDepartments(normalize(response));
+    } catch {
+      setDepartments([]);
+    } finally {
+      setLoadingDept(false);
+    }
+  }, []);
+
+  useEffect(() => { loadDepartments(); }, [loadDepartments]);
+
+  const handleDepartmentChange = async (val: string) => {
+    update("department", val);
+    update("course", "");
+    update("chapter", "");
+    update("topic", "");
+    update("subtopic", "");
+    setCourses([]);
+    setChapters([]);
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingCourse(true);
+      const response = await courseApi.getAll({ department_id: Number(val), per_page: 500 });
+      setCourses(normalize(response));
+    } catch {
+      setCourses([]);
+    } finally {
+      setLoadingCourse(false);
+    }
+  };
+
+  const handleCourseChange = async (val: string) => {
+    update("course", val);
+    update("chapter", "");
+    update("topic", "");
+    update("subtopic", "");
+    setChapters([]);
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingChapter(true);
+      const response = await chapterApi.getByCourse(Number(val));
+      setChapters(normalize(response));
+    } catch {
+      setChapters([]);
+    } finally {
+      setLoadingChapter(false);
+    }
+  };
+
+  const handleChapterChange = async (val: string) => {
+    update("chapter", val);
+    update("topic", "");
+    update("subtopic", "");
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingTopic(true);
+      const response = await topicApi.getByChapter(Number(val));
+      setTopics(normalize(response));
+    } catch {
+      setTopics([]);
+    } finally {
+      setLoadingTopic(false);
+    }
+  };
+
+  const handleTopicChange = async (val: string) => {
+    update("topic", val);
+    update("subtopic", "");
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingSubtopic(true);
+      const response = await subtopicApi.getByTopic(Number(val));
+      setSubtopics(normalize(response));
+    } catch {
+      setSubtopics([]);
+    } finally {
+      setLoadingSubtopic(false);
+    }
+  };
+
+  const renderSelect = (
+    label: string,
+    value: string,
+    placeholder: string,
+    options: any[],
+    onValueChange: (v: string) => void,
+    loading?: boolean,
+    disabledSelect?: boolean
+  ) => (
+    <div className="space-y-1.5">
+      <Label className="text-xs font-medium text-slate-600">{label}</Label>
+      <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
+        <SelectTrigger className="h-9 text-sm">
+          <SelectValue placeholder={loading ? "Loading..." : placeholder} />
+        </SelectTrigger>
+        <SelectContent>
+          {loading ? (
+            <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-slate-400">
+              <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+            </div>
+          ) : (
+            options.map((opt) => (
+              <SelectItem key={opt.id} value={String(opt.id)}>
+                {opt.name || opt.topic_name || opt.title || `#${opt.id}`}
+              </SelectItem>
+            ))
+          )}
+        </SelectContent>
+      </Select>
+    </div>
+  );
 
   return (
     <Card className="border-0 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
@@ -31,59 +191,58 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
       </div>
       <div className="p-5 space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Department</Label>
-            <Select value={config.department} onValueChange={(v) => update("department", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select department" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="computer_science">Computer Science</SelectItem>
-                <SelectItem value="mathematics">Mathematics</SelectItem>
-                <SelectItem value="physics">Physics</SelectItem>
-                <SelectItem value="engineering">Engineering</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Course</Label>
-            <Select value={config.course} onValueChange={(v) => update("course", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select course" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="dsa">Data Structures & Algorithms</SelectItem>
-                <SelectItem value="ai">Artificial Intelligence</SelectItem>
-                <SelectItem value="db">Database Systems</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Chapter</Label>
-            <Select value={config.chapter} onValueChange={(v) => update("chapter", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select chapter" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="chapter1">Chapter 1</SelectItem>
-                <SelectItem value="chapter2">Chapter 2</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium text-slate-600">Topic</Label>
-            <Select value={config.topic} onValueChange={(v) => update("topic", v)}>
-              <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select topic" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="topic1">Topic 1</SelectItem>
-                <SelectItem value="topic2">Topic 2</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          {renderSelect(
+            "Department",
+            config.department,
+            "Select department",
+            departments,
+            handleDepartmentChange,
+            loadingDept
+          )}
+          {renderSelect(
+            "Course",
+            config.course,
+            "Select course",
+            courses,
+            handleCourseChange,
+            loadingCourse,
+            !config.department
+          )}
+          {renderSelect(
+            "Chapter",
+            config.chapter,
+            "Select chapter",
+            chapters,
+            handleChapterChange,
+            loadingChapter,
+            !config.course
+          )}
+          {renderSelect(
+            "Topic",
+            config.topic,
+            "Select topic",
+            topics,
+            handleTopicChange,
+            loadingTopic,
+            !config.chapter
+          )}
+          {renderSelect(
+            "Subtopic",
+            config.subtopic,
+            "Select subtopic",
+            subtopics,
+            (v) => update("subtopic", v),
+            loadingSubtopic,
+            !config.topic
+          )}
           <div className="space-y-1.5">
             <Label className="text-xs font-medium text-slate-600">Question Type</Label>
             <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
               <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select type" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="multiple_choice">Multiple Choice</SelectItem>
-                <SelectItem value="true_false">True / False</SelectItem>
-                <SelectItem value="short_answer">Short Answer</SelectItem>
-                <SelectItem value="essay">Essay</SelectItem>
-                <SelectItem value="matching">Matching</SelectItem>
+                {QUESTION_TYPES.map((qt) => (
+                  <SelectItem key={qt.value} value={qt.value}>{qt.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -92,10 +251,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             <Select value={config.language} onValueChange={(v) => update("language", v)}>
               <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select language" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="english">English</SelectItem>
-                <SelectItem value="amharic">Amharic</SelectItem>
-                <SelectItem value="afaan_oromo">Afaan Oromo</SelectItem>
-                <SelectItem value="tigrigna">Tigrigna</SelectItem>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -170,11 +328,9 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
             <Select value={config.ai_model} onValueChange={(v) => update("ai_model", v)}>
               <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select model" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="gpt-4">GPT-4</SelectItem>
-                <SelectItem value="gpt-4-turbo">GPT-4 Turbo</SelectItem>
-                <SelectItem value="gpt-3.5-turbo">GPT-3.5 Turbo</SelectItem>
-                <SelectItem value="claude-3">Claude 3</SelectItem>
-                <SelectItem value="gemini-pro">Gemini Pro</SelectItem>
+                {AI_MODELS.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
