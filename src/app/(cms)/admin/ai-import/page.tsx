@@ -35,7 +35,6 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
 
 const STATUS_CONFIG: Record<string, { label: string; variant: string; icon: any }> = {
   uploaded: { label: "Uploaded", variant: "outline", icon: FileText },
@@ -51,9 +50,7 @@ const STATUS_CONFIG: Record<string, { label: string; variant: string; icon: any 
 
 function FileInfoCard({ file, onRemove }: { file: File; onRemove: () => void }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
+    <div
       className="rounded-2xl border border-primary/20 bg-primary/[0.02] p-5 space-y-4"
     >
       <div className="flex items-start justify-between">
@@ -87,7 +84,7 @@ function FileInfoCard({ file, onRemove }: { file: File; onRemove: () => void }) 
           <p className="text-sm font-semibold text-slate-700">~50</p>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -270,15 +267,8 @@ export default function AIImportDashboardPage() {
       </div>
 
 
-      <AnimatePresence mode="wait">
-        {view === "dashboard" ? (
-          <motion.div
-            key="dashboard"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <div className="space-y-8">
+      {view === "dashboard" ? (
+          <div className="space-y-8">
               {/* Upload Section */}
               <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
                 <div className="bg-slate-50/50 p-6 border-b border-slate-100">
@@ -355,14 +345,8 @@ export default function AIImportDashboardPage() {
                 </div>
               )}
             </div>
-          </motion.div>
         ) : (
-          <motion.div
-            key="list"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
+          <div>
             <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
               <div className="bg-slate-50/50 p-6 border-b border-slate-100">
                 <h3 className="text-lg font-semibold text-slate-900">Documents</h3>
@@ -388,9 +372,8 @@ export default function AIImportDashboardPage() {
                 />
               </div>
             </Card>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </div>
   );
 }
