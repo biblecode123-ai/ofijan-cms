@@ -291,12 +291,12 @@ export function AdminDataTable<T extends { id: string | number }>({
                       ))}
                       {(onView || onEdit || onDelete || actions) && (
                         <TableCell>
-                          <ActionButton<T>
+                          <ActionButton
                             item={item}
-                            onView={onView}
-                            onEdit={onEdit}
-                            onDelete={onDelete}
-                            actions={actions}
+                            onView={onView as ((item: ActionItem) => void) | undefined}
+                            onEdit={onEdit as ((item: ActionItem) => void) | undefined}
+                            onDelete={onDelete as ((item: ActionItem) => void) | undefined}
+                            actions={actions as Array<{ label: string; onClick: (item: ActionItem) => void; icon?: React.ElementType }> | undefined}
                           />
                         </TableCell>
                       )}
