@@ -429,6 +429,7 @@ export default function UploadStudyMaterialPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                )}
 
                 {/* Chapter - Conditional */}
                 {courseId && (
