@@ -192,14 +192,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
               { title: "Import History", href: "/admin/ai-import/history", icon: History },
-            ],
-          },
-          {
-            title: "AI Settings",
-            href: "/admin/ai-import/settings",
-            icon: Settings,
-            children: [
-              { title: "Configuration", href: "/admin/ai-import/settings", icon: Settings },
+              { title: "Settings", href: "/admin/ai-import/settings", icon: Settings },
               { title: "AI Logs", href: "/admin/ai-import/logs", icon: Terminal },
             ],
           },
