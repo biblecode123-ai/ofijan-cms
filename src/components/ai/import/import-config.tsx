@@ -78,8 +78,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingDept(true);
       const response = await departmentApi.getAllSimple();
-      setDepartments(normalize(response));
-    } catch {
+      console.log("[AI Import] Departments API response:", response);
+      const normalized = normalize(response);
+      console.log("[AI Import] Normalized departments:", normalized);
+      console.log("[AI Import] Department IDs:", normalized.map((d: any) => resolveId(d)));
+      setDepartments(normalized);
+    } catch (error) {
+      console.error("[AI Import] Failed to load departments:", error);
       setDepartments([]);
     } finally {
       setLoadingDept(false);
@@ -89,6 +94,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   useEffect(() => { loadDepartments(); }, [loadDepartments]);
 
   const handleDepartmentChange = async (val: string) => {
+    console.log("[AI Import] Department changed to:", val);
     update("department", val);
     update("course", "");
     update("chapter", "");
@@ -102,8 +108,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingCourse(true);
       const response = await courseApi.getAll({ department_id: Number(val), per_page: 500 });
-      setCourses(normalize(response));
-    } catch {
+      console.log("[AI Import] Courses API response:", response);
+      const normalized = normalize(response);
+      console.log("[AI Import] Normalized courses:", normalized);
+      console.log("[AI Import] Course IDs:", normalized.map((c: any) => resolveId(c)));
+      setCourses(normalized);
+    } catch (error) {
+      console.error("[AI Import] Failed to load courses:", error);
       setCourses([]);
     } finally {
       setLoadingCourse(false);
@@ -111,6 +122,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleCourseChange = async (val: string) => {
+    console.log("[AI Import] Course changed to:", val);
     update("course", val);
     update("chapter", "");
     update("topic", "");
@@ -122,8 +134,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingChapter(true);
       const response = await chapterApi.getByCourse(Number(val));
-      setChapters(normalize(response));
-    } catch {
+      console.log("[AI Import] Chapters API response:", response);
+      const normalized = normalize(response);
+      console.log("[AI Import] Normalized chapters:", normalized);
+      console.log("[AI Import] Chapter IDs:", normalized.map((c: any) => resolveId(c)));
+      setChapters(normalized);
+    } catch (error) {
+      console.error("[AI Import] Failed to load chapters:", error);
       setChapters([]);
     } finally {
       setLoadingChapter(false);
@@ -131,6 +148,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleChapterChange = async (val: string) => {
+    console.log("[AI Import] Chapter changed to:", val);
     update("chapter", val);
     update("topic", "");
     update("subtopic", "");
@@ -140,8 +158,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingTopic(true);
       const response = await topicApi.getByChapter(Number(val));
-      setTopics(normalize(response));
-    } catch {
+      console.log("[AI Import] Topics API response:", response);
+      const normalized = normalize(response);
+      console.log("[AI Import] Normalized topics:", normalized);
+      console.log("[AI Import] Topic IDs:", normalized.map((t: any) => resolveId(t)));
+      setTopics(normalized);
+    } catch (error) {
+      console.error("[AI Import] Failed to load topics:", error);
       setTopics([]);
     } finally {
       setLoadingTopic(false);
@@ -149,6 +172,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
   };
 
   const handleTopicChange = async (val: string) => {
+    console.log("[AI Import] Topic changed to:", val);
     update("topic", val);
     update("subtopic", "");
     setSubtopics([]);
@@ -156,8 +180,13 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     try {
       setLoadingSubtopic(true);
       const response = await subtopicApi.getByTopic(Number(val));
-      setSubtopics(normalize(response));
-    } catch {
+      console.log("[AI Import] Subtopics API response:", response);
+      const normalized = normalize(response);
+      console.log("[AI Import] Normalized subtopics:", normalized);
+      console.log("[AI Import] Subtopic IDs:", normalized.map((s: any) => resolveId(s)));
+      setSubtopics(normalized);
+    } catch (error) {
+      console.error("[AI Import] Failed to load subtopics:", error);
       setSubtopics([]);
     } finally {
       setLoadingSubtopic(false);
@@ -173,41 +202,53 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
     loading?: boolean,
     disabledSelect?: boolean,
     required?: boolean
-  ) => (
-    <div className="space-y-2">
-      <Label className="text-sm font-semibold text-slate-700">
-        {label}
-        {required && <span className="text-red-500"> *</span>}
-      </Label>
-      <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
-        <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm">
-          <SelectValue placeholder={loading ? "Loading..." : placeholder} />
-        </SelectTrigger>
-        <SelectContent>
-          {loading ? (
-            <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-400">
-              <Loader2 className="h-3 w-3 animate-spin" /> Loading...
-            </div>
-          ) : options.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-slate-400">No options available</div>
-          ) : (
-            options.map((opt) => {
-              const id = resolveId(opt);
-              return (
-                <SelectItem 
-                  key={id} 
-                  value={id}
-                  className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
-                >
-                  {resolveLabel(opt)}
-                </SelectItem>
-              );
-            })
-          )}
-        </SelectContent>
-      </Select>
-    </div>
-  );
+  ) => {
+    console.log(`[AI Import] renderSelect - ${label}:`, {
+      value,
+      placeholder,
+      optionsCount: options.length,
+      loading,
+      disabled: disabledSelect,
+      options: options.map((o: any) => ({ id: resolveId(o), label: resolveLabel(o) }))
+    });
+    return (
+      <div className="space-y-2">
+        <Label className="text-sm font-semibold text-slate-700">
+          {label}
+          {required && <span className="text-red-500"> *</span>}
+        </Label>
+        <Select value={value} onValueChange={onValueChange} disabled={disabledSelect}>
+          <SelectTrigger className="h-11 bg-white border-slate-200 hover:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary transition-all shadow-sm">
+            <SelectValue placeholder={loading ? "Loading..." : placeholder} />
+          </SelectTrigger>
+          <SelectContent>
+            {loading ? (
+              <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-400">
+                <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+              </div>
+            ) : options.length === 0 ? (
+              <div className="px-3 py-2 text-xs text-slate-400">No options available</div>
+            ) : (
+              options.map((opt) => {
+                const id = resolveId(opt);
+                const label = resolveLabel(opt);
+                console.log(`[AI Import] Rendering ${label} option:`, { id, label, original: opt });
+                return (
+                  <SelectItem
+                    key={id}
+                    value={id}
+                    className="cursor-pointer hover:bg-primary/5 focus:bg-primary/10"
+                  >
+                    {label}
+                  </SelectItem>
+                );
+              })
+            )}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  };
 
   return (
     <Card className="border-slate-200 shadow-lg overflow-hidden border-t-4 border-t-primary bg-gradient-to-b from-white to-slate-50/50">
