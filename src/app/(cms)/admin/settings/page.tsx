@@ -92,7 +92,7 @@ export default function AdminSettingsPage() {
     // AI Settings
     ai_api_key: "",
     ai_api_keys: [] as string[],
-    ai_model: "openrouter/free",
+    ai_model: "deepseek/deepseek-chat-v3-0324:free",
     ai_base_url: "https://openrouter.ai/api/v1",
     ai_timeout: 60,
   });
@@ -294,7 +294,7 @@ export default function AdminSettingsPage() {
         telegram_job_market_channel_username: "Globaljobs12",
         ai_api_key: "",
         ai_api_keys: [],
-        ai_model: "openrouter/free",
+        ai_model: "deepseek/deepseek-chat-v3-0324:free",
         ai_base_url: "https://openrouter.ai/api/v1",
         ai_timeout: 60,
       });
