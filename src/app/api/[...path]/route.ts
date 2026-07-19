@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
+import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 
-// Use environment variables for backend configuration (using same variables as Laravel backend)
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-// Remove trailing /api if present to avoid double prefix
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+// Use environment variables for backend configuration (using same variables as Laravel backend).
+// The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 // Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
 // If empty or not set, all routes will go to Laravel
@@ -16,7 +13,6 @@ const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || '';
 // Log backend configuration on startup (only in development)
 if (process.env.NODE_ENV === 'development') {
   console.log('[API Proxy] Configuration:', {
-    rawLaravelUrl,
     LARAVEL_API_URL,
     PRODUCTION_API_URL,
     NODEJS_BACKEND_URL,
@@ -435,7 +431,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Forward to appropriate backend - endpoints are under /api
   // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
   const queryString = request.nextUrl.search; // includes '?' prefix
-  const url = `${backendUrl}/api/${pathString}${queryString}`;
+  const url = `${backendUrl.replace(/\/api\/?$/, '')}/api/${pathString}${queryString}`;
    
   // Get the request body for POST/PUT/DELETE
   // Handle multipart/form-data separately (file uploads)
@@ -507,7 +503,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     
     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
       // In development, try local backend first, then fallback to production
-      const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL}/api/${pathString}${queryString}`, {
+      const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL.replace(/\/api\/?$/, '')}/api/${pathString}${queryString}`, {
         method: request.method,
         headers,
         body: body,

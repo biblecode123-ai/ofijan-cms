@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, memo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
@@ -230,49 +230,14 @@ export default function LoginPage() {
           </CardHeader>
           <CardContent className="px-4 sm:px-6 pb-6 sm:pb-8">
             <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <label htmlFor="email" className="text-sm font-medium text-slate-700">
-                  Email
-                </label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="Enter your email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={loading}
-                  className="h-10 sm:h-11"
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <label htmlFor="password" className="text-sm font-medium text-slate-700">
-                  Password
-                </label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    disabled={loading}
-                    className="h-10 sm:h-11 pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
+              <EmailField value={email} onChange={setEmail} disabled={loading} />
+              <PasswordField
+                value={password}
+                onChange={setPassword}
+                disabled={loading}
+                showPassword={showPassword}
+                onToggleShow={() => setShowPassword((v) => !v)}
+              />
 
               <Button
                 type="submit"
@@ -304,3 +269,75 @@ export default function LoginPage() {
     </div>
   );
 }
+
+const EmailField = memo(function EmailField({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor="email" className="text-sm font-medium text-slate-700">
+        Email
+      </label>
+      <Input
+        id="email"
+        type="email"
+        placeholder="Enter your email"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className="h-10 sm:h-11"
+      />
+    </div>
+  );
+});
+
+const PasswordField = memo(function PasswordField({
+  value,
+  onChange,
+  disabled,
+  showPassword,
+  onToggleShow,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled: boolean;
+  showPassword: boolean;
+  onToggleShow: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <label htmlFor="password" className="text-sm font-medium text-slate-700">
+        Password
+      </label>
+      <div className="relative">
+        <Input
+          id="password"
+          type={showPassword ? "text" : "password"}
+          placeholder="Enter your password"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          className="h-10 sm:h-11 pr-10"
+        />
+        <button
+          type="button"
+          onClick={onToggleShow}
+          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+          aria-label={showPassword ? "Hide password" : "Show password"}
+        >
+          {showPassword ? (
+            <EyeOff className="h-4 w-4" />
+          ) : (
+            <Eye className="h-4 w-4" />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+});

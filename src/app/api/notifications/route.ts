@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 
-// Backend configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+// Backend configuration (resolver ignores localhost URLs when running on Vercel)
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
