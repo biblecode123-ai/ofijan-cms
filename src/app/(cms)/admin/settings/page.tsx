@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { adminApi, planApi as paymentsPlanApi } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,11 @@ interface SystemSettings {
   [key: string]: any;
 }
 
-export default function AdminSettingsPage() {
+function AdminSettingsContent() {
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram"];
+  const [activeTab, setActiveTab] = useState(validTabs.includes(tabParam || "") ? tabParam! : "guest");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<SystemSettings>({
@@ -97,7 +102,6 @@ export default function AdminSettingsPage() {
     ai_timeout: 60,
   });
 
-  const [activeTab, setActiveTab] = useState("guest");
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   
   // Subscription plans state
@@ -1203,5 +1207,13 @@ export default function AdminSettingsPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function AdminSettingsPage() {
+  return (
+    <Suspense fallback={<div className="flex h-[60vh] items-center justify-center p-8"><RefreshCw className="h-6 w-6 animate-spin text-primary" /></div>}>
+      <AdminSettingsContent />
+    </Suspense>
   );
 }

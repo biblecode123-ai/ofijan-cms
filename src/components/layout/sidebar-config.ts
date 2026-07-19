@@ -24,6 +24,9 @@ import {
   History,
   ScrollText,
   Terminal,
+  CreditCard,
+  Send,
+  Sparkles,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -192,8 +195,29 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
               { title: "Import History", href: "/admin/ai-import/history", icon: History },
-              { title: "Settings", href: "/admin/ai-import/settings", icon: Settings },
               { title: "AI Logs", href: "/admin/ai-import/logs", icon: Terminal },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "System",
+        items: [
+          {
+            title: "Settings",
+            href: "/admin/settings",
+            icon: Settings,
+            children: [
+              { title: "Guest Access", href: "/admin/settings?tab=guest", icon: Users },
+              { title: "Exam Settings", href: "/admin/settings?tab=exam", icon: FileQuestion },
+              { title: "Payments", href: "/admin/settings?tab=payments", icon: CreditCard },
+              { title: "Subscription Plans", href: "/admin/settings?tab=plans", icon: ScrollText },
+              { title: "AI Configuration", href: "/admin/settings?tab=ai", icon: Sparkles },
+              { title: "Telegram", href: "/admin/settings?tab=telegram", icon: Send },
             ],
           },
         ],
