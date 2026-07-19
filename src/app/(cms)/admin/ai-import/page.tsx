@@ -27,16 +27,9 @@ import {
   RefreshCw,
   Eye,
   Trash2,
-  Clock,
   CheckCircle2,
   XCircle,
-  FileQuestion,
   Sparkles,
-  AlertTriangle,
-  TrendingUp,
-  BarChart3,
-  ArrowUpRight,
-  Timer,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
@@ -52,59 +45,6 @@ const STATUS_CONFIG: Record<string, { label: string; variant: string; icon: any 
   failed: { label: "Failed", variant: "destructive", icon: XCircle },
 };
 
-function StatsCard({
-  icon: Icon,
-  value,
-  label,
-  trend,
-  description,
-  gradient,
-}: {
-  icon: any;
-  value: string | number;
-  label: string;
-  trend?: { value: number; positive: boolean };
-  description: string;
-  gradient: string;
-}) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={cn(
-        "relative overflow-hidden rounded-2xl border-0 p-5 bg-white shadow-lg shadow-slate-200/50",
-        "hover:shadow-xl hover:-translate-y-0.5 transition-all duration-300 group"
-      )}
-    >
-      <div className={cn("absolute top-0 left-0 right-0 h-1 bg-gradient-to-r", gradient)} />
-      <div className={cn("absolute -top-6 -right-6 h-20 w-20 rounded-full opacity-[0.04] bg-gradient-to-br", gradient)} />
-      <div className="flex items-start justify-between">
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold text-slate-400 uppercase tracking-[0.1em]">{label}</p>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-3xl font-black text-slate-900 tracking-tight">{value}</span>
-          </div>
-          {trend && (
-            <div className={cn(
-              "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[11px] font-semibold",
-              trend.positive ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-500"
-            )}>
-              <TrendingUp className={cn("h-3 w-3", !trend.positive && "rotate-180")} />
-              {trend.positive ? "+" : ""}{trend.value}%
-            </div>
-          )}
-          <p className="text-[11px] text-slate-400">{description}</p>
-        </div>
-        <div className={cn(
-          "flex h-12 w-12 items-center justify-center rounded-xl shadow-sm transition-all duration-300 group-hover:scale-110 bg-gradient-to-br",
-          gradient
-        )}>
-          <Icon className="h-5 w-5 text-white" />
-        </div>
-      </div>
-    </motion.div>
-  );
-}
 
 function FileInfoCard({ file, onRemove }: { file: File; onRemove: () => void }) {
   return (
@@ -324,18 +264,6 @@ export default function AIImportDashboardPage() {
         </div>
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"
-      >
-        <StatsCard icon={FileText} value="24" label="Documents Imported" trend={{ value: 12, positive: true }} description="Last 30 days" gradient="from-blue-500 to-indigo-500" />
-        <StatsCard icon={FileQuestion} value="1,847" label="Questions Imported" trend={{ value: 8, positive: true }} description="Successfully imported" gradient="from-emerald-500 to-teal-500" />
-        <StatsCard icon={Sparkles} value="523" label="Questions Generated" trend={{ value: 24, positive: true }} description="AI-generated" gradient="from-purple-500 to-violet-500" />
-        <StatsCard icon={AlertTriangle} value="12" label="Failed Imports" trend={{ value: 5, positive: false }} description="Requires attention" gradient="from-red-500 to-rose-500" />
-        <StatsCard icon={Clock} value="3" label="Processing Queue" description="Awaiting processing" gradient="from-amber-500 to-orange-500" />
-        <StatsCard icon={Timer} value="12.4s" label="Average AI Time" description="Per chunk" gradient="from-cyan-500 to-blue-500" />
-      </motion.div>
 
       <AnimatePresence mode="wait">
         {view === "dashboard" ? (
