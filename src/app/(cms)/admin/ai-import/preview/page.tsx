@@ -103,10 +103,10 @@ export default function AIImportPreviewPage() {
           ready: mockQuestions.filter((q) => !q.is_duplicate && q.validation_warnings.length === 0).length,
         });
         setWarnings([
-          { type: "Missing Answer", message: "Generated automatically from context", severity: "medium", autoFix: true },
+          { type: "Missing Answer", message: "Generated automatically from context", severity: "medium", auto_fix: true },
           { type: "Low Confidence", message: "AI confidence below 80% for 3 questions", severity: "medium" },
           { type: "Duplicate Detected", message: "2 questions match existing bank entries", severity: "high" },
-          { type: "Topic Missing", message: "5 questions have no topic assigned", severity: "low", autoFix: true },
+          { type: "Topic Missing", message: "5 questions have no topic assigned", severity: "low", auto_fix: true },
         ]);
       } catch { toast.error("Failed to load preview"); }
       finally { setLoading(false); }
@@ -227,7 +227,7 @@ export default function AIImportPreviewPage() {
                 )} />
                 <span className="text-amber-900">{w.type}:</span>
                 <span className="text-amber-700">{w.message}</span>
-                {w.autoFix && (
+                {w.auto_fix && (
                   <Badge variant="outline" className="text-[10px] bg-white border-amber-200 text-amber-700">Auto-fixed</Badge>
                 )}
               </div>
