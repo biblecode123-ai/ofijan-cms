@@ -377,9 +377,7 @@ export default function UploadStudyMaterialPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="short_note">Short Note</SelectItem>
-                      <SelectItem value="blueprint">Blueprint</SelectItem>
                       <SelectItem value="book">Book</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
