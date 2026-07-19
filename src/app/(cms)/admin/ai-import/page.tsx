@@ -93,7 +93,6 @@ function FileInfoCard({ file, onRemove }: { file: File; onRemove: () => void }) 
 
 export default function AIImportDashboardPage() {
   const router = useRouter();
-  const [isMounted, setIsMounted] = useState(false);
   const [view, setView] = useState<"dashboard" | "list">("dashboard");
   const [documents, setDocuments] = useState<SourceDocument[]>([]);
   const [loading, setLoading] = useState(true);
@@ -103,18 +102,6 @@ export default function AIImportDashboardPage() {
   const [search, setSearch] = useState("");
   const [pagination, setPagination] = useState({ page: 1, perPage: 10, total: 0, totalPages: 1 });
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  if (!isMounted) {
-    return (
-      <div className="flex h-[400px] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
 
   const fetchDocuments = useCallback(async (page = 1) => {
     setLoading(true);
