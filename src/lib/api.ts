@@ -3384,4 +3384,8 @@ export default {
   studyMaterial: studyMaterialApi,
   studyPlan: studyPlanApi,
   blueprint: blueprintApi,
+  aiImport: aiImportApi,
 };
+
+export type AIImportDocument = SourceDocument;
+export type AIImportChunk = DocumentChunk;
