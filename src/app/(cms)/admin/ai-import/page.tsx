@@ -278,85 +278,82 @@ export default function AIImportDashboardPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
           >
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              {/* Left Column - Upload */}
-              <div className="lg:col-span-8 space-y-8">
-                <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
-                  <div className="bg-slate-50/50 p-6 border-b border-slate-100">
-                    <h3 className="text-lg font-semibold text-slate-900">Upload Document</h3>
-                    <p className="text-sm text-slate-500 mt-1">Upload a PDF, DOCX, DOC, or TXT file to begin.</p>
-                  </div>
-                  <div className="p-6 space-y-6">
-                    <UploadDropzone onUpload={handleUpload} uploading={uploading} />
+            <div className="space-y-8">
+              {/* Upload Section */}
+              <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
+                <div className="bg-slate-50/50 p-6 border-b border-slate-100">
+                  <h3 className="text-lg font-semibold text-slate-900">Upload Document</h3>
+                  <p className="text-sm text-slate-500 mt-1">Upload a PDF, DOCX, DOC, or TXT file to begin.</p>
+                </div>
+                <div className="p-6 space-y-6">
+                  <UploadDropzone onUpload={handleUpload} uploading={uploading} />
 
-                    {selectedFile && (
-                      <FileInfoCard file={selectedFile} onRemove={() => setSelectedFile(null)} />
-                    )}
-                  </div>
-                </Card>
+                  {selectedFile && (
+                    <FileInfoCard file={selectedFile} onRemove={() => setSelectedFile(null)} />
+                  )}
+                </div>
+              </Card>
 
-                {/* Guidelines Section */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="flex gap-3 p-4 bg-blue-50 border border-blue-100 rounded-xl">
-                    <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
-                    <div>
-                      <h4 className="text-sm font-bold text-blue-900">Upload Tips</h4>
-                      <p className="text-xs text-blue-700 mt-1 leading-relaxed">
-                        Use clear, well-formatted documents for best AI extraction results.
-                      </p>
-                    </div>
+              {/* Guidelines Section */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="flex gap-3 p-4 bg-blue-50 border border-blue-100 rounded-xl">
+                  <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
+                  <div>
+                    <h4 className="text-sm font-bold text-blue-900">Upload Tips</h4>
+                    <p className="text-xs text-blue-700 mt-1 leading-relaxed">
+                      Use clear, well-formatted documents for best AI extraction results.
+                    </p>
                   </div>
-                  <div className="flex gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
-                    <Brain className="h-5 w-5 text-slate-600 shrink-0" />
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">AI Processing</h4>
-                      <p className="text-xs text-slate-700 mt-1 leading-relaxed">
-                        The AI will automatically extract questions from your uploaded document.
-                      </p>
-                    </div>
+                </div>
+                <div className="flex gap-3 p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                  <Brain className="h-5 w-5 text-slate-600 shrink-0" />
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900">AI Processing</h4>
+                    <p className="text-xs text-slate-700 mt-1 leading-relaxed">
+                      The AI will automatically extract questions from your uploaded document.
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Right Column - Config & Submit */}
-              <div className="lg:col-span-4 space-y-6">
-                <Card className="border-slate-200 shadow-sm h-full flex flex-col">
-                  <div className="bg-slate-50/50 p-6 border-b border-slate-100">
-                    <h3 className="text-lg font-semibold text-slate-900">Import Configuration</h3>
-                    <p className="text-sm text-slate-500 mt-1">Configure how questions are extracted.</p>
-                  </div>
-                  <div className="p-6 flex-1 flex flex-col gap-6">
-                    <ImportConfigPanel
-                      config={importConfig}
-                      onChange={setImportConfig}
-                      onStart={handleStartProcessing}
-                      disabled={!selectedFile || uploading}
-                    />
-                  </div>
-                </Card>
+              {/* Import Configuration Form */}
+              <Card className="border-slate-200 shadow-sm overflow-hidden border-t-4 border-t-primary">
+                <div className="bg-slate-50/50 p-6 border-b border-slate-100">
+                  <h3 className="text-lg font-semibold text-slate-900">Import Configuration</h3>
+                  <p className="text-sm text-slate-500 mt-1">Configure how questions are extracted.</p>
+                </div>
+                <div className="p-6">
+                  <ImportConfigPanel
+                    config={importConfig}
+                    onChange={setImportConfig}
+                    onStart={handleStartProcessing}
+                    disabled={!selectedFile || uploading}
+                  />
+                </div>
+              </Card>
 
-                <Button
-                  onClick={handleStartProcessing}
-                  disabled={!selectedFile || uploading}
-                  className="w-full h-12 text-base font-bold shadow-md shadow-primary/20 hover:translate-y-[-2px] transition-all"
-                  size="lg"
-                >
-                  {uploading ? (
-                    <><Loader2 className="h-5 w-5 mr-2 animate-spin" /> Uploading...</>
-                  ) : (
-                    <><Sparkles className="h-5 w-5 mr-2" /> Start Processing</>
-                  )}
-                </Button>
-
-                {!selectedFile && (
-                  <div className="flex items-center gap-2 p-3 bg-amber-50 rounded-lg border border-amber-100 text-amber-700">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <p className="text-[10px] font-medium leading-tight">
-                      You must select a file before you can start processing.
-                    </p>
-                  </div>
+              {/* Start Processing Button */}
+              <Button
+                onClick={handleStartProcessing}
+                disabled={!selectedFile || uploading}
+                className="w-full h-12 text-base font-bold shadow-md shadow-primary/20 hover:translate-y-[-2px] transition-all"
+                size="lg"
+              >
+                {uploading ? (
+                  <><Loader2 className="h-5 w-5 mr-2 animate-spin" /> Uploading...</>
+                ) : (
+                  <><Sparkles className="h-5 w-5 mr-2" /> Start Processing</>
                 )}
-              </div>
+              </Button>
+
+              {!selectedFile && (
+                <div className="flex items-center gap-2 p-3 bg-amber-50 rounded-lg border border-amber-100 text-amber-700">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <p className="text-[10px] font-medium leading-tight">
+                    You must select a file before you can start processing.
+                  </p>
+                </div>
+              )}
             </div>
           </motion.div>
         ) : (
