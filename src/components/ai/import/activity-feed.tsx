@@ -24,7 +24,9 @@ export function ActivityFeed({ events }: { events: ActivityEvent[] }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (typeof window !== 'undefined') {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
   }, [events]);
 
   return (

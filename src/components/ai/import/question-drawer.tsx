@@ -25,12 +25,14 @@ export function QuestionDrawer({ question, open, onClose, onSave }: QuestionDraw
   }, [question]);
 
   useEffect(() => {
-    if (open) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
+    if (typeof window !== 'undefined') {
+      if (open) {
+        document.body.style.overflow = "hidden";
+      } else {
+        document.body.style.overflow = "";
+      }
+      return () => { document.body.style.overflow = ""; };
     }
-    return () => { document.body.style.overflow = ""; };
   }, [open]);
 
   if (!open || !question || !edited) return null;

@@ -136,7 +136,9 @@ export default function AIImportDashboardPage() {
       const doc = await api.aiImport.upload(formData);
       toast.success(`"${selectedFile.name}" uploaded.`);
       setSelectedFile(null);
-      router.push(`/admin/ai-import/process?documentId=${doc.id}`);
+      if (typeof window !== 'undefined') {
+        router.push(`/admin/ai-import/process?documentId=${doc.id}`);
+      }
     } catch (error: any) {
       toast.error(error?.data?.message || "Upload failed");
     } finally {
@@ -204,7 +206,7 @@ export default function AIImportDashboardPage() {
       header: "Actions",
       render: (doc) => (
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => router.push(`/admin/ai-import/${doc.id}`)} title="View">
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { if (typeof window !== 'undefined') router.push(`/admin/ai-import/${doc.id}`); }} title="View">
             <Eye className="h-3.5 w-3.5" />
           </Button>
           {(doc.status === "uploaded" || doc.status === "failed") && (
@@ -229,7 +231,7 @@ export default function AIImportDashboardPage() {
             variant="outline"
             size="icon"
             className="rounded-full hover:bg-slate-100 transition-colors"
-            onClick={() => router.back()}
+            onClick={() => { if (typeof window !== 'undefined') router.back(); }}
           >
             <ArrowLeft className="h-4 w-4" />
           </Button>
@@ -260,7 +262,7 @@ export default function AIImportDashboardPage() {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => router.push("/admin/ai-import/settings")}
+            onClick={() => { if (typeof window !== 'undefined') router.push("/admin/ai-import/settings"); }}
             className="h-8 text-xs"
           >
             <Settings className="h-3.5 w-3.5 mr-1.5" />

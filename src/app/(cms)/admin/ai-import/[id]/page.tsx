@@ -65,7 +65,9 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
       setDocument(data);
     } catch {
       toast.error("Failed to load document");
-      router.push("/admin/ai-import");
+      if (typeof window !== 'undefined') {
+        router.push("/admin/ai-import");
+      }
     } finally {
       setLoading(false);
     }
@@ -110,7 +112,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => router.push("/admin/ai-import")}>
+          <Button variant="ghost" size="icon" onClick={() => { if (typeof window !== 'undefined') router.push("/admin/ai-import"); }}>
             <ArrowLeft className="h-5 w-5" />
           </Button>
           <div>
@@ -140,7 +142,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
             </Button>
           )}
           {(document.status === "processed" || document.status === "extracted") && (
-            <Button onClick={() => router.push(`/admin/ai-import/preview?documentId=${document.id}`)} variant="outline" size="sm" className="h-8 text-xs">
+            <Button onClick={() => { if (typeof window !== 'undefined') router.push(`/admin/ai-import/preview?documentId=${document.id}`); }} variant="outline" size="sm" className="h-8 text-xs">
               <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
             </Button>
           )}
