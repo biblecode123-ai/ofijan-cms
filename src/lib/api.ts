@@ -3353,6 +3353,78 @@ export const blueprintApi = {
     fetchApi<void>(`/blueprints/outcomes/${id}`, { method: "DELETE" }),
 };
 
+// AI Import API - document upload, processing, and question extraction
+export const aiImportApi = {
+  getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    const qs = query.toString();
+    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+  },
+  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
+  upload: (formData: FormData) => {
+    const token = getToken();
+    return fetchApi<SourceDocument>("/ai-import/upload", {
+      method: "POST",
+      body: formData,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        Accept: "application/json",
+      },
+    });
+  },
+  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, { method: "POST" }),
+  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
+  getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.search) query.append("search", params.search);
+    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
+  },
+};
+
+// Import preview type
+export interface ImportPreview {
+  summary: { total: number; valid: number; duplicates: number };
+  questions: any[];
+}
+
+// Source document type for AI imports
+export interface SourceDocument {
+  id: number;
+  original_name: string;
+  size_formatted: string;
+  total_pages?: number;
+  total_chunks?: number;
+  questions_found?: number;
+  questions_imported?: number;
+  progress?: number;
+  status: string;
+  chunks?: DocumentChunk[];
+  errors?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+// Document chunk type
+export interface DocumentChunk {
+  id: number;
+  chunk_number: number;
+  text?: string;
+  start_page?: number;
+  end_page?: number;
+  questions_generated?: number;
+  status: string;
+  ai_json?: string;
+  validation_result?: string;
+}
+
 // Export default
 export default {
   user: userApi,

@@ -35,9 +35,9 @@ import {
   examAttemptApi,
   userActivityLogApi,
   categoryApi,
-  aiImportApi,
   type SourceDocument,
 } from "@/lib/api";
+import api from "@/lib/api";
 import { DashboardErrorBoundary, ErrorBoundary } from "@/components/error-boundary";
 import type { ChartData } from "@/components/dashboard/chart-content";
 
@@ -314,7 +314,7 @@ export default function AdminDashboard() {
         dailyQuizApi.getAll(),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
-        aiImportApi.getAll({ per_page: 5 }),
+        api.aiImport.getAll({ per_page: 5 }),
       ]);
 
       const dashboard = dashboardRes.status === "fulfilled" ? dashboardRes.value : null;
