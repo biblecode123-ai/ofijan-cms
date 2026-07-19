@@ -91,8 +91,9 @@ export default function AdminSettingsPage() {
 
     // AI Settings
     ai_api_key: "",
-    ai_model: "gpt-4.1-mini",
-    ai_base_url: "https://api.openai.com/v1",
+    ai_api_keys: [] as string[],
+    ai_model: "openrouter/free",
+    ai_base_url: "https://openrouter.ai/api/v1",
     ai_timeout: 60,
   });
 
@@ -234,7 +235,9 @@ export default function AdminSettingsPage() {
       if (data && typeof data === 'object') {
         const processedSettings: SystemSettings = {};
         Object.entries(data).forEach(([key, value]) => {
-          if (value === 'true' || value === '1') processedSettings[key] = true;
+          if (typeof value === 'string' && value.startsWith('[')) {
+            try { processedSettings[key] = JSON.parse(value); } catch { processedSettings[key] = value; }
+          } else if (value === 'true' || value === '1') processedSettings[key] = true;
           else if (value === 'false' || value === '0') processedSettings[key] = false;
           else if (!isNaN(Number(value)) && typeof value === 'string' && value.trim() !== '') processedSettings[key] = Number(value);
           else processedSettings[key] = value;
@@ -290,8 +293,9 @@ export default function AdminSettingsPage() {
         telegram_job_market_channel_id: "-1002042007865",
         telegram_job_market_channel_username: "Globaljobs12",
         ai_api_key: "",
-        ai_model: "gpt-4.1-mini",
-        ai_base_url: "https://api.openai.com/v1",
+        ai_api_keys: [],
+        ai_model: "openrouter/free",
+        ai_base_url: "https://openrouter.ai/api/v1",
         ai_timeout: 60,
       });
       setMessage({ type: 'success', text: "Settings reset to defaults!" });
@@ -752,17 +756,67 @@ export default function AdminSettingsPage() {
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 mb-2">
                     <Key className="h-4 w-4 text-purple-500" />
-                    <Label htmlFor="ai_api_key" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Key</Label>
+                    <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Keys (with auto-fallback)</Label>
                   </div>
-                  <Input
-                    id="ai_api_key"
-                    type="password"
-                    value={settings.ai_api_key || ""}
-                    onChange={(e) => updateSetting('ai_api_key', e.target.value)}
-                    placeholder="sk-..."
-                    className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                  />
-                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Your AI provider API key. Falls back to server .env if empty.</p>
+                  <div className="space-y-2">
+                    {(settings.ai_api_keys || []).map((key: string, idx: number) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400 font-mono w-6 text-center shrink-0">#{idx + 1}</span>
+                        <Input
+                          type="password"
+                          value={key}
+                          onChange={(e) => {
+                            const newKeys = [...(settings.ai_api_keys || [])];
+                            newKeys[idx] = e.target.value;
+                            updateSetting('ai_api_keys', newKeys);
+                          }}
+                          placeholder="sk-or-v1-..."
+                          className="h-12 border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-xl font-mono shadow-sm bg-slate-50/30"
+                        />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-10 w-10 shrink-0 text-red-400 hover:text-red-600"
+                          onClick={() => {
+                            const newKeys = (settings.ai_api_keys || []).filter((_: string, i: number) => i !== idx);
+                            updateSetting('ai_api_keys', newKeys);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-2"
+                      onClick={() => {
+                        const newKeys = [...(settings.ai_api_keys || []), ""];
+                        updateSetting('ai_api_keys', newKeys);
+                      }}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Add API Key
+                    </Button>
+                  </div>
+                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">
+                    Add multiple keys for automatic fallback. If one key fails (no credits, rate limited), the next key is tried automatically.
+                  </p>
+
+                  <div className="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-100">
+                    <p className="text-xs text-amber-700 font-medium font-inter">
+                      <span className="font-bold">Legacy single key:</span> If you have a single key in the old format, enter it here and it will be used as a fallback too.
+                    </p>
+                    <Input
+                      type="password"
+                      value={settings.ai_api_key || ""}
+                      onChange={(e) => updateSetting('ai_api_key', e.target.value)}
+                      placeholder="sk-... (legacy single key, optional)"
+                      className="h-12 mt-2 border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-xl font-mono shadow-sm bg-white"
+                    />
+                  </div>
                 </div>
 
                 <div className="grid gap-10 lg:grid-cols-2">
