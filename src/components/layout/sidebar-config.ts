@@ -19,6 +19,11 @@ import {
   Layers,
   Calendar,
   BookMarked,
+  Brain,
+  Upload,
+  History,
+  ScrollText,
+  Terminal,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -178,12 +183,25 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Settings",
+        title: "AI Tools",
         items: [
           {
-            title: "Settings",
-            href: "/admin/settings",
+            title: "AI Question Import",
+            href: "/admin/ai-import",
+            icon: Brain,
+            children: [
+              { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
+              { title: "Import History", href: "/admin/ai-import/history", icon: History },
+            ],
+          },
+          {
+            title: "AI Settings",
+            href: "/admin/ai-import/settings",
             icon: Settings,
+            children: [
+              { title: "Configuration", href: "/admin/ai-import/settings", icon: Settings },
+              { title: "AI Logs", href: "/admin/ai-import/logs", icon: Terminal },
+            ],
           },
         ],
       },
