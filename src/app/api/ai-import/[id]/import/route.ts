@@ -4,10 +4,11 @@ import { aiImportStorage } from '@/lib/ai-import-storage';
 // POST /api/ai-import/[id]/import - Import extracted questions to database
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const id = parseInt(params.id);
+    const { id: idParam } = await params;
+    const id = parseInt(idParam);
     const body = await request.json();
     
     if (isNaN(id)) {
