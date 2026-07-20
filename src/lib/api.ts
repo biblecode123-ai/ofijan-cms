@@ -180,9 +180,10 @@ export async function fetchApi<T>(
 ): Promise<T> {
   const token = getToken();
   
-  // Build headers
+  // Build headers — skip Content-Type for FormData (browser sets multipart boundary)
+  const isFormData = options.body instanceof FormData;
   const headers: HeadersInit = {
-    "Content-Type": "application/json",
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
