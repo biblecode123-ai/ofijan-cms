@@ -82,8 +82,21 @@ export default function AIImportProcessingPage() {
           pages: doc.total_pages || 0,
           chunks: doc.total_chunks || 0,
         });
-        setTotalChunks(doc.total_chunks || 12);
+        setTotalChunks(doc.total_chunks || 0);
         setProgress(doc.progress || 0);
+
+        // Update phase based on document status
+        if (doc.status === 'uploaded' || doc.status === 'extracted') {
+          setPhase('extracting');
+        } else if (doc.status === 'processing' || doc.status === 'generating') {
+          setPhase('processing');
+        } else if (doc.status === 'processed') {
+          setPhase('complete');
+          setProcessing(false);
+        } else if (doc.status === 'failed') {
+          setProcessing(false);
+          toast.error('Processing failed', { description: doc.errors?.join(', ') });
+        }
 
         if (doc.chunks) {
           setChunks(
@@ -97,103 +110,56 @@ export default function AIImportProcessingPage() {
             }))
           );
         }
-      } catch { /* ignore */ }
+
+        // Update metrics from document
+        if (doc.questions_found !== undefined) {
+          setMetrics(prev => ({
+            ...prev,
+            questions_found: doc.questions_found ?? prev.questions_found,
+            questions_generated: doc.questions_found ?? prev.questions_generated
+          }));
+        }
+      } catch (error) {
+        console.error('Error loading document:', error);
+      }
     };
 
     loadDoc();
-    const pollInterval = setInterval(loadDoc, 3000);
+    const pollInterval = setInterval(loadDoc, 2000);
 
     return () => { clearInterval(timer); clearInterval(pollInterval); };
   }, [documentId]);
 
   const startProcessing = useCallback(async () => {
     if (!documentId) return;
-    setPhase("extracting");
 
-    const steps = [
-      { label: "Reading PDF Document", status: "processing" as const },
-      { label: "Extracting Text Content", status: "pending" as const },
-      { label: "Splitting into Chunks", status: "pending" as const },
-      { label: "Sending to AI Engine", status: "pending" as const },
-      { label: "Processing AI Responses", status: "pending" as const },
-      { label: "Validating Extracted Questions", status: "pending" as const },
-      { label: "Generating Preview", status: "pending" as const },
-    ];
-
-    addEvent("Reading PDF document...");
-    await new Promise((r) => setTimeout(r, 1500));
-
-    addEvent("Extracting text content from document...");
-    await new Promise((r) => setTimeout(r, 2000));
-
-    const chunkCount = Math.ceil(documentInfo.pages / 3) || 12;
-    setTotalChunks(chunkCount);
-    const mockChunks: ChunkInfo[] = Array.from({ length: chunkCount }, (_, i) => ({
-      id: i,
-      number: i + 1,
-      status: "waiting",
-    }));
-    setChunks(mockChunks);
-    addEvent(`Document split into ${chunkCount} chunks`);
-
-    setPhase("processing");
-    for (let i = 0; i < chunkCount; i++) {
-      setCurrentChunk(i + 1);
-      setChunks((prev) =>
-        prev.map((c) => (c.number === i + 1 ? { ...c, status: "processing" } : c))
-      );
-      addEvent(`Sending Chunk ${i + 1}/${chunkCount} to AI...`);
-
-      await new Promise((r) => setTimeout(r, 800 + Math.random() * 700));
-
-      setChunks((prev) =>
-        prev.map((c) =>
-          c.number === i + 1
-            ? {
-                ...c,
-                status: "completed",
-                text: `Sample extracted text from chunk ${i + 1}. This contains educational content about the subject matter...`,
-                ai_json: `{"questions": [{"type": "mcq", "question": "Sample Q${i + 1}"}]}`,
-                validation_result: `Validated: ${1 + Math.floor(Math.random() * 3)} questions found`,
-              }
-            : c
-        )
-      );
-      addEvent(`Chunk ${i + 1} processed successfully`, "completed");
-
-      const pct = Math.round(((i + 1) / chunkCount) * 100);
-      setProgress(pct);
-
-      setMetrics((prev) => ({
-        ...prev,
-        questions_found: prev.questions_found + 1 + Math.floor(Math.random() * 3),
-        questions_generated: prev.questions_generated + Math.floor(Math.random() * 2),
-        duplicates: prev.duplicates + (Math.random() > 0.7 ? 1 : 0),
-        warnings: prev.warnings + (Math.random() > 0.8 ? 1 : 0),
-        avg_response_time: prev.avg_response_time + 0.8 + Math.random() * 0.5,
-        tokens_used: prev.tokens_used + 200 + Math.floor(Math.random() * 500),
-        ai_cost: prev.ai_cost + 0.001 + Math.random() * 0.003,
-      }));
-
-      await new Promise((r) => setTimeout(r, 200));
+    try {
+      addEvent("Starting document processing...");
+      await api.aiImport.process(documentId);
+      addEvent("Processing started successfully", "completed");
+    } catch (error: any) {
+      console.error('Error starting processing:', error);
+      toast.error('Failed to start processing', { description: error.message });
+      addEvent("Failed to start processing", "error");
     }
-
-    setPhase("validating");
-    addEvent("Validating extracted questions...");
-    await new Promise((r) => setTimeout(r, 1500));
-    addEvent("Validation complete. Generating preview...", "completed");
-
-    setPhase("complete");
-    setProcessing(false);
-
-    setTimeout(() => {
-      router.push(`/admin/ai-import/preview?documentId=${documentId}`);
-    }, 2000);
-  }, [documentId, documentInfo.pages, addEvent, router]);
+  }, [documentId, addEvent]);
 
   useEffect(() => {
-    if (documentId) startProcessing();
-  }, [documentId]);
+    if (documentId) {
+      // Start processing if document is in extracted status
+      const startProcessingIfNeeded = async () => {
+        try {
+          const doc = await api.aiImport.getById(documentId);
+          if (doc.status === 'extracted') {
+            startProcessing();
+          }
+        } catch (error) {
+          console.error('Error checking document status:', error);
+        }
+      };
+      startProcessingIfNeeded();
+    }
+  }, [documentId, startProcessing]);
 
   const timelineSteps = [
     { label: "Preparing Document", status: phase === "preparing" ? "processing" as const : "completed" as const },

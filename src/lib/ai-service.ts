@@ -317,4 +317,147 @@ export const aiService = {
       };
     }
   },
+
+  /**
+   * Extract existing questions from document content
+   */
+  async extractQuestionsFromDocument(content: string, config?: {
+    extractExisting?: boolean;
+    generateFromContent?: boolean;
+    questionTypes?: string[];
+    difficulty?: string;
+  }, context?: AIContext): Promise<AIResponse> {
+    try {
+      const response = await fetchApi<any>("/ai/extract-questions", {
+        method: "POST",
+        body: JSON.stringify({
+          content,
+          config: {
+            extractExisting: config?.extractExisting ?? true,
+            generateFromContent: config?.generateFromContent ?? true,
+            questionTypes: config?.questionTypes || ['multiple_choice', 'true_false', 'short_answer'],
+            difficulty: config?.difficulty || 'mixed'
+          },
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
+      });
+
+      if (response?.success) {
+        return {
+          success: true,
+          content: response.content || "",
+          data: response.data // Array of extracted questions
+        };
+      } else {
+        return {
+          success: false,
+          content: "",
+          error: response?.error || "Failed to extract questions from document."
+        };
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        content: "",
+        error: error.message || "Network error occurred."
+      };
+    }
+  },
+
+  /**
+   * Generate questions from study material
+   */
+  async generateQuestionsFromMaterial(content: string, config?: {
+    count?: number;
+    questionTypes?: string[];
+    difficulty?: string;
+    topic?: string;
+    includeExplanations?: boolean;
+  }, context?: AIContext): Promise<AIResponse> {
+    try {
+      const response = await fetchApi<any>("/ai/generate-questions", {
+        method: "POST",
+        body: JSON.stringify({
+          content,
+          config: {
+            count: config?.count || 10,
+            questionTypes: config?.questionTypes || ['multiple_choice', 'true_false', 'short_answer'],
+            difficulty: config?.difficulty || 'mixed',
+            topic: config?.topic,
+            includeExplanations: config?.includeExplanations ?? true
+          },
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
+      });
+
+      if (response?.success) {
+        return {
+          success: true,
+          content: response.content || "",
+          data: response.data // Array of generated questions
+        };
+      } else {
+        return {
+          success: false,
+          content: "",
+          error: response?.error || "Failed to generate questions from material."
+        };
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        content: "",
+        error: error.message || "Network error occurred."
+      };
+    }
+  },
+
+  /**
+   * Process document chunk for question extraction
+   */
+  async processChunk(chunk: string, chunkNumber: number, config?: any, context?: AIContext): Promise<AIResponse> {
+    try {
+      const response = await fetchApi<any>("/ai/process-chunk", {
+        method: "POST",
+        body: JSON.stringify({
+          chunk,
+          chunkNumber,
+          config,
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
+      });
+
+      if (response?.success) {
+        return {
+          success: true,
+          content: response.content || "",
+          data: response.data // Extracted questions from this chunk
+        };
+      } else {
+        return {
+          success: false,
+          content: "",
+          error: response?.error || "Failed to process chunk."
+        };
+      }
+    } catch (error: any) {
+      return {
+        success: false,
+        content: "",
+        error: error.message || "Network error occurred."
+      };
+    }
+  },
 };

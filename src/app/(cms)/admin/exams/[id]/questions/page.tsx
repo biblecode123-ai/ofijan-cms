@@ -502,6 +502,11 @@ export default function ExamQuestionsViewPage() {
             await aiContentReadinessApi.approveSuggestion(suggestion.id, true);
           }
         }
+      } else {
+        console.warn(`No suggestions returned for question ${questionId}`, result);
+        toast.error("No AI suggestions generated. Please try again.");
+        setFillingQuestionId(null);
+        return;
       }
 
       toast.success("Question filled successfully");
