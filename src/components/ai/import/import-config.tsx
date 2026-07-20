@@ -2,11 +2,10 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import { Settings2, HelpCircle, Loader2, ChevronDown } from "lucide-react";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Settings2, HelpCircle, Loader2 } from "lucide-react";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import type { ImportConfig } from "./types";
 
@@ -184,32 +183,22 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           {label}
           {required && <span className="text-red-500"> *</span>}
         </Label>
-        <div className="relative">
-          <select
-            value={value}
-            onChange={(e) => onValueChange(e.target.value)}
-            disabled={disabledSelect || loading}
-            className={cn(
-              "h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50",
-              "disabled:cursor-not-allowed disabled:opacity-60",
-              value ? "" : "text-slate-400"
-            )}
-          >
-            <option value="" disabled>
-              {loading ? "Loading..." : placeholder}
-            </option>
+        <Select value={value || undefined} onValueChange={onValueChange} disabled={disabledSelect || loading}>
+          <SelectTrigger className="h-11">
+            <SelectValue placeholder={loading ? "Loading..." : placeholder} />
+          </SelectTrigger>
+          <SelectContent>
             {options.map((opt) => {
               const id = resolveId(opt);
+              if (!id) return null;
               return (
-                <option key={id} value={id} className="text-slate-900">
+                <SelectItem key={id} value={id}>
                   {resolveLabel(opt)}
-                </option>
+                </SelectItem>
               );
             })}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-        </div>
+          </SelectContent>
+        </Select>
       </div>
     );
   };
@@ -273,33 +262,29 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           )}
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Question Type</Label>
-            <div className="relative">
-              <select
-                value={config.question_type}
-                onChange={(e) => update("question_type", e.target.value)}
-                className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50"
-              >
+            <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
+              <SelectTrigger className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
                 {QUESTION_TYPES.map((qt) => (
-                  <option key={qt.value} value={qt.value} className="text-slate-900">{qt.label}</option>
+                  <SelectItem key={qt.value} value={qt.value}>{qt.label}</SelectItem>
                 ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            </div>
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-2">
             <Label className="text-sm font-semibold text-slate-700">Language</Label>
-            <div className="relative">
-              <select
-                value={config.language}
-                onChange={(e) => update("language", e.target.value)}
-                className="h-11 w-full appearance-none rounded-lg border border-slate-200 bg-white px-3 pr-10 text-sm text-slate-900 shadow-sm transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 focus-visible:border-primary hover:border-primary/50"
-              >
+            <Select value={config.language} onValueChange={(v) => update("language", v)}>
+              <SelectTrigger className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
                 {LANGUAGES.map((l) => (
-                  <option key={l.value} value={l.value} className="text-slate-900">{l.label}</option>
+                  <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
                 ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            </div>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
