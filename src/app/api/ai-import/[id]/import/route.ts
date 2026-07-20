@@ -19,7 +19,7 @@ export async function POST(
     }
 
     // Fetch document from in-memory storage
-    const document = documents.get(id);
+    const document = aiImportStorage.get(id);
     if (!document) {
       return NextResponse.json(
         { error: 'Document not found' },
