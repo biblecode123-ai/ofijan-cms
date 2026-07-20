@@ -1,4 +1,4 @@
-import * as pdf from 'pdf-parse';
+import { PDFParse } from 'pdf-parse';
 import mammoth from 'mammoth';
 
 export interface ExtractedText {
@@ -17,15 +17,18 @@ export class DocumentProcessor {
    */
   static async extractFromPDF(buffer: Buffer): Promise<ExtractedText> {
     try {
-      const data = await pdf(buffer);
+      const parser = new PDFParse({ data: buffer });
+      await parser.load();
+      const text = await parser.getText();
+      const info = await parser.getInfo();
       
       return {
-        text: data.text,
-        pages: data.numpages,
+        text,
+        pages: info?.numpages ?? 0,
         metadata: {
-          title: data.info?.Title,
-          author: data.info?.Author,
-          subject: data.info?.Subject
+          title: info?.Title,
+          author: info?.Author,
+          subject: info?.Subject
         }
       };
     } catch (error: any) {
