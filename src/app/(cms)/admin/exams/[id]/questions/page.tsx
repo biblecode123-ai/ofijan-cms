@@ -619,7 +619,7 @@ export default function ExamQuestionsViewPage() {
       } else {
         setLoading(false);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to delete option:", err);
       toast.error(err?.message || "Failed to delete option");
       setLoading(false);
