@@ -25,9 +25,9 @@ export class DocumentProcessor {
         text: textResult.text,
         pages: info?.total ?? 0,
         metadata: {
-          title: info?.info?.Title ?? info?.metadata?.title,
-          author: info?.info?.Author ?? info?.metadata?.creator,
-          subject: info?.info?.Subject ?? info?.metadata?.subject
+          title: info?.info?.Title,
+          author: info?.info?.Author,
+          subject: info?.info?.Subject
         }
       };
     } catch (error: any) {
