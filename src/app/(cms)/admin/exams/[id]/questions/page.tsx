@@ -228,7 +228,7 @@ export default function ExamQuestionsViewPage() {
     try {
       const topicsData = await topicApi.getAll();
       setTopics(topicsData || []);
-    } catch (err) {
+    } catch (err: any) {
       console.error("Failed to fetch topics:", err);
     }
   };
@@ -248,7 +248,7 @@ export default function ExamQuestionsViewPage() {
              : []
            : [];
        setTopicQuestions(questions as Question[]);
-     } catch (err) {
+     } catch (err: any) {
        console.error("Failed to fetch questions by topic:", err);
        toast.error("Failed to load questions for this topic");
      } finally {
@@ -326,7 +326,7 @@ export default function ExamQuestionsViewPage() {
           shuffle_notes: ""
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn("Failed to fetch shuffle rule, using defaults");
     }
   };
@@ -432,7 +432,7 @@ export default function ExamQuestionsViewPage() {
       } else {
         toast.success("All questions are complete!");
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Quality analysis failed:", err);
       toast.error("Failed to analyze question quality");
     } finally {
@@ -492,7 +492,7 @@ export default function ExamQuestionsViewPage() {
 
         filled++;
         setFillProgress((prev) => ({ ...prev, filled }));
-      } catch (err) {
+      } catch (err: any) {
         console.error(`Failed to fill question ${qId}:`, err);
         errors++;
         setFillProgress((prev) => ({ ...prev, errors }));
