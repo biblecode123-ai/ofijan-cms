@@ -35,7 +35,26 @@ import {
   RefreshCw,
   Zap,
   X,
+  Brain,
+  Network,
+  Save,
 } from "lucide-react";
+
+const BLOOM_LEVELS = [
+  "Remember",
+  "Understand",
+  "Apply",
+  "Analyze",
+  "Evaluate",
+  "Create",
+];
+
+const KNOWLEDGE_DOMAINS = [
+  "Factual",
+  "Conceptual",
+  "Procedural",
+  "Metacognitive",
+];
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -107,6 +126,13 @@ export default function ExamQuestionsViewPage() {
   const [fillProgress, setFillProgress] = useState({ current: 0, total: 0, filled: 0, errors: 0 });
   const [showFillDialog, setShowFillDialog] = useState(false);
   const [fillingQuestionId, setFillingQuestionId] = useState<number | null>(null);
+
+  // Inline edit state
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
+  const [editForm, setEditForm] = useState<Record<string, any>>({});
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [topicsList, setTopicsList] = useState<Topic[]>([]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -344,6 +370,7 @@ export default function ExamQuestionsViewPage() {
               subtopic: "Missing Subtopic",
               difficulty: "Missing Difficulty",
               bloom_level: "Missing Bloom Level",
+              knowledge_domain: "Missing Knowledge Domain",
             };
             const labels = missingFields.map((f: string) => ({
               type: `missing_${f}`,
@@ -367,11 +394,15 @@ export default function ExamQuestionsViewPage() {
             const hasExplanation = !!q.explanation;
             const hasTopic = !!q.topic_id;
             const hasSubtopic = !!(q as any).sub_topic_id;
+            const hasKnowledgeDomain = !!(q as any).knowledge_domain;
+            const hasBloomLevel = !!(q as any).bloom_level;
 
             if (!hasCorrectAnswer) labels.push({ type: "missing_correct_answer", label: "Missing Answer" });
             if (!hasExplanation) labels.push({ type: "missing_explanation", label: "Missing Explanation" });
             if (!hasTopic) labels.push({ type: "missing_topic", label: "Missing Topic" });
             if (!hasSubtopic) labels.push({ type: "missing_subtopic", label: "Missing Subtopic" });
+            if (!hasKnowledgeDomain) labels.push({ type: "missing_knowledge_domain", label: "Missing Knowledge Domain" });
+            if (!hasBloomLevel) labels.push({ type: "missing_bloom_level", label: "Missing Bloom Level" });
 
             return {
               qId,
@@ -441,6 +472,8 @@ export default function ExamQuestionsViewPage() {
           if (label.type === "missing_explanation") generate.push("explanation");
           if (label.type === "missing_topic") generate.push("topic");
           if (label.type === "missing_subtopic") generate.push("subtopic");
+          if (label.type === "missing_knowledge_domain") generate.push("knowledge_domain");
+          if (label.type === "missing_bloom_level") generate.push("bloom_level");
         }
 
         if (generate.length === 0) continue;
@@ -483,7 +516,7 @@ export default function ExamQuestionsViewPage() {
       const missingFields: string[] = data?.missing_fields || [];
       const incomplete = missingFields.length > 0;
       const generate: string[] = missingFields.filter((f: string) =>
-        ["correct_answer", "explanation", "topic", "subtopic"].includes(f)
+        ["correct_answer", "explanation", "topic", "subtopic", "knowledge_domain", "bloom_level"].includes(f)
       );
 
       if (!incomplete && generate.length === 0) {
@@ -523,6 +556,7 @@ export default function ExamQuestionsViewPage() {
           subtopic: "Missing Subtopic",
           difficulty: "Missing Difficulty",
           bloom_level: "Missing Bloom Level",
+          knowledge_domain: "Missing Knowledge Domain",
         };
         setQualityMap((prev) => ({
           ...prev,
@@ -585,10 +619,58 @@ export default function ExamQuestionsViewPage() {
       } else {
         setLoading(false);
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to delete option:", err);
       toast.error(err?.message || "Failed to delete option");
       setLoading(false);
+    }
+  };
+
+  const handleOpenEditDialog = async (question: Question) => {
+    setEditingQuestion(question);
+    setEditForm({
+      question_type: question.question_type || "",
+      difficulty: question.difficulty || "",
+      knowledge_domain: (question as any).knowledge_domain || "",
+      bloom_level: (question as any).bloom_level || "",
+      sub_topic_id: (question as any).sub_topic_id || "",
+      points: (question as any).points || "",
+      explanation: question.explanation || "",
+      answer: question.answer || "",
+      topic_id: question.topic_id || "",
+    });
+    setEditDialogOpen(true);
+    if (topicsList.length === 0) {
+      try {
+        const t = await topicApi.getAll();
+        setTopicsList(t || []);
+      } catch {}
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingQuestion) return;
+    try {
+      setSavingEdit(true);
+      await questionApi.update(editingQuestion.id, {
+        question_type: editForm.question_type || undefined,
+        difficulty: editForm.difficulty || undefined,
+        explanation: editForm.explanation || undefined,
+        answer: editForm.answer || undefined,
+        topic_id: editForm.topic_id ? Number(editForm.topic_id) : undefined,
+        points: editForm.points ? Number(editForm.points) : undefined,
+        knowledge_domain: editForm.knowledge_domain || undefined,
+        bloom_level: editForm.bloom_level || undefined,
+        sub_topic_id: editForm.sub_topic_id ? Number(editForm.sub_topic_id) : undefined,
+      } as any);
+      toast.success("Question updated");
+      setEditDialogOpen(false);
+      setEditingQuestion(null);
+      fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update question");
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -777,26 +859,46 @@ export default function ExamQuestionsViewPage() {
                                   <CheckCircle2 className="h-3 w-3" /> Answer: {correctOption.option_text}
                                 </div>
                               )}
-                              {/* Quality labels for matching */}
-                              {qualityMap[qId] && !qualityMap[qId].is_complete && (
-                                <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
-                                  {qualityMap[qId].labels.map((label) => (
-                                    <Badge
-                                      key={label.type}
-                                      variant="outline"
-                                      className={cn(
-                                        "text-[10px] py-0 h-4 font-medium",
-                                        label.type === "missing_correct_answer" && "text-red-600 bg-red-50 border-red-200",
-                                        label.type === "missing_explanation" && "text-amber-600 bg-amber-50 border-amber-200",
-                                        label.type === "missing_topic" && "text-blue-600 bg-blue-50 border-blue-200",
-                                        label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200"
-                                      )}
-                                    >
-                                      {label.label}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              )}
+                               {/* Quality labels for matching */}
+                               {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                 <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
+                                   {qualityMap[qId].labels.map((label) => (
+                                     <Badge
+                                       key={label.type}
+                                       variant="outline"
+                                       className={cn(
+                                         "text-[10px] py-0 h-4 font-medium",
+                                         label.type === "missing_correct_answer" && "text-red-600 bg-red-50 border-red-200",
+                                         label.type === "missing_explanation" && "text-amber-600 bg-amber-50 border-amber-200",
+                                         label.type === "missing_topic" && "text-blue-600 bg-blue-50 border-blue-200",
+                                         label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200",
+                                         label.type === "missing_knowledge_domain" && "text-indigo-600 bg-indigo-50 border-indigo-200",
+                                         label.type === "missing_bloom_level" && "text-violet-600 bg-violet-50 border-violet-200"
+                                       )}
+                                     >
+                                       {label.label}
+                                     </Badge>
+                                   ))}
+                                 </div>
+                               )}
+                               {/* Metadata badges for matching */}
+                               <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
+                                 {(question as any).knowledge_domain && (
+                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
+                                     <Network className="h-2 w-2 mr-0.5" />{(question as any).knowledge_domain}
+                                   </Badge>
+                                 )}
+                                 {(question as any).bloom_level && (
+                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-violet-600 bg-violet-50 border-violet-200">
+                                     <Brain className="h-2 w-2 mr-0.5" />{(question as any).bloom_level}
+                                   </Badge>
+                                 )}
+                                 {(question as any).sub_topic && (
+                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-purple-600 bg-purple-50 border-purple-200">
+                                     {(question as any).sub_topic.name || (question as any).sub_topic.topic_name}
+                                   </Badge>
+                                 )}
+                               </div>
                             </div>
                           );
                         })}
@@ -851,7 +953,9 @@ export default function ExamQuestionsViewPage() {
                                               label.type === "missing_correct_answer" && "text-red-600 bg-red-50 border-red-200",
                                               label.type === "missing_explanation" && "text-amber-600 bg-amber-50 border-amber-200",
                                               label.type === "missing_topic" && "text-blue-600 bg-blue-50 border-blue-200",
-                                              label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200"
+                                              label.type === "missing_subtopic" && "text-purple-600 bg-purple-50 border-purple-200",
+                                              label.type === "missing_knowledge_domain" && "text-indigo-600 bg-indigo-50 border-indigo-200",
+                                              label.type === "missing_bloom_level" && "text-violet-600 bg-violet-50 border-violet-200"
                                             )}
                                           >
                                             {label.label}
@@ -864,6 +968,26 @@ export default function ExamQuestionsViewPage() {
                                         <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Complete
                                       </Badge>
                                     )}
+                                    {(question as any).knowledge_domain && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
+                                        <Network className="h-2.5 w-2.5 mr-0.5" />{(question as any).knowledge_domain}
+                                      </Badge>
+                                    )}
+                                    {(question as any).bloom_level && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-violet-600 bg-violet-50 border-violet-200">
+                                        <Brain className="h-2.5 w-2.5 mr-0.5" />{(question as any).bloom_level}
+                                      </Badge>
+                                    )}
+                                    {(question as any).sub_topic && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-purple-600 bg-purple-50 border-purple-200">
+                                        {(question as any).sub_topic.name || (question as any).sub_topic.topic_name}
+                                      </Badge>
+                                    )}
+                                    {question.points != null && question.points > 0 && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-slate-600 bg-slate-50 border-slate-200">
+                                        {question.points} pts
+                                      </Badge>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -874,6 +998,9 @@ export default function ExamQuestionsViewPage() {
                                     {fillingQuestionId === qId ? "Filling..." : "Fill"}
                                   </Button>
                                 )}
+                                <Button variant="outline" size="sm" className="h-8 px-2.5 text-violet-600 hover:text-violet-700 hover:bg-violet-50 border-violet-200" onClick={() => handleOpenEditDialog(question)}>
+                                  <Brain className="h-3.5 w-3.5 mr-1" />Metadata
+                                </Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-amber-600 hover:text-amber-700 hover:bg-amber-50 border-amber-200" onClick={() => handleShuffleClick(qId, question.question_text)}><Shuffle className="h-3.5 w-3.5 mr-1" />Shuffle</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-blue-600 hover:text-blue-700 hover:bg-blue-50 border-blue-200" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}><Pencil className="h-3.5 w-3.5 mr-1" />Edit</Button>
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Trash2 className="h-3.5 w-3.5 mr-1" />Delete</>}</Button>
@@ -1208,6 +1335,149 @@ export default function ExamQuestionsViewPage() {
               disabled={fillingMissing}
             >
               {fillingMissing ? "Processing..." : "Close"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Inline Metadata Edit Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={(open) => !open && setEditDialogOpen(false)}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="h-5 w-5 text-violet-500" />
+              Edit Question Metadata
+            </DialogTitle>
+            <DialogDescription>
+              Update classification, difficulty, and other metadata fields.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Question Type */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Question Type</label>
+              <select
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                value={editForm.question_type || ""}
+                onChange={(e) => setEditForm({ ...editForm, question_type: e.target.value })}
+              >
+                <option value="multiple_choice">Multiple Choice</option>
+                <option value="true_false">True / False</option>
+                <option value="essay">Essay</option>
+                <option value="blank">Fill in the Blank</option>
+                <option value="matching">Matching</option>
+              </select>
+            </div>
+
+            {/* Difficulty */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Difficulty</label>
+              <select
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                value={editForm.difficulty || ""}
+                onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
+              >
+                <option value="">Select difficulty...</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+
+            {/* Knowledge Domain + Bloom Level side by side */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Knowledge Domain</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  value={editForm.knowledge_domain || ""}
+                  onChange={(e) => setEditForm({ ...editForm, knowledge_domain: e.target.value })}
+                >
+                  <option value="">Select domain...</option>
+                  {KNOWLEDGE_DOMAINS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Bloom's Level</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  value={editForm.bloom_level || ""}
+                  onChange={(e) => setEditForm({ ...editForm, bloom_level: e.target.value })}
+                >
+                  <option value="">Select level...</option>
+                  {BLOOM_LEVELS.map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Topic + Points side by side */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Topic</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  value={editForm.topic_id || ""}
+                  onChange={(e) => setEditForm({ ...editForm, topic_id: e.target.value })}
+                >
+                  <option value="">Select topic...</option>
+                  {topicsList.map((t) => (
+                    <option key={t.id} value={t.id}>{t.topic_name || t.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Points</label>
+                <input
+                  type="number"
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  placeholder="e.g. 5"
+                  value={editForm.points || ""}
+                  onChange={(e) => setEditForm({ ...editForm, points: e.target.value })}
+                />
+              </div>
+            </div>
+
+            {/* Answer */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Correct Answer / Key</label>
+              <input
+                type="text"
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                placeholder="Correct answer text"
+                value={editForm.answer || ""}
+                onChange={(e) => setEditForm({ ...editForm, answer: e.target.value })}
+              />
+            </div>
+
+            {/* Explanation */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Explanation</label>
+              <textarea
+                className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                placeholder="Explanation for the correct answer..."
+                value={editForm.explanation || ""}
+                onChange={(e) => setEditForm({ ...editForm, explanation: e.target.value })}
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditDialogOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleSaveEdit}
+              disabled={savingEdit}
+              className="bg-[#594fb6] hover:bg-[#594fb6]/90"
+            >
+              {savingEdit ? (
+                <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>
+              ) : (
+                <><Save className="mr-2 h-4 w-4" />Save Changes</>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

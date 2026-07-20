@@ -1341,7 +1341,11 @@ export interface Question {
     image_url: string;
     sort_order: number;
   }>;
-  difficulty?: string; // Optional difficulty classification (e.g., "easy", "medium", "hard")
+  difficulty?: string;
+  knowledge_domain?: string;
+  bloom_level?: string;
+  sub_topic_id?: number;
+  sub_topic?: { id: number; name: string; topic_name?: string };
   group_id?: number;
   group?: QuestionGroup;
   instructions?: Instruction[];
