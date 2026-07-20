@@ -183,7 +183,7 @@ export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPa
           {label}
           {required && <span className="text-red-500"> *</span>}
         </Label>
-        <Select value={value || undefined} onValueChange={onValueChange} disabled={disabledSelect || loading}>
+        <Select value={value} onValueChange={onValueChange} disabled={disabledSelect || loading}>
           <SelectTrigger className="h-11">
             <SelectValue placeholder={loading ? "Loading..." : placeholder} />
           </SelectTrigger>
