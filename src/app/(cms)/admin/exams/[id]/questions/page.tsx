@@ -41,19 +41,18 @@ import {
 } from "lucide-react";
 
 const BLOOM_LEVELS = [
-  "Remember",
-  "Understand",
-  "Apply",
-  "Analyze",
-  "Evaluate",
-  "Create",
+  { value: "remember", label: "Remember" },
+  { value: "understand", label: "Understand" },
+  { value: "apply", label: "Apply" },
+  { value: "analyze", label: "Analyze" },
+  { value: "evaluate", label: "Evaluate" },
+  { value: "create", label: "Create" },
 ];
 
 const KNOWLEDGE_DOMAINS = [
-  "Factual",
-  "Conceptual",
-  "Procedural",
-  "Metacognitive",
+  { value: "cognitive", label: "Cognitive Domain" },
+  { value: "affective", label: "Affective Domain" },
+  { value: "psychomotor", label: "Psychomotor Domain" },
 ];
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -1396,7 +1395,7 @@ export default function ExamQuestionsViewPage() {
                 >
                   <option value="">Select domain...</option>
                   {KNOWLEDGE_DOMAINS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
+                    <option key={d.value} value={d.value}>{d.label}</option>
                   ))}
                 </select>
               </div>
@@ -1409,7 +1408,7 @@ export default function ExamQuestionsViewPage() {
                 >
                   <option value="">Select level...</option>
                   {BLOOM_LEVELS.map((b) => (
-                    <option key={b} value={b}>{b}</option>
+                    <option key={b.value} value={b.value}>{b.label}</option>
                   ))}
                 </select>
               </div>
