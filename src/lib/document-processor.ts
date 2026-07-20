@@ -18,12 +18,11 @@ export class DocumentProcessor {
   static async extractFromPDF(buffer: Buffer): Promise<ExtractedText> {
     try {
       const parser = new PDFParse({ data: buffer });
-      await parser.load();
-      const text = await parser.getText();
+      const textResult = await parser.getText();
       const info = await parser.getInfo();
       
       return {
-        text,
+        text: textResult.text,
         pages: info?.numpages ?? 0,
         metadata: {
           title: info?.Title,
