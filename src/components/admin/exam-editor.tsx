@@ -49,6 +49,7 @@ interface ExamFormData {
   passing_percentage?: number;
   points_per_question?: number;
   is_active?: boolean;
+  is_premium?: boolean;
 }
 
 interface ExamEditorProps {
@@ -74,6 +75,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     passing_percentage: initialData?.passing_percentage || 50,
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
+    is_premium: initialData?.is_premium ?? false,
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -150,6 +152,26 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     setFormData(prev => {
       const newData = { ...prev, [field]: value };
       
+      // When category changes, filter departments based on category
+      if (field === "category_id") {
+        const filteredDepts = departments.filter((dept: Department) => 
+          dept.category_id === value || !dept.category_id
+        );
+        // If no departments match the category, show all departments
+        if (filteredDepts.length === 0) {
+          // Keep all departments but reset department_id if current selection doesn't match
+          if (newData.department_id && !departments.find((d: Department) => d.id === newData.department_id && (d.category_id === value || !d.category_id))) {
+            newData.department_id = 0;
+          }
+        } else {
+          // Filter departments to show only matching ones
+          setDepartments(filteredDepts);
+          // Reset department_id if current selection doesn't match filtered list
+          if (newData.department_id && !filteredDepts.find((d: Department) => d.id === newData.department_id)) {
+            newData.department_id = 0;
+          }
+        }
+      }
 
       return newData;
     });
