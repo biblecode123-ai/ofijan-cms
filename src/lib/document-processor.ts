@@ -23,11 +23,11 @@ export class DocumentProcessor {
       
       return {
         text: textResult.text,
-        pages: info?.numpages ?? 0,
+        pages: info?.total ?? 0,
         metadata: {
-          title: info?.Title,
-          author: info?.Author,
-          subject: info?.Subject
+          title: info?.info?.Title ?? info?.metadata?.title,
+          author: info?.info?.Author ?? info?.metadata?.creator,
+          subject: info?.info?.Subject ?? info?.metadata?.subject
         }
       };
     } catch (error: any) {
