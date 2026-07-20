@@ -131,6 +131,7 @@ export default function ExamQuestionsViewPage() {
   const [editingQuestion, setEditingQuestion] = useState<Question | null>(null);
   const [editForm, setEditForm] = useState<Record<string, any>>({});
   const [savingEdit, setSavingEdit] = useState(false);
+  const [loadingEdit, setLoadingEdit] = useState(false);
   const [topicsList, setTopicsList] = useState<Topic[]>([]);
 
   const fetchData = useCallback(async () => {
@@ -626,24 +627,44 @@ export default function ExamQuestionsViewPage() {
   };
 
   const handleOpenEditDialog = async (question: Question) => {
-    setEditingQuestion(question);
-    setEditForm({
-      question_type: question.question_type || "",
-      difficulty: question.difficulty || "",
-      knowledge_domain: (question as any).knowledge_domain || "",
-      bloom_level: (question as any).bloom_level || "",
-      sub_topic_id: (question as any).sub_topic_id || "",
-      points: (question as any).points || "",
-      explanation: question.explanation || "",
-      answer: question.answer || "",
-      topic_id: question.topic_id || "",
-    });
     setEditDialogOpen(true);
+    setLoadingEdit(true);
     if (topicsList.length === 0) {
       try {
         const t = await topicApi.getAll();
         setTopicsList(t || []);
       } catch {}
+    }
+    try {
+      const full = await questionApi.getById(question.id);
+      const q = full || question;
+      setEditingQuestion(q);
+      setEditForm({
+        question_type: q.question_type || "",
+        difficulty: q.difficulty || "",
+        knowledge_domain: (q as any).knowledge_domain || "",
+        bloom_level: (q as any).bloom_level || "",
+        sub_topic_id: (q as any).sub_topic_id || "",
+        points: q.points || "",
+        explanation: q.explanation || "",
+        answer: q.answer || "",
+        topic_id: q.topic_id || "",
+      });
+    } catch {
+      setEditingQuestion(question);
+      setEditForm({
+        question_type: question.question_type || "",
+        difficulty: question.difficulty || "",
+        knowledge_domain: (question as any).knowledge_domain || "",
+        bloom_level: (question as any).bloom_level || "",
+        sub_topic_id: (question as any).sub_topic_id || "",
+        points: (question as any).points || "",
+        explanation: question.explanation || "",
+        answer: question.answer || "",
+        topic_id: question.topic_id || "",
+      });
+    } finally {
+      setLoadingEdit(false);
     }
   };
 
@@ -1353,6 +1374,12 @@ export default function ExamQuestionsViewPage() {
           </DialogHeader>
 
           <div className="space-y-4 py-2">
+            {loadingEdit ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-violet-500" />
+                <span className="ml-2 text-sm text-slate-500">Loading question data...</span>
+              </div>
+            ) : (<>
             {/* Question Type */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">Question Type</label>
@@ -1463,6 +1490,7 @@ export default function ExamQuestionsViewPage() {
                 onChange={(e) => setEditForm({ ...editForm, explanation: e.target.value })}
               />
             </div>
+            </>)}
           </div>
 
           <DialogFooter>
