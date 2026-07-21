@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { aiService } from '@/lib/ai-service';
+import { callAI, parseAIJSON, fetchAISettings } from '@/lib/server-ai';
 import { aiImportStorage } from '@/lib/ai-import-storage';
 
 // POST /api/ai-import/[id]/process - Start processing document
@@ -52,6 +52,54 @@ export async function POST(
   }
 }
 
+const DEFAULT_EXTRACTION_PROMPT = `You are an expert exam question extractor. Extract exam questions from the provided text chunk.
+
+Return a JSON object with this exact structure:
+{
+  "questions": [
+    {
+      "question_text": "The question text",
+      "question_type": "multiple_choice" | "true_false" | "short_answer" | "essay",
+      "options": ["A", "B", "C", "D"] | null,
+      "correct_answer": "The correct answer",
+      "difficulty": "easy" | "medium" | "hard",
+      "explanation": "Why this answer is correct",
+      "topic": "Detected topic"
+    }
+  ]
+}
+
+Rules:
+- Extract questions that are clearly present in the text
+- If no questions found, return {"questions": []}
+- Ensure valid JSON output
+- Each question must have question_text and correct_answer`;
+
+const DEFAULT_GENERATION_PROMPT = `You are an expert exam question generator. Generate high-quality exam questions from the provided educational content.
+
+Return a JSON object with this exact structure:
+{
+  "questions": [
+    {
+      "question_text": "The question text",
+      "question_type": "multiple_choice" | "true_false" | "short_answer",
+      "options": ["A", "B", "C", "D"] | null,
+      "correct_answer": "The correct answer",
+      "difficulty": "easy" | "medium" | "hard",
+      "explanation": "Why this answer is correct",
+      "topic": "Detected topic"
+    }
+  ]
+}
+
+Rules:
+- Generate questions of mixed difficulty levels
+- Ensure questions are factually accurate based on the content
+- For multiple_choice, provide exactly 4 options
+- For true_false, options should be ["True", "False"]
+- For short_answer, options should be null
+- Ensure valid JSON output`;
+
 // Background processing function
 async function processDocumentAsync(id: number, document: any) {
   try {
@@ -61,6 +109,11 @@ async function processDocumentAsync(id: number, document: any) {
     if (!extractedText) {
       throw new Error('No extracted text found in document');
     }
+
+    // Load AI settings (prompts, model, keys, etc.)
+    const aiSettings = await fetchAISettings();
+    const extractionPrompt = aiSettings.ai_extraction_prompt || DEFAULT_EXTRACTION_PROMPT;
+    const generationPrompt = aiSettings.ai_generation_prompt || DEFAULT_GENERATION_PROMPT;
 
     // Update progress
     document.progress = 20;
@@ -74,7 +127,7 @@ async function processDocumentAsync(id: number, document: any) {
     aiImportStorage.set(id, document);
 
     // Process each chunk
-    const allExtractedQuestions = [];
+    const allExtractedQuestions: any[] = [];
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
       
@@ -82,19 +135,32 @@ async function processDocumentAsync(id: number, document: any) {
       document.progress = 30 + Math.floor((i / chunks.length) * 50);
       aiImportStorage.set(id, document);
 
-      // Process chunk with AI
-      const aiResponse = await aiService.processChunk(
-        chunk.text,
-        i + 1,
-        config,
-        { type: 'admin', userRole: 'encoder', subject: config.topic }
-      );
+      try {
+        // Extract questions from chunk using AI directly
+        const response = await callAI(
+          [
+            { role: "system", content: extractionPrompt },
+            { role: "user", content: `Extract exam questions from this text chunk (#${i + 1}):\n\n${chunk.text}` },
+          ],
+          { temperature: 0.2, max_tokens: 4096 }
+        );
 
-      if (aiResponse.success && aiResponse.data) {
-        allExtractedQuestions.push(...(aiResponse.data.questions || []));
+        const parsed = parseAIJSON(response.content);
+        if (parsed?.questions && Array.isArray(parsed.questions)) {
+          allExtractedQuestions.push(
+            ...parsed.questions.map((q: any) => ({
+              ...q,
+              source: 'extraction',
+              chunk_number: i + 1,
+            }))
+          );
+        }
+      } catch (chunkError: any) {
+        console.error(`Chunk ${i + 1} processing error:`, chunkError.message);
+        // Continue with other chunks
       }
 
-      // Small delay to avoid overwhelming the AI service
+      // Small delay to avoid rate limiting
       await new Promise(resolve => setTimeout(resolve, 500));
     }
 
@@ -111,20 +177,31 @@ async function processDocumentAsync(id: number, document: any) {
       document.progress = 90;
       aiImportStorage.set(id, document);
 
-      const generateResponse = await aiService.generateQuestionsFromMaterial(
-        extractedText,
-        {
-          count: config.question_count || 10,
-          questionTypes: config.question_types || ['multiple_choice', 'true_false'],
-          difficulty: config.difficulty || 'mixed',
-          topic: config.topic,
-          includeExplanations: config.generate_explanation ?? true
-        },
-        { type: 'admin', userRole: 'encoder', subject: config.topic }
-      );
+      try {
+        const questionCount = config.question_count || 10;
+        const response = await callAI(
+          [
+            { role: "system", content: generationPrompt },
+            {
+              role: "user",
+              content: `Generate ${questionCount} exam questions from this educational content:\n\n${extractedText.substring(0, 8000)}`,
+            },
+          ],
+          { temperature: 0.3, max_tokens: 4096 }
+        );
 
-      if (generateResponse.success && generateResponse.data) {
-        allExtractedQuestions.push(...(generateResponse.data.questions || []));
+        const parsed = parseAIJSON(response.content);
+        if (parsed?.questions && Array.isArray(parsed.questions)) {
+          allExtractedQuestions.push(
+            ...parsed.questions.map((q: any) => ({
+              ...q,
+              source: 'generated',
+            }))
+          );
+        }
+      } catch (genError: any) {
+        console.error('Question generation error:', genError.message);
+        // Continue - extraction results are still valid
       }
     }
 

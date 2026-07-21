@@ -109,6 +109,8 @@ function AdminSettingsContent() {
     ai_model: "deepseek/deepseek-chat-v3-0324:free",
     ai_base_url: "https://openrouter.ai/api/v1",
     ai_timeout: 60,
+    ai_extraction_prompt: "",
+    ai_generation_prompt: "",
   });
 
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -888,6 +890,38 @@ function AdminSettingsContent() {
                     <span className="font-bold text-slate-600 block mb-1">Supported Providers</span>
                     OpenAI, OpenRouter, Groq, Together AI, Azure OpenAI, or any OpenAI-compatible endpoint. Just change the Base URL and API Key.
                   </p>
+                </div>
+
+                {/* Prompt Templates */}
+                <div className="pt-6 border-t border-slate-100 space-y-6">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-700 mb-1">Prompt Templates</h3>
+                    <p className="text-xs text-slate-400">Customize the prompts used for AI question extraction and generation.</p>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Extraction Prompt</Label>
+                      <textarea
+                        className="w-full min-h-[120px] rounded-xl border border-slate-200 p-3 text-xs font-mono text-slate-700 resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500/50"
+                        value={settings.ai_extraction_prompt || ""}
+                        onChange={(e) => updateSetting('ai_extraction_prompt', e.target.value)}
+                        placeholder="Extract all exam questions from the following text..."
+                      />
+                      <p className="text-[10px] text-slate-400 italic">Used when extracting existing questions from uploaded documents.</p>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Generation Prompt</Label>
+                      <textarea
+                        className="w-full min-h-[120px] rounded-xl border border-slate-200 p-3 text-xs font-mono text-slate-700 resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500/50"
+                        value={settings.ai_generation_prompt || ""}
+                        onChange={(e) => updateSetting('ai_generation_prompt', e.target.value)}
+                        placeholder="Based on the following educational content, generate exam questions..."
+                      />
+                      <p className="text-[10px] text-slate-400 italic">Used when generating new questions from document content.</p>
+                    </div>
+                  </div>
                 </div>
               </CardContent>
             </Card>
