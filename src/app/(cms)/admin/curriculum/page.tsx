@@ -17,20 +17,7 @@ import {
 } from "lucide-react";
 import { Pagination } from "@/components/ui/pagination";
 
-const GRADES = [
-  { id: 1, label: "Grade 1", needsRegion: false },
-  { id: 2, label: "Grade 2", needsRegion: false },
-  { id: 3, label: "Grade 3", needsRegion: false },
-  { id: 4, label: "Grade 4", needsRegion: false },
-  { id: 5, label: "Grade 5", needsRegion: false },
-  { id: 6, label: "Grade 6", needsRegion: true },
-  { id: 7, label: "Grade 7", needsRegion: true },
-  { id: 8, label: "Grade 8", needsRegion: true },
-  { id: 9, label: "Grade 9", needsRegion: false },
-  { id: 10, label: "Grade 10", needsRegion: false },
-  { id: 11, label: "Grade 11", needsRegion: false },
-  { id: 12, label: "Grade 12", needsRegion: false },
-];
+const GRADES_NEEDING_REGION = ["Grade 6", "Grade 7", "Grade 8"];
 
 const REGIONS = [
   "Addis Ababa",
@@ -47,8 +34,6 @@ const REGIONS = [
   "South West Ethiopia",
   "Tigray",
 ];
-
-const GRADES_REQUIRING_REGION = new Set(GRADES.filter((g) => g.needsRegion).map((g) => g.id));
 
 type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
 
@@ -120,8 +105,9 @@ const DIALOG_FIELDS: Record<LevelType, { fields: string[] }> = {
 };
 
 export default function CurriculumPage() {
-  const [selectedGrade, setSelectedGrade] = useState<number | null>(null);
+  const [selectedDepartment, setSelectedDepartment] = useState<any>(null);
   const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
+  const [showRegionGate, setShowRegionGate] = useState(false);
 
   const [level, setLevel] = useState<LevelType>("department");
   const [items, setItems] = useState<any[]>([]);
@@ -130,13 +116,13 @@ export default function CurriculumPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
 
-  const needsRegion = selectedGrade !== null && GRADES_REQUIRING_REGION.has(selectedGrade);
-  const showRegionGate = needsRegion && selectedRegion === null;
-  const canBrowse = selectedGrade !== null && !showRegionGate;
+  const needsRegion = selectedDepartment && GRADES_NEEDING_REGION.includes(selectedDepartment.name);
+  const canBrowse = !showRegionGate;
 
   const resetSelection = () => {
-    setSelectedGrade(null);
+    setSelectedDepartment(null);
     setSelectedRegion(null);
+    setShowRegionGate(false);
     setPath([]);
     setLevel("department");
     setSearch("");
@@ -175,10 +161,10 @@ export default function CurriculumPage() {
 
   // Initial load or when navigating
   useEffect(() => {
-    if (!canBrowse) return;
+    if (showRegionGate) return;
     const parentId = path.length > 0 ? path[path.length - 1].id : undefined;
     fetchItems(level, parentId);
-  }, [level, path, fetchItems, canBrowse]);
+  }, [level, path, fetchItems, showRegionGate]);
 
   const drillDown = (item: any) => {
     const nextLevel: Record<string, LevelType> = {
@@ -189,6 +175,14 @@ export default function CurriculumPage() {
     };
     const nl = nextLevel[level];
     if (!nl) return;
+
+    // If clicking a department that needs region, show region gate
+    if (level === "department" && GRADES_NEEDING_REGION.includes(item.name)) {
+      setSelectedDepartment(item);
+      setShowRegionGate(true);
+      return;
+    }
+
     setPath((prev) => [...prev, { level, id: item.id, name: item.name || item.topic_name || item.title }]);
     setLevel(nl);
     setSearch("");
@@ -321,45 +315,11 @@ export default function CurriculumPage() {
     <div className="min-h-screen bg-[#f9fafb] pb-20">
       <div className="max-w-6xl mx-auto">
 
-        {/* Grade Selection Screen */}
-        {selectedGrade === null && (
-          <div className="py-12">
-            <div className="flex items-center gap-3 mb-8">
-              <div className="h-10 w-10 rounded-xl bg-purple-50 flex items-center justify-center">
-                <GraduationCap className="h-5 w-5 text-[#594fb6]" />
-              </div>
-              <div>
-                <h1 className="text-2xl font-black text-slate-900 tracking-tight">Curriculum</h1>
-                <p className="text-xs text-slate-400 font-medium">Select a grade to begin</p>
-              </div>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-              {GRADES.map((grade) => (
-                <button
-                  key={grade.id}
-                  onClick={() => setSelectedGrade(grade.id)}
-                  className="group flex flex-col items-center justify-center gap-3 p-8 rounded-2xl border-2 border-slate-100 bg-white hover:border-[#594fb6] hover:shadow-lg hover:shadow-purple-100 transition-all duration-200"
-                >
-                  <div className="h-14 w-14 rounded-2xl bg-purple-50 group-hover:bg-[#594fb6] flex items-center justify-center transition-colors">
-                    <GraduationCap className="h-7 w-7 text-[#594fb6] group-hover:text-white transition-colors" />
-                  </div>
-                  <span className="text-lg font-black text-slate-800">{grade.label}</span>
-                  {grade.needsRegion && (
-                    <Badge variant="secondary" className="rounded-lg text-[10px] px-2 py-0.5 font-bold bg-amber-50 text-amber-700">
-                      Region required
-                    </Badge>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Region Selection Gate */}
-        {showRegionGate && (
+        {/* Region Selection Gate for Grade 6/7/8 Departments */}
+        {showRegionGate && selectedDepartment && (
           <div className="py-12">
             <div className="flex items-center gap-3 mb-2">
-              <Button variant="ghost" size="icon" onClick={() => setSelectedGrade(null)} className="h-8 w-8 rounded-xl">
+              <Button variant="ghost" size="icon" onClick={() => { setShowRegionGate(false); setSelectedDepartment(null); }} className="h-8 w-8 rounded-xl">
                 <ArrowLeft className="h-4 w-4" />
               </Button>
               <div className="flex items-center gap-3">
@@ -368,7 +328,7 @@ export default function CurriculumPage() {
                 </div>
                 <div>
                   <h1 className="text-2xl font-black text-slate-900 tracking-tight">Select Region</h1>
-                  <p className="text-xs text-slate-400 font-medium">Choose a region for Grade {selectedGrade} curriculum</p>
+                  <p className="text-xs text-slate-400 font-medium">Choose a region for {selectedDepartment.name} curriculum</p>
                 </div>
               </div>
             </div>
@@ -376,7 +336,12 @@ export default function CurriculumPage() {
               {REGIONS.map((region) => (
                 <button
                   key={region}
-                  onClick={() => setSelectedRegion(region)}
+                  onClick={() => {
+                    setSelectedRegion(region);
+                    setShowRegionGate(false);
+                    setPath([{ level: "department", id: selectedDepartment.id, name: selectedDepartment.name }]);
+                    setLevel("course");
+                  }}
                   className="group flex items-center gap-3 p-5 rounded-2xl border-2 border-slate-100 bg-white hover:border-[#594fb6] hover:shadow-lg hover:shadow-purple-100 transition-all duration-200 text-left"
                 >
                   <div className="h-10 w-10 rounded-xl bg-purple-50 group-hover:bg-[#594fb6] flex items-center justify-center flex-shrink-0 transition-colors">
@@ -393,27 +358,29 @@ export default function CurriculumPage() {
         {canBrowse && (
           <>
             {/* Selection Banner */}
-            <div className="flex items-center gap-3 mt-6 mb-4 p-3 rounded-xl bg-purple-50 border border-purple-100">
-              <GraduationCap className="h-4 w-4 text-[#594fb6]" />
-              <span className="text-sm font-bold text-[#594fb6]">
-                {GRADES.find((g) => g.id === selectedGrade)?.label}
-              </span>
-              {selectedRegion && (
-                <>
-                  <span className="text-slate-300">|</span>
-                  <Globe className="h-4 w-4 text-[#594fb6]" />
-                  <span className="text-sm font-bold text-[#594fb6]">{selectedRegion}</span>
-                </>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={resetSelection}
-                className="ml-auto h-7 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-700"
-              >
-                Change
-              </Button>
-            </div>
+            {selectedDepartment && (
+              <div className="flex items-center gap-3 mt-6 mb-4 p-3 rounded-xl bg-purple-50 border border-purple-100">
+                <Building2 className="h-4 w-4 text-[#594fb6]" />
+                <span className="text-sm font-bold text-[#594fb6]">
+                  {selectedDepartment.name}
+                </span>
+                {selectedRegion && (
+                  <>
+                    <span className="text-slate-300">|</span>
+                    <Globe className="h-4 w-4 text-[#594fb6]" />
+                    <span className="text-sm font-bold text-[#594fb6]">{selectedRegion}</span>
+                  </>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetSelection}
+                  className="ml-auto h-7 rounded-lg text-xs font-bold text-slate-400 hover:text-slate-700"
+                >
+                  Change
+                </Button>
+              </div>
+            )}
 
             {/* Breadcrumbs */}
             <div className="flex items-center gap-2 text-sm text-slate-400 mb-4">
@@ -452,6 +419,9 @@ export default function CurriculumPage() {
                 </div>
                 <div>
                   <h1 className="text-2xl font-black text-slate-900 tracking-tight">{meta.plural}</h1>
+                  {level === "department" && !selectedDepartment && (
+                    <p className="text-xs text-slate-400 font-medium">Select a department to begin</p>
+                  )}
                   {parentName && <p className="text-xs text-slate-400 font-medium">Under: {parentName}</p>}
                 </div>
               </div>
