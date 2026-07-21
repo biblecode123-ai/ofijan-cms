@@ -55,7 +55,7 @@ const CHILD_OF: Record<LevelType, LevelType | null> = {
 
 let cachedDepartments: any[] | null = null;
 
-const ROUTE_FETCHERS: Record<string, (parentId: number, page: number) => Promise<{ items: any[]; total: number }>> = {
+const ROUTE_FETCHERS: Record<string, (parentId: number, page: number, region?: string) => Promise<{ items: any[]; total: number }>> = {
   department: async () => {
     if (cachedDepartments) {
       return { items: cachedDepartments, total: cachedDepartments.length };
@@ -65,8 +65,8 @@ const ROUTE_FETCHERS: Record<string, (parentId: number, page: number) => Promise
     cachedDepartments = items;
     return { items, total: items.length };
   },
-  course: async (parentId, page) => {
-    const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });
+  course: async (parentId, page, region) => {
+    const res = await courseApi.getAll({ department_id: parentId, per_page: 20, region });
     const data = res?.data || res || [];
     return { items: Array.isArray(data) ? data : [], total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0 };
   },
@@ -140,12 +140,12 @@ export default function CurriculumPage() {
 
   const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
 
-  const fetchItems = useCallback(async (lvl: LevelType, parentId?: number, pg = 1) => {
+  const fetchItems = useCallback(async (lvl: LevelType, parentId?: number, pg = 1, region?: string) => {
     setLoading(true);
     try {
       const fetcher = ROUTE_FETCHERS[lvl];
       if (!fetcher) return;
-      const { items: data, total: t } = parentId ? await fetcher(parentId, pg) : await fetcher(0, pg);
+      const { items: data, total: t } = parentId ? await fetcher(parentId, pg, region) : await fetcher(0, pg, region);
       setItems(data);
       setTotal(t);
       setPage(pg);
@@ -163,8 +163,8 @@ export default function CurriculumPage() {
   useEffect(() => {
     if (showRegionGate) return;
     const parentId = path.length > 0 ? path[path.length - 1].id : undefined;
-    fetchItems(level, parentId);
-  }, [level, path, fetchItems, showRegionGate]);
+    fetchItems(level, parentId, 1, selectedRegion || undefined);
+  }, [level, path, fetchItems, showRegionGate, selectedRegion]);
 
   const drillDown = (item: any) => {
     const nextLevel: Record<string, LevelType> = {
@@ -268,7 +268,7 @@ export default function CurriculumPage() {
         }
       }
       setDialog({ open: false, mode: "create", level: "department" });
-      fetchItems(level, currentParentId);
+      fetchItems(level, currentParentId, 1, selectedRegion || undefined);
     } catch (err: any) {
       toast.error(err?.message || "Failed to save");
     }
@@ -284,7 +284,7 @@ export default function CurriculumPage() {
         case "subtopic": await subtopicApi.delete(item.id); break;
       }
       toast.success(`${LEVEL_META[level].label} deleted`);
-      fetchItems(level, currentParentId);
+      fetchItems(level, currentParentId, 1, selectedRegion || undefined);
     } catch (err: any) {
       toast.error("Failed to delete");
     }
