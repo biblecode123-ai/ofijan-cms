@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { VisualizationPanel } from "@/components/ai/visualization";
 import {
   ArrowLeft,
   RefreshCw,
@@ -41,6 +42,7 @@ const STATUS_MAP: Record<string, { label: string; variant: string; }> = {
 const TABS = [
   { id: "overview", label: "Overview", icon: ScrollText },
   { id: "questions", label: "Questions", icon: FileQuestion },
+  { id: "visualizations", label: "Visualizations", icon: Sparkles },
   { id: "chunks", label: "Chunks", icon: Layers },
   { id: "logs", label: "Logs", icon: Activity },
   { id: "errors", label: "Errors", icon: AlertTriangle },
@@ -55,6 +57,7 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [visualizing, setVisualizing] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
 
   useEffect(() => {
@@ -102,6 +105,18 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
       loadDocument();
     } catch (err: any) { toast.error(err?.data?.message || "Import failed"); }
     finally { setImporting(false); }
+  };
+
+  const handleVisualizeAll = async () => {
+    setVisualizing(true);
+    try {
+      await api.visualization.generateForImport(Number(resolvedParams.id));
+      toast.success("Visualization generation queued for imported questions");
+    } catch {
+      toast.error("Failed to queue visualizations");
+    } finally {
+      setVisualizing(false);
+    }
   };
 
   if (loading) {
@@ -161,6 +176,12 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
             <Button onClick={handleImport} disabled={importing} size="sm" className="h-8 text-xs">
               {importing ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Database className="h-3.5 w-3.5 mr-1.5" />}
               Import
+            </Button>
+          )}
+          {document.status === "imported" && (
+            <Button onClick={handleVisualizeAll} disabled={visualizing} variant="outline" size="sm" className="h-8 text-xs">
+              {visualizing ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1.5" />}
+              Generate Visualizations
             </Button>
           )}
         </div>
@@ -328,7 +349,47 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
         </Card>
       )}
 
-      {activeTab !== "overview" && activeTab !== "chunks" && (
+      {activeTab === "visualizations" && (
+        <div className="space-y-4">
+          <Card className="border-0 bg-white shadow-lg shadow-slate-200/50">
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                Educational Visualizations
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-slate-500 mb-4">
+                Visualizations help students understand concepts through diagrams, flowcharts, comparison tables, and more.
+                Click "Generate Visualizations" above to create visualizations for all imported questions automatically.
+              </p>
+              {document.status === "imported" ? (
+                <div className="flex flex-col items-center gap-3 py-8">
+                  <Sparkles className="h-12 w-12 text-primary/20" />
+                  <p className="text-sm text-slate-500 text-center">
+                    Visualizations are generated automatically when questions are imported.
+                    <br />
+                    Use the "Generate Visualizations" button to create them for this batch.
+                  </p>
+                  <Button onClick={handleVisualizeAll} disabled={visualizing} size="sm" className="h-8 text-xs">
+                    {visualizing ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1.5" />}
+                    Generate Visualizations
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center gap-3 py-8">
+                  <Sparkles className="h-12 w-12 text-slate-200" />
+                  <p className="text-sm text-slate-400 text-center">
+                    Import questions first to generate visualizations.
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {activeTab !== "overview" && activeTab !== "chunks" && activeTab !== "visualizations" && (
         <Card className="border-0 bg-white shadow-lg shadow-slate-200/50">
           <CardContent className="p-10 text-center">
             <div className="flex justify-center mb-3">

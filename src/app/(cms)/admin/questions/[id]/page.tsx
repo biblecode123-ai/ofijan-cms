@@ -9,22 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { SafeHTML } from "@/components/ui/safe-html";
-import {
-  ArrowLeft,
-  BookOpen,
-  CheckCircle,
-  XCircle,
-  Clock,
-  BarChart2,
-  FileText,
-  Tag,
-  Zap,
-  Loader2,
-  AlertTriangle,
-  Edit,
-  Trash2,
-  ListChecks,
-} from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, BarChart2, FileText, Tag, Zap, Loader2, AlertTriangle, Edit, Trash2, ListChecks } from "lucide-react";
+import { VisualizationPanel } from "@/components/ai/visualization";
 
 // ─── Difficulty helpers ──────────────────────────────────────────────────────
 
@@ -559,6 +545,28 @@ export default function QuestionDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* ── Educational Visualization ── */}
+      <VisualizationPanel
+        questionId={id}
+        generated={(question as any)?.visualization_generated}
+        initialData={
+          (question as any)?.visualization_generated
+            ? {
+                concept: "",
+                learning_objective: "",
+                visualization_type: (question as any)?.visualization_type || "text_only",
+                requires_image: false,
+                image_prompt: null,
+                visualization_data: (question as any)?.visualization_data || {},
+                student_focus: [],
+                keywords: [],
+                difficulty: "Medium",
+                confidence: 0.95,
+              }
+            : null
+        }
+      />
     </div>
   );
 }

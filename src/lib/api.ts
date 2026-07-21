@@ -3402,6 +3402,41 @@ export const aiImportApi = {
   },
 };
 
+// Visualization API
+export const visualizationApi = {
+  getByQuestion: (questionId: number) =>
+    fetchApi<{
+      id: number;
+      visualization_type: string | null;
+      visualization_data: Record<string, any> | null;
+      visualization_image_prompt: string | null;
+      visualization_generated: boolean;
+    }>(`/visualization/question/${questionId}`),
+
+  generateForQuestion: (questionId: number) =>
+    fetchApi<{
+      concept: string;
+      learning_objective: string;
+      visualization_type: string;
+      requires_image: boolean;
+      image_prompt: string | null;
+      visualization_data: Record<string, any>;
+      student_focus: string[];
+      keywords: string[];
+      difficulty: string;
+      confidence: number;
+    }>(`/visualization/question/${questionId}/generate`, { method: "POST" }),
+
+  batchGenerate: (questionIds: number[], async = true) =>
+    fetchApi<any>("/visualization/batch-generate", {
+      method: "POST",
+      body: JSON.stringify({ question_ids: questionIds, async }),
+    }),
+
+  generateForImport: (documentId: number) =>
+    fetchApi<any>(`/visualization/import/${documentId}`, { method: "POST" }),
+};
+
 // Import preview type
 export interface ImportPreview {
   summary: { total: number; valid: number; duplicates: number };
@@ -3470,6 +3505,7 @@ export default {
   studyPlan: studyPlanApi,
   blueprint: blueprintApi,
   aiImport: aiImportApi,
+  visualization: visualizationApi,
 };
 
 export type AIImportDocument = SourceDocument;
