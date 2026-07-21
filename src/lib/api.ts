@@ -1027,11 +1027,18 @@ export interface Chapter {
 
 export const courseApi = {
   getAll: (params?: { department_id?: number; search?: string; per_page?: number; region?: string }) => {
+    if (params?.department_id && params?.region) {
+      const query = new URLSearchParams();
+      query.append('region', params.region);
+      if (params?.search) query.append('search', params.search);
+      if (params?.per_page) query.append('per_page', String(params.per_page));
+      const qs = query.toString();
+      return fetchApi<any>(`/courses/department/${params.department_id}${qs ? `?${qs}` : ''}`);
+    }
     const query = new URLSearchParams();
     if (params?.department_id) query.append('department_id', String(params.department_id));
     if (params?.search) query.append('search', params.search);
     if (params?.per_page) query.append('per_page', String(params.per_page));
-    if (params?.region) query.append('region', params.region);
     const qs = query.toString();
     return fetchApi<any>(`/courses${qs ? `?${qs}` : ''}`);
   },
