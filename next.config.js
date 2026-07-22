@@ -122,6 +122,9 @@ const nextConfig = {
   
   // Disable font optimization to prevent network fetch errors in restricted environments
   optimizeFonts: false,
+  
+  // Turbopack empty config to silence the webpack warning
+  turbopack: {},
 };
 
 module.exports = nextConfig;
