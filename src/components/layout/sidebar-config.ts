@@ -35,6 +35,16 @@ import {
   Award,
   Share2,
   Building2,
+  PieChart,
+  TrendingUp,
+  Crosshair,
+  LineChart,
+  DollarSign,
+  Tags,
+  Star,
+  Newspaper,
+  Radio,
+  Telescope,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -120,6 +130,25 @@ export const adminSidebarConfig: SidebarConfig = [
           { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
           { title: "Activities", href: "/admin/activities", icon: Zap },
           { title: "Milestones", href: "/admin/milestones", icon: Target },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Competitor Intelligence",
+        items: [
+          { title: "Dashboard", href: "/admin/competitors", icon: TrendingUp },
+          { title: "Competitors", href: "/admin/competitors/list", icon: Crosshair },
+          { title: "AI Insights", href: "/admin/competitors/insights", icon: BrainCircuit },
+          { title: "Market Reports", href: "/admin/competitors/reports", icon: LineChart },
+          { title: "Pricing Watch", href: "/admin/competitors/pricing", icon: DollarSign },
+          { title: "Feature Tracker", href: "/admin/competitors/features", icon: Tags },
+          { title: "Reviews", href: "/admin/competitors/reviews", icon: Star },
+          { title: "Content Monitor", href: "/admin/competitors/content", icon: Newspaper },
+          { title: "Social Monitor", href: "/admin/competitors/social", icon: Radio },
+          { title: "Campaigns", href: "/admin/competitors/campaigns", icon: Telescope },
         ],
       },
     ],

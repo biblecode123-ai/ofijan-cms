@@ -841,6 +841,43 @@ export interface User {
   updated_at: string;
 }
 
+// ============ PROFILE (Authenticated User) ============
+
+export interface ProfileUser {
+  id: string;
+  name: string;
+  email: string;
+  role: "admin" | "encoder" | "teacher" | "student";
+  phone_number?: string | null;
+  gender?: string | null;
+  department?: string | null;
+  university_id?: number | null;
+  university?: University | null;
+  profile_completion_percentage?: number;
+  avatar?: string;
+  is_active?: boolean;
+  is_premium?: boolean;
+  premium_expires_at?: string;
+  must_change_password?: boolean;
+  email_verified_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const profileApi = {
+  get: () => fetchApi<ProfileUser>("/user"),
+  update: (data: {
+    name?: string;
+    phone_number?: string | null;
+    gender?: string | null;
+    department?: string | null;
+    university_id?: number | null;
+  }) => fetchApi<ProfileUser>("/user/update-profile", {
+    method: "PUT",
+    body: JSON.stringify(data),
+  }),
+};
+
 export const userApi = {
   getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
     const searchParams = new URLSearchParams();
@@ -3221,6 +3258,330 @@ export const blueprintApi = {
       body: JSON.stringify(data),
     });
   },
+};
+
+// ==============================================================
+// COMPETITOR INTELLIGENCE API
+// ==============================================================
+
+export interface Competitor {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  website?: string;
+  logo_url?: string;
+  headquarters?: string;
+  founded_year?: number;
+  employee_count?: string;
+  funding_stage?: string;
+  total_funding?: string;
+  key_investors?: string;
+  market_share?: string;
+  target_audience?: string;
+  business_model?: string;
+  competitor_category_id?: number;
+  category?: CompetitorCategory;
+  is_active: boolean;
+  metadata?: any;
+  created_at: string;
+  updated_at: string;
+  features?: CompetitorFeature[];
+  pricing_plans?: PricingPlan[];
+  products?: CompetitorProduct[];
+  ai_insights?: AIInsight[];
+  reviews?: CompetitorReview[];
+  social_accounts?: CompetitorSocialAccount[];
+  content_items?: CompetitorContent[];
+  campaigns?: CompetitorCampaign[];
+  alerts?: CompetitorAlert[];
+  channels?: CompetitorChannel[];
+  entities?: CompetitorEntity[];
+}
+
+export interface CompetitorCategory {
+  id: number;
+  name: string;
+  slug?: string;
+  description?: string;
+  parent_id?: number;
+  children?: CompetitorCategory[];
+  competitors_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorFeature {
+  id: number;
+  competitor_id: number;
+  feature_name: string;
+  feature_category?: string;
+  description?: string;
+  is_supported: boolean;
+  support_quality?: string;
+  notes?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PricingPlan {
+  id: number;
+  competitor_id: number;
+  plan_name: string;
+  price_monthly?: number;
+  price_yearly?: number;
+  currency?: string;
+  billing_period?: string;
+  description?: string;
+  features?: string;
+  is_popular: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorProduct {
+  id: number;
+  competitor_id: number;
+  product_name: string;
+  product_type?: string;
+  description?: string;
+  launch_date?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AIInsight {
+  id: number;
+  competitor_id: number;
+  title: string;
+  insight_type?: string;
+  content: string;
+  source?: string;
+  confidence_score?: number;
+  is_actionable: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorReview {
+  id: number;
+  competitor_id: number;
+  source?: string;
+  reviewer_name?: string;
+  rating: number;
+  title?: string;
+  content?: string;
+  pros?: string;
+  cons?: string;
+  is_verified: boolean;
+  reviewed_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorSocialAccount {
+  id: number;
+  competitor_id: number;
+  platform: string;
+  handle: string;
+  profile_url?: string;
+  followers_count?: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorContent {
+  id: number;
+  competitor_id: number;
+  content_type?: string;
+  title: string;
+  url?: string;
+  published_at?: string;
+  summary?: string;
+  engagement_count?: number;
+  is_tracked: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorCampaign {
+  id: number;
+  competitor_id: number;
+  campaign_name: string;
+  campaign_type?: string;
+  description?: string;
+  start_date?: string;
+  end_date?: string;
+  budget?: string;
+  channels?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorAlert {
+  id: number;
+  competitor_id: number;
+  alert_type: string;
+  title: string;
+  description?: string;
+  severity?: string;
+  is_read: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorChannel {
+  id: number;
+  name: string;
+  channel_type?: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorEntity {
+  id: number;
+  competitor_id: number;
+  entity_type: string;
+  name: string;
+  role?: string;
+  description?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export const competitorApi = {
+  // Categories
+  getCategories: () => fetchApi<CompetitorCategory[]>("/competitor-categories"),
+  getCategory: (id: number) => fetchApi<CompetitorCategory>(`/competitor-categories/${id}`),
+  createCategory: (data: Partial<CompetitorCategory>) =>
+    fetchApi<CompetitorCategory>("/competitor-categories", { method: "POST", body: JSON.stringify(data) }),
+  updateCategory: (id: number, data: Partial<CompetitorCategory>) =>
+    fetchApi<CompetitorCategory>(`/competitor-categories/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCategory: (id: number) => fetchApi<void>(`/competitor-categories/${id}`, { method: "DELETE" }),
+
+  // Competitors
+  getAll: () => fetchApi<Competitor[]>("/competitors"),
+  getById: (id: number) => fetchApi<Competitor>(`/competitors/${id}`),
+  create: (data: Partial<Competitor>) =>
+    fetchApi<Competitor>("/competitors", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Competitor>) =>
+    fetchApi<Competitor>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
+
+  // Features
+  getFeatures: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorFeature[]>(`/competitor-features${query}`);
+  },
+  createFeature: (data: Partial<CompetitorFeature>) =>
+    fetchApi<CompetitorFeature>("/competitor-features", { method: "POST", body: JSON.stringify(data) }),
+  updateFeature: (id: number, data: Partial<CompetitorFeature>) =>
+    fetchApi<CompetitorFeature>(`/competitor-features/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteFeature: (id: number) => fetchApi<void>(`/competitor-features/${id}`, { method: "DELETE" }),
+
+  // Pricing Plans
+  getPricingPlans: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<PricingPlan[]>(`/pricing-plans${query}`);
+  },
+  createPricingPlan: (data: Partial<PricingPlan>) =>
+    fetchApi<PricingPlan>("/pricing-plans", { method: "POST", body: JSON.stringify(data) }),
+  updatePricingPlan: (id: number, data: Partial<PricingPlan>) =>
+    fetchApi<PricingPlan>(`/pricing-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deletePricingPlan: (id: number) => fetchApi<void>(`/pricing-plans/${id}`, { method: "DELETE" }),
+
+  // Products
+  getProducts: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorProduct[]>(`/products${query}`);
+  },
+  createProduct: (data: Partial<CompetitorProduct>) =>
+    fetchApi<CompetitorProduct>("/products", { method: "POST", body: JSON.stringify(data) }),
+  updateProduct: (id: number, data: Partial<CompetitorProduct>) =>
+    fetchApi<CompetitorProduct>(`/products/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteProduct: (id: number) => fetchApi<void>(`/products/${id}`, { method: "DELETE" }),
+
+  // AI Insights
+  getAIInsights: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<AIInsight[]>(`/ai-insights${query}`);
+  },
+  createAIInsight: (data: Partial<AIInsight>) =>
+    fetchApi<AIInsight>("/ai-insights", { method: "POST", body: JSON.stringify(data) }),
+  updateAIInsight: (id: number, data: Partial<AIInsight>) =>
+    fetchApi<AIInsight>(`/ai-insights/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteAIInsight: (id: number) => fetchApi<void>(`/ai-insights/${id}`, { method: "DELETE" }),
+
+  // Reviews
+  getReviews: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorReview[]>(`/competitor-reviews${query}`);
+  },
+  createReview: (data: Partial<CompetitorReview>) =>
+    fetchApi<CompetitorReview>("/competitor-reviews", { method: "POST", body: JSON.stringify(data) }),
+  updateReview: (id: number, data: Partial<CompetitorReview>) =>
+    fetchApi<CompetitorReview>(`/competitor-reviews/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteReview: (id: number) => fetchApi<void>(`/competitor-reviews/${id}`, { method: "DELETE" }),
+
+  // Social Accounts
+  getSocialAccounts: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorSocialAccount[]>(`/competitor-social-accounts${query}`);
+  },
+  createSocialAccount: (data: Partial<CompetitorSocialAccount>) =>
+    fetchApi<CompetitorSocialAccount>("/competitor-social-accounts", { method: "POST", body: JSON.stringify(data) }),
+  updateSocialAccount: (id: number, data: Partial<CompetitorSocialAccount>) =>
+    fetchApi<CompetitorSocialAccount>(`/competitor-social-accounts/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteSocialAccount: (id: number) => fetchApi<void>(`/competitor-social-accounts/${id}`, { method: "DELETE" }),
+
+  // Content
+  getContentItems: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorContent[]>(`/competitor-content${query}`);
+  },
+  createContentItem: (data: Partial<CompetitorContent>) =>
+    fetchApi<CompetitorContent>("/competitor-content", { method: "POST", body: JSON.stringify(data) }),
+  updateContentItem: (id: number, data: Partial<CompetitorContent>) =>
+    fetchApi<CompetitorContent>(`/competitor-content/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteContentItem: (id: number) => fetchApi<void>(`/competitor-content/${id}`, { method: "DELETE" }),
+
+  // Campaigns
+  getCampaigns: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorCampaign[]>(`/competitor-campaigns${query}`);
+  },
+  createCampaign: (data: Partial<CompetitorCampaign>) =>
+    fetchApi<CompetitorCampaign>("/competitor-campaigns", { method: "POST", body: JSON.stringify(data) }),
+  updateCampaign: (id: number, data: Partial<CompetitorCampaign>) =>
+    fetchApi<CompetitorCampaign>(`/competitor-campaigns/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCampaign: (id: number) => fetchApi<void>(`/competitor-campaigns/${id}`, { method: "DELETE" }),
+
+  // Alerts
+  getAlerts: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorAlert[]>(`/competitor-alerts${query}`);
+  },
+  markAlertRead: (id: number) =>
+    fetchApi<CompetitorAlert>(`/competitor-alerts/${id}/read`, { method: "PUT" }),
+  deleteAlert: (id: number) => fetchApi<void>(`/competitor-alerts/${id}`, { method: "DELETE" }),
+
+  // Channels & Entities
+  getChannels: () => fetchApi<CompetitorChannel[]>("/competitor-channels"),
+  getEntities: (competitorId?: number) => {
+    const query = competitorId ? `?competitor_id=${competitorId}` : "";
+    return fetchApi<CompetitorEntity[]>(`/competitor-entities${query}`);
+  },
+
+  // Dashboard analytics
+  getDashboard: () => fetchApi<any>("/competitors/dashboard"),
+  getInsights: () => fetchApi<AIInsight[]>("/competitors/insights"),
 };
 
 // ==============================================================
