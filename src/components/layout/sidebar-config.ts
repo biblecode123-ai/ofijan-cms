@@ -62,6 +62,8 @@ import {
   CreditCard,
   Send,
   Sparkles,
+  Globe,
+  Bot,
 >>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
@@ -234,6 +236,25 @@ export const adminSidebarConfig: SidebarConfig = [
             ],
           },
 >>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Market Intelligence",
+        items: [
+          { title: "Dashboard", href: "/admin/market-intelligence/dashboard", icon: BarChart },
+          { title: "Competitors", href: "/admin/market-intelligence/competitors", icon: Users },
+          { title: "Products & Apps", href: "/admin/market-intelligence/products", icon: List },
+          { title: "Social Monitoring", href: "/admin/market-intelligence/social", icon: Radio },
+          { title: "Website Monitoring", href: "/admin/market-intelligence/websites", icon: Globe },
+          { title: "Crawlers", href: "/admin/market-intelligence/crawlers", icon: Bot },
+          { title: "AI Insights", href: "/admin/market-intelligence/insights", icon: Brain },
+          { title: "Reports", href: "/admin/market-intelligence/reports", icon: FileText },
+          { title: "Alerts", href: "/admin/market-intelligence/alerts", icon: AlertCircle },
+          { title: "Settings", href: "/admin/market-intelligence/settings", icon: Settings },
         ],
       },
     ],
