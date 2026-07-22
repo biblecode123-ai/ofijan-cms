@@ -59,9 +59,13 @@ async function proxyToBackend(
   body?: any
 ) {
   try {
+<<<<<<< HEAD
     const queryString = request.nextUrl.search;
     const url = `${LARAVEL_API_URL}/api/ads${queryString}`;
     const fallbackUrl = `${PRODUCTION_API_URL}/api/ads${queryString}`;
+=======
+    const url = `${LARAVEL_API_URL}/api/v1/ads`;
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     
     // Get headers from original request
     const headers: HeadersInit = {

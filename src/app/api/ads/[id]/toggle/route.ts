@@ -13,7 +13,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const url = `${LARAVEL_API_URL}/api/ads/${id}/toggle`;
+    const url = `${LARAVEL_API_URL}/api/v1/ads/${id}/toggle`;
     
     // Get headers from original request
     const headers: HeadersInit = {

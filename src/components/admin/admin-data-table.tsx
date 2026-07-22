@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, memo } from "react";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,6 +59,7 @@ interface AdminDataTableProps<T> {
   onSearch?: (query: string) => void;
   onRetry?: () => void;
   searchPlaceholder?: string;
+  searchValue?: string;
   onAdd?: () => void;
   addLabel?: string;
   customAdd?: string;
@@ -75,6 +76,74 @@ interface AdminDataTableProps<T> {
   filters?: React.ReactNode;
 }
 
+// Memoized action button component to prevent unnecessary re-renders
+type ActionItem = { id: string | number };
+const ActionButton = memo(function ActionButton({
+  item,
+  onView,
+  onEdit,
+  onDelete,
+  actions,
+}: {
+  item: ActionItem;
+  onView?: (item: ActionItem) => void;
+  onEdit?: (item: ActionItem) => void;
+  onDelete?: (item: ActionItem) => void;
+  actions?: Array<{
+    label: string;
+    onClick: (item: ActionItem) => void;
+    icon?: React.ElementType;
+  }>;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+        >
+          <MoreVertical className="h-4 w-4" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {onView && (
+          <DropdownMenuItem onClick={() => onView(item)}>
+            <Eye className="h-4 w-4 mr-2" />
+            View
+          </DropdownMenuItem>
+        )}
+        {onEdit && (
+          <DropdownMenuItem onClick={() => onEdit(item)}>
+            <Edit className="h-4 w-4 mr-2" />
+            Edit
+          </DropdownMenuItem>
+        )}
+        {actions?.map((action, i) => (
+          <DropdownMenuItem
+            key={i}
+            onClick={() => action.onClick(item)}
+          >
+            {action.icon && (
+              <action.icon className="h-4 w-4 mr-2" />
+            )}
+            {action.label}
+          </DropdownMenuItem>
+        ))}
+        {onDelete && (
+          <DropdownMenuItem
+            onClick={() => onDelete(item)}
+            className="text-red-600"
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            Delete
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+});
+
 export function AdminDataTable<T extends { id: string | number }>({
   title,
   description,
@@ -87,6 +156,7 @@ export function AdminDataTable<T extends { id: string | number }>({
   onSearch,
   onRetry,
   searchPlaceholder = "Search...",
+  searchValue,
   onAdd,
   addLabel = "Add New",
   customAdd,
@@ -98,7 +168,8 @@ export function AdminDataTable<T extends { id: string | number }>({
   emptyMessage = "No data found",
   filters,
 }: AdminDataTableProps<T>) {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [internalSearchQuery, setInternalSearchQuery] = useState("");
+  const searchQuery = searchValue !== undefined ? searchValue : internalSearchQuery;
 
   const handleSearch = () => {
     onSearch?.(searchQuery);
@@ -108,6 +179,10 @@ export function AdminDataTable<T extends { id: string | number }>({
     if (e.key === "Enter") {
       handleSearch();
     }
+  };
+
+  const handleSearchInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setInternalSearchQuery(e.target.value);
   };
 
   return (
@@ -144,7 +219,7 @@ export function AdminDataTable<T extends { id: string | number }>({
               type="search"
               placeholder={searchPlaceholder}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={handleSearchInputChange}
               onKeyDown={handleKeyDown}
               className="pl-10"
             />
@@ -216,51 +291,13 @@ export function AdminDataTable<T extends { id: string | number }>({
                       ))}
                       {(onView || onEdit || onDelete || actions) && (
                         <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {onView && (
-                                <DropdownMenuItem onClick={() => onView(item)}>
-                                  <Eye className="h-4 w-4 mr-2" />
-                                  View
-                                </DropdownMenuItem>
-                              )}
-                              {onEdit && (
-                                <DropdownMenuItem onClick={() => onEdit(item)}>
-                                  <Edit className="h-4 w-4 mr-2" />
-                                  Edit
-                                </DropdownMenuItem>
-                              )}
-                              {actions?.map((action, i) => (
-                                <DropdownMenuItem
-                                  key={i}
-                                  onClick={() => action.onClick(item)}
-                                >
-                                  {action.icon && (
-                                    <action.icon className="h-4 w-4 mr-2" />
-                                  )}
-                                  {action.label}
-                                </DropdownMenuItem>
-                              ))}
-                              {onDelete && (
-                                <DropdownMenuItem
-                                  onClick={() => onDelete(item)}
-                                  className="text-red-600"
-                                >
-                                  <Trash2 className="h-4 w-4 mr-2" />
-                                  Delete
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <ActionButton
+                            item={item}
+                            onView={onView as ((item: ActionItem) => void) | undefined}
+                            onEdit={onEdit as ((item: ActionItem) => void) | undefined}
+                            onDelete={onDelete as ((item: ActionItem) => void) | undefined}
+                            actions={actions as Array<{ label: string; onClick: (item: ActionItem) => void; icon?: React.ElementType }> | undefined}
+                          />
                         </TableCell>
                       )}
                     </TableRow>

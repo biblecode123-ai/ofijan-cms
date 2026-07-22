@@ -22,8 +22,14 @@ import {
   ClipboardCheck,
   Clock,
   CheckCircle2,
+<<<<<<< HEAD
   Trophy,
   Target,
+=======
+  Upload,
+  Brain,
+  AlertTriangle,
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 } from "lucide-react";
 import {
   adminApi,
@@ -34,8 +40,13 @@ import {
   examAttemptApi,
   userActivityLogApi,
   categoryApi,
+<<<<<<< HEAD
   studyAdminApi,
+=======
+  type SourceDocument,
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 } from "@/lib/api";
+import api from "@/lib/api";
 import { DashboardErrorBoundary, ErrorBoundary } from "@/components/error-boundary";
 import type { ChartData } from "@/components/dashboard/chart-content";
 
@@ -283,6 +294,7 @@ export default function AdminDashboard() {
   const [rawQuestions, setRawQuestions] = useState<any[]>([]);
   const [rawExams, setRawExams] = useState<any[]>([]);
   const [rawCategories, setRawCategories] = useState<any[]>([]);
+  const [aiDocuments, setAiDocuments] = useState<SourceDocument[]>([]);
 
   const fetchAll = async () => {
     try {
@@ -300,7 +312,11 @@ export default function AdminDashboard() {
         quizzesRes,
         activityRes,
         attemptsByDayRes,
+<<<<<<< HEAD
         studyAnalyticsRes,
+=======
+        aiDocsRes,
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
         adminApi.getStats(),
@@ -312,7 +328,11 @@ export default function AdminDashboard() {
         dailyQuizApi.getAll(),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
+<<<<<<< HEAD
         studyAdminApi.getAnalytics(),
+=======
+        api.aiImport.getAll({ per_page: 5 }),
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
       ]);
 
 
@@ -327,6 +347,12 @@ export default function AdminDashboard() {
       setRawQuestions(questions);
       setRawExams(exams);
       setRawCategories(categories);
+      const aiDocs = aiDocsRes.status === "fulfilled"
+        ? (aiDocsRes.value as any)?.data
+          ? (aiDocsRes.value as any).data
+          : Array.isArray(aiDocsRes.value) ? aiDocsRes.value : []
+        : [];
+      setAiDocuments(aiDocs);
       const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
       const attempts = Array.isArray(rawAttempts)
         ? rawAttempts
@@ -529,6 +555,128 @@ export default function AdminDashboard() {
           <ChartSection data={data as unknown as ChartData} />
         </ErrorBoundary>
       )}
+
+      {/* AI Import Widget */}
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <div className="flex items-center gap-2">
+            <Brain className="h-5 w-5 text-violet-600" />
+            <CardTitle className="text-base">AI Question Import</CardTitle>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => window.location.href = "/admin/ai-import"}>
+              View All
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {aiDocuments.length === 0 ? (
+            <div className="text-center py-6">
+              <Brain className="h-10 w-10 text-slate-300 mx-auto mb-2" />
+              <p className="text-sm text-slate-500">No documents imported yet.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-3"
+                onClick={() => window.location.href = "/admin/ai-import"}
+              >
+                <Upload className="h-4 w-4 mr-2" />
+                Upload First Document
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {/* Quick Stats */}
+              <div className="grid grid-cols-4 gap-3 mb-4">
+                {(() => {
+                  const total = aiDocuments.length;
+                  const processing = aiDocuments.filter((d) => ["extracting", "processing", "importing"].includes(d.status)).length;
+                  const completed = aiDocuments.filter((d) => ["imported", "processed"].includes(d.status)).length;
+                  const failed = aiDocuments.filter((d) => d.status === "failed").length;
+                  return (
+                    <>
+                      <div className="text-center p-2 bg-slate-50 rounded-lg">
+                        <p className="text-lg font-bold">{total}</p>
+                        <p className="text-xs text-muted-foreground">Documents</p>
+                      </div>
+                      <div className="text-center p-2 bg-blue-50 rounded-lg">
+                        <p className="text-lg font-bold text-blue-600">{processing}</p>
+                        <p className="text-xs text-muted-foreground">Processing</p>
+                      </div>
+                      <div className="text-center p-2 bg-green-50 rounded-lg">
+                        <p className="text-lg font-bold text-green-600">{completed}</p>
+                        <p className="text-xs text-muted-foreground">Completed</p>
+                      </div>
+                      <div className="text-center p-2 bg-red-50 rounded-lg">
+                        <p className="text-lg font-bold text-red-600">{failed}</p>
+                        <p className="text-xs text-muted-foreground">Failed</p>
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+
+              {/* Recent Documents */}
+              <div className="space-y-2">
+                {aiDocuments.slice(0, 5).map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="flex items-center justify-between p-2 rounded-lg border hover:bg-slate-50 cursor-pointer transition-colors"
+                    onClick={() => window.location.href = `/admin/ai-import/${doc.id}`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium truncate">{doc.original_name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {doc.size_formatted} — {doc.questions_found || 0} questions
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-xs font-medium shrink-0 ${
+                        doc.status === "imported"
+                          ? "bg-green-100 text-green-700"
+                          : doc.status === "processed"
+                          ? "bg-blue-100 text-blue-700"
+                          : doc.status === "failed"
+                          ? "bg-red-100 text-red-700"
+                          : ["extracting", "processing", "importing"].includes(doc.status)
+                          ? "bg-yellow-100 text-yellow-700"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {doc.status === "extracting" || doc.status === "processing" || doc.status === "importing" ? (
+                        <span className="flex items-center gap-1">
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                          {doc.status}
+                        </span>
+                      ) : doc.status === "failed" ? (
+                        <span className="flex items-center gap-1">
+                          <AlertTriangle className="h-3 w-3" />
+                          Failed
+                        </span>
+                      ) : doc.status === "imported" ? (
+                        <span className="flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Imported
+                        </span>
+                      ) : doc.status === "processed" ? (
+                        <span className="flex items-center gap-1">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Ready
+                        </span>
+                      ) : (
+                        doc.status
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
       </div>
     </DashboardErrorBoundary>
   );

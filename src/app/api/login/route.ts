@@ -1,11 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 
-// Backend configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+// Backend configuration (resolver ignores localhost URLs when running on Vercel
+// to prevent 502 errors from serverless functions reaching an unreachable host)
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 // Login interface
 interface LoginCredentials {
@@ -102,7 +100,7 @@ export async function POST(request: NextRequest) {
     let response: Response;
     let backendUsed: string;
     
-    const url = `${LARAVEL_API_URL}/api/login`;
+    const url = getBackendApiUrl("/v1/login");
     console.log(`[Login API] Requesting: ${url}`);
     
     try {

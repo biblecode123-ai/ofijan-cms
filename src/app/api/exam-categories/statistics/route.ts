@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl } from "@/lib/backend-url";
 
-const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 async function fetchFromLaravel(endpoint: string) {
   const url = `${LARAVEL_API_URL}/api${endpoint}`;

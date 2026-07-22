@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
 
-// Backend configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+// Backend configuration (resolver ignores localhost URLs when running on Vercel)
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
@@ -97,8 +94,8 @@ export async function GET(request: NextRequest) {
     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
       // In development, try local backend first, then fallback to production
       const fallbackResult = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api/user`,
-        `${PRODUCTION_API_URL}/api/user`,
+        `${LARAVEL_API_URL}/api/v1/user`,
+        `${PRODUCTION_API_URL}/api/v1/user`,
         options,
         '/user'
       );
@@ -106,7 +103,7 @@ export async function GET(request: NextRequest) {
       backendUsed = fallbackResult.backend;
     } else {
       // Production or same URLs - use single backend
-      const url = `${LARAVEL_API_URL}/api/user`;
+      const url = `${LARAVEL_API_URL}/api/v1/user`;
       response = await fetchWithTimeout(url, options, 5000);
       backendUsed = 'primary';
     }

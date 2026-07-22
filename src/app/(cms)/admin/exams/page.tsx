@@ -86,7 +86,7 @@ const [examStats, setExamStats] = useState<any>(null);
     }
 
     if (categoryFilter) {
-      result = result.filter((e) => e.category_id === categoryFilter);
+      result = result.filter((e) => String(e.category_id) === String(categoryFilter));
     }
 
     console.log("[AdminExams] Filtered exams:", result.length, result);
@@ -131,12 +131,18 @@ const [examStats, setExamStats] = useState<any>(null);
     return filteredExams.slice(start, start + pagination.limit);
   }, [filteredExams, pagination.page, pagination.limit]);
 
-  // Fetch exam attempts for displayed exams
+  // Fetch exam attempts for displayed exams.
+  // Depend on the stable list of IDs rather than the `paginatedExams` array
+  // reference, which is recreated on every render by the slice above and
+  // caused the effect (and its state updates) to fire repeatedly, blocking
+  // the main thread and triggering the INP warning.
+  const paginatedIds = paginatedExams.map(e => e.id).join(',');
   useEffect(() => {
     if (paginatedExams.length > 0) {
       fetchExamAttempts(paginatedExams);
     }
-  }, [paginatedExams]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paginatedIds]);
 
   // Keep the fetchExamAttempts function but use it with context data
   const fetchExamStats = async () => {
@@ -376,14 +382,23 @@ const [examStats, setExamStats] = useState<any>(null);
     {
       key: "exam_title",
       header: "Title",
-      render: (e) => (
+      render: (e) => {
+        const goToExam = () => {
+          // Defer the navigation one frame so the click response can paint
+          // before the (heavy) destination route starts rendering, which
+          // keeps the Interaction to Next Paint (INP) low.
+          const id = e.id;
+          requestAnimationFrame(() => router.push(`/admin/exams/${id}/questions`));
+        };
+        return (
         <button
-          onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
+          onClick={goToExam}
           className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
         >
           {safeRender(e.exam_title)}
         </button>
-      ),
+        );
+      },
     },
     {
       key: "category_id",
@@ -495,10 +510,11 @@ const [examStats, setExamStats] = useState<any>(null);
         onPageChange={handlePageChange}
         onSearch={handleSearch}
         searchPlaceholder="Search exams..."
-        onAdd={() => router.push('/admin/exams/create')}
+        searchValue={searchQuery}
+        onAdd={() => requestAnimationFrame(() => router.push('/admin/exams/create'))}
         addLabel="Create Exam"
         onEdit={handleEdit}
-        onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
+        onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
         onDelete={handleDelete}
         emptyMessage={error.hasError ? "Unable to load exams. Backend server error." : "No exams found matching your filters"}
       />

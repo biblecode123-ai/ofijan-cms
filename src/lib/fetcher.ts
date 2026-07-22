@@ -1,8 +1,16 @@
 // Reusable fetcher function for React Query
 // Uses the same API configuration as api.ts
 
+<<<<<<< HEAD
 // Always use the Next.js API proxy to avoid CORS issues
 const API_URL = '/api';
+=======
+// Use the Next.js proxy on the client, direct URL on the server
+const isServer = typeof window === 'undefined';
+const API_URL = isServer 
+  ? (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com/api/v1')
+  : '/api/v1';
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {
@@ -18,6 +26,22 @@ const getToken = () => {
   } catch (error) {
     console.error("[Fetcher] Error accessing localStorage:", error);
     return null;
+  }
+};
+
+/**
+ * Handle 401 responses - clear token and signal auth expiry.
+ * Debounced so parallel 401s only trigger one redirect.
+ */
+let _lastAuthErrorTime = 0;
+const handleAuthError = () => {
+  if (typeof window !== "undefined") {
+    localStorage.removeItem("token");
+    const now = Date.now();
+    if (now - _lastAuthErrorTime > 2000) {
+      _lastAuthErrorTime = now;
+      window.dispatchEvent(new CustomEvent('auth:token-expired'));
+    }
   }
 };
 
@@ -71,6 +95,9 @@ export async function fetcher<T>(key: any[]): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -114,6 +141,9 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -153,6 +183,9 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -190,6 +223,9 @@ export async function deleteFetcher<T>(key: any[]): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError();
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 

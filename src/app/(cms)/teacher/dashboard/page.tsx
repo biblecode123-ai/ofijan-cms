@@ -32,6 +32,7 @@ import QuestionEditor from "@/components/questions/QuestionEditor";
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
@@ -1104,6 +1105,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                             </div>
                             Add Question to {selectedExamForQuestions?.exam_title}
                         </DialogTitle>
+                        <DialogDescription className="sr-only">Add a new question to the selected exam</DialogDescription>
                     </DialogHeader>
                     <div className="p-6">
                         {selectedExamForQuestions && (
@@ -1127,6 +1129,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                         <DialogTitle className="text-xl font-bold text-slate-900">
                             Question Options for {selectedExamForQuestions?.exam_title}
                         </DialogTitle>
+                        <DialogDescription className="sr-only">Choose how to add questions to this exam</DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <Button 

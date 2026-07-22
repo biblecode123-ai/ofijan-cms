@@ -10,8 +10,8 @@ import {
   Zap,
   Megaphone,
   Settings,
-  CreditCard,
   BarChart,
+<<<<<<< HEAD
   Bookmark,
   Target,
   MessageSquare,
@@ -45,6 +45,24 @@ import {
   Newspaper,
   Radio,
   Telescope,
+=======
+  PlusCircle,
+  List,
+  Target,
+  MessageSquare,
+  Building2,
+  Layers,
+  Calendar,
+  BookMarked,
+  Brain,
+  Upload,
+  History,
+  ScrollText,
+  Terminal,
+  CreditCard,
+  Send,
+  Sparkles,
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -109,6 +127,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+<<<<<<< HEAD
         title: "Exam Companion",
         items: [
           { title: "Study Plans", href: "/admin/study-plans", icon: BookOpen },
@@ -117,19 +136,55 @@ export const adminSidebarConfig: SidebarConfig = [
           { title: "At-Risk Students", href: "/admin/study-at-risk", icon: AlertCircle },
           { title: "Notifications", href: "/admin/study-notifications", icon: Bell },
           { title: "Study Analytics", href: "/admin/study-analytics", icon: BarChart3 },
+=======
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/admin/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
+              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
+            ],
+          },
+          {
+            title: "Study Materials",
+            href: "/admin/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
+              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
+            ],
+          },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         ],
       },
     ],
   },
+
   {
     groups: [
       {
         title: "Student Analytics",
         items: [
+<<<<<<< HEAD
           { title: "Users", href: "/admin/users", icon: Users },
           { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
           { title: "Activities", href: "/admin/activities", icon: Zap },
           { title: "Milestones", href: "/admin/milestones", icon: Target },
+=======
+          {
+            title: "Academic Structure",
+            href: "/admin/academic",
+            icon: GraduationCap,
+            children: [
+              { title: "Colleges", href: "/admin/colleges", icon: List },
+              { title: "Departments", href: "/admin/departments", icon: List },
+              { title: "Curriculum", href: "/admin/curriculum", icon: GraduationCap },
+            ],
+          },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         ],
       },
     ],
@@ -137,6 +192,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+<<<<<<< HEAD
         title: "Competitor Intelligence",
         items: [
           { title: "Dashboard", href: "/admin/competitors", icon: TrendingUp },
@@ -149,6 +205,35 @@ export const adminSidebarConfig: SidebarConfig = [
           { title: "Content Monitor", href: "/admin/competitors/content", icon: Newspaper },
           { title: "Social Monitor", href: "/admin/competitors/social", icon: Radio },
           { title: "Campaigns", href: "/admin/competitors/campaigns", icon: Telescope },
+=======
+        title: "Blueprint Management",
+        items: [
+          {
+            title: "Blueprints",
+            href: "/admin/blueprints",
+            icon: Layers,
+            children: [
+              { title: "Browse Blueprints", href: "/admin/blueprints", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Universities",
+        items: [
+          {
+            title: "Universities",
+            href: "/admin/universities",
+            icon: Building2,
+            children: [
+              { title: "Browse Universities", href: "/admin/universities", icon: List },
+            ],
+          },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         ],
       },
     ],
@@ -201,6 +286,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "System",
         items: [
+<<<<<<< HEAD
           {
             title: "System Settings",
             href: "/admin/settings",
@@ -210,6 +296,40 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Payment Settings", href: "/admin/settings/payments", icon: CreditCard },
             ],
           },
+=======
+          { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "AI Tools",
+        items: [
+          {
+            title: "AI Question Import",
+            href: "/admin/ai-import",
+            icon: Brain,
+            children: [
+              { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "System",
+        items: [
+          {
+            title: "Settings",
+            href: "/admin/settings",
+            icon: Settings,
+          },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         ],
       },
     ],
@@ -233,9 +353,30 @@ export const encoderSidebarConfig: SidebarConfig = [
         ],
       },
       {
+<<<<<<< HEAD
         title: "Study Materials",
         items: [
           { title: "Materials", href: "/encoder/study-materials", icon: Library },
+=======
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/encoder/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/encoder/study-plans", icon: List },
+            ],
+          },
+          {
+            title: "Study Materials",
+            href: "/encoder/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/encoder/study-materials", icon: List },
+            ],
+          },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         ],
       },
     ],
@@ -260,6 +401,7 @@ export const teacherSidebarConfig: SidebarConfig = [
         ],
       },
       {
+<<<<<<< HEAD
         title: "Study Materials",
         items: [
           { title: "Materials", href: "/teacher/study-materials", icon: Library },
@@ -273,6 +415,9 @@ export const teacherSidebarConfig: SidebarConfig = [
       },
       {
         title: "Curriculum",
+=======
+        title: "Student Management",
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         items: [
           { title: "Curricula", href: "/teacher/curriculum", icon: BookOpen },
           { title: "Blueprints", href: "/teacher/blueprints", icon: BrainCircuit },
@@ -285,6 +430,32 @@ export const teacherSidebarConfig: SidebarConfig = [
           { title: "Question Stats", href: "/teacher/question-stats", icon: FileQuestion },
           { title: "Weakness Analysis", href: "/teacher/weaknesses", icon: AlertCircle },
           { title: "Prescriptions", href: "/teacher/prescriptions", icon: FileText },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Study Plans",
+        items: [
+          {
+            title: "Study Plans",
+            href: "/teacher/study-plans",
+            icon: Calendar,
+            children: [
+              { title: "Browse Plans", href: "/teacher/study-plans", icon: List },
+              { title: "Analytics", href: "/teacher/study-plans/analytics", icon: BarChart },
+            ],
+          },
+          {
+            title: "Study Materials",
+            href: "/teacher/study-materials",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
+            ],
+          },
         ],
       },
     ],

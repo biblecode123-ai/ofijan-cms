@@ -15,7 +15,7 @@ async function fetchApi<T>(
 ): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
   const API_URL = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-    'https://ofijan.barakaagroplc.com/api'; // Default to production backend
+    'https://ofijan.barakaagroplc.com/api/v1'; // Default to production backend
 
   const headers: HeadersInit = {
     "Content-Type": "application/json",
@@ -56,27 +56,6 @@ export interface AIContext {
   subject?: string;
   difficulty?: string;
   metadata?: Record<string, any>;
-}
-
-export interface HeadlineOption {
-  headline: string;
-  explanation: string;
-  score: number;
-}
-
-export interface ValidationScores {
-  originality: number;
-  value: number;
-  engagement: number;
-}
-
-export interface OptimizeHeadlineResponse extends AIResponse {
-  options?: HeadlineOption[];
-}
-
-export interface ValidateContentResponse extends AIResponse {
-  scores?: ValidationScores;
-  notes?: string;
 }
 
 export interface ExplainQuestionResponse extends AIResponse {
@@ -340,119 +319,145 @@ export const aiService = {
   },
 
   /**
-   * Existing methods (preserved for compatibility)
+   * Extract existing questions from document content
    */
-  async optimizeHeadline(content: string): Promise<OptimizeHeadlineResponse> {
-    if (!content || content.trim().length < 5) {
-      return {
-        success: false,
-        content: content,
-        error: "Headline too short to optimize."
-      };
-    }
-
+  async extractQuestionsFromDocument(content: string, config?: {
+    extractExisting?: boolean;
+    generateFromContent?: boolean;
+    questionTypes?: string[];
+    difficulty?: string;
+  }, context?: AIContext): Promise<AIResponse> {
     try {
-      const response = await fetchApi<any>("/ai/optimize-headline", {
+      const response = await fetchApi<any>("/ai/extract-questions", {
         method: "POST",
-        body: JSON.stringify({ content })
+        body: JSON.stringify({
+          content,
+          config: {
+            extractExisting: config?.extractExisting ?? true,
+            generateFromContent: config?.generateFromContent ?? true,
+            questionTypes: config?.questionTypes || ['multiple_choice', 'true_false', 'short_answer'],
+            difficulty: config?.difficulty || 'mixed'
+          },
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
       });
 
       if (response?.success) {
         return {
           success: true,
-          content: response.content || content,
-          options: response.options
+          content: response.content || "",
+          data: response.data // Array of extracted questions
         };
       } else {
         return {
           success: false,
-          content: content,
-          error: response?.error || "Failed to optimize headline."
+          content: "",
+          error: response?.error || "Failed to extract questions from document."
         };
       }
     } catch (error: any) {
-      console.error("Headline optimization failed:", error);
       return {
         success: false,
-        content: content,
+        content: "",
         error: error.message || "Network error occurred."
       };
     }
   },
 
-  async validateContent(title: string, content: string): Promise<ValidateContentResponse> {
-    if ((!title || title.trim().length < 3) && (!content || content.trim().length < 20)) {
-      return {
-        success: false,
-        content: content,
-        error: "Title and content too short to validate."
-      };
-    }
-
+  /**
+   * Generate questions from study material
+   */
+  async generateQuestionsFromMaterial(content: string, config?: {
+    count?: number;
+    questionTypes?: string[];
+    difficulty?: string;
+    topic?: string;
+    includeExplanations?: boolean;
+  }, context?: AIContext): Promise<AIResponse> {
     try {
-      const response = await fetchApi<any>("/ai/validate-content", {
+      const response = await fetchApi<any>("/ai/generate-questions", {
         method: "POST",
-        body: JSON.stringify({ title, content })
+        body: JSON.stringify({
+          content,
+          config: {
+            count: config?.count || 10,
+            questionTypes: config?.questionTypes || ['multiple_choice', 'true_false', 'short_answer'],
+            difficulty: config?.difficulty || 'mixed',
+            topic: config?.topic,
+            includeExplanations: config?.includeExplanations ?? true
+          },
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
       });
 
       if (response?.success) {
         return {
           success: true,
-          content: response.content || content,
-          scores: response.scores,
-          notes: response.notes
+          content: response.content || "",
+          data: response.data // Array of generated questions
         };
       } else {
         return {
           success: false,
-          content: content,
-          error: response?.error || "Failed to validate content."
+          content: "",
+          error: response?.error || "Failed to generate questions from material."
         };
       }
     } catch (error: any) {
-      console.error("Content validation failed:", error);
       return {
         success: false,
-        content: content,
+        content: "",
         error: error.message || "Network error occurred."
       };
     }
   },
 
-  async fixGrammar(content: string): Promise<AIResponse> {
-    if (!content || content.trim().length < 10) {
-      return {
-        success: false,
-        content: content,
-        error: "Content too short to fix."
-      };
-    }
-
+  /**
+   * Process document chunk for question extraction
+   */
+  async processChunk(chunk: string, chunkNumber: number, config?: any, context?: AIContext): Promise<AIResponse> {
     try {
-      const response = await fetchApi<any>("/ai/fix-grammar", {
+      const response = await fetchApi<any>("/ai/process-chunk", {
         method: "POST",
-        body: JSON.stringify({ content })
+        body: JSON.stringify({
+          chunk,
+          chunkNumber,
+          config,
+          context: {
+            userRole: context?.userRole || 'encoder',
+            subject: context?.subject,
+            metadata: context?.metadata
+          }
+        })
       });
 
       if (response?.success) {
         return {
           success: true,
-          content: response.content || content,
-          data: response.data
+          content: response.content || "",
+          data: response.data // Extracted questions from this chunk
         };
       } else {
         return {
           success: false,
-          content: content,
-          error: response?.error || "Failed to fix grammar."
+          content: "",
+          error: response?.error || "Failed to process chunk."
         };
       }
     } catch (error: any) {
       return {
         success: false,
-        content: content,
+        content: "",
         error: error.message || "Network error occurred."
       };
     }
-  }
+  },
 };

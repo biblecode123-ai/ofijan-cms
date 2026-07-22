@@ -165,7 +165,7 @@ export function BackendDownError({
               <Button
                 onClick={() => {
                   if (typeof window !== "undefined") {
-                    window.open("/api/health", "_blank");
+                    window.open("/api/v1/health", "_blank");
                   }
                 }}
                 variant="outline"

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useCallback, memo } from "react";
+import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -101,6 +102,67 @@ function AdminDataTableInner<T extends { id: string | number }>({
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
+
+  // Memoized action button component to prevent unnecessary re-renders
+  const ActionButton = memo(function ActionButton({
+    item,
+    onView,
+    onEdit,
+    onDelete,
+    actions,
+  }: {
+    item: T;
+    onView?: (item: T) => void;
+    onEdit?: (item: T) => void;
+    onDelete?: (item: T) => void;
+    actions?: Array<{
+      label: string;
+      onClick: (item: T) => void;
+      icon?: React.ElementType;
+    }>;
+  }) {
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+            <MoreVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {onView && (
+            <DropdownMenuItem onClick={() => onView(item)}>
+              <Eye className="mr-2 h-4 w-4" />
+              View
+            </DropdownMenuItem>
+          )}
+          {onEdit && (
+            <DropdownMenuItem onClick={() => onEdit(item)}>
+              <Edit className="mr-2 h-4 w-4" />
+              Edit
+            </DropdownMenuItem>
+          )}
+          {actions?.map((action, index) => (
+            <DropdownMenuItem
+              key={index}
+              onClick={() => action.onClick(item)}
+            >
+              {action.icon && <action.icon className="mr-2 h-4 w-4" />}
+              {action.label}
+            </DropdownMenuItem>
+          ))}
+          {onDelete && (
+            <DropdownMenuItem
+              onClick={() => onDelete(item)}
+              className="text-red-600"
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  });
 
   const handleSearchChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -283,50 +345,18 @@ function AdminDataTableInner<T extends { id: string | number }>({
                         <TableCell key={column.key}>
                           {column.render
                             ? column.render(item)
-                            : (item as any)[column.key]}
+                            : safeRender((item as any)[column.key])}
                         </TableCell>
                       ))}
                       {(onView || onEdit || onDelete || actions) && (
                         <TableCell>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              {onView && (
-                                <DropdownMenuItem onClick={() => onView(item)}>
-                                  <Eye className="mr-2 h-4 w-4" />
-                                  View
-                                </DropdownMenuItem>
-                              )}
-                              {onEdit && (
-                                <DropdownMenuItem onClick={() => onEdit(item)}>
-                                  <Edit className="mr-2 h-4 w-4" />
-                                  Edit
-                                </DropdownMenuItem>
-                              )}
-                              {actions?.map((action, index) => (
-                                <DropdownMenuItem
-                                  key={index}
-                                  onClick={() => action.onClick(item)}
-                                >
-                                  {action.icon && <action.icon className="mr-2 h-4 w-4" />}
-                                  {action.label}
-                                </DropdownMenuItem>
-                              ))}
-                              {onDelete && (
-                                <DropdownMenuItem
-                                  onClick={() => onDelete(item)}
-                                  className="text-red-600"
-                                >
-                                  <Trash2 className="mr-2 h-4 w-4" />
-                                  Delete
-                                </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <ActionButton
+                            item={item}
+                            onView={onView}
+                            onEdit={onEdit}
+                            onDelete={onDelete}
+                            actions={actions}
+                          />
                         </TableCell>
                       )}
                     </TableRow>

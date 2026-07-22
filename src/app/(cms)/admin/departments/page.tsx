@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,9 +20,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
-import { BookOpen, School } from "lucide-react";
-import { departmentApi, collegeApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2 } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
 interface College {
@@ -31,11 +38,19 @@ interface College {
   name: string;
 }
 
+interface ExamCategory {
+  id: number;
+  name?: string;
+  category_name?: string;
+}
+
 interface Department {
   id: number;
   name: string;
   college_id: number;
   college?: College;
+  category_id?: number;
+  category?: ExamCategory;
   description?: string;
   exams_count?: number;
   created_at?: string;
@@ -44,6 +59,7 @@ interface Department {
 export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [colleges, setColleges] = useState<College[]>([]);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,13 +72,19 @@ export default function AdminDepartmentsPage() {
   const [formData, setFormData] = useState({
     name: "",
     college_id: "",
+    category_id: "",
     description: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [searchQuery, setSearchQuery] = useState("");
 
   const PAGE_SIZE = 10;
+
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkCategoryId, setBulkCategoryId] = useState("");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   useEffect(() => {
     fetchInitialData();
@@ -73,9 +95,10 @@ export default function AdminDepartmentsPage() {
       setLoading(true);
       setError(null);
 
-      const [depsRes, collegesRes] = await Promise.all([
+      const [depsRes, collegesRes, categoriesRes] = await Promise.all([
         departmentApi.getAll(),
-        collegeApi.getAll()
+        collegeApi.getAll(),
+        categoryApi.getAll()
       ]);
       
       const extractArray = (res: any) => {
@@ -90,6 +113,7 @@ export default function AdminDepartmentsPage() {
       setDepartments(deps);
       setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
       setColleges(extractArray(collegesRes));
+      setExamCategories(extractArray(categoriesRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
       setError("Failed to load departments. Please check your connection or try again.");
@@ -130,8 +154,6 @@ export default function AdminDepartmentsPage() {
     }
   };
 
-  const [searchQuery, setSearchQuery] = useState("");
-
   const handleSearch = (query: string) => {
     setSearchQuery(query);
     fetchDepartments(1, query);
@@ -146,6 +168,82 @@ export default function AdminDepartmentsPage() {
     pagination.page * pagination.limit
   );
 
+  const toggleSelection = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selectedIds.size === paginatedDepartments.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(paginatedDepartments.map((d) => d.id)));
+    }
+  };
+
+  const handleBulkUpdate = async () => {
+    if (!bulkCategoryId) {
+      toast.error("Please select an exam category");
+      return;
+    }
+    if (selectedIds.size === 0) return;
+
+    setIsBulkUpdating(true);
+    const ids = Array.from(selectedIds);
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const dept = departments.find((d) => d.id === id);
+          const payload: any = {
+            name: dept?.name || "",
+            college_id: dept?.college_id || 0,
+            category_id: parseInt(bulkCategoryId),
+          };
+          if (dept?.description) payload.description = dept.description;
+          return departmentApi.update(id, payload);
+        })
+      );
+
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) {
+        const newCategoryId = parseInt(bulkCategoryId);
+        const newCategory = examCategories.find((c) => c.id === newCategoryId);
+        setDepartments((prev) =>
+          prev.map((d) =>
+            selectedIds.has(d.id)
+              ? { ...d, category_id: newCategoryId, category: newCategory || d.category }
+              : d
+          )
+        );
+        toast.success(`Updated ${successCount} department(s) successfully`);
+      }
+      if (failCount > 0) {
+        toast.error(`Failed to update ${failCount} department(s)`);
+      }
+
+      setSelectedIds(new Set());
+      setBulkCategoryId("");
+    } catch {
+      toast.error("Bulk update failed");
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
   const handleCreate = async () => {
     try {
       if (!formData.name.trim()) {
@@ -158,12 +256,14 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
         description: formData.description
       };
-      console.log("[Departments] Creating department with data:", payload);
+      if (formData.category_id) {
+        payload.category_id = parseInt(formData.category_id);
+      }
       await departmentApi.create(payload);
 
       toast.success("Department created successfully");
@@ -172,10 +272,8 @@ export default function AdminDepartmentsPage() {
       fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to create department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Create failed: The API endpoint doesn't support POST requests. Please contact the administrator.");
+        toast.error("Create failed: The API endpoint doesn't support POST requests.");
       } else if (error.status === 403) {
         toast.error("Create failed: You don't have permission to create departments.");
       } else if (error.status === 404) {
@@ -201,24 +299,42 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
-        description: formData.description
       };
-      console.log("[Departments] Updating department ID:", selectedDepartment.id, "with data:", payload);
+      if (formData.category_id) {
+        payload.category_id = parseInt(formData.category_id);
+      }
+      if (formData.description) {
+        payload.description = formData.description;
+      }
       await departmentApi.update(selectedDepartment.id, payload);
+
+      setDepartments((prev) =>
+        prev.map((d) =>
+          d.id === selectedDepartment.id
+            ? {
+                ...d,
+                name: formData.name,
+                college_id: parseInt(formData.college_id),
+                category_id: formData.category_id ? parseInt(formData.category_id) : d.category_id,
+                category: formData.category_id
+                  ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.category
+                  : d.category,
+                description: formData.description || d.description,
+              }
+            : d
+        )
+      );
 
       toast.success("Department updated successfully");
       setIsEditOpen(false);
       resetForm();
-      fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to update department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Update failed: The API endpoint doesn't support PUT requests. Please contact the administrator.");
+        toast.error("Update failed: The API endpoint doesn't support PUT requests.");
       } else if (error.status === 403) {
         toast.error("Update failed: You don't have permission to update departments.");
       } else {
@@ -233,8 +349,6 @@ export default function AdminDepartmentsPage() {
     if (!selectedDepartment) return;
     try {
       setIsSubmitting(true);
-
-      console.log("[Departments] Deleting department ID:", selectedDepartment.id);
       await departmentApi.delete(selectedDepartment.id);
 
       toast.success("Department deleted successfully");
@@ -242,10 +356,8 @@ export default function AdminDepartmentsPage() {
       fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to delete department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Delete failed: The API endpoint doesn't support DELETE requests. Please contact the administrator.");
+        toast.error("Delete failed: The API endpoint doesn't support DELETE requests.");
       } else if (error.status === 403) {
         toast.error("Delete failed: You don't have permission to delete departments.");
       } else if (error.status === 409) {
@@ -259,7 +371,7 @@ export default function AdminDepartmentsPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", college_id: "", description: "" });
+    setFormData({ name: "", college_id: "", category_id: "", description: "" });
     setSelectedDepartment(null);
   };
 
@@ -273,6 +385,7 @@ export default function AdminDepartmentsPage() {
     setFormData({
       name: dept.name || "",
       college_id: dept.college_id?.toString() || "",
+      category_id: dept.category_id?.toString() || "",
       description: dept.description || "",
     });
     setIsEditOpen(true);
@@ -283,70 +396,204 @@ export default function AdminDepartmentsPage() {
     setIsDeleteOpen(true);
   };
 
-  const columns: Column<Department>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
-    },
-    {
-      key: "name",
-      header: "Department Name",
-      render: (item: Department) => (
-        <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
-      ),
-    },
-    {
-      key: "college",
-      header: "College",
-      render: (item: Department) => (
-        <div className="flex items-center gap-2">
-          <School className="h-4 w-4 text-slate-400" />
-          <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
-        </div>
-      ),
-    },
-    {
-      key: "exams_count",
-      header: "Exams",
-      render: (item: Department) => (
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-blue-500" />
-          <span className="font-semibold text-slate-900">{item.exams_count ?? 0}</span>
-        </div>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (item: Department) => (
-        <span className="text-slate-500 text-sm">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
-        </span>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-6">
-      <AdminDataTable
-        title="Departments"
-        description="Manage departments within colleges."
-        data={paginatedDepartments}
-        columns={columns}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onRetry={() => fetchInitialData()}
-        onSearch={handleSearch}
-        onAdd={openCreateDialog}
-        onEdit={openEditDialog}
-        onDelete={openDeleteDialog}
-        addLabel="Create Department"
-        emptyMessage="No departments found. Create one to get started."
-      />
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-slate-900 tracking-tight">Departments</h1>
+          <p className="text-slate-500 mt-1 2xl:text-base">Manage departments within colleges.</p>
+        </div>
+        <Button onClick={openCreateDialog}>
+          <Plus className="h-4 w-4 mr-2" />
+          Create Department
+        </Button>
+      </div>
 
+      {/* Search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 w-full sm:max-w-md">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            placeholder="Search..."
+            value={searchQuery}
+            onChange={(e) => handleSearch(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSearch(searchQuery)}
+            className="pl-10"
+          />
+        </div>
+      </div>
+
+      {/* Bulk Action Bar */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
+          <span className="text-sm font-medium text-purple-700">
+            {selectedIds.size} department(s) selected
+          </span>
+          <Select value={bulkCategoryId} onValueChange={setBulkCategoryId}>
+            <SelectTrigger className="w-[250px]">
+              <SelectValue placeholder="Assign exam category..." />
+            </SelectTrigger>
+            <SelectContent>
+              {examCategories.map((cat) => (
+                <SelectItem key={cat.id} value={cat.id.toString()}>
+                  {cat.name || cat.category_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button size="sm" onClick={handleBulkUpdate} disabled={isBulkUpdating || !bulkCategoryId}>
+            {isBulkUpdating ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Updating...
+              </>
+            ) : (
+              "Apply"
+            )}
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => { setSelectedIds(new Set()); setBulkCategoryId(""); }}>
+            Clear
+          </Button>
+        </div>
+      )}
+
+      {/* Table */}
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+        {loading ? (
+          <div className="flex h-64 items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm text-slate-500">Loading...</p>
+            </div>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col h-64 items-center justify-center gap-4">
+            <p className="text-red-500">{error}</p>
+            <Button onClick={() => fetchInitialData()} variant="outline" size="sm">
+              Retry
+            </Button>
+          </div>
+        ) : paginatedDepartments.length === 0 ? (
+          <div className="flex h-64 items-center justify-center">
+            <p className="text-slate-500">No departments found. Create one to get started.</p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table className="min-w-[860px]">
+                <TableHeader>
+                  <TableRow className="bg-slate-50/50">
+                    <TableHead className="w-12">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300"
+                        checked={paginatedDepartments.length > 0 && selectedIds.size === paginatedDepartments.length}
+                        onChange={toggleAll}
+                      />
+                    </TableHead>
+                    <TableHead className="font-semibold text-slate-700">ID</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Department Name</TableHead>
+                    <TableHead className="font-semibold text-slate-700">College</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Exam Category</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Exams</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Created</TableHead>
+                    <TableHead className="w-20">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paginatedDepartments.map((item) => (
+                    <TableRow key={item.id} className="hover:bg-slate-50/50 transition-colors">
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 rounded border-slate-300"
+                          checked={selectedIds.has(item.id)}
+                          onChange={() => toggleSelection(item.id)}
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <School className="h-4 w-4 text-slate-400" />
+                          <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
+                        </div>
+                      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-purple-500" />
+          <span className="text-slate-600 text-sm">
+            {(() => {
+              const catName = item.category?.name || item.category?.category_name;
+              if (catName) return safeRender(catName);
+              if (item.category_id) {
+                const found = examCategories.find((c) => c.id === item.category_id);
+                return safeRender(found?.name || found?.category_name || `#${item.category_id}`);
+              }
+              return "-";
+            })()}
+          </span>
+        </div>
+      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <BookOpen className="h-4 w-4 text-blue-500" />
+                          <span className="font-semibold text-slate-900">{item.exams_count ?? 0}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <span className="text-slate-500 text-sm">
+                          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
+                            <Trash2 className="h-4 w-4 text-red-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination */}
+            {pagination.totalPages > 0 && (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-6 py-4 border-t border-slate-200">
+                <div className="text-xs sm:text-sm text-slate-500">
+                  Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)}{" "}
+                  of {pagination.total} results
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page - 1)} disabled={pagination.page <= 1}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-slate-600">
+                    Page {pagination.page} of {pagination.totalPages}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -384,6 +631,24 @@ export default function AdminDepartmentsPage() {
               </Select>
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="create-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+              >
+                <SelectTrigger id="create-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {examCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
+                      {cat.name || cat.category_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="create-desc">Description</Label>
               <Textarea
                 id="create-desc"
@@ -405,6 +670,7 @@ export default function AdminDepartmentsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -441,6 +707,24 @@ export default function AdminDepartmentsPage() {
               </Select>
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="edit-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+              >
+                <SelectTrigger id="edit-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  {examCategories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
+                      {cat.name || cat.category_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="edit-desc">Description</Label>
               <Textarea
                 id="edit-desc"
@@ -461,6 +745,7 @@ export default function AdminDepartmentsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Delete Dialog */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { questionApi, topicApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, type Topic, type Exam, type Question, type QuestionOption, type Passage } from "@/lib/api";
+import { questionApi, examApi, questionOptionApi, examQuestionApi, teacherApi, adminApi, encoderApi, passageApi, questionQualityApi, type Exam, type Question, type QuestionOption, type Passage, type QuestionQuality } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,7 @@ import {
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, HelpCircle, Upload, Settings, RotateCcw, Eye, FileText, Shuffle, Save, BookOpen as BookOpenIcon, AlertCircle } from "lucide-react";
 import { InstructionManager } from "@/components/admin/InstructionManager";
+import { QuestionQualityPanel } from "@/components/questions/QuestionQualityPanel";
 
 export interface QuestionEditorProps {
     examId?: number | null;
@@ -65,8 +66,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [savingShuffleRule, setSavingShuffleRule] = useState<boolean>(false);
     const [exam, setExam] = useState<Exam | null>(null);
     const [existingQuestion, setExistingQuestion] = useState<Question | null>(null);
-    const [topics, setTopics] = useState<Topic[]>([]);
     const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
+
+    // Question Quality
+    const [questionQuality, setQuestionQuality] = useState<QuestionQuality | null>(null);
+    const [qualityLoading, setQualityLoading] = useState(false);
 
     // Passage States (NEW)
     const [isPassageBased, setIsPassageBased] = useState(false);
@@ -77,7 +81,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [loadingPassages, setLoadingPassages] = useState(false);
 
     // Settings (Persistent for Rapid Encoding)
-    const [topicName, setTopicName] = useState("");
     const [questionType, setQuestionType] = useState<"multiple_choice" | "true_false" | "essay" | "matching" | "blank">("multiple_choice");
     const [points, setPoints] = useState<number>(1);
 
@@ -89,7 +92,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [expectedAnswer, setExpectedAnswer] = useState("");
     const [showInstructions, setShowInstructions] = useState(false);
     const [showPassage, setShowPassage] = useState(false);
-    const [showTopic, setShowTopic] = useState(false);
     const [showExplanation, setShowExplanation] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -163,6 +165,23 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
     };
 
+    const fetchQuestionQuality = async (qId: number) => {
+        try {
+            setQualityLoading(true);
+            const result = await questionQualityApi.getAll({ page: 1, limit: 500 });
+            const data = result?.data || result || [];
+            const items = Array.isArray(data) ? data : [];
+            const match = items.find((item: any) => item.question_id === qId);
+            if (match) {
+                setQuestionQuality(match);
+            }
+        } catch (err) {
+            console.error("Failed to fetch question quality:", err);
+        } finally {
+            setQualityLoading(false);
+        }
+    };
+
     const fetchData = async () => {
         try {
             setLoading(true);
@@ -198,7 +217,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
             
             setExam(examData);
-            setTopics([]); // Topics no longer needed, set to empty array
             
             if (examData && examData.id === examId) {
                 console.log("Successfully loaded exam data");
@@ -220,10 +238,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         setQuestionType(questionData.question_type as any);
                         setPoints(questionData.points || 1);
                         setImagePreview(questionData.question_image || null);
-
-                        if (questionData.topic) {
-                            setTopicName(questionData.topic.topic_name || "");
-                        }
 
                         if (questionData.passage_id) {
                             setIsPassageBased(true);
@@ -302,6 +316,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             console.warn("No shuffle rule found or error fetching it:", ruleErr);
                         }
 
+                        // Fetch Question Quality
+                        fetchQuestionQuality(questionId);
+
                         console.log("Successfully loaded question data for editing");
                     }
                 } catch (qErr: any) {
@@ -342,7 +359,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         if (savedSettings) {
             try {
                 const parsed = JSON.parse(savedSettings);
-                if (parsed.topicName) setTopicName(parsed.topicName);
                 if (parsed.questionType) setQuestionType(parsed.questionType);
                 if (parsed.points) setPoints(parsed.points);
             } catch (e) { }
@@ -382,12 +398,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     useEffect(() => {
         if (!loading && typeof window !== 'undefined') {
             localStorage.setItem('teacher_exam_q_settings', JSON.stringify({
-                topicName,
                 questionType,
                 points
             }));
         }
-    }, [topicName, questionType, points, loading]);
+    }, [questionType, points, loading]);
 
     // Force preview dialog to update when matching state changes
     useEffect(() => {
@@ -741,8 +756,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     };
 
     // NEW: Handler functions for matching question formats
-    const handleBackendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
+    const handleBackendMatchingFormat = async (addAnother: boolean = false, finalPassageId: number | null = null) => {
         // BACKEND FORMAT: Create single question with matching_pairs
+<<<<<<< HEAD
         let resolvedTopicId: number | undefined = undefined;
         if (finalTopicName) {
         try {
@@ -774,6 +790,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             ? completedQuestions
             : matchingQuestions.filter(q => q.question_text.trim());
 
+=======
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         // Create matching pairs from current data
         const matchingPairs = sourceMatchingQuestions.map(q => {
             const correctLetter = correctAnswers.get(q.id);
@@ -795,7 +813,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             question_text: "Match the following items with their correct answers",
             question_type: "matching",
             exam_id: examId,
-            topic_id: resolvedTopicId,
             created_by: user?.id,
             points: points || matchingPairs.length,
             explanation: explanation || undefined,
@@ -846,8 +863,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
         }
     };
 
-    const handleFrontendMatchingFormat = async (finalTopicName: string, addAnother: boolean = false, finalPassageId: number | null = null) => {
+    const handleFrontendMatchingFormat = async (addAnother: boolean = false, finalPassageId: number | null = null) => {
         // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
+<<<<<<< HEAD
         let resolvedTopicId: number | undefined = undefined;
         if (finalTopicName) {
         try {
@@ -879,6 +897,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             ? completedQuestions
             : matchingQuestions.filter(q => q.question_text.trim());
 
+=======
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         // Create multiple questions from Column A items using new bulk endpoint
         const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
         
@@ -892,7 +912,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 question_text: matchingQuestion.question_text,
                 question_type: "matching",
                 exam_id: examId,
-                topic_id: resolvedTopicId,
                 created_by: user?.id,
                 points: points || 1,
                 explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
@@ -994,20 +1013,19 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
             if (questionType === "matching") {
                 // MATCHING QUESTION HANDLING - Support both formats
-                const finalTopicName = topicName.trim();
-                
                 // Handle format choice
                 if (matchingFormat === "backend_pairs") {
                     // BACKEND FORMAT: Create single question with matching_pairs
-                    await handleBackendMatchingFormat(finalTopicName, addAnother, finalPassageId);
+                    await handleBackendMatchingFormat(addAnother, finalPassageId);
                     return;
                 }
-                
+
                 // FRONTEND FORMAT: Create multiple questions (original logic)
-                await handleFrontendMatchingFormat(finalTopicName, addAnother, finalPassageId);
+                await handleFrontendMatchingFormat(addAnother, finalPassageId);
                 return;
             } else {
                 // NON-MATCHING QUESTION HANDLING - Single question creation
+<<<<<<< HEAD
                 const finalTopicName = topicName.trim();
                 
                 // Handle topic resolution
@@ -1042,6 +1060,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     }
                 }
                 
+=======
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
                 // 1. Create/Update Question
                 const optionsPayload = options
                     .filter((o) => o.option_text && o.option_text.trim())
@@ -1054,7 +1074,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     question_text: questionText,
                     question_type: questionType,
                     exam_id: examId,
-                    topic_id: resolvedTopicId,
                     created_by: user.id,
                     points: points || 1,
                     explanation: explanation || undefined,
@@ -1101,7 +1120,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 }
 
                 toast.success(isEditMode ? "Question updated successfully!" : "Question created and linked to exam!");
-                
+
+                if (isEditMode && savedQuestionId) {
+                    fetchQuestionQuality(savedQuestionId);
+                }
+
                 if (addAnother) {
                     resetFormFields();
                     if (typeof window !== 'undefined') {
@@ -2010,25 +2033,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                                                     </div>
                                 )}
 
-                                {/* Topic field - Hidden for matching questions */}
-                                <div className="pt-4 border-t border-slate-100">
-                                    <div className="flex items-center justify-between cursor-pointer select-none mb-2" onClick={() => setShowTopic(!showTopic)}>
-                                        <span className="text-xs font-medium text-slate-500 uppercase tracking-wider">Subject / Topic</span>
-                                        <span className="text-[10px] text-slate-400">{showTopic ? "▲ Hide" : "▼ Show"}</span>
-                                    </div>
-                                    {showTopic && questionType !== "matching" && (
-                                        <div className="space-y-2">
-                                            <Input
-                                                id="topic"
-                                                placeholder="e.g. Mathematics, Biology, History..."
-                                                value={topicName}
-                                                onChange={(e) => setTopicName(e.target.value)}
-                                            />
-                                            <p className="text-xs text-slate-400">Categorize this question under a specific academic topic.</p>
-                                        </div>
-                                    )}
-                                </div>
-
                                 {/* Explanation field - Hidden for matching questions */}
                                 <div className="pt-4 border-t border-slate-100">
                                     <div className="flex items-center justify-between cursor-pointer select-none mb-2" onClick={() => setShowExplanation(!showExplanation)}>
@@ -2131,6 +2135,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
                     {/* SIDEBAR: ACTIONS */}
                     <div className="space-y-6">
+                        {isEditMode && (
+                            <QuestionQualityPanel quality={questionQuality} loading={qualityLoading} />
+                        )}
                         <div className="bg-white rounded-xl border border-slate-200 shadow-[0_4px_12px_-2px_rgba(0,0,0,0.08)] sticky top-6 overflow-hidden">
                             <div className="px-5 py-4 border-b border-slate-100">
                                 <div className="flex items-center gap-2.5">
@@ -2220,11 +2227,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                                 <span className="px-2.5 py-1 bg-slate-100 text-slate-600 rounded-md text-[11px] font-semibold">
                                     {points} {points === 1 ? 'Point' : 'Points'}
                                 </span>
-                                {topicName && (
-                                    <span className="px-2.5 py-1 bg-[#594fb6]/5 text-[#594fb6] rounded-md text-[11px] font-semibold">
-                                        {topicName}
-                                    </span>
-                                )}
                             </div>
                         </div>
 

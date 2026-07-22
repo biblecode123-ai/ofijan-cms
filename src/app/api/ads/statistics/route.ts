@@ -55,8 +55,12 @@ async function fetchWithFallback(
 
 export async function GET(request: NextRequest) {
   try {
+<<<<<<< HEAD
     const url = `${LARAVEL_API_URL}/api/ads/statistics`;
     const fallbackUrl = `${PRODUCTION_API_URL}/api/ads/statistics`;
+=======
+    const url = `${LARAVEL_API_URL}/api/v1/ads/statistics`;
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     
     // Get headers from original request
     const headers: HeadersInit = {

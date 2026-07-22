@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
+<<<<<<< HEAD
 import { questionApi, topicApi, examApi, type Question, type Topic, type Exam, type Course, type Chapter, type SubTopic } from "@/lib/api";
+=======
+import { questionApi, topicApi, examApi, questionQualityApi, type Question, type Topic, type Exam, type QuestionQualityStatistics } from "@/lib/api";
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +14,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+<<<<<<< HEAD
 import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, Loader2, BookOpen, Layers, Filter } from "lucide-react";
+=======
+import { Plus, Sparkles, FileQuestion, CheckCircle, Clock, XCircle, RefreshCw, Loader2, AlertTriangle, BookOpen, HelpCircle } from "lucide-react";
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 import { aiService } from "@/lib/ai-service";
 import { debounce } from "@/lib/cache";
 
@@ -23,7 +31,7 @@ function AIQuestionActions({ question }: { question: Question }) {
     setIsImproving(true);
     try {
       const response = await aiService.enhanceContent(
-        question.question_text.replace(/<[^>]*>/g, ''), // Remove HTML tags
+        question.question_text.replace(/<[^>]*>/g, ''),
         'question',
         {
           type: 'question',
@@ -120,9 +128,22 @@ import {
   Legend,
 } from "@/lib/charts";
 
+interface QuestionWithQuality extends Question {
+  quality_labels?: string[];
+}
+
+function QualityBadge({ label }: { label: string }) {
+  const isComplete = label === "Complete";
+  return (
+    <Badge className={isComplete ? "bg-emerald-100 text-emerald-700 border-emerald-200" : "bg-red-100 text-red-700 border-red-200"}>
+      {label}
+    </Badge>
+  );
+}
+
 export default function AdminQuestionsPage() {
   const router = useRouter();
-  const [questions, setQuestions] = useState<Question[]>([]);
+  const [questions, setQuestions] = useState<QuestionWithQuality[]>([]);
   const [topics, setTopics] = useState<Topic[]>([]);
   const [subTopics, setSubTopics] = useState<SubTopic[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -149,11 +170,52 @@ export default function AdminQuestionsPage() {
     question_type: undefined as string | undefined,
   });
 
+<<<<<<< HEAD
   const fetchQuestions = useCallback(async (page = 1, currentSearch = "", currentFilters = filters) => {
+=======
+  // Quality state
+  const [qualityStats, setQualityStats] = useState<QuestionQualityStatistics | null>(null);
+  const [qualityFilters, setQualityFilters] = useState<string[]>([]);
+  const [qualityMap, setQualityMap] = useState<Record<number, string[]>>({});
+  const [qualityLoading, setQualityLoading] = useState(false);
+
+  const fetchQualityStats = async () => {
+    try {
+      const stats = await questionQualityApi.getStatistics();
+      setQualityStats(stats);
+    } catch (err) {
+      console.error("Failed to fetch quality stats:", err);
+    }
+  };
+
+  const fetchQualityForQuestions = async (questionIds: number[]) => {
+    if (questionIds.length === 0) return;
+    setQualityLoading(true);
+    try {
+      const result = await questionQualityApi.getAll({ page: 1, limit: 500 });
+      const data = result?.data || result || [];
+      const items = Array.isArray(data) ? data : [];
+      const map: Record<number, string[]> = {};
+      for (const item of items) {
+        if (item.question_id && Array.isArray(item.labels)) {
+          map[item.question_id] = item.labels.map((l: any) => l.label || l);
+        }
+      }
+      setQualityMap(prev => ({ ...prev, ...map }));
+    } catch (err) {
+      console.error("Failed to fetch quality data:", err);
+    } finally {
+      setQualityLoading(false);
+    }
+  };
+
+  const fetchQuestions = async (page = 1, search = "") => {
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     try {
       setLoading(true);
       setError(null);
       
+<<<<<<< HEAD
       const response = await questionApi.getAll({
         page,
         limit: pagination.limit,
@@ -168,6 +230,42 @@ export default function AdminQuestionsPage() {
         total: response.total || 0,
         totalPages: response.last_page || 1,
       });
+=======
+      let rawData: any[];
+      try {
+        const result = await questionQualityApi.getAll({ search, quality: qualityFilters.length > 0 ? qualityFilters : undefined });
+        const responseData = result?.data || result;
+        rawData = Array.isArray(responseData) ? responseData : [];
+      } catch {
+        const data = await questionApi.getAll();
+        rawData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
+        if (!Array.isArray(rawData)) rawData = [];
+
+        if (search) {
+          rawData = rawData.filter(
+            (q: any) =>
+              q.question_text.toLowerCase().includes(search.toLowerCase()) ||
+              q.id.toString().includes(search)
+          );
+        }
+      }
+
+      const total = rawData.length;
+      const totalPages = Math.ceil(total / pagination.limit);
+      const paginatedData = rawData.slice(
+        (page - 1) * pagination.limit,
+        page * pagination.limit
+      );
+
+      setQuestions(paginatedData);
+
+      const ids = paginatedData.map((q: any) => q.id).filter(Boolean);
+      if (ids.length > 0) {
+        fetchQualityForQuestions(ids);
+      }
+
+      setPagination({ page, limit: pagination.limit, total, totalPages });
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     } catch (err: any) {
       console.error("Failed to fetch questions:", err);
       setError(err?.message || "Failed to load questions. Please check your connection.");
@@ -235,8 +333,10 @@ export default function AdminQuestionsPage() {
     fetchCourses();
     fetchChapters();
     fetchExams();
+    fetchQualityStats();
   }, []);
 
+<<<<<<< HEAD
   // Debounced search handler
   const debouncedSearch = useCallback(
     debounce((query: string) => {
@@ -244,6 +344,13 @@ export default function AdminQuestionsPage() {
     }, 500),
     [fetchQuestions, filters]
   );
+=======
+  useEffect(() => {
+    if (qualityFilters.length > 0 || searchQuery) {
+      fetchQuestions(1, searchQuery);
+    }
+  }, [qualityFilters]);
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -305,6 +412,7 @@ export default function AdminQuestionsPage() {
     }
   };
 
+<<<<<<< HEAD
   // Filter options based on selections
   const filteredChapters = filters.course_id 
     ? chapters.filter(c => c.course_id === filters.course_id)
@@ -319,10 +427,39 @@ export default function AdminQuestionsPage() {
     : subTopics;
 
   const columns: Column<Question>[] = [
+=======
+  const toggleQualityFilter = (value: string) => {
+    setQualityFilters(prev =>
+      prev.includes(value)
+        ? prev.filter(v => v !== value)
+        : [...prev, value]
+    );
+  };
+
+  const handleFilterByQuality = (type: string) => {
+    setQualityFilters(prev =>
+      prev.includes(type)
+        ? prev.filter(v => v !== type)
+        : [type]
+    );
+  };
+
+  const getQualityLabels = (question: QuestionWithQuality): string[] => {
+    return qualityMap[question.id] || question.quality_labels || [];
+  };
+
+  const columns: Column<QuestionWithQuality>[] = [
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     {
       key: "id",
       header: "ID",
-      render: (q) => <span className="text-slate-500">#{q.id}</span>,
+      render: (q) => {
+        const labels = getQualityLabels(q);
+        const hasIssues = labels.length > 0 && !labels.includes("Complete");
+        return (
+          <span className={hasIssues ? "text-red-500" : "text-slate-500"}>#{q.id}</span>
+        );
+      },
     },
     {
       key: "curriculum",
@@ -377,13 +514,24 @@ export default function AdminQuestionsPage() {
     {
       key: "question_text",
       header: "Question",
+<<<<<<< HEAD
       render: (q) => (
         <div className="max-w-md">
           <div className="truncate font-medium text-slate-900">
             <SafeHTML html={q.question_text} />
+=======
+      render: (q) => {
+        const labels = getQualityLabels(q);
+        const hasIssues = labels.length > 0 && !labels.includes("Complete");
+        return (
+          <div className={`max-w-md ${hasIssues ? "border-l-2 border-red-300 pl-2" : ""}`}>
+            <div className="truncate font-medium text-slate-900">
+              <SafeHTML html={q.question_text} />
+            </div>
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "question_type",
@@ -395,6 +543,7 @@ export default function AdminQuestionsPage() {
       ),
     },
     {
+<<<<<<< HEAD
       key: "domain",
       header: "Domain",
       render: (q) => q.domain ? (
@@ -402,6 +551,28 @@ export default function AdminQuestionsPage() {
           {q.domain}
         </Badge>
       ) : <span className="text-slate-400 text-sm">N/A</span>,
+=======
+      key: "quality",
+      header: "Quality",
+      render: (q) => {
+        const labels = getQualityLabels(q);
+        if (labels.length === 0) return <span className="text-slate-400 text-xs">--</span>;
+        const isComplete = labels.includes("Complete") && labels.length === 1;
+        if (isComplete) {
+          return <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200">Complete</Badge>;
+        }
+        const filtered = labels.filter(l => l !== "Complete");
+        return (
+          <div className="flex flex-wrap gap-1">
+            {filtered.map((label, i) => (
+              <Badge key={i} className="bg-red-100 text-red-700 border-red-200 text-[10px]">
+                {label}
+              </Badge>
+            ))}
+          </div>
+        );
+      },
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     },
     {
       key: "difficulty",
@@ -451,7 +622,6 @@ export default function AdminQuestionsPage() {
     },
   ];
 
-  // Calculate question statistics for charts
   const getQuestionStats = () => {
     const total = questions.length;
     const approved = questions.filter(q => q.status === 'approved').length;
@@ -466,7 +636,6 @@ export default function AdminQuestionsPage() {
 
   const questionStats = getQuestionStats();
 
-  // Chart data
   const statusPieData = [
     { name: 'Approved', value: questionStats.approved, color: '#10B981' },
     { name: 'Pending', value: questionStats.pending, color: '#F59E0B' },
@@ -477,6 +646,13 @@ export default function AdminQuestionsPage() {
     { name: 'Easy', value: questionStats.easy, fill: '#10B981' },
     { name: 'Medium', value: questionStats.medium, fill: '#F59E0B' },
     { name: 'Hard', value: questionStats.hard, fill: '#EF4444' },
+  ];
+
+  const qualityFilterOptions = [
+    { value: "missing_correct_answer", label: "Missing Correct Answer" },
+    { value: "missing_explanation", label: "Missing Explanation" },
+    { value: "missing_topic", label: "Missing Topic" },
+    { value: "complete", label: "Complete" },
   ];
 
   return (
@@ -524,6 +700,115 @@ export default function AdminQuestionsPage() {
                 <p className="text-2xl font-bold">{questionStats.rejected}</p>
               </div>
               <XCircle className="h-8 w-8 text-red-200" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quality Statistics Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+        <Card
+          className="border border-emerald-200 cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => handleFilterByQuality("complete")}
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-emerald-600 text-xs font-medium">Complete</p>
+                <p className="text-2xl font-bold text-emerald-700">
+                  {qualityFilters.includes("complete") ? (
+                    <span className="inline-flex items-center gap-1">
+                      {qualityStats?.complete ?? "-"}
+                      <CheckCircle className="h-4 w-4" />
+                    </span>
+                  ) : qualityStats?.complete ?? "-"}
+                </p>
+              </div>
+              <CheckCircle className={`h-8 w-8 ${qualityFilters.includes("complete") ? "text-emerald-400" : "text-emerald-200"}`} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card
+          className="border border-red-200 cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => handleFilterByQuality("incomplete")}
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-red-600 text-xs font-medium">Incomplete</p>
+                <p className="text-2xl font-bold text-red-700">
+                  {qualityFilters.includes("incomplete") ? (
+                    <span className="inline-flex items-center gap-1">
+                      {qualityStats ? (qualityStats.incomplete) : "-"}
+                      <XCircle className="h-4 w-4" />
+                    </span>
+                  ) : qualityStats?.incomplete ?? "-"}
+                </p>
+              </div>
+              <AlertTriangle className={`h-8 w-8 ${qualityFilters.includes("incomplete") ? "text-red-400" : "text-red-200"}`} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card
+          className="border border-orange-200 cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => handleFilterByQuality("missing_correct_answer")}
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-orange-600 text-xs font-medium">Missing Answer</p>
+                <p className="text-2xl font-bold text-orange-700">
+                  {qualityFilters.includes("missing_correct_answer") ? (
+                    <span className="inline-flex items-center gap-1">
+                      {qualityStats?.missing_correct_answer ?? "-"}
+                      <XCircle className="h-4 w-4" />
+                    </span>
+                  ) : qualityStats?.missing_correct_answer ?? "-"}
+                </p>
+              </div>
+              <HelpCircle className={`h-8 w-8 ${qualityFilters.includes("missing_correct_answer") ? "text-orange-400" : "text-orange-200"}`} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card
+          className="border border-purple-200 cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => handleFilterByQuality("missing_explanation")}
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-purple-600 text-xs font-medium">Missing Explanation</p>
+                <p className="text-2xl font-bold text-purple-700">
+                  {qualityFilters.includes("missing_explanation") ? (
+                    <span className="inline-flex items-center gap-1">
+                      {qualityStats?.missing_explanation ?? "-"}
+                      <XCircle className="h-4 w-4" />
+                    </span>
+                  ) : qualityStats?.missing_explanation ?? "-"}
+                </p>
+              </div>
+              <BookOpen className={`h-8 w-8 ${qualityFilters.includes("missing_explanation") ? "text-purple-400" : "text-purple-200"}`} />
+            </div>
+          </CardContent>
+        </Card>
+        <Card
+          className="border border-sky-200 cursor-pointer hover:shadow-md transition-shadow"
+          onClick={() => handleFilterByQuality("missing_topic")}
+        >
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sky-600 text-xs font-medium">Missing Topic</p>
+                <p className="text-2xl font-bold text-sky-700">
+                  {qualityFilters.includes("missing_topic") ? (
+                    <span className="inline-flex items-center gap-1">
+                      {qualityStats?.missing_topic ?? "-"}
+                      <XCircle className="h-4 w-4" />
+                    </span>
+                  ) : qualityStats?.missing_topic ?? "-"}
+                </p>
+              </div>
+              <FileQuestion className={`h-8 w-8 ${qualityFilters.includes("missing_topic") ? "text-sky-400" : "text-sky-200"}`} />
             </div>
           </CardContent>
         </Card>
@@ -766,6 +1051,32 @@ export default function AdminQuestionsPage() {
             onClick: handleReject,
           },
         ]}
+        filters={
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">Quality:</span>
+            {qualityFilterOptions.map((opt) => (
+              <button
+                key={opt.value}
+                onClick={() => toggleQualityFilter(opt.value)}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  qualityFilters.includes(opt.value)
+                    ? "bg-[#594fb6] text-white border-[#594fb6]"
+                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+            {qualityFilters.length > 0 && (
+              <button
+                onClick={() => setQualityFilters([])}
+                className="px-2 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-slate-600 border border-transparent hover:border-slate-200"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        }
         emptyMessage="No questions found"
       />
     </>

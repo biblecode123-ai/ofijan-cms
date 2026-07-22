@@ -9,7 +9,6 @@ import {
   FileQuestion,
   FileText,
   ClipboardCheck,
-  BookOpen,
   Plus,
   Clock,
   Loader2,

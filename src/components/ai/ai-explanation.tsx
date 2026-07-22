@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
+<<<<<<< HEAD
 import { aiService } from "@/lib/api";
+=======
+import { aiService } from "@/lib/ai-service";
+>>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,14 +92,14 @@ export function AIExplanation({
                 question: questionText,
                 answer: correctAnswer || "",
                 options: options || [],
-                level: level
+                level: level as any
             });
 
-            if (response.success && response.data?.explanation) {
-                setExplanation(response.data.explanation);
+            if (response.success && response.explanation) {
+                setExplanation(response.explanation);
                 toast.success("Explanation generated successfully!");
             } else {
-                throw new Error(response.message || "Failed to generate explanation");
+                throw new Error(response.error || "Failed to generate explanation");
             }
         } catch (error: any) {
             console.error("[AI] Error generating explanation:", error);
@@ -263,8 +267,8 @@ export function AIExplanationInline({
                 level: 'brief'
             });
             
-            if (response.success && response.data?.explanation) {
-                setExplanation(response.data.explanation);
+            if (response.success && response.explanation) {
+                setExplanation(response.explanation);
             }
         } catch (error) {
             console.error("[AI] Error getting quick explanation:", error);
