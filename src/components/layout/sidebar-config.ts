@@ -156,6 +156,20 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
+        title: "Business Intelligence",
+        items: [
+          { title: "Dashboard", href: "/admin/business-intelligence", icon: PieChart },
+          { title: "Revenue Analytics", href: "/admin/business-intelligence/revenue", icon: DollarSign },
+          { title: "User Analytics", href: "/admin/business-intelligence/users", icon: Users },
+          { title: "Growth Metrics", href: "/admin/business-intelligence/growth", icon: TrendingUp },
+          { title: "Performance Reports", href: "/admin/business-intelligence/reports", icon: LineChart },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
         title: "REFERRALS",
         items: [
           { title: "Overview", href: "/admin/referrals", icon: BarChart3 },
