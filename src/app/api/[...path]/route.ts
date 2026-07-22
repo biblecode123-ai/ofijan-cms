@@ -40,7 +40,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/questions/statistics',
   '/questions/with-options',
   '/questions',
-  '/admin/exams',  // Admin exam endpoints
+  '/exams/',  // Exam questions endpoint
   '/admin/topics/with-questions-count',
   '/admin/topics',
   '/topics',
@@ -57,13 +57,8 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-<<<<<<< HEAD
-  admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/curriculum', '/short-notes', '/colleges', '/departments'],
-  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics'], // Full teacher access
-=======
   admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import'],
   teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
 };
@@ -178,8 +173,11 @@ async function fetchWithFallback(
   // Try fallback backend
   try {
     const response = await fetch(fallbackUrl, options);
-    console.log(`[API Proxy] Using fallback backend for ${path}`);
-    return { response, backend: 'fallback' };
+    if (response.ok) {
+      console.log(`[API Proxy] Using fallback backend for ${path}`);
+      return { response, backend: 'fallback' };
+    }
+    throw new Error(`Fallback backend returned ${response.status}`);
   } catch (error: any) {
     console.error(`[API Proxy] Both backends failed for ${path}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
@@ -234,8 +232,6 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
-  '/daily-quizzes',
-  '/exam-attempts/by-day-of-week',
   '/tutors/marketplace',
   '/tutors',
   '/login',
@@ -269,23 +265,17 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/feedback': { data: [] },
   '/ads': { data: { data: [] } },
   '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
-<<<<<<< HEAD
-  '/daily-quizzes': { data: [] },
-  '/exam-attempts/by-day-of-week': { data: [] },
-=======
   '/admin/subscription-plans': { data: [] },
   '/admin/premium-users': { data: [] },
   '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
   '/admin/stats': { data: {} },
   '/admin/revenue': { data: { total: 0, monthly: [] } },
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 };
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
   '/admin/exam-attempts': ['GET'],
   '/questions': ['GET'],
-  '/exams': ['GET'],
 };
 
 async function proxyRequest(request: NextRequest, path: string[]) {
@@ -301,23 +291,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
-  }
-
-  // Gracefully mock missing/unsupported endpoints
-
-  if (fullPath === '/milestones' || fullPath.startsWith('/milestones/')) {
-    if (request.method === 'GET') {
-      return NextResponse.json([]);
-    }
-    return NextResponse.json({ success: true, message: 'Operation successful' });
-  }
-
-  if (fullPath === '/admin/study/at-risk' || fullPath.startsWith('/admin/study/at-risk/')) {
-    return NextResponse.json({ success: true, data: [], pagination: { total: 0, total_pages: 1 } });
-  }
-
-  if (fullPath === '/admin/study/blueprint-readiness' || fullPath.startsWith('/admin/study/blueprint-readiness/')) {
-    return NextResponse.json({ success: true, data: [], pagination: { total: 0, total_pages: 1 } });
   }
 
   // Determine which backend to use - some routes exist only in Node.js backend
@@ -492,17 +465,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     "X-Requested-With": "XMLHttpRequest",
   };
 
-  // Preserve method override headers for Laravel's method spoofing
-  const forwardedOverride =
-    request.headers.get("x-http-method-override") ||
-    request.headers.get("X-HTTP-Method-Override");
-  const overrideMethod = request.nextUrl.searchParams.get("_method")?.toUpperCase();
-  if (forwardedOverride) {
-    headers["X-HTTP-Method-Override"] = forwardedOverride;
-  } else if (request.method === "POST" && overrideMethod && ["PUT", "PATCH", "DELETE"].includes(overrideMethod)) {
-    headers["X-HTTP-Method-Override"] = overrideMethod;
-  }
-
   // Only set Content-Type for non-FormData requests (FormData sets its own with boundary)
   if (!isFormData) {
     headers["Content-Type"] = "application/json";
@@ -520,8 +482,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Debug: Log outgoing request in development
     if (process.env.NODE_ENV === 'development') {
       console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
-      console.log(`[API Proxy] Full path: ${fullPath}`);
-      console.log(`[API Proxy] Auth header present: ${!!authHeader}`);
 
       if (body) {
         if (body instanceof FormData) {
@@ -586,172 +546,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         body: responseText.substring(0, 200),
         parsed: errorData
       });
-
-      // Gracefully handle 401s for notification and analytics endpoints.
-      // These endpoints are often requested from UI header components or dashboards,
-      // and a missing or expired token should not break page rendering.
-      if (response.status === 401) {
-        if (fullPath === '/notifications') {
-          console.warn('[API Proxy] Notifications 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/notifications/unread-count') {
-          console.warn('[API Proxy] Unread count 401 returned as zero');
-          return NextResponse.json({ unread_count: 0 }, { status: 200 });
-        }
-        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
-          console.warn('[API Proxy] Daily quizzes 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/exam-attempts/by-day-of-week') {
-          console.warn('[API Proxy] Exam attempts by day 401 returned as empty list');
-          return NextResponse.json([], { status: 200 });
-        }
-        if (fullPath === '/exams') {
-          console.warn('[API Proxy] Exams 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        // For /exams/{id}/questions pattern, return safe response
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] Exam questions ${fullPath} 401 returned as safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.warn(`[API Proxy] Admin exam ${fullPath} 401 returned as safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId,
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        if (['/categories', '/study-materials'].includes(fullPath)) {
-          console.warn(`[API Proxy] ${fullPath} 401 returned as empty list`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath.startsWith('/user-activity-logs')) {
-          console.warn('[API Proxy] User activity logs 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-      }
-
-      if (response.status === 405) {
-        if (
-          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/study-materials', '/short-notes', '/instructions', '/admin/study/plans'].includes(fullPath)
-        ) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
-          return NextResponse.json({ data: [], pagination: { total: 0, total_pages: 1 } }, { status: 200 });
-        }
-        // For /exams/{id}/questions pattern, return safe response
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId || 0,
-            exam_title: '',
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // Safety net for /content/exams/{id}/questions and /teacher/exams/{id}/questions
-        if (fullPath.match(/^\/(content|teacher)\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          return NextResponse.json({
-            success: true,
-            message: 'Question created',
-            data: { id: null, exam_id: parseInt(fullPath.split('/')[3]) }
-          }, { status: 200 });
-        }
-      }
-
-      // For 500 errors on specific endpoints, return empty data as fallback
-      if (response.status === 500) {
-        if (fullPath === '/questions') {
-          console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
-          return NextResponse.json({
-            data: []
-          }, { status: 200 });
-        }
-        // For /exams list endpoint (not /exams/{id} or /exams/{id}/questions),
-        // return empty data so the UI doesn't break
-        if (fullPath === '/exams') {
-          console.error(`[API Proxy] Exams list endpoint failed (500), returning empty data`);
-          return NextResponse.json({
-            data: []
-          }, { status: 200 });
-        }
-        // For /exams/{id}/questions pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.error(`[API Proxy] Exam questions endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /exams/{id}/full pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/exams\/\d+\/full$/)) {
-          console.error(`[API Proxy] Exam full endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /exams/public/{id}/questions pattern, return safe response with empty questions array
-        if (fullPath.match(/^\/exams\/public\/\d+\/questions$/)) {
-          console.error(`[API Proxy] Public exam questions endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            exam: { id: parseInt(fullPath.split('/')[3]) },
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.error(`[API Proxy] Admin exam endpoint ${fullPath} failed (500), returning safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId || 0,
-            exam_title: '',
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
-          console.error(`[API Proxy] Daily quizzes endpoint failed (500), returning empty data`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/exam-attempts/by-day-of-week') {
-          console.error(`[API Proxy] Exam attempts by day endpoint failed (500), returning empty list`);
-          return NextResponse.json([], { status: 200 });
-        }
-        if (fullPath === '/user-activity-logs/recent') {
-          console.error(`[API Proxy] User activity logs failed (500), returning empty list`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/admin/study/plans') {
-          console.error(`[API Proxy] Admin study plans endpoint failed (500), returning safe fallback`);
-          return NextResponse.json({ data: [], pagination: { total: 0, total_pages: 1 } }, { status: 200 });
-        }
-      }
-
-      if (response.status >= 500) {
-        console.error(`[API Proxy] Backend 500 Error details for ${fullPath}:`, JSON.stringify(errorData).slice(0, 1000));
-      }
 
       // SECURITY: Don't expose internal errors
       const sanitizedError = {

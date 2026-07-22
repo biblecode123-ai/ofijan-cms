@@ -264,41 +264,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             })));
                         }
 
-                        if (questionData.question_type === "matching" && Array.isArray(questionData.matching_pairs) && questionData.matching_pairs.length > 0) {
-                            const existingPairs = questionData.matching_pairs.map((pair, index) => ({
-                                id: Date.now() + index,
-                                question_text: pair.left_item || "",
-                                explanation: "",
-                            }));
-
-                            const rightItems = questionData.matching_pairs
-                                .map((pair) => pair.right_item?.trim())
-                                .filter((item): item is string => !!item);
-
-                            const uniqueRightItems = Array.from(new Set(rightItems));
-                            const formattedOptions = uniqueRightItems.map((optionText, index) => ({
-                                id: Date.now() + 1000 + index,
-                                option_text: optionText,
-                                letter: String.fromCharCode(65 + index),
-                            }));
-
-                            const answerMap = new Map<number, string>();
-                            questionData.matching_pairs.forEach((pair, index) => {
-                                const question = existingPairs[index];
-                                const matchedOption = formattedOptions.find((opt) => opt.option_text === pair.right_item);
-                                if (question && matchedOption) {
-                                    answerMap.set(question.id, matchedOption.letter);
-                                }
-                            });
-
-                            setMatchingQuestions(existingPairs);
-                            setCompletedQuestions(existingPairs);
-                            setGlobalOptions(formattedOptions);
-                            setCorrectAnswers(answerMap);
-                            setMatchingFormat("backend_pairs");
-                            setMatchingStep("answers");
-                        }
-
                         // Fetch Shuffle Rule
                         try {
                             const rule = await questionApi.getShuffleRule(questionId);
@@ -630,11 +595,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const validateForm = (): boolean => {
         if (questionType === "matching") {
             // For matching questions, ensure at least one question and one option exist
-            const matchingQuestionsToValidate = completedQuestions.length > 0
-                ? completedQuestions
-                : matchingQuestions.filter(q => q.question_text.trim());
-
-            const hasValidQuestion = matchingQuestionsToValidate.length > 0;
+            const hasValidQuestion = matchingQuestions.some(q => q.question_text.trim());
             const hasValidOption = globalOptions.some(o => o.option_text.trim());
             
             if (!hasValidQuestion) {
@@ -648,7 +609,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             }
             
             // Ensure each question has a correct answer assigned
-            const allQuestionsHaveCorrectAnswer = matchingQuestionsToValidate.every(q => 
+            const allQuestionsHaveCorrectAnswer = completedQuestions.every(q => 
                 correctAnswers.has(q.id)
             );
             if (!allQuestionsHaveCorrectAnswer) {
@@ -758,42 +719,8 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     // NEW: Handler functions for matching question formats
     const handleBackendMatchingFormat = async (addAnother: boolean = false, finalPassageId: number | null = null) => {
         // BACKEND FORMAT: Create single question with matching_pairs
-<<<<<<< HEAD
-        let resolvedTopicId: number | undefined = undefined;
-        if (finalTopicName) {
-        try {
-            const existingTopics = await topicApi.getAll();
-            const existingTopic = Array.isArray(existingTopics)
-                ? existingTopics.find((t: any) => 
-                    t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                    t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                )
-                : null;
-            if (existingTopic) {
-                resolvedTopicId = existingTopic.id;
-            } else {
-                const categoryId = exam?.category_id || 0;
-                const newTopic = await topicApi.create({
-                    topic_name: finalTopicName,
-                    category_id: categoryId,
-                    difficulty_level: "intermediate" as const,
-                    is_active: true
-                });
-                resolvedTopicId = newTopic.id;
-            }
-        } catch (topicErr) {
-            console.error("Topic resolution failed for backend matching:", topicErr);
-        }
-        }
-        
-        const sourceMatchingQuestions = completedQuestions.length > 0
-            ? completedQuestions
-            : matchingQuestions.filter(q => q.question_text.trim());
-
-=======
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         // Create matching pairs from current data
-        const matchingPairs = sourceMatchingQuestions.map(q => {
+        const matchingPairs = completedQuestions.map(q => {
             const correctLetter = correctAnswers.get(q.id);
             const correctOption = globalOptions.find(o => o.letter === correctLetter);
             return {
@@ -828,11 +755,14 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             } else {
                 const rawRole = (user?.role as any)?.slug || user?.role || "";
                 const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
-                if (userRole === 'teacher') {
-                    const result = await teacherApi.addQuestionsToExam(examId, { questions: [{ ...questionData }] });
-                    savedQuestion = Array.isArray(result) ? result[0] : result;
-                } else {
+                const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+                if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
                     savedQuestion = await questionApi.create(questionData);
+                } else {
+                    const result = await teacherApi.addQuestionsToExam(examId, {
+                        questions: [{ ...questionData }]
+                    });
+                    savedQuestion = Array.isArray(result) ? result[0] : result;
                 }
             }
 
@@ -865,47 +795,13 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
 
     const handleFrontendMatchingFormat = async (addAnother: boolean = false, finalPassageId: number | null = null) => {
         // FRONTEND FORMAT: Create multiple questions using new bulk endpoint
-<<<<<<< HEAD
-        let resolvedTopicId: number | undefined = undefined;
-        if (finalTopicName) {
-        try {
-            const existingTopics = await topicApi.getAll();
-            const existingTopic = Array.isArray(existingTopics)
-                ? existingTopics.find((t: any) => 
-                    t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                    t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                )
-                : null;
-            if (existingTopic) {
-                resolvedTopicId = existingTopic.id;
-            } else {
-                const categoryId = exam?.category_id || 0;
-                const newTopic = await topicApi.create({
-                    topic_name: finalTopicName,
-                    category_id: categoryId,
-                    difficulty_level: "intermediate" as const,
-                    is_active: true
-                });
-                resolvedTopicId = newTopic.id;
-            }
-        } catch (topicErr) {
-            console.error("Topic resolution failed for frontend matching:", topicErr);
-        }
-        }
-        
-        const sourceMatchingQuestions = completedQuestions.length > 0
-            ? completedQuestions
-            : matchingQuestions.filter(q => q.question_text.trim());
-
-=======
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
         // Create multiple questions from Column A items using new bulk endpoint
         const validGlobalOptions = globalOptions.filter(o => o.option_text.trim());
         
         // Prepare questions array for bulk creation
         const questionsPayload = [];
         
-        for (const matchingQuestion of sourceMatchingQuestions) {
+        for (const matchingQuestion of completedQuestions) {
             if (!matchingQuestion.question_text.trim()) continue;
             
             let questionData: any = {
@@ -1025,43 +921,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 return;
             } else {
                 // NON-MATCHING QUESTION HANDLING - Single question creation
-<<<<<<< HEAD
-                const finalTopicName = topicName.trim();
-                
-                // Handle topic resolution
-                let resolvedTopicId: number | undefined = undefined;
-                if (finalTopicName) {
-                    try {
-                        console.log('[QuestionEditor] Resolving topic:', finalTopicName);
-                        const existingTopics = await topicApi.getAll();
-                        console.log('[QuestionEditor] Existing topics fetched:', existingTopics?.length || 0);
-                        
-                        const existingTopic = Array.isArray(existingTopics) 
-                            ? existingTopics.find((t: any) => 
-                                t?.name?.toLowerCase() === finalTopicName.toLowerCase() || 
-                                t?.topic_name?.toLowerCase() === finalTopicName.toLowerCase()
-                            )
-                            : null;
-                        if (existingTopic) {
-                            resolvedTopicId = existingTopic.id;
-                        } else {
-                            const categoryId = exam?.category_id || 1;
-                            const topicPayload = {
-                                topic_name: finalTopicName,
-                                category_id: categoryId,
-                                difficulty_level: "intermediate" as const,
-                                is_active: true
-                            };
-                            const newTopic = await topicApi.create(topicPayload);
-                            resolvedTopicId = newTopic?.id;
-                        }
-                    } catch (topicErr: any) {
-                        console.error('[QuestionEditor] Topic resolution failed:', topicErr);
-                    }
-                }
-                
-=======
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
                 // 1. Create/Update Question
                 const optionsPayload = options
                     .filter((o) => o.option_text && o.option_text.trim())
@@ -1094,20 +953,31 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 if (isEditMode && questionId) {
                     savedQuestion = await questionApi.update(questionId, questionData);
                 } else {
+                    // Use role-based API for creating questions
                     const rawRole = (user?.role as any)?.slug || user?.role || "";
                     const userRole = typeof rawRole === 'string' ? rawRole.toLowerCase() : "";
-                    if (userRole === 'teacher') {
-                        console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
-                        const result = await teacherApi.addQuestionsToExam(examId, { questions: [questionData] });
-                        savedQuestion = Array.isArray(result) ? result[0] : result;
-                    } else {
+                    const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+                    if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
+                        // Admin and encoder use the standard API which internally handles the exam attachment
                         console.log('[QuestionEditor] Using questionApi.create for admin/encoder');
-                        const result = await questionApi.create(questionData);
-                        savedQuestion = result;
+                        savedQuestion = await questionApi.create(questionData);
+                        console.log('[QuestionEditor] Question created successfully:', savedQuestion);
+                    } else {
+                        // Teachers use teacher API
+                        console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
+                        const examQuestionData = {
+                            questions: [{
+                                ...questionData,
+                            }]
+                        };
+                        const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
+                        savedQuestion = Array.isArray(result) ? result[0] : result;
+                        console.log('[QuestionEditor] Question created via teacher API:', savedQuestion);
                     }
-                    console.log('[QuestionEditor] Question created successfully:', savedQuestion);
                 }
 
+                // Handle both direct response and wrapped response format
+                // teacherApi.addQuestionsToExam returns an array of questions
                 let savedQuestionId: number | undefined;
                 if (Array.isArray(savedQuestion)) {
                     savedQuestionId = savedQuestion[0]?.id;
@@ -1152,9 +1022,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 stack: error.stack?.substring(0, 500)
             });
             
+            // Check for specific error types
             let errorMsg = error.message || (isEditMode ? "Failed to update question" : "Failed to create question");
             
-            if (error.message?.includes('500') || error.status === 500) {
+            if (error.status === 500) {
                 errorMsg = "Server error (500): The backend encountered an error. Please check the server logs or contact support.";
             } else if (error.status === 405) {
                 errorMsg = `Method not allowed (405): The API endpoint doesn't support this operation.`;

@@ -1,11 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-<<<<<<< HEAD
-import { aiService } from "@/lib/api";
-=======
 import { aiService } from "@/lib/ai-service";
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";

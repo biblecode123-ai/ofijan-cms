@@ -33,9 +33,6 @@ import {
   X,
   Send,
   MessageSquare,
-<<<<<<< HEAD
-  Briefcase
-=======
   Repeat,
   GraduationCap,
   Briefcase,
@@ -55,7 +52,6 @@ import {
   ChevronRight,
   CheckCircle2,
   Loader2,
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
@@ -125,8 +121,6 @@ function AdminSettingsContent() {
   const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
   const [editingPlan, setEditingPlan] = useState<Partial<Plan> | null>(null);
 
-<<<<<<< HEAD
-=======
   // Payment requests state
   const [payments, setPayments] = useState<any[]>([]);
   const [selectedPayment, setSelectedPayment] = useState<any | null>(null);
@@ -136,15 +130,11 @@ function AdminSettingsContent() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<any>(undefined);
 
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
   // Fetch initial data
   useEffect(() => {
     fetchSettings();
     fetchPlans();
-<<<<<<< HEAD
-=======
     fetchPayments();
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
   }, []);
 
   const fetchPlans = async () => {
@@ -1258,11 +1248,6 @@ function AdminSettingsContent() {
                 </p>
               </CardContent>
             </Card>
-<<<<<<< HEAD
-
-
-=======
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
           </div>
         )}
 

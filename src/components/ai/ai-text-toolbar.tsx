@@ -128,12 +128,6 @@ export function AITextToolbar({
       switch (action.action) {
         case "enhance":
           response = await aiService.enhanceContent(selectedText, "question", context);
-<<<<<<< HEAD
-          break;
-        case "grammar":
-          response = await aiService.fixGrammar(selectedText);
-=======
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
           break;
         case "explain":
           response = await aiService.explainQuestion(

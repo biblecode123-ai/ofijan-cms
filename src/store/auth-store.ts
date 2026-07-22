@@ -31,11 +31,24 @@ interface AuthState {
 // =====================================================
 
 // Helper to get initial state from localStorage safely
-// IMPORTANT: Always starts with isLoading: true to prevent hydration mismatches
-// between server (no localStorage) and client (has localStorage).
-// initializeAuth() is called in a useEffect to read localStorage on the client.
 const getInitialState = () => {
-  return { user: null, isAuthenticated: false, isLoading: true };
+  if (typeof window === "undefined") {
+    return { user: null, isAuthenticated: false, isLoading: true };
+  }
+  try {
+    const storedUser = localStorage.getItem("user");
+    const token = localStorage.getItem("token");
+    if (storedUser && token) {
+      return { 
+        user: JSON.parse(storedUser), 
+        isAuthenticated: true, 
+        isLoading: false 
+      };
+    }
+  } catch (error) {
+    console.error("[AuthStore] Error parsing stored user:", error);
+  }
+  return { user: null, isAuthenticated: false, isLoading: false };
 };
 
 export const useAuthStore = create<AuthState>((set, get) => ({

@@ -341,6 +341,7 @@ export default function CreateAdPage() {
                 >
                   <option value="header">Global Header</option>
                   <option value="sidebar">Active Sidebar</option>
+                  <option value="content">Contextual (News/Blog)</option>
                   <option value="footer">Sticky Footer</option>
                 </select>
               </div>

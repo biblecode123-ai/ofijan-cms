@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 // Backend API configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
 
 async function proxyToBackend(
   request: NextRequest,

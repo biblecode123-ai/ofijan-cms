@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { LucideIcon, ChevronDown, ChevronRight } from "lucide-react";
+import { LucideIcon, ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 interface SidebarItemProps {
@@ -28,12 +28,13 @@ export function SidebarItem({
   children,
 }: SidebarItemProps) {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(false);
-
+  const [isOpen, setIsOpen] = useState(true);
+  
   const hasChildren = children && children.length > 0;
   const isActive = pathname === href || (hasChildren && children.some(child => pathname === child.href));
   const isChildActive = hasChildren && children.some(child => pathname.startsWith(child.href));
 
+  // Auto-expand if any child is active
   const isExpanded = hasChildren && (isOpen || isChildActive);
 
   if (hasChildren) {
@@ -42,83 +43,51 @@ export function SidebarItem({
         <button
           onClick={() => setIsOpen(!isOpen)}
           className={cn(
-            "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
+            "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
             isChildActive
-              ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-              : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
+              ? "bg-[#594fb6] text-white shadow-lg"
+              : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
         >
           {isChildActive && !collapsed && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-r-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
+            <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-primary shadow-[0_0_10px_rgba(var(--primary),0.5)]" />
           )}
-          <div className={cn(
-            "relative flex items-center justify-center rounded-lg transition-all duration-300",
-            isChildActive 
-              ? "bg-white/20 p-2.5" 
-              : "bg-white/5 p-2.5 group-hover:bg-white/10"
-          )}>
-            <Icon className={cn(
-              "h-4.5 w-4.5 shrink-0 transition-transform duration-300",
-              isChildActive ? "text-white" : "text-white/70 group-hover:text-white",
-              "group-hover:scale-110"
-            )} />
-          </div>
+          <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
           {!collapsed && (
             <>
               <span className="flex-1 text-left">{title}</span>
-              <ChevronRight
+              <ChevronDown
                 className={cn(
-                  "h-4 w-4 shrink-0 transition-all duration-300 text-white/40",
-                  isExpanded && "rotate-90"
+                  "h-4 w-4 shrink-0 transition-transform duration-300 opacity-50",
+                  isExpanded && "rotate-180"
                 )}
               />
             </>
           )}
         </button>
-
-        {/* Nested Children with smooth animation */}
-        {!collapsed && (
-          <div 
-            className={cn(
-              "overflow-hidden transition-all duration-300 ease-in-out",
-              isExpanded ? "max-h-96 opacity-100 mt-1" : "max-h-0 opacity-0"
-            )}
-          >
-            <div className="ml-4 flex flex-col gap-1 border-l-2 border-white/10 pl-4 py-2">
-              {children.map((child, index) => {
-                const isChildItemActive = pathname === child.href;
-                return (
-                  <Link
-                    key={child.href}
-                    href={child.href}
-                    className={cn(
-                      "group relative flex items-center gap-3 rounded-lg px-4 py-2.5 text-xs font-medium transition-all duration-200 ease-in-out",
-                      isChildItemActive
-                        ? "bg-gradient-to-r from-white/15 to-transparent text-white shadow-md border border-white/10"
-                        : "text-white/70 hover:text-white hover:bg-white/5 border border-transparent",
-                      "hover:translate-x-1"
-                    )}
-                    style={{ animationDelay: `${index * 50}ms` }}
-                  >
-                    {isChildItemActive && (
-                      <div className="absolute -left-4 top-1/2 -translate-y-1/2 h-6 w-1 rounded-r-full bg-gradient-to-b from-white/70 to-white/40 shadow-[0_0_8px_rgba(255,255,255,0.4)]" />
-                    )}
-                    <div className={cn(
-                      "flex items-center justify-center rounded-md transition-all duration-200",
-                      isChildItemActive ? "bg-white/20 p-1.5" : "bg-white/5 p-1.5"
-                    )}>
-                      <child.icon className={cn(
-                        "h-3.5 w-3.5 shrink-0 transition-opacity",
-                        isChildItemActive ? "text-white" : "text-white/50 group-hover:text-white/80"
-                      )} />
-                    </div>
-                    <span className="flex-1">{child.title}</span>
-                  </Link>
-                );
-              })}
-            </div>
+        
+        {/* Nested Children */}
+        {!collapsed && isExpanded && (
+          <div className="ml-9 mt-1 flex flex-col gap-1 border-l border-white/5 pl-2">
+            {children.map((child) => {
+              const isChildItemActive = pathname === child.href;
+              return (
+                <Link
+                  key={child.href}
+                  href={child.href}
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200",
+                    isChildItemActive
+                      ? "text-white bg-[#594fb6]/30"
+                      : "text-white/60 hover:text-white hover:bg-[#594fb6]/20"
+                  )}
+                >
+                  <span>{child.title}</span>
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>
@@ -129,42 +98,30 @@ export function SidebarItem({
     <Link
       href={href}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-300 ease-in-out",
+        "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
         isActive
-          ? "bg-gradient-to-r from-white/15 to-white/5 text-white shadow-lg shadow-white/5 border border-white/10"
-          : "text-white/80 hover:bg-white/5 hover:text-white border border-transparent",
-        collapsed && "justify-center px-0 w-12 h-12 mx-auto",
-        "hover:translate-x-0.5"
+          ? "bg-[#594fb6] text-white shadow-lg"
+          : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
+        collapsed && "justify-center px-0 w-12 h-12 mx-auto"
       )}
       title={collapsed ? title : undefined}
     >
       {isActive && !collapsed && (
-        <div className="absolute left-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-r-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
+        <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-white/30" />
       )}
-      <div className={cn(
-        "relative flex items-center justify-center rounded-lg transition-all duration-300",
-        isActive 
-          ? "bg-white/20 p-2.5" 
-          : "bg-white/5 p-2.5 group-hover:bg-white/10"
-      )}>
-        <Icon className={cn(
-          "h-4.5 w-4.5 shrink-0 transition-transform duration-300",
-          isActive ? "text-white" : "text-white/70 group-hover:text-white",
-          "group-hover:scale-110"
-        )} />
-      </div>
+      <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
       {!collapsed && (
         <>
           <span className="flex-1">{title}</span>
           {badge && (
-            <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-gradient-to-br from-white/20 to-white/10 text-white px-2 text-[10px] font-bold border border-white/10 shadow-sm">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 text-white px-1.5 text-[10px] font-bold">
               {badge}
             </span>
           )}
         </>
       )}
       {isActive && collapsed && (
-        <div className="absolute right-0 top-1/2 -translate-y-1/2 h-8 w-1 rounded-l-full bg-gradient-to-b from-white/60 to-white/30 shadow-[0_0_12px_rgba(255,255,255,0.3)]" />
+        <div className="absolute right-0 top-1/4 h-1/2 w-1 rounded-l-full bg-white/30" />
       )}
     </Link>
   );

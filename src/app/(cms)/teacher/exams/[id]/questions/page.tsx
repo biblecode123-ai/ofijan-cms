@@ -116,7 +116,7 @@ export default function TeacherExamQuestionsViewPage() {
                     // Try to get questions using teacher-friendly approach
                     try {
                         const questions = await questionApi.getAll();
-                        const examQuestions = questions.data?.filter((q: any) => q.exam_id === examId) || [];
+                        const examQuestions = questions.filter((q: any) => q.exam_id === examId);
                         
                         examData = { 
                             status: "fulfilled", 
@@ -212,7 +212,7 @@ export default function TeacherExamQuestionsViewPage() {
         try {
             setLoadingTopicQuestions(true);
             const questions = await questionApi.getByTopic(topicId);
-            setTopicQuestions(questions?.data || []);
+            setTopicQuestions(questions || []);
         } catch (err) {
             console.error("Failed to fetch questions by topic:", err);
             toast.error("Failed to load questions for this topic");

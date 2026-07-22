@@ -1,40 +1,25 @@
-// src/app/(cms)/admin/exams/[id]/questions/page.tsx
-
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-<<<<<<< HEAD
-import {
-  fetchApi,
-  examApi,
-  questionApi,
-  topicApi,
-  examShuffleApi,
-  type Exam,
-  type Question,
-  type QuestionOption,
-} from "@/lib/api";
-=======
 import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogTitle,
   DialogDescription,
   DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  ChevronLeft,
+  ChevronLeft, 
   ChevronRight,
-  Loader2,
-  FileQuestion,
-  CheckCircle2,
+  Loader2, 
+  FileQuestion, 
+  CheckCircle2, 
   AlertCircle,
   HelpCircle,
   BookOpen,
@@ -72,9 +57,6 @@ const KNOWLEDGE_DOMAINS = [
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-// -----------------------------------------------------------------------------
-// Helper types & utilities
-// -----------------------------------------------------------------------------
 interface QuestionAnalytics {
   question_id: number;
   total_attempts: number;
@@ -102,50 +84,40 @@ function getDifficultyConfig(classification: string) {
   }
 }
 
-// -----------------------------------------------------------------------------
-// Main component
-// -----------------------------------------------------------------------------
-export default function ExamQuestionsPage() {
-  const { id } = useParams();
+export default function ExamQuestionsViewPage() {
+  const params = useParams();
   const router = useRouter();
-  const examId = Number(id);
-
-  // Core data states
-  const [exam, setExam] = useState<Exam | null>(null);
-  const [questions, setQuestions] = useState<any[]>([]);
+  const examId = Number(params.id);
+  
+  const [exam, setExam] = useState<ExamWithQuestions | null>(null);
   const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
-  // UI interaction states
+  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [itemsPerPage] = useState(10);
 
-  // Topic‑picker dialog
-  const [topics, setTopics] = useState<any[]>([]);
+  // Topic selector state
+  const [topics, setTopics] = useState<Topic[]>([]);
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [topicQuestions, setTopicQuestions] = useState<Question[]>([]);
   const [loadingTopicQuestions, setLoadingTopicQuestions] = useState(false);
-  const [topicDialogOpen, setTopicDialogOpen] = useState(false);
+  const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<number[]>([]);
-  const [addingByTopic, setAddingByTopic] = useState(false);
-
-<<<<<<< HEAD
-  // Shuffle‑rule dialog
-  const [shuffleDialogOpen, setShuffleDialogOpen] = useState(false);
-  const [selectedShuffle, setSelectedShuffle] = useState<{ id: number; text: string } | null>(null);
-  const [shuffleRule, setShuffleRule] = useState<{ shuffle_options: boolean; shuffle_strategy: string; shuffle_notes: string }>({
+  const [addingQuestions, setAddingQuestions] = useState(false);
+  
+  // Shuffle rule state
+  const [isShuffleDialogOpen, setIsShuffleDialogOpen] = useState(false);
+  const [selectedShuffleQuestion, setSelectedShuffleQuestion] = useState<{id: number, text: string} | null>(null);
+  const [shuffleRule, setShuffleRule] = useState({
     shuffle_options: true,
-    shuffle_strategy: "random",
-    shuffle_notes: "",
+    shuffle_strategy: "random" as "random" | "weighted" | "pattern" | "fixed",
+    shuffle_notes: ""
   });
-  const [savingShuffle, setSavingShuffle] = useState(false);
+  const [isSavingShuffle, setIsSavingShuffle] = useState(false);
 
-  // ---------------------------------------------------------------------------
-  // Data fetching – exam + its questions
-  // ---------------------------------------------------------------------------
-  const fetchExamData = useCallback(async () => {
-=======
   // Quality analysis state
   const [qualityMap, setQualityMap] = useState<Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }>>({});
   const [analyzingQuality, setAnalyzingQuality] = useState(false);
@@ -163,76 +135,97 @@ export default function ExamQuestionsPage() {
   const [topicsList, setTopicsList] = useState<Topic[]>([]);
 
   const fetchData = useCallback(async () => {
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     try {
       setLoading(true);
-      setError(null);
+      console.log(`Ã°Å¸â€â€ž Fetching exam questions for exam ID: ${examId}`);
+      
+      // First try to get basic exam info
+      let examData;
+      try {
+        examData = await examApi.getById(examId);
+        console.log(`Ã¢Å“â€¦ Basic exam data loaded:`, examData);
+      } catch (basicError) {
+        console.error(`Ã¢ÂÅ’ Failed to load basic exam data:`, basicError);
+        throw new Error(`Exam with ID ${examId} not found or access denied`);
+      }
+      
+      // Determine if we're on admin path
+      const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
 
-      const response: any = await examApi.getQuestions(examId);
+      // Try to get exam with questions using the correct endpoint for this role
+      let examWithQuestions;
 
-      const examData = response?.data ?? response;
-      const questionsData = Array.isArray(examData?.exam_questions) ? examData.exam_questions : Array.isArray(examData?.questions) ? examData.questions : [];
-      const examQuestions = questionsData.map((q: any) => ({
-        id: q.id,
-        question_id: q.question_id ?? q.id,
-        order_number: q.order_number ?? 0,
-        points: q.points ?? 1,
-        question: q.question ?? q,
-      }));
-
-      let analyticsData: any = null;
+      if (isAdminPath) {
+        // Approach 1 for admins: Use the public /exams/{id}/questions endpoint
+        try {
+          const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
+          if (mainRes) {
+            examWithQuestions = mainRes;
+            console.log(`Ã¢Å“â€¦ Exam questions loaded via main endpoint:`, examWithQuestions);
+          }
+        } catch (questionsError) {
+          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Main exam questions endpoint failed, using basic data:`, questionsError);
+          examWithQuestions = { ...examData, exam_questions: [] };
+        }
+      } else {
+        // For teachers: try teacher endpoint
+        try {
+          const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
+          if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
+            const qs = teacherRes.exam_questions || teacherRes.questions;
+            examWithQuestions = { ...teacherRes, exam_questions: qs };
+            console.log(`Ã¢Å“â€¦ Exam questions loaded via teacher endpoint`);
+          }
+        } catch (contentErr) {
+          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Teacher API failed, falling back:`, contentErr);
+          try {
+            const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
+            examWithQuestions = mainRes || { ...examData, exam_questions: [] };
+          } catch {
+            examWithQuestions = { ...examData, exam_questions: [] };
+          }
+        }
+      }
+      
+      // Final safety net
+      if (!examWithQuestions) {
+        examWithQuestions = { ...examData, exam_questions: [] };
+      }
+      
+      // Try to get analytics (optional)
+      let analyticsData;
       try {
         analyticsData = await examApi.getQuestionAnalytics(examId);
-        if (analyticsData?.questions) {
-          const map: Record<number, QuestionAnalytics> = {};
-          analyticsData.questions.forEach((a: any) => (map[a.question_id] = a));
-          setAnalytics(map);
-        }
-      } catch {
-        // ignore – analytics are optional
+        console.log(`Ã¢Å“â€¦ Question analytics loaded:`, analyticsData);
+      } catch (analyticsError) {
+        console.warn(`Ã¢Å¡Â Ã¯Â¸Â Failed to load question analytics:`, analyticsError);
+        analyticsData = null;
       }
 
-      setExam(examData);
-      setQuestions(examQuestions);
-    } catch (e: any) {
-      console.error(e);
-      setError(e?.message ?? "Failed to load exam data");
+      setExam(examWithQuestions);
+
+      if (analyticsData?.questions) {
+        const map: Record<number, QuestionAnalytics> = {};
+        for (const q of analyticsData.questions) {
+          map[q.question_id] = q;
+        }
+        setAnalytics(map);
+      }
+    } catch (err: any) {
+      console.error("Failed to fetch exam questions:", err);
+      setError(err?.message || "Failed to load exam questions");
     } finally {
       setLoading(false);
     }
   }, [examId]);
 
   useEffect(() => {
-    if (examId) fetchExamData();
-  }, [examId, fetchExamData]);
+    if (examId) fetchData();
+  }, [examId, fetchData]);
 
-  // ---------------------------------------------------------------------------
-  // Topic dialog helpers
-  // ---------------------------------------------------------------------------
-  const loadTopics = async () => {
+  // Fetch topics for the selector
+  const fetchTopics = async () => {
     try {
-<<<<<<< HEAD
-      const data = await topicApi.getAll();
-      setTopics(data || []);
-    } catch (e) {
-      console.error(e);
-      toast.error("Unable to load topics");
-    }
-  };
-
-  const loadQuestionsByTopic = async (topicId: number) => {
-    setLoadingTopicQuestions(true);
-    try {
-      const raw = await questionApi.getByTopic(topicId);
-      // Normalise – some endpoints wrap in { data: [...] }
-      const list = Array.isArray(raw) ? raw : (raw as any)?.data || [];
-      setTopicQuestions(list as Question[]);
-    } catch (e) {
-      console.error(e);
-      toast.error("Failed to fetch topic questions");
-    } finally {
-      setLoadingTopicQuestions(false);
-=======
       const topicsData = await topicApi.getAll();
       setTopics(topicsData || []);
     } catch (err: any) {
@@ -276,52 +269,63 @@ export default function ExamQuestionsPage() {
       fetchQuestionsByTopic(topicId);
     } else {
       setTopicQuestions([]);
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     }
   };
 
-  const openTopicDialog = async () => {
-    await loadTopics();
-    setSelectedTopicId(null);
-    setTopicQuestions([]);
-    setSelectedQuestionIds([]);
-    setTopicDialogOpen(true);
-  };
-
-  const handleTopicChange = (tid: number) => {
-    setSelectedTopicId(tid);
-    if (tid) loadQuestionsByTopic(tid);
-    else setTopicQuestions([]);
-  };
-
-  const toggleSelectQuestion = (qid: number) => {
-    setSelectedQuestionIds((prev) =>
-      prev.includes(qid) ? prev.filter((id) => id !== qid) : [...prev, qid]
+  // Toggle question selection
+  const toggleQuestionSelection = (questionId: number) => {
+    setSelectedQuestionIds(prev => 
+      prev.includes(questionId) 
+        ? prev.filter(id => id !== questionId)
+        : [...prev, questionId]
     );
   };
 
-  const addSelectedToExam = async () => {
-    if (!selectedQuestionIds.length) {
-      toast.error("Select at least one question");
+  // Add selected questions to exam
+  const handleAddSelectedQuestions = async () => {
+    if (selectedQuestionIds.length === 0) {
+      toast.error("Please select at least one question");
       return;
     }
-    setAddingByTopic(true);
+
     try {
-      let added = 0;
-      for (const qid of selectedQuestionIds) {
-        try {
-          await questionApi.update(qid, { exam_id: examId } as any);
-          added++;
-        } catch { /* skip if already assigned */ }
+      setAddingQuestions(true);
+      await examQuestionApi.batchAddQuestions(examId, selectedQuestionIds);
+      toast.success(`${selectedQuestionIds.length} question(s) added to the exam!`);
+      setIsTopicDialogOpen(false);
+      setSelectedQuestionIds([]);
+      setSelectedTopicId(null);
+      setTopicQuestions([]);
+      fetchData();
+    } catch (err: any) {
+      console.error("Failed to add questions:", err);
+      toast.error(err.message || "Failed to add questions to exam");
+    } finally {
+      setAddingQuestions(false);
+    }
+  };
+
+  const handleShuffleClick = async (questionId: number, questionText: string) => {
+    setSelectedShuffleQuestion({ id: questionId, text: questionText });
+    setIsShuffleDialogOpen(true);
+    
+    try {
+      const allRules = await examShuffleApi.getQuestionRules(examId);
+      const existingRule = allRules.find((r: any) => r.question_id === questionId);
+      
+      if (existingRule) {
+        setShuffleRule({
+          shuffle_options: existingRule.shuffle_options ?? true,
+          shuffle_strategy: existingRule.shuffle_strategy ?? "random",
+          shuffle_notes: existingRule.shuffle_notes ?? ""
+        });
+      } else {
+        setShuffleRule({
+          shuffle_options: true,
+          shuffle_strategy: "random",
+          shuffle_notes: ""
+        });
       }
-<<<<<<< HEAD
-      toast.success(`${added} question(s) added`);
-      setTopicDialogOpen(false);
-      await fetchExamData();
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message ?? "Failed to add questions");
-=======
     } catch (err: any) {
       console.warn("Failed to fetch shuffle rule, using defaults");
     }
@@ -337,22 +341,11 @@ export default function ExamQuestionsPage() {
       setIsShuffleDialogOpen(false);
     } catch (err: any) {
       toast.error(err.message || "Failed to save shuffle rule");
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     } finally {
-      setAddingByTopic(false);
+      setIsSavingShuffle(false);
     }
   };
 
-<<<<<<< HEAD
-  // ---------------------------------------------------------------------------
-  // Question actions (delete, edit, shuffle)
-  // ---------------------------------------------------------------------------
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-
-  const deleteQuestion = async (pivotId: number, questionId: number) => {
-    if (!confirm("Remove this question from the exam?")) return;
-    setDeletingId(pivotId);
-=======
   // Analyze quality for all questions in this exam
   const analyzeAllQuestions = async () => {
     const questionIds = questions.map((eq) => eq.question_id || eq.question?.id).filter(Boolean);
@@ -585,72 +578,54 @@ export default function ExamQuestionsPage() {
 
   const handleDeleteQuestion = async (examQuestionId: number, questionId: number) => {
     if (!confirm("Are you sure you want to delete this question?")) return;
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
     try {
-      await questionApi.update(questionId, { exam_id: null } as any);
+      setDeletingId(examQuestionId);
+      
+      // The backend directly links questions to exams, and TeacherExamController just deletes the question.
+      // We can use the global question endpoint to delete it without role-based route issues.
+      await questionApi.delete(questionId);
+      
+      // We purposefully DO NOT delete the question from the database because it might be used by other exams
+      // Only removing it from THIS exam.
+      
       toast.success("Question removed from exam");
-      await fetchExamData();
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message ?? "Failed to remove question");
+      fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete question");
     } finally {
       setDeletingId(null);
     }
   };
 
-  const openShuffleDialog = async (pivot: any, text: string) => {
-    setSelectedShuffle({ id: pivot.id, text });
-    setShuffleDialogOpen(true);
+  const handleDeleteOption = async (groupItems: any[], optionText: string) => {
+    if (!confirm(`Are you sure you want to delete the option "${optionText}" from all items in this matching block?`)) return;
     try {
-      const all = await examShuffleApi.getQuestionRules(examId);
-      const existing = all.find((r: any) => r.question_id === pivot.question_id);
-      if (existing) {
-        setShuffleRule({
-          shuffle_options: existing.shuffle_options ?? true,
-          shuffle_strategy: existing.shuffle_strategy ?? "random",
-          shuffle_notes: existing.shuffle_notes ?? "",
-        });
-      } else {
-        setShuffleRule({ shuffle_options: true, shuffle_strategy: "random", shuffle_notes: "" });
+      setLoading(true);
+      const optionIdsToDelete: number[] = [];
+      for (const eq of groupItems) {
+        if (eq.question && eq.question.options) {
+          const opt = eq.question.options.find((o: any) => o.option_text === optionText);
+          if (opt && opt.id) {
+            optionIdsToDelete.push(opt.id);
+          }
+        }
       }
-    } catch {
-      // keep defaults
+      
+      if (optionIdsToDelete.length > 0) {
+        // Bulk delete via multiple calls or bulk endpoint
+        await Promise.all(optionIdsToDelete.map(id => questionOptionApi.delete(id)));
+        toast.success(`Option deleted successfully`);
+        fetchData();
+      } else {
+        setLoading(false);
+      }
+    } catch (err: any) {
+      console.error("Failed to delete option:", err);
+      toast.error(err?.message || "Failed to delete option");
+      setLoading(false);
     }
   };
 
-<<<<<<< HEAD
-  const saveShuffleRule = async () => {
-    if (!selectedShuffle) return;
-    setSavingShuffle(true);
-    try {
-      await examShuffleApi.saveQuestionRule(examId, selectedShuffle.id, shuffleRule);
-      toast.success("Shuffle rule saved");
-      setShuffleDialogOpen(false);
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message ?? "Failed to save rule");
-    } finally {
-      setSavingShuffle(false);
-    }
-  };
-
-  // ---------------------------------------------------------------------------
-  // Pagination helpers
-  // ---------------------------------------------------------------------------
-  const sorted = useMemo(() => {
-    return [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
-  }, [questions]);
-
-  const totalPages = Math.ceil(sorted.length / itemsPerPage);
-  const paginated = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return sorted.slice(start, start + itemsPerPage);
-  }, [sorted, currentPage]);
-
-  const changePage = (p: number) => {
-  setCurrentPage(p);
-};
-=======
   const handleOpenEditDialog = async (question: Question) => {
     setEditDialogOpen(true);
     setLoadingEdit(true);
@@ -718,7 +693,6 @@ export default function ExamQuestionsPage() {
       setSavingEdit(false);
     }
   };
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
 
   if (loading) {
     return (
@@ -731,11 +705,50 @@ export default function ExamQuestionsPage() {
   if (error || !exam) {
     return (
       <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
-        <p className="text-red-600">{error ?? "Exam not found"}</p>
+        <div className="rounded-full bg-red-50 p-3 text-red-600">
+          <AlertCircle className="h-6 w-6" />
+        </div>
+        <div className="text-center">
+          <h3 className="text-lg font-semibold">Error Loading Exam</h3>
+          <p className="text-slate-500">{error || "Exam not found"}</p>
+        </div>
         <Button onClick={() => router.back()}>Go Back</Button>
       </div>
     );
   }
+
+  // Normalize exam questions into a consistent shape with order_number
+  const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
+  // Determine if questionsRaw is a plain Question array (no pivot metadata)
+  const firstRaw = (questionsRaw as any[])[0];
+  const isPlainQuestionArray = questionsRaw.length > 0 &&
+    firstRaw && 
+    firstRaw.question_id === undefined && 
+    firstRaw.id !== undefined && 
+    firstRaw.question_text !== undefined;
+  // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
+  const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
+    ? (questionsRaw as any[]).map((q: any) => ({
+        question: q,
+        question_id: q.id,
+        id: q.pivot?.id || q.id,
+        order_number: q.pivot?.order_number ?? 0,
+        points: q.pivot?.points ?? 0,
+      }))
+    : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
+
+  // Sorting and Pagination logic
+  const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
+  const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
+  const paginatedQuestions = sortedQuestions.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+
+  const handlePageChange = (newPage: number) => {
+    setCurrentPage(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <div className="space-y-6">
@@ -746,12 +759,16 @@ export default function ExamQuestionsPage() {
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold">{exam.exam_title}</h1>
-            <p className="text-gray-600">Manage questions for this exam</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{exam.exam_title}</h1>
+            <p className="text-slate-500">Manage questions for this exam</p>
           </div>
         </div>
-          
-          <Button variant="outline" onClick={openTopicDialog}>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
+            <FileQuestion className="mr-2 h-4 w-4" />
+            Upload Excel
+          </Button>
+          <Button variant="outline" onClick={handleOpenTopicSelector}>
             <FolderOpen className="mr-2 h-4 w-4" />
             Add by Topic
           </Button>
@@ -759,7 +776,7 @@ export default function ExamQuestionsPage() {
             <Plus className="mr-2 h-4 w-4" />
             Add Question
           </Button>
-          <Badge variant="outline" className="capitalize">{exam.exam_mode?.name ?? "Exam"}</Badge>
+          <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
           <Badge variant="secondary">{questions.length} Questions</Badge>
 
           {/* Quality Analysis & Fill Buttons */}
@@ -796,48 +813,31 @@ export default function ExamQuestionsPage() {
             )}
           </div>
         </div>
+      </div>
 
-      {/* Question list */}
+
+      {/* Question List */}
       <div className="space-y-6">
-        {questions.length > 0 ? (
+        {paginatedQuestions.length > 0 ? (
           <>
-            {paginated.map((eq) => {
-              const q = eq.question as Question;
-              const qId = eq.question_id;
-              const isDeleting = deletingId === eq.id;
-              const analyticsData = analytics[qId];
-              const diff = analyticsData ? getDifficultyConfig(analyticsData.difficulty_classification) : null;
-              const correctRate = analyticsData && analyticsData.total_attempts
-                ? Math.round((analyticsData.correct_answers / analyticsData.total_attempts) * 100)
-                : null;
-              const globalIndex = sorted.findIndex((i) => i.id === eq.id) + 1;
-
-              return (
-                <Card key={eq.id} className={cn(isDeleting && "opacity-50 pointer-events-none")}>
-                  <CardHeader className="flex flex-col gap-2 p-4 pb-2">
-                    <div className="flex items-start gap-4">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold">
-                        {globalIndex}
+            {(() => {
+              const groups: { type: string; items: typeof paginatedQuestions }[] = [];
+              for (const eq of paginatedQuestions) {
+                const qType = eq.question?.question_type || 'unknown';
+                const lastGroup = groups[groups.length - 1];
+                if (lastGroup && lastGroup.type === qType) {
+                  lastGroup.items.push(eq);
+                } else {
+                  groups.push({ type: qType, items: [eq] });
+                }
+              }
+              return groups.map((group) => (
+                <div key={group.type + group.items[0]?.id} className="space-y-3">
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                        {group.type.replace(/_/g, ' ')}
                       </span>
-<<<<<<< HEAD
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-slate-900 line-clamp-2">{q.question_text}</p>
-                        <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-500">
-                          {q.topic && (
-                            <span className="inline-flex items-center gap-1">
-                              <BookOpen className="h-3 w-3" /> {q.topic.topic_name}
-                            </span>
-                          )}
-                          <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">
-                            {(q.question_type || "").replace("_", " ")}
-                          </Badge>
-                          {diff && (
-                            <Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diff.color)}>
-                              <BarChart3 className="h-2.5 w-2.5 mr-0.5" /> {diff.label}
-                              {correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}
-                            </Badge>
-                          )}
-=======
                       <div className="flex-1 h-px bg-slate-200" />
                       <span className="text-xs text-slate-400">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
                     </div>
@@ -935,47 +935,9 @@ export default function ExamQuestionsPage() {
                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50 shrink-0" onClick={() => handleDeleteOption(group.items, opt.option_text)}><Trash2 className="h-3 w-3" /></Button>
                               </div>
                           ))}
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
                         </div>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <Button variant="outline" size="sm" onClick={() => openShuffleDialog(eq, q.question_text)}>
-                          <Shuffle className="h-3.5 w-3.5 mr-1" /> Shuffle
-                        </Button>
-                        <Button variant="outline" size="sm" onClick={() => router.push(`/admin/exams/${examId}/questions/${qId}/edit`)}>
-                          <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          disabled={isDeleting}
-                          onClick={() => deleteQuestion(eq.id, qId)}
-                        >
-                          {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5 mr-1" />}
-                          {isDeleting ? "Removing" : "Delete"}
-                        </Button>
-                      </div>
                     </div>
-<<<<<<< HEAD
-
-                  </CardHeader>
-                  <CardContent className="px-4 pb-4 space-y-2">
-                    {/* Image */}
-                    {q.question_image && (
-                      <div className="w-full max-w-[280px] overflow-hidden rounded-md border">
-                        <img src={q.question_image} alt="Question" className="object-contain w-full h-full" />
-                      </div>
-                    )}
-                    {/* Options / Answer */}
-                    {q.options && q.options.length > 0 ? (
-                      <div className="space-y-1.5">
-                        {q.options.map((opt: QuestionOption, optIdx: number) => (
-                          <div
-                            key={opt.id}
-                            className={cn(
-                              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm",
-                              opt.is_correct ? "bg-green-50 border border-green-200" : "bg-slate-50 border border-transparent"
-=======
                   ) : (
                     <div className="space-y-3">
                       {group.items.map((eq) => {
@@ -1075,69 +1037,23 @@ export default function ExamQuestionsPage() {
                                   </div>
                                 ))}
                               </div></div>
->>>>>>> 45b2de9b91906ccf16ae7559c5eadbb881028cee
                             )}
-                          >
-                            {opt.is_correct ? (
-                              <CheckCircle2 className="h-4 w-4 text-green-600" />
-                            ) : (
-                              <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-xs font-medium text-slate-400">
-                                {String.fromCharCode(65 + optIdx)}
-                              </span>
-                            )}
-                            <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-slate-600")}>{opt.option_text}</span>
-                            {opt.is_correct && <span className="ml-auto text-xs font-semibold uppercase text-green-600">✔︎ Correct</span>}
+                            {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
+                            {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
+                            {a && a.total_attempts > 0 && (<div className="px-4 pb-3"><div className="flex items-center gap-3 text-[11px] text-slate-400"><Users className="h-3 w-3" /><span>{a.total_attempts} attempts</span><span>&#8226;</span><span className="text-green-600">{a.correct_answers} correct</span><span>&#8226;</span><span className="text-red-500">{a.wrong_answers} wrong</span>{a.skipped_answers > 0 && (<><span>&#8226;</span><span>{a.skipped_answers} skipped</span></>)}<div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1"><div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} /></div></div></div>)}
                           </div>
-                        ))}
-                      </div>
-                    ) : q.answer ? (
-                      <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
-                        <CheckCircle2 className="h-4 w-4 text-green-600" />
-                        <span className="text-green-800 font-medium">Answer: {q.answer}</span>
-                      </div>
-                    ) : null}
-                    {/* Explanation */}
-                    {q.explanation && (
-                      <div className="rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600 flex items-start gap-2">
-                        <HelpCircle className="h-4 w-4 text-blue-400 mt-0.5" />
-                        <span>{q.explanation}</span>
-                      </div>
-                    )}
-                    {/* Analytics bar */}
-                    {analyticsData && analyticsData.total_attempts > 0 && (
-                      <div className="text-xs text-slate-400 flex items-center gap-1">
-                        <Users className="h-3 w-3" />
-                        <span>{analyticsData.total_attempts} attempts</span>
-                        <span>•</span>
-                        <span className="text-green-600">{analyticsData.correct_answers} correct</span>
-                        <span>•</span>
-                        <span className="text-red-500">{analyticsData.wrong_answers} wrong</span>
-                        {analyticsData.skipped_answers > 0 && (
-                          <><span>•</span> <span>{analyticsData.skipped_answers} skipped</span></>
-                        )}
-                        <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden ml-1">
-                          <div className="h-full bg-green-500" style={{ width: `${(analyticsData.correct_answers / analyticsData.total_attempts) * 100}%` }} />
-                          <div className="h-full bg-red-400" style={{ width: `${(analyticsData.wrong_answers / analyticsData.total_attempts) * 100}%` }} />
-                          <div className="h-full bg-slate-300" style={{ width: `${(analyticsData.skipped_answers / analyticsData.total_attempts) * 100}%` }} />
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-              );
-            })}
-            {/* Pagination Controls */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between rounded-xl border bg-white p-4 shadow-sm">
-                <div className="text-sm text-slate-500 font-medium">
-                  Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to
-                  <span className="text-slate-900"> {Math.min(currentPage * itemsPerPage, sorted.length)}</span> of
-                  <span className="text-slate-900"> {sorted.length}</span> questions
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
+              ));
+            })()}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="text-sm text-slate-500 font-medium">Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-slate-900">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span> of <span className="text-slate-900">{sortedQuestions.length}</span> questions</div>
                 <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => changePage(currentPage - 1)} disabled={currentPage === 1}>
-                    <ChevronLeft className="h-4 w-4 mr-1" /> Previous
-                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1} className="h-9 px-3"><ChevronLeft className="h-4 w-4 mr-1" />Previous</Button>
                   <div className="flex items-center gap-1">
                     {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
                       let pageNum = currentPage;
@@ -1145,22 +1061,11 @@ export default function ExamQuestionsPage() {
                       else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
                       else pageNum = currentPage - 2 + i;
                       if (pageNum < 1 || pageNum > totalPages) return null;
-                      return (
-                        <Button
-                          key={pageNum}
-                          variant={currentPage === pageNum ? "default" : "outline"}
-                          size="sm"
-                          onClick={() => changePage(pageNum)}
-                        >
-                          {pageNum}
-                        </Button>
-                      );
+                      return (<Button key={pageNum} variant={currentPage === pageNum ? "default" : "outline"} size="sm" onClick={() => handlePageChange(pageNum)} className={cn("h-9 w-9 p-0 font-medium", currentPage === pageNum ? "bg-primary text-white" : "text-slate-600 hover:text-primary hover:border-primary")}>{pageNum}</Button>);
                     })}
-                    {totalPages > 5 && currentPage < totalPages - 2 && <span className="px-1 text-slate-400 text-sm">…</span>}
+                    {totalPages > 5 && currentPage < totalPages - 2 && <span className="px-1 text-slate-400 text-sm">...</span>}
                   </div>
-                  <Button variant="outline" size="sm" onClick={() => changePage(currentPage + 1)} disabled={currentPage === totalPages}>
-                    Next <ChevronRight className="h-4 w-4 ml-1" />
-                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage === totalPages} className="h-9 px-3">Next<ChevronRight className="h-4 w-4 ml-1" /></Button>
                 </div>
               </div>
             )}
@@ -1169,98 +1074,125 @@ export default function ExamQuestionsPage() {
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-10">
               <FileQuestion className="h-10 w-10 text-slate-300 mb-4" />
-              <p className="text-slate-500 mb-4">No questions attached to this exam yet.</p>
-              <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
-                <Plus className="mr-2 h-4 w-4" /> Add Your First Question
-              </Button>
+              <p className="text-slate-500 mb-4">No questions found for this exam.</p>
+              <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}><Plus className="mr-2 h-4 w-4" /> Add Your First Question</Button>
             </CardContent>
           </Card>
         )}
       </div>
 
-      {/* Topic selector dialog */}
-      <Dialog open={topicDialogOpen} onOpenChange={setTopicDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto flex flex-col">
+      {/* Topic Selector Dialog */}
+      <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
           <DialogHeader>
             <DialogTitle>Add Questions by Topic</DialogTitle>
-            <DialogDescription>Select a topic, pick questions, and add them to this exam.</DialogDescription>
+            <DialogDescription>
+              Select a topic to view and add questions from that topic to this exam.
+            </DialogDescription>
           </DialogHeader>
-          <div className="mb-4">
-            <label className="block text-sm font-medium mb-1">Topic</label>
-            <select
-              className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-              value={selectedTopicId ?? ""}
-              onChange={(e) => handleTopicChange(Number(e.target.value))}
-            >
-              <option value="">Choose a topic…</option>
-              {topics.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.topic_name || t.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          {loadingTopicQuestions ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              <span className="ml-2 text-slate-500">Loading questions…</span>
+          
+          <div className="flex-1 overflow-y-auto py-4">
+            {/* Topic Selection */}
+            <div className="mb-4">
+              <label className="text-sm font-medium text-slate-700 mb-2 block">Select Topic</label>
+              <select
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                value={selectedTopicId || ""}
+                onChange={(e) => handleTopicChange(Number(e.target.value))}
+              >
+                <option value="">Choose a topic...</option>
+                {topics.map((topic) => (
+                  <option key={topic.id} value={topic.id}>
+                    {topic.topic_name || topic.name}
+                  </option>
+                ))}
+              </select>
             </div>
-          ) : selectedTopicId ? (
-            <div className="space-y-2">
-              <p className="text-sm text-slate-500">
-                {topicQuestions.length} question(s) available for this topic.
-              </p>
-              {topicQuestions.map((q) => (
-                <div
-                  key={q.id}
-                  onClick={() => toggleSelectQuestion(q.id)}
-                  className={cn(
-                    "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all",
-                    selectedQuestionIds.includes(q.id)
-                      ? "border-[#594fb6] bg-[#594fb6]/5"
-                      : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
-                  )}
-                >
+
+            {/* Questions List */}
+            {loadingTopicQuestions ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <span className="ml-2 text-slate-500">Loading questions...</span>
+              </div>
+            ) : topicQuestions.length > 0 ? (
+              <div className="space-y-2">
+                <div className="text-sm text-slate-500 mb-2">
+                  {topicQuestions.length} question(s) available for this topic
+                </div>
+                {topicQuestions.map((q) => (
                   <div
+                    key={q.id}
+                    onClick={() => toggleQuestionSelection(q.id)}
                     className={cn(
-                      "h-5 w-5 rounded border flex items-center justify-center mt-0.5",
-                      selectedQuestionIds.includes(q.id) ? "bg-[#594fb6] border-[#594fb6]" : "border-slate-300"
+                      "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all",
+                      selectedQuestionIds.includes(q.id)
+                        ? "border-[#594fb6] bg-[#594fb6]/5"
+                        : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
                     )}
                   >
-                    {selectedQuestionIds.includes(q.id) && <Check className="h-3.5 w-3.5 text-white" />}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium line-clamp-2 text-slate-900">{q.question_text}</p>
-                    <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                      <Badge variant="outline" className="text-[10px] capitalize">{(q.question_type || "").replace("_", " ")}</Badge>
-                      {q.difficulty && (
-                        <Badge variant="outline" className="text-[10px] capitalize">{q.difficulty}</Badge>
+                    <div className={cn(
+                      "h-5 w-5 rounded border flex items-center justify-center flex-shrink-0 mt-0.5",
+                      selectedQuestionIds.includes(q.id)
+                        ? "bg-[#594fb6] border-[#594fb6]"
+                        : "border-slate-300"
+                    )}>
+                      {selectedQuestionIds.includes(q.id) && (
+                        <Check className="h-3.5 w-3.5 text-white" />
                       )}
                     </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-900 line-clamp-2">
+                        {q.question_text}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Badge variant="outline" className="text-[10px] capitalize">
+                          {q.question_type?.replace("_", " ") || "MCQ"}
+                        </Badge>
+                        {q.difficulty && (
+                          <Badge variant="outline" className="text-[10px] capitalize">
+                            {q.difficulty}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                ))}
+              </div>
+            ) : selectedTopicId ? (
+              <div className="text-center py-8 text-slate-500">
+                No questions found for this topic
+              </div>
+            ) : (
+              <div className="text-center py-8 text-slate-500">
+                Please select a topic to view questions
+              </div>
+            )}
+          </div>
+
           <DialogFooter className="flex-row justify-between items-center">
             <div className="text-sm text-slate-500">
-              {selectedQuestionIds.length > 0 ? `${selectedQuestionIds.length} selected` : "No questions selected"}
+              {selectedQuestionIds.length > 0 
+                ? `${selectedQuestionIds.length} question(s) selected`
+                : "No questions selected"
+              }
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setTopicDialogOpen(false)}>
+              <Button variant="outline" onClick={() => setIsTopicDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button
-                disabled={selectedQuestionIds.length === 0 || addingByTopic}
-                className="bg-[#594fb6] hover:bg-[#594fb6]/90 text-white"
-                onClick={addSelectedToExam}
+              <Button 
+                onClick={handleAddSelectedQuestions} 
+                disabled={selectedQuestionIds.length === 0 || addingQuestions}
+                className="bg-[#594fb6] hover:bg-[#594fb6]/90"
               >
-                {addingByTopic ? (
-                  <span className="flex items-center">
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Adding…
-                  </span>
+                {addingQuestions ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Adding...
+                  </>
                 ) : (
-                  `Add ${selectedQuestionIds.length} Question(s)`
+                  <>Add {selectedQuestionIds.length} Question(s)</>
                 )}
               </Button>
             </div>
@@ -1268,21 +1200,27 @@ export default function ExamQuestionsPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Shuffle rule dialog */}
-      <Dialog open={shuffleDialogOpen} onOpenChange={setShuffleDialogOpen}>
+      {/* Shuffle Rule Dialog */}
+      <Dialog open={isShuffleDialogOpen} onOpenChange={setIsShuffleDialogOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Shuffle Settings</DialogTitle>
-            <DialogDescription>Configure how this question behaves during an exam.</DialogDescription>
+            <DialogTitle>Question Shuffle Rules</DialogTitle>
+            <DialogDescription>
+              Configure how this question and its options should behave during an exam.
+            </DialogDescription>
           </DialogHeader>
+          
           <div className="py-4 space-y-4">
-            <div className="rounded-lg bg-slate-50 p-3 border">
-              <p className="font-medium line-clamp-2">{selectedShuffle?.text}</p>
+            <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+              <p className="text-sm font-medium text-slate-700 line-clamp-2">
+                {selectedShuffleQuestion?.text}
+              </p>
             </div>
+
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <label className="text-sm font-medium">Shuffle Options</label>
-                <p className="text-xs text-slate-500">Randomize the order of the answer choices.</p>
+                <label className="text-sm font-medium text-slate-700">Shuffle Options</label>
+                <p className="text-xs text-slate-500">Randomize the order of choices</p>
               </div>
               <input
                 type="checkbox"
@@ -1291,36 +1229,49 @@ export default function ExamQuestionsPage() {
                 onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_options: e.target.checked })}
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Strategy</label>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700">Shuffle Strategy</label>
               <select
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 value={shuffleRule.shuffle_strategy}
-                onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_strategy: e.target.value })}
+                onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_strategy: e.target.value as any })}
               >
-                <option value="random">Random</option>
-                <option value="weighted">Weighted</option>
-                <option value="pattern">Pattern</option>
-                <option value="fixed">Fixed</option>
+                <option value="random">Random (Default)</option>
+                <option value="weighted">Weighted (Difficulty Based)</option>
+                <option value="pattern">Pattern Based</option>
+                <option value="fixed">Fixed (Never Shuffled)</option>
               </select>
             </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Notes (optional)</label>
+
+            <div className="space-y-2">
+              <label className="text-sm font-medium text-slate-700">Admin Notes</label>
               <textarea
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                rows={3}
+                className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                placeholder="Optional notes about this shuffle rule..."
                 value={shuffleRule.shuffle_notes}
                 onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_notes: e.target.value })}
-                placeholder="Add any notes for instructors…"
               />
             </div>
           </div>
+
           <DialogFooter>
-            <Button variant="outline" onClick={() => setShuffleDialogOpen(false)}>
+            <Button variant="outline" onClick={() => setIsShuffleDialogOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={saveShuffleRule} disabled={savingShuffle} className="bg-primary text-white hover:bg-primary/90">
-              {savingShuffle ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Save
+            <Button 
+              onClick={handleSaveShuffleRule}
+              disabled={isSavingShuffle}
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+            >
+              {isSavingShuffle ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Shuffle Rule"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

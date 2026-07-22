@@ -248,7 +248,7 @@ export default function EditAdPage() {
                 <Label htmlFor="title" className="text-sm font-semibold">Campaign Name</Label>
                 <Input
                   id="title"
-                  placeholder="e.g. Summer Promo 2026"
+                  placeholder="e.g. Summer Scholarship 2026 Promo"
                   className="bg-white/80 dark:bg-slate-950/80 border-slate-200 dark:border-slate-800"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
@@ -397,6 +397,7 @@ export default function EditAdPage() {
                 >
                   <option value="header">Top Header</option>
                   <option value="sidebar">Sidebar Container</option>
+                  <option value="content">Inside Content (Blog/Quiz)</option>
                   <option value="footer">Sticky Footer</option>
                 </select>
               </div>

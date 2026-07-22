@@ -133,7 +133,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       refetch: categoriesQuery.refetch,
     },
     questions: {
-      data: questionsQuery.data?.data ?? [],
+      data: questionsQuery.data ?? [],
       loading: { isLoading: questionsQuery.isLoading, isRetrying: false, retryCount: 0 },
       error: { hasError: !!questionsQuery.error, message: questionsQuery.error?.message || "", canRetry: true },
       refetch: questionsQuery.refetch,

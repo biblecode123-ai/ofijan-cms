@@ -2,9 +2,6 @@
 const nextConfig = {
   reactStrictMode: false,
   
-  // Exclude browser-only packages from SSR to prevent 'Cannot read properties of undefined' errors
-  serverExternalPackages: ['quill', 'react-quill'],
-  
   // Security headers
   async headers() {
     return [
@@ -49,22 +46,11 @@ const nextConfig = {
   poweredByHeader: false,
   
   compiler: {
-    // Keep console.error/warn for production debugging
-    removeConsole: process.env.NODE_ENV === 'production' ? {
-      exclude: ['error', 'warn'],
-    } : false,
+    removeConsole: process.env.NODE_ENV === 'production',
   },
   
   // Turbopack empty config to silence the webpack warning
   turbopack: {},
-  
-  webpack: (config, { isServer }) => {
-    if (isServer) {
-      // Prevent quill/react-quill from being bundled server-side (they use browser globals)
-      config.externals = [...(config.externals || []), 'quill', 'react-quill'];
-    }
-    return config;
-  },
 };
 
 module.exports = nextConfig;
