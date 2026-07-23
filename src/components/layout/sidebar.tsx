@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { memo, useState, useEffect, useRef } from "react";
+import { memo, useState } from "react";
 import { cn } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
@@ -27,15 +27,7 @@ interface SidebarProps {
 export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
   const pathname = usePathname();
   const { user, logout } = useAuthStore();
-  const [collapsed, setCollapsed] = useState(true);
-  const prevPath = useRef(pathname);
-
-  useEffect(() => {
-    if (prevPath.current !== pathname) {
-      setCollapsed(true);
-      prevPath.current = pathname;
-    }
-  }, [pathname]);
+  const [collapsed, setCollapsed] = useState(false);
 
   const userRole = typeof user?.role === 'string' 
     ? user.role 
