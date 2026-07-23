@@ -79,8 +79,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
-
-  const [departments, setDepartments] = useState<Department[]>([]);
+  const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  const [filteredDepartments, setFilteredDepartments] = useState<Department[]>([]);
   
   // Topics for creating exam from topic
   const [topics, setTopics] = useState<any[]>([]);
@@ -135,47 +135,37 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
       
       if (departmentsData.length > 0) {
-        setDepartments(departmentsData);
+        setAllDepartments(departmentsData);
+        setFilteredDepartments(departmentsData); // Initially show all
       } else {
         console.warn("[Exam Editor] No departments found, dropdown will be empty");
-        setDepartments([]);
+        setAllDepartments([]);
+        setFilteredDepartments([]);
       }
     } catch (err: any) {
       console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
-      setDepartments([]);
+      setAllDepartments([]);
+      setFilteredDepartments([]);
     }
   };
 
 
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
-    setFormData(prev => {
-      const newData = { ...prev, [field]: value };
-      
-      // When category changes, filter departments based on category
-      if (field === "category_id") {
-        const filteredDepts = departments.filter((dept: Department) => 
-          dept.category_id === value || !dept.category_id
-        );
-        // If no departments match the category, show all departments
-        if (filteredDepts.length === 0) {
-          // Keep all departments but reset department_id if current selection doesn't match
-          if (newData.department_id && !departments.find((d: Department) => d.id === newData.department_id && (d.category_id === value || !d.category_id))) {
-            newData.department_id = 0;
-          }
-        } else {
-          // Filter departments to show only matching ones
-          setDepartments(filteredDepts);
-          // Reset department_id if current selection doesn't match filtered list
-          if (newData.department_id && !filteredDepts.find((d: Department) => d.id === newData.department_id)) {
-            newData.department_id = 0;
-          }
-        }
-      }
-
-      return newData;
-    });
+    setFormData(prev => ({ ...prev, [field]: value }));
   };
+
+  useEffect(() => {
+    // Filter departments when category changes
+    if (formData.category_id) {
+      const filtered = allDepartments.filter((d: Department) => 
+        d.category_id === formData.category_id || !d.category_id
+      );
+      setFilteredDepartments(filtered);
+    } else {
+      setFilteredDepartments(allDepartments);
+    }
+  }, [formData.category_id, allDepartments]);
 
   const isRealExamCategory = (categoryId: number) => {
     const cat = categories.find((c: ExamCategory) => c.id === categoryId);
@@ -448,7 +438,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
                     <SelectItem value="0" className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">None</SelectItem>
-                    {departments.map((dept: Department) => (
+                    {filteredDepartments.map((dept: Department) => (
                       <SelectItem key={dept.id} value={String(dept.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
                         {dept.name}
                       </SelectItem>

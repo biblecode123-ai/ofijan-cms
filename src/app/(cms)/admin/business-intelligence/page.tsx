@@ -46,7 +46,7 @@ export default function BusinessIntelligencePage() {
         const arr = Array.isArray(comps) ? comps : [];
         const results = await Promise.all(
           arr.map(async (comp) => {
-              const prods = await competitorApi.getProducts(comp.id);
+              const prods = await competitorApi.getProducts(comp.id as string);
             return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
           })
         );
