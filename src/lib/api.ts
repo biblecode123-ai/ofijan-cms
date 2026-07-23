@@ -3613,7 +3613,10 @@ export interface CompetitorProduct {
   id: number;
   competitor_id: number;
   product_name: string;
+  name?: string;
   product_type?: string;
+  category?: string;
+  description?: string;
   launch_date?: string;
   is_active: boolean;
 }
@@ -3623,7 +3626,9 @@ export interface AIInsight {
   competitor_id?: number;
   title: string;
   content?: string;
+  description?: string;
   insight_type?: string;
+  type?: string;
   confidence_score?: number;
   severity?: string;
   source?: string;
@@ -3645,13 +3650,16 @@ export interface CompetitorSocialAccount {
   competitor_id: number;
   platform: string;
   handle?: string;
+  url?: string;
   followers_count?: number;
+  followers?: number;
 }
 
 export interface CompetitorContent {
   id: number;
   competitor_id: number;
   title: string;
+  url?: string;
   content_type?: string;
   published_at?: string;
   summary?: string;

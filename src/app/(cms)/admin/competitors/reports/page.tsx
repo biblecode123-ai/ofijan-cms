@@ -42,7 +42,7 @@ export default function MarketReportsPage() {
         {[
           { label: "Total Competitors", value: competitors.length, icon: TrendingUp, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Avg Funding (est.)", value: competitors.length > 0 ? `$${(totalFunding / competitors.length / 1_000_000).toFixed(1)}M` : "N/A", icon: TrendingDown, color: "text-green-600", bg: "bg-green-50" },
-          { label: "Active Categories", value: new Set(competitors.map(c => c.competitor_category_id).filter(Boolean)).size, icon: Minus, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Active Categories", value: new Set(competitors.map(c => c.category_id).filter(Boolean)).size, icon: Minus, color: "text-purple-600", bg: "bg-purple-50" },
         ].map((s, i) => (
           <Card key={i} className="border-slate-200/60 shadow-sm">
             <CardContent className="pt-6">

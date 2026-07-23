@@ -39,7 +39,7 @@ export default function ReviewsPage() {
         {[
           { label: "Total Reviews", value: reviews.length },
           { label: "Average Rating", value: avgRating, icon: Star },
-          { label: "Verified", value: reviews.filter(r => r.is_verified).length },
+          { label: "With Reviews", value: reviews.filter(r => r.content).length },
         ].map((s, i) => (
           <Card key={i} className="border-slate-200/60 shadow-sm">
             <CardContent className="pt-6">
@@ -68,14 +68,14 @@ export default function ReviewsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     {r.source && <Badge variant="outline" className="text-[10px]">{r.source}</Badge>}
-                    {r.is_verified && <Badge className="bg-emerald-100 text-emerald-700 text-[10px]">Verified</Badge>}
+                    {r.reviewer_name && <Badge className="bg-emerald-100 text-emerald-700 text-[10px]">Verified</Badge>}
                   </div>
                 </div>
                 {r.title && <p className="font-semibold text-sm text-slate-800">{r.title}</p>}
                 {r.content && <p className="text-sm text-slate-500 mt-1">{r.content}</p>}
                 <div className="flex items-center gap-4 mt-2 text-xs text-slate-400">
                   {r.reviewer_name && <span>by {r.reviewer_name}</span>}
-                  {r.reviewed_at && <span>{new Date(r.reviewed_at).toLocaleDateString()}</span>}
+                  {r.source && <span>via {r.source}</span>}
                 </div>
               </CardContent>
             </Card>

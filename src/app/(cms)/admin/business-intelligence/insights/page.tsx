@@ -39,10 +39,10 @@ export default function BIInsightsPage() {
             <Card key={insight.id} className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow">
               <CardContent className="pt-6">
                 <div className="flex items-start justify-between mb-3">
-                  <Badge variant="outline" className="text-[10px]">{insight.type || "General"}</Badge>
+                  <Badge variant="outline" className="text-[10px]">{insight.insight_type || "General"}</Badge>
                 </div>
                 <h3 className="font-semibold text-slate-900 text-sm mb-1">{insight.title}</h3>
-                <p className="text-xs text-slate-500 line-clamp-4">{insight.description}</p>
+                <p className="text-xs text-slate-500 line-clamp-4">{insight.content}</p>
                 {insight.source && <p className="text-[10px] text-slate-400 mt-2">Source: {insight.source}</p>}
               </CardContent>
             </Card>

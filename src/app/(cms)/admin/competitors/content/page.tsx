@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { competitorApi, type CompetitorContent } from "@/lib/api";
-import { Newspaper, RefreshCw, ExternalLink } from "lucide-react";
+import { Newspaper, RefreshCw } from "lucide-react";
 
 export default function ContentMonitorPage() {
   const [items, setItems] = useState<CompetitorContent[]>([]);
@@ -52,10 +52,8 @@ export default function ContentMonitorPage() {
                       <p className="text-[10px] text-slate-400 mt-1">{c.engagement_count.toLocaleString()} engagements</p>
                     )}
                   </div>
-                  {c.url && (
-                    <a href={c.url} target="_blank" rel="noopener noreferrer" className="shrink-0 ml-3">
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0"><ExternalLink className="h-4 w-4 text-slate-400" /></Button>
-                    </a>
+                  {c.summary && (
+                    <span className="text-[10px] text-slate-400 shrink-0 ml-3">{c.content_type}</span>
                   )}
                 </div>
               </CardContent>

@@ -56,7 +56,7 @@ export default function CompetitorDashboardPage() {
     { title: "Tracked Competitors", value: competitors.length, icon: Crosshair, color: "text-blue-600", bg: "bg-blue-50" },
     { title: "AI Insights", value: insights.length, icon: BrainCircuit, color: "text-purple-600", bg: "bg-purple-50" },
     { title: "Active Alerts", value: unreadAlerts, icon: AlertTriangle, color: "text-amber-600", bg: "bg-amber-50" },
-    { title: "Categories", value: new Set(competitors.map(c => c.competitor_category_id)).size, icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50" },
+    { title: "Categories", value: new Set(competitors.map(c => c.category_id).filter(Boolean)).size, icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50" },
   ];
 
   return (

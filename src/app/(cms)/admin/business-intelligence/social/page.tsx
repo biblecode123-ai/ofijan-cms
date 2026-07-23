@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { competitorApi, type CompetitorSocialAccount } from "@/lib/api";
-import { Radio, RefreshCw, Users, ExternalLink } from "lucide-react";
+import { Radio, RefreshCw, Users } from "lucide-react";
 
 export default function BISocialMonitorPage() {
   const [accounts, setAccounts] = useState<CompetitorSocialAccount[]>([]);
@@ -21,7 +21,7 @@ export default function BISocialMonitorPage() {
     finally { setLoading(false); }
   };
 
-  const totalFollowers = accounts.reduce((s, a) => s + (a.followers || 0), 0);
+  const totalFollowers = accounts.reduce((s, a) => s + (a.followers_count || 0), 0);
 
   if (loading) return <Skeleton className="h-64 rounded-xl" />;
 
@@ -54,16 +54,11 @@ export default function BISocialMonitorPage() {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-3">
                     <Badge variant="outline" className="text-xs w-24 justify-center font-bold">{s.platform}</Badge>
-                    <span className="font-semibold text-sm text-slate-800">{s.url.replace(/^https?:\/\//, "").replace(/\/$/, "").split("/")[0] || s.url}</span>
+                    <span className="font-semibold text-sm text-slate-800">{s.handle || s.platform}</span>
                   </div>
-                  <div className="flex items-center gap-3">
-                    {s.followers !== undefined && s.followers !== null && (
-                      <span className="text-sm text-slate-500 flex items-center gap-1"><Users className="h-3.5 w-3.5" />{s.followers.toLocaleString()}</span>
-                    )}
-                    {s.url && (
-                      <a href={s.url} target="_blank" rel="noopener noreferrer"><Button variant="ghost" size="sm" className="h-8 w-8 p-0"><ExternalLink className="h-4 w-4 text-slate-400" /></Button></a>
-                    )}
-                  </div>
+                  {s.followers_count !== undefined && s.followers_count !== null && (
+                    <span className="text-sm text-slate-500 flex items-center gap-1"><Users className="h-3.5 w-3.5" />{s.followers_count.toLocaleString()}</span>
+                  )}
                 </div>
               </CardContent>
             </Card>

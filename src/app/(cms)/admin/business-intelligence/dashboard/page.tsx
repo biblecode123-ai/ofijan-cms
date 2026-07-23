@@ -174,10 +174,10 @@ export default function BusinessIntelligenceDashboard() {
               {insights.slice(0, 6).map((insight) => (
                 <div key={insight.id} className="p-4 rounded-lg border border-slate-100 bg-slate-50/50">
                   <div className="flex items-start justify-between mb-2">
-                    <Badge variant="outline" className="text-[10px] bg-white">{insight.type || "General"}</Badge>
+                    <Badge variant="outline" className="text-[10px] bg-white">{insight.insight_type || "General"}</Badge>
                   </div>
                   <p className="text-sm font-semibold text-slate-800 mb-1">{insight.title}</p>
-                  <p className="text-xs text-slate-500 line-clamp-3">{insight.description}</p>
+                  <p className="text-xs text-slate-500 line-clamp-3">{insight.content}</p>
                 </div>
               ))}
             </div>

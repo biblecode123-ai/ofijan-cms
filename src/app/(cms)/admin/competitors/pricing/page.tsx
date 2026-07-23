@@ -50,7 +50,7 @@ export default function PricingWatchPage() {
                   {p.price_yearly && <p className="text-sm text-slate-400 mt-1">${p.price_yearly}/year</p>}
                 </div>
                 {p.description && <p className="text-xs text-slate-500 mt-3">{p.description}</p>}
-                {p.features && <p className="text-xs text-slate-400 mt-2 line-clamp-3">{p.features}</p>}
+                {p.is_popular && <Badge className="text-[10px] mt-2 bg-amber-100 text-amber-700">Popular</Badge>}
               </CardContent>
             </Card>
           ))}

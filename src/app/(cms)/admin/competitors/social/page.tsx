@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { competitorApi, type CompetitorSocialAccount } from "@/lib/api";
-import { Radio, RefreshCw, Users, ExternalLink } from "lucide-react";
+import { Radio, RefreshCw, Users } from "lucide-react";
 
 export default function SocialMonitorPage() {
   const [accounts, setAccounts] = useState<CompetitorSocialAccount[]>([]);
@@ -60,8 +60,8 @@ export default function SocialMonitorPage() {
                     {s.followers_count !== undefined && s.followers_count !== null && (
                       <span className="text-sm text-slate-500 flex items-center gap-1"><Users className="h-3.5 w-3.5" />{s.followers_count.toLocaleString()}</span>
                     )}
-                    {s.profile_url && (
-                      <a href={s.profile_url} target="_blank" rel="noopener noreferrer"><Button variant="ghost" size="sm" className="h-8 w-8 p-0"><ExternalLink className="h-4 w-4 text-slate-400" /></Button></a>
+                    {s.handle && (
+                      <span className="text-xs text-slate-400">@{s.handle}</span>
                     )}
                   </div>
                 </div>

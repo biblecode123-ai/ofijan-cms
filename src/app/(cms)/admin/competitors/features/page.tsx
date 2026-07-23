@@ -52,7 +52,7 @@ export default function FeatureTrackerPage() {
                           {f.is_supported ? <CheckCircle2 className="h-4 w-4 text-emerald-500" /> : <XCircle className="h-4 w-4 text-slate-300" />}
                           <div>
                             <p className="font-semibold text-sm text-slate-800">{f.feature_name}</p>
-                            {f.description && <p className="text-xs text-slate-400">{f.description}</p>}
+                            {f.feature_category && <p className="text-xs text-slate-400">{f.feature_category}</p>}
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
