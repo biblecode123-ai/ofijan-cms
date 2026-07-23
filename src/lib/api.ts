@@ -165,23 +165,12 @@ const handleAuthError = () => {
  */
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-// Track failing endpoints to prevent redundant 500 errors
-const failingEndpoints = new Set<string>();
-
-/**
- * Production-ready API fetch function with retry logic and comprehensive error handling
- */
 export async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
   cacheMode?: keyof typeof CACHE_PRESETS,
   retryCount: number = 0
 ): Promise<T> {
-  // If endpoint is known to be failing, return empty object immediately
-  if (failingEndpoints.has(endpoint)) {
-    return {} as T;
-  }
-  
   const token = getToken();
   
   // Build headers — skip Content-Type for FormData (browser sets multipart boundary)
@@ -232,11 +221,6 @@ export async function fetchApi<T>(
 
   // Handle HTTP errors
   if (!response.ok) {
-    // If it's a 500 error, mark the endpoint as failing
-    if (response.status >= 500) {
-      failingEndpoints.add(endpoint);
-    }
-
     // Parse error response
     let errorData: any = {};
     try {
@@ -3735,22 +3719,33 @@ export interface CompetitorAlert {
   created_at: string;
 }
 
+const safeArray = async (fn: () => Promise<any>): Promise<any[]> => {
+  try {
+    const res = await fn();
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.data)) return res.data;
+    return [];
+  } catch {
+    return [];
+  }
+};
+
 export const competitorApi = {
-  getAll: async () => { try { return await fetchApi<any>("/competitors"); } catch { return []; } },
+  getAll: () => safeArray(() => fetchApi<any>("/competitors")),
   getById: async (id: string) => { try { return await fetchApi<any>(`/competitors/${id}`); } catch { return null as any; } },
-  getCategories: async () => { try { return await fetchApi<any>("/competitors/categories"); } catch { return []; } },
+  getCategories: () => safeArray(() => fetchApi<any>("/competitors/categories")),
   create: (data: any) => fetchApi<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
   update: (id: string, data: any) => fetchApi<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: string) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
-  getFeatures: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"); } catch { return []; } },
-  getPricingPlans: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"); } catch { return []; } },
-  getProducts: async (competitorId: string) => { try { return await fetchApi<any>(`/competitors/${competitorId}/products`); } catch { return []; } },
-  getAIInsights: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"); } catch { return []; } },
-  getReviews: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"); } catch { return []; } },
-  getSocialAccounts: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"); } catch { return []; } },
-  getContentItems: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"); } catch { return []; } },
-  getCampaigns: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"); } catch { return []; } },
-  getAlerts: async () => { try { return await fetchApi<any>("/competitors/alerts"); } catch { return []; } },
+  getFeatures: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features")),
+  getPricingPlans: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing")),
+  getProducts: (competitorId: string) => safeArray(() => fetchApi<any>(`/competitors/${competitorId}/products`)),
+  getAIInsights: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights")),
+  getReviews: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews")),
+  getSocialAccounts: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social")),
+  getContentItems: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content")),
+  getCampaigns: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns")),
+  getAlerts: () => safeArray(() => fetchApi<any>("/competitors/alerts")),
 };
 
 // ============ CURRICULUM API ============

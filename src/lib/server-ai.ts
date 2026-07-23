@@ -78,9 +78,20 @@ export async function callAI(
     );
   }
 
-  const baseUrl = settings.ai_base_url.replace(/\/+$/, "");
-  const model = settings.ai_model;
+  let baseUrl = settings.ai_base_url.replace(/\/+$/, "");
+  let model = settings.ai_model;
   const timeout = settings.ai_timeout * 1000;
+
+  // Auto-detect NVIDIA API keys (nvapi-...)
+  const isNvidiaKey = keys.some((k) => k.startsWith("nvapi-"));
+  if (isNvidiaKey) {
+    if (!settings.ai_base_url || settings.ai_base_url.includes("openrouter") || settings.ai_base_url.includes("openai.com")) {
+      baseUrl = "https://integrate.api.nvidia.com/v1";
+    }
+    if (!model || model.includes("deepseek") || model.includes("gpt-")) {
+      model = "meta/llama-3.1-70b-instruct";
+    }
+  }
 
   const body: any = {
     model,

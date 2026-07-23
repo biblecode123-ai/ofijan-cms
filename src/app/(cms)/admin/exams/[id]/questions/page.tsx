@@ -775,63 +775,66 @@ export default function ExamQuestionsViewPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => router.back()}>
-            <ChevronLeft className="h-4 w-4" />
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{exam.exam_title}</h1>
-            <p className="text-slate-500">Manage questions for this exam</p>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Button variant="outline" size="icon" onClick={() => router.back()}>
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{exam.exam_title}</h1>
+              <p className="text-slate-500">Manage questions for this exam</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap justify-end">
+            <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
+              <FileQuestion className="mr-2 h-4 w-4" />
+              Upload Excel
+            </Button>
+            <Button variant="outline" onClick={handleOpenTopicSelector}>
+              <FolderOpen className="mr-2 h-4 w-4" />
+              Add by Topic
+            </Button>
+            <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Add Question
+            </Button>
+            <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
+            <Badge variant="secondary">{questions.length} Questions</Badge>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={() => router.push(`/admin/exams/${examId}/questions/upload`)}>
-            <FileQuestion className="mr-2 h-4 w-4" />
-            Upload Excel
-          </Button>
-          <Button variant="outline" onClick={handleOpenTopicSelector}>
-            <FolderOpen className="mr-2 h-4 w-4" />
-            Add by Topic
-          </Button>
-          <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Question
-          </Button>
-          <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
-          <Badge variant="secondary">{questions.length} Questions</Badge>
 
-          {/* Quality Analysis & Fill Buttons */}
-          <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleVisualizeAll}
-              disabled={visualizingAll || questions.length === 0}
-              className="h-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
-            >
-              {visualizingAll ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Visualize All
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={analyzeAllQuestions}
-              disabled={analyzingQuality || questions.length === 0}
-              className="h-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 border-indigo-200"
-            >
-              {analyzingQuality ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
-              )}
-              Analyze Quality
-            </Button>
-            {Object.keys(qualityMap).length > 0 && (
+        {/* AI Tools Row */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleVisualizeAll}
+            disabled={visualizingAll || questions.length === 0}
+            className="h-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
+          >
+            {visualizingAll ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            Visualize All
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={analyzeAllQuestions}
+            disabled={analyzingQuality || questions.length === 0}
+            className="h-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 border-indigo-200"
+          >
+            {analyzingQuality ? (
+              <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+            )}
+            Analyze Quality
+          </Button>
+          {Object.keys(qualityMap).length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
@@ -850,9 +853,6 @@ export default function ExamQuestionsViewPage() {
           </div>
         </div>
       </div>
-
-
-      {/* Question List */}
       <div className="space-y-6">
         {paginatedQuestions.length > 0 ? (
           <>

@@ -434,7 +434,7 @@ const [examStats, setExamStats] = useState<any>(null);
   ];
 
   return (
-    <>
+    <div className="space-y-6 min-w-0">
       {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
@@ -646,6 +646,6 @@ const [examStats, setExamStats] = useState<any>(null);
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

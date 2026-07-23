@@ -88,7 +88,7 @@ export default function RootLayout({
                       onSuspend: createMockEvent(),
                       onUpdateAvailable: createMockEvent(),
                       onBrowserUpdateAvailable: createMockEvent(),
-                      sendMessage: function(){},
+                      sendMessage: function(){ return Promise.resolve({}); },
                       connect: function(){ 
                         return { 
                           onMessage: createMockEvent(),
