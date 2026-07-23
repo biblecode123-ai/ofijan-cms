@@ -40,12 +40,12 @@ export default function BusinessIntelligencePage() {
   const fetchData = async () => {
     setLoading(true);
     
+    try {
     // Define helper to wrap calls with error handling
     const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
       try {
         return await call;
       } catch (err) {
-        console.error("BI Fetch Error:", err);
         return fallback;
       }
     };
@@ -63,14 +63,12 @@ export default function BusinessIntelligencePage() {
                 const prods = await competitorApi.getProducts(comp.id as string);
                 return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
               } catch (e) {
-                console.error("Products Fetch Error:", e);
                 return { competitor: comp, products: [] };
               }
             })
           );
           return results.filter((r) => r.products.length > 0);
         } catch (e) {
-          console.error("Products List Fetch Error:", e);
           return [];
         }
       })(),
@@ -81,11 +79,15 @@ export default function BusinessIntelligencePage() {
 
     setCompetitors(Array.isArray(c) ? c : []);
     setCategories(Array.isArray(cat) ? cat : []);
-    setProducts(p);
+    setProducts(Array.isArray(p) ? p : []);
     setAccounts(Array.isArray(sc) ? sc : []);
     setInsights(Array.isArray(i) ? i : []);
     setAlerts(Array.isArray(a) ? a : []);
-    setLoading(false);
+    } catch {
+      // All errors already caught by safeCall, but catch any unexpected errors
+    } finally {
+      setLoading(false);
+    }
   };
 
   const unreadAlerts = alerts.filter((a) => !a.is_read).length;
