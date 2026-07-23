@@ -13,6 +13,7 @@ import {
    LogOut,
  } from "lucide-react";
 import { SidebarSection } from "./sidebar-section";
+import { OpenItemProvider } from "./sidebar-item";
 import {
   adminSidebarConfig,
   encoderSidebarConfig,
@@ -103,13 +104,15 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
 
         {/* Navigation */}
          <nav className="flex-1 overflow-y-auto px-3 py-6 custom-scrollbar">
-           {menuConfig.map((section, index) => (
-             <SidebarSection
-               key={index}
-               section={section}
-               collapsed={collapsed}
-             />
-           ))}
+           <OpenItemProvider>
+             {menuConfig.map((section, index) => (
+               <SidebarSection
+                 key={index}
+                 section={section}
+                 collapsed={collapsed}
+               />
+             ))}
+           </OpenItemProvider>
          </nav>
 
         {/* User Info & Quick Actions */}

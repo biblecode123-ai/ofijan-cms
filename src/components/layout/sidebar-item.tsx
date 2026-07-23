@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { LucideIcon, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState, useCallback } from "react";
 
 interface SidebarItemProps {
   title: string;
@@ -19,6 +19,20 @@ interface SidebarItemProps {
   }[];
 }
 
+const OpenItemContext = createContext<{ openHref: string | null; setOpenHref: (href: string | null) => void }>({
+  openHref: null,
+  setOpenHref: () => {},
+});
+
+export function OpenItemProvider({ children }: { children: React.ReactNode }) {
+  const [openHref, setOpenHref] = useState<string | null>(null);
+  return (
+    <OpenItemContext.Provider value={{ openHref, setOpenHref }}>
+      {children}
+    </OpenItemContext.Provider>
+  );
+}
+
 export function SidebarItem({
   title,
   href,
@@ -28,20 +42,23 @@ export function SidebarItem({
   children,
 }: SidebarItemProps) {
   const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(true);
+  const { openHref, setOpenHref } = useContext(OpenItemContext);
   
   const hasChildren = children && children.length > 0;
   const isActive = pathname === href || (hasChildren && children.some(child => pathname === child.href));
   const isChildActive = hasChildren && children.some(child => pathname.startsWith(child.href));
 
-  // Auto-expand if any child is active
-  const isExpanded = hasChildren && (isOpen || isChildActive);
+  const isExpanded = hasChildren && (openHref === href || isChildActive);
+
+  const handleToggle = useCallback(() => {
+    setOpenHref(openHref === href ? null : href);
+  }, [openHref, href, setOpenHref]);
 
   if (hasChildren) {
     return (
       <div className="flex flex-col">
         <button
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={handleToggle}
           className={cn(
             "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
             isChildActive
