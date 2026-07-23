@@ -74,7 +74,7 @@ export function VisualizationRenderer({ data, className }: VisualizationRenderer
               <div>
                 <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Focus Areas</p>
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {data.student_focus.map((focus, i) => (
+                  {data.student_focus.map((focus, i: number) => (
                     <Badge key={i} variant="outline" className="text-[10px] font-normal">
                       {focus}
                     </Badge>
@@ -89,7 +89,7 @@ export function VisualizationRenderer({ data, className }: VisualizationRenderer
               <div>
                 <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider">Keywords</p>
                 <div className="flex flex-wrap gap-1 mt-1">
-                  {data.keywords.map((kw, i) => (
+                  {data.keywords.map((kw, i: number) => (
                     <Badge key={i} variant="secondary" className="text-[10px] font-normal bg-slate-50">
                       {kw}
                     </Badge>
@@ -181,7 +181,7 @@ function CycleVisualization({ steps }: { steps: string[] }) {
 
   return (
     <div className="relative flex flex-col items-center gap-1">
-      {steps.map((step, i) => (
+      {steps.map((step, i: number) => (
         <React.Fragment key={i}>
           <div className="flex items-center gap-3 w-full max-w-xs">
             <div className={cn(
@@ -216,7 +216,7 @@ function FlowchartVisualization({ steps }: { steps: string[] }) {
 
   return (
     <div className="flex flex-col items-center gap-1">
-      {steps.map((step, i) => (
+      {steps.map((step, i: number) => (
         <React.Fragment key={i}>
           <div className={cn(
             "px-4 py-2 rounded-lg border text-xs font-medium text-center max-w-xs w-full",
@@ -278,7 +278,7 @@ function ComparisonVisualization({ data }: { data: Record<string, any> }) {
           </tr>
         </thead>
         <tbody>
-          {allAttributes.map((attr, i) => (
+          {allAttributes.map((attr, i: number) => (
             <tr key={i} className="border-b border-slate-50">
               <td className="py-2 px-3 text-slate-500 capitalize">{attr.replace(/_/g, " ")}</td>
               {items.map((item: any, j: number) => (
@@ -455,7 +455,7 @@ function MathStepsVisualization({ data }: { data: Record<string, any> }) {
 
   return (
     <div className="space-y-2">
-      {steps.map((s: any, i) => (
+      {steps.map((s: any, i: number) => (
         <div key={i} className="flex items-start gap-3">
           <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0 mt-0.5">
             {s.step || i + 1}
@@ -509,7 +509,7 @@ function CircuitVisualization({ data }: { data: Record<string, any> }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {components.map((comp: any, i) => (
+        {components.map((comp: any, i: number) => (
           <div key={i} className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200">
             <Zap className="h-3 w-3 text-amber-500" />
             <span className="text-[10px] font-medium text-slate-700">{comp.label}</span>
@@ -519,7 +519,7 @@ function CircuitVisualization({ data }: { data: Record<string, any> }) {
       </div>
       {connections.length > 0 && (
         <div className="space-y-1">
-          {connections.map((conn: any, i) => (
+          {connections.map((conn: any, i: number) => (
             <div key={i} className="flex items-center gap-1 text-[10px] text-slate-500 justify-center">
               <span className="font-medium">{conn.from}</span>
               <ArrowRight className="h-3 w-3" />
@@ -547,7 +547,7 @@ function ChemicalReactionVisualization({ data }: { data: Record<string, any> }) 
         <div>
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Reactants</p>
           <div className="flex flex-wrap gap-1">
-            {reactants.map((r: string, i) => (
+            {reactants.map((r: string, i: number) => (
               <Badge key={i} variant="outline" className="text-[10px]">{r}</Badge>
             ))}
           </div>
@@ -555,7 +555,7 @@ function ChemicalReactionVisualization({ data }: { data: Record<string, any> }) 
         <div>
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Products</p>
           <div className="flex flex-wrap gap-1">
-            {products.map((p: string, i) => (
+            {products.map((p: string, i: number) => (
               <Badge key={i} variant="secondary" className="text-[10px]">{p}</Badge>
             ))}
           </div>
@@ -582,7 +582,7 @@ function NetworkVisualization({ data }: { data: Record<string, any> }) {
         ))}
       </div>
       <div className="space-y-1">
-        {edges.map((edge: any, i) => (
+        {edges.map((edge: any, i: number) => (
           <div key={i} className="flex items-center gap-2 text-[10px] text-slate-500 justify-center">
             <span className="font-medium">{nodes.find((n: any) => n.id === edge.from)?.label || edge.from}</span>
             <ArrowRight className="h-3 w-3" />
@@ -647,7 +647,7 @@ function EcosystemVisualization({ data }: { data: Record<string, any> }) {
         <div>
           <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-wider mb-1">Producers</p>
           <div className="flex flex-wrap gap-1">
-            {producers.map((p: string, i) => (
+            {producers.map((p: string, i: number) => (
               <Badge key={i} variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700">{p}</Badge>
             ))}
           </div>
@@ -657,7 +657,7 @@ function EcosystemVisualization({ data }: { data: Record<string, any> }) {
         <div>
           <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wider mb-1">Consumers</p>
           <div className="flex flex-wrap gap-1">
-            {consumers.map((c: string, i) => (
+            {consumers.map((c: string, i: number) => (
               <Badge key={i} variant="secondary" className="text-[10px] bg-blue-50 text-blue-700">{c}</Badge>
             ))}
           </div>
@@ -667,7 +667,7 @@ function EcosystemVisualization({ data }: { data: Record<string, any> }) {
         <div>
           <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider mb-1">Decomposers</p>
           <div className="flex flex-wrap gap-1">
-            {decomposers.map((d: string, i) => (
+            {decomposers.map((d: string, i: number) => (
               <Badge key={i} variant="secondary" className="text-[10px] bg-amber-50 text-amber-700">{d}</Badge>
             ))}
           </div>
