@@ -852,7 +852,6 @@ export default function ExamQuestionsViewPage() {
             )}
           </div>
         </div>
-      </div>
       <div className="space-y-6">
         {paginatedQuestions.length > 0 ? (
           <>
