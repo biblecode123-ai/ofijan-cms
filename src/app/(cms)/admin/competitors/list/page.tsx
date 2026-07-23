@@ -105,7 +105,7 @@ export default function CompetitorsListPage() {
     if (!selected) return;
     try {
       setIsSubmitting(true);
-      await competitorApi.update(selected.id, {
+       await competitorApi.update(String(selected.id), {
         ...form,
         founded_year: form.founded_year ? Number(form.founded_year) : undefined,
         category_id: form.category_id && form.category_id !== "none" ? Number(form.category_id) : undefined,

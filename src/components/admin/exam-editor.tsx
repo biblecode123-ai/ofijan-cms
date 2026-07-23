@@ -290,6 +290,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
+        is_premium: formData.is_premium,
         questions: questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -528,6 +529,35 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
               {/* Shuffle Settings */}
               <div className="grid gap-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+                {/* Premium Switch */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                    <Label htmlFor="is_premium" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Premium Exam
+                    </Label>
+                  </div>
+                  <Switch
+                    id="is_premium"
+                    checked={!!formData.is_premium}
+                    onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
+                  />
+                </div>
+
+                {/* Passing Mark */}
+                <div className="grid gap-3">
+                  <Label htmlFor="passing_percentage" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Passing Mark (%)</Label>
+                  <Input
+                    id="passing_percentage"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={formData.passing_percentage}
+                    onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
+                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
+                  />
+                </div>
+
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Shuffle className="h-4 w-4 text-indigo-500" />

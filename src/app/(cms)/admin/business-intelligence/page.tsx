@@ -46,7 +46,7 @@ export default function BusinessIntelligencePage() {
         const arr = Array.isArray(comps) ? comps : [];
         const results = await Promise.all(
           arr.map(async (comp) => {
-            const prods = await competitorApi.getProducts(comp.id);
+              const prods = await competitorApi.getProducts(comp.id);
             return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
           })
         );
@@ -236,7 +236,7 @@ export default function BusinessIntelligencePage() {
           ) : (
             <div className="space-y-3">
               {competitors.map((c) => {
-                const cat = categories.find((cat) => cat.id === c.category_id);
+                  const cat = categories.find((cat) => cat.id === Number(c.category_id));
                 return (
                   <div key={c.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
                     <div className="flex items-center gap-3">
