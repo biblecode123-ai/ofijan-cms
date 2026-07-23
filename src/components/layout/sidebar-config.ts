@@ -192,23 +192,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Business Intelligence",
         items: [
-          {
-            title: "Business Intelligence",
-            href: "/admin/business-intelligence",
-            icon: BarChart,
-            children: [
-              { title: "Dashboard", href: "/admin/business-intelligence/dashboard", icon: BarChart },
-              { title: "Competitors", href: "/admin/business-intelligence/competitors", icon: Users },
-              { title: "Products & Apps", href: "/admin/business-intelligence/products", icon: List },
-              { title: "Social Monitoring", href: "/admin/business-intelligence/social", icon: Radio },
-              { title: "Website Monitoring", href: "/admin/business-intelligence/websites", icon: Globe },
-              { title: "Crawlers", href: "/admin/business-intelligence/crawlers", icon: Bot },
-              { title: "AI Insights", href: "/admin/business-intelligence/insights", icon: Brain },
-              { title: "Reports", href: "/admin/business-intelligence/reports", icon: FileText },
-              { title: "Alerts", href: "/admin/business-intelligence/alerts", icon: AlertCircle },
-              { title: "Settings", href: "/admin/business-intelligence/settings", icon: Settings },
-            ],
-          },
+          { title: "Business Intelligence", href: "/admin/business-intelligence", icon: BarChart },
         ],
       },
     ],
