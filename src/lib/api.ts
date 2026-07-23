@@ -183,18 +183,70 @@ export async function fetchApi<T>(
   }
   
   const token = getToken();
-// ... (rest of function)
+  
+  // Build headers — skip Content-Type for FormData (browser sets multipart boundary)
+  const isFormData = options.body instanceof FormData;
+  const headers: HeadersInit = {
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+    "Accept": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  // Get cache options
+  const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
+
+  let response: Response;
+  let backendUsed: string;
+
+  // Always hit Laravel backend directly
+  {
+    const fullUrl = `${API_URL}${endpoint}`;
+    
+    try {
+      response = await fetch(fullUrl, {
+        ...options,
+        headers,
+        credentials: 'include',
+        next: cacheMode ? {
+          revalidate: cacheOptions.revalidate,
+        } : undefined,
+      });
+      backendUsed = 'primary';
+    } catch (networkError: any) {
+      console.error(`[API] Network error for ${endpoint}:`, networkError);
+
+      if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
+        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+        await delay(RETRY_DELAY * (retryCount + 1));
+        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+      }
+
+      throw new Error(
+        `Network error: Unable to connect to API server. ` +
+        `Please check your internet connection and verify the server is accessible.`
+      );
+    }
+  }
+
   // Handle HTTP errors
   if (!response.ok) {
-    // ...
     // If it's a 500 error, mark the endpoint as failing
     if (response.status >= 500) {
       failingEndpoints.add(endpoint);
     }
-    
+
+    // Parse error response
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch (e) {
+      errorData = { message: response.statusText };
+    }
+
     // Handle specific status codes
     switch (response.status) {
-// ...
 
       case 401:
         handleAuthError();
