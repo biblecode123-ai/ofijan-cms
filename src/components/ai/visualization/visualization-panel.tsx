@@ -268,6 +268,8 @@ export function VisualizationPanel({
     );
   }
 
+  if (!data) return null;
+
   if (loading || status === "processing") {
     return (
       <Card className="border border-slate-200">
