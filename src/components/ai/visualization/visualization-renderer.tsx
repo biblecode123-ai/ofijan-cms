@@ -193,7 +193,7 @@ function ComparisonVisualization({ data }: { data: Record<string, any> }) {
 
   if (items.length === 0) return null;
 
-  const allAttributes = [...new Set(items.flatMap((item: any) => Object.keys(item.attributes || {})))];
+  const allAttributes: string[] = [...new Set(items.flatMap((item: any) => Object.keys(item.attributes || {})))] as string[];
 
   return (
     <div className="overflow-x-auto">
@@ -269,7 +269,7 @@ function TreeVisualization({ data }: { data: Record<string, any> }) {
 
   if (nodes.length === 0) return null;
 
-  const levels = nodes.reduce((acc: Record<number, any[]>, node: any) => {
+  const levels: Record<number, any[]> = nodes.reduce((acc: Record<number, any[]>, node: any) => {
     const level = node.level || 0;
     if (!acc[level]) acc[level] = [];
     acc[level].push(node);
@@ -278,7 +278,7 @@ function TreeVisualization({ data }: { data: Record<string, any> }) {
 
   return (
     <div className="space-y-2">
-      {Object.entries(levels).map(([level, levelNodes]: [string, any[]]) => (
+      {Object.entries(levels).map(([level, levelNodes]) => (
         <div key={level} className="flex flex-wrap gap-2 justify-center">
           {levelNodes.map((node: any) => (
             <div

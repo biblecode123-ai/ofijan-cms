@@ -29,6 +29,8 @@ import {
   Sparkles,
   Globe,
   Bot,
+  Radio,
+  AlertCircle,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 

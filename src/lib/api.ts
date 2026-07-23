@@ -1003,6 +1003,10 @@ export interface Course {
   name: string;
   description?: string;
   credit_hours?: number;
+  year_level?: number;
+  semester?: string;
+  learning_objectives?: string[];
+  chapters_count?: number;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -3715,6 +3719,8 @@ export interface Curriculum {
   name: string;
   description?: string;
   academic_year?: string;
+  version?: string;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -3725,6 +3731,8 @@ export interface CurriculumTopic {
   name: string;
   description?: string;
   order_index: number;
+  is_active?: boolean;
+  sub_topics_count?: number;
 }
 
 export interface SubTopic {
@@ -3733,6 +3741,7 @@ export interface SubTopic {
   name: string;
   description?: string;
   order_index: number;
+  is_active?: boolean;
 }
 
 export const curriculumApi = {
@@ -3766,6 +3775,11 @@ export interface ShortNoteAsset {
   original_filename: string;
   file_extension: string;
   file_size: number;
+  type?: string;
+  title?: string;
+  url?: string;
+  language_code?: string;
+  is_default?: boolean;
   created_at: string;
 }
 
@@ -3829,7 +3843,15 @@ export interface StudyPlanTask {
   status: string;
   due_date?: string;
   completed_at?: string;
+  scheduled_date?: string;
+  start_time?: string;
+  end_time?: string;
+  order?: number;
+  task_type?: string;
+  target?: any;
+  studyPlan?: any;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface StudySession {
@@ -3841,6 +3863,9 @@ export interface StudySession {
   duration_minutes?: number;
   topics_covered?: string[];
   notes?: string;
+  status?: string;
+  started_at?: string;
+  task?: any;
 }
 
 export interface StudyQuiz {
@@ -3851,6 +3876,11 @@ export interface StudyQuiz {
   questions_count: number;
   score?: number;
   status: string;
+  difficulty?: string;
+  correct_answers?: number;
+  total_questions?: number;
+  student?: any;
+  task?: any;
   created_at: string;
 }
 
@@ -3861,6 +3891,8 @@ export interface StudyPlanNotification {
   message: string;
   type: string;
   is_read: boolean;
+  status?: string;
+  user?: any;
   created_at: string;
 }
 
