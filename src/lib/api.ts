@@ -3702,45 +3702,22 @@ export interface CompetitorAlert {
   created_at: string;
 }
 
-// Fetch through the Next.js API proxy (returns empty data for unimplemented routes)
-async function fetchProxy<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = getToken();
-  const headers: Record<string, string> = {
-    "Accept": "application/json",
-    "X-Requested-With": "XMLHttpRequest",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-  if (options.method && options.method !== "GET") {
-    headers["Content-Type"] = "application/json";
-  }
-  const res = await fetch(`/api${endpoint}`, { ...options, headers, credentials: "include" });
-  if (!res.ok) {
-    throw new Error(`Proxy request failed: ${res.status}`);
-  }
-  const data = await res.json();
-  // Unwrap Laravel-style { data: { data: [] } } or { data: [] } responses
-  if (data && data.data !== undefined) {
-    return (Array.isArray(data.data) && data.current_page !== undefined ? data : data.data) as T;
-  }
-  return data as T;
-}
-
 export const competitorApi = {
-  getAll: async () => { try { return await fetchProxy<any>("/competitors"); } catch { return []; } },
-  getById: async (id: string) => { try { const r = await fetchProxy<any>(`/competitors/${id}`); return r && (Array.isArray(r) ? r.length > 0 : true) ? r : null; } catch { return null; } },
-  getCategories: async () => { try { return await fetchProxy<any>("/competitors/categories"); } catch { return []; } },
-  create: (data: any) => fetchProxy<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: string, data: any) => fetchProxy<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: string) => fetchProxy<void>(`/competitors/${id}`, { method: "DELETE" }),
-  getFeatures: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"); } catch { return []; } },
-  getPricingPlans: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"); } catch { return []; } },
-  getProducts: async (competitorId: string) => { try { return await fetchProxy<any>(`/competitors/${competitorId}/products`); } catch { return []; } },
-  getAIInsights: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"); } catch { return []; } },
-  getReviews: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"); } catch { return []; } },
-  getSocialAccounts: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"); } catch { return []; } },
-  getContentItems: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"); } catch { return []; } },
-  getCampaigns: async (competitorId?: string) => { try { return await fetchProxy<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"); } catch { return []; } },
-  getAlerts: async () => { try { return await fetchProxy<any>("/competitors/alerts"); } catch { return []; } },
+  getAll: async () => { try { return await fetchApi<any>("/competitors"); } catch { return []; } },
+  getById: async (id: string) => { try { return await fetchApi<any>(`/competitors/${id}`); } catch { return null as any; } },
+  getCategories: async () => { try { return await fetchApi<any>("/competitors/categories"); } catch { return []; } },
+  create: (data: any) => fetchApi<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: string, data: any) => fetchApi<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: string) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
+  getFeatures: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"); } catch { return []; } },
+  getPricingPlans: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"); } catch { return []; } },
+  getProducts: async (competitorId: string) => { try { return await fetchApi<any>(`/competitors/${competitorId}/products`); } catch { return []; } },
+  getAIInsights: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"); } catch { return []; } },
+  getReviews: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"); } catch { return []; } },
+  getSocialAccounts: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"); } catch { return []; } },
+  getContentItems: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"); } catch { return []; } },
+  getCampaigns: async (competitorId?: string) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"); } catch { return []; } },
+  getAlerts: async () => { try { return await fetchApi<any>("/competitors/alerts"); } catch { return []; } },
 };
 
 // ============ CURRICULUM API ============

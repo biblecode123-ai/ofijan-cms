@@ -264,23 +264,12 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/feedbacks': { data: [] },
   '/admin/feedback': { data: [] },
   '/ads': { data: { data: [] } },
-  '/ads/statistics': { data: { total_ads: 0, active_clicks: 0 } },
+  '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
   '/admin/subscription-plans': { data: [] },
   '/admin/premium-users': { data: [] },
   '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
   '/admin/stats': { data: {} },
   '/admin/revenue': { data: { total: 0, monthly: [] } },
-  // Competitor routes — backend doesn't have this feature yet
-  '/competitors': { data: { data: [], success: true } },
-  '/competitors/categories': { data: { data: [], success: true } },
-  '/competitors/alerts': { data: { data: [], success: true } },
-  '/competitors/features': { data: { data: [], success: true } },
-  '/competitors/pricing': { data: { data: [], success: true } },
-  '/competitors/reviews': { data: { data: [], success: true } },
-  '/competitors/social': { data: { data: [], success: true } },
-  '/competitors/content': { data: { data: [], success: true } },
-  '/competitors/campaigns': { data: { data: [], success: true } },
-  '/competitors/insights': { data: { data: [], success: true } },
 };
 
 // Add GET method support for public routes that may not exist on backend
@@ -299,9 +288,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   );
 
   // Return empty data for routes known to be missing on backend (never forward)
-  // Check exact match first, then prefix match for sub-routes like /competitors/123/features
-  const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || 
-    Object.entries(EMPTY_DATA_ROUTES).find(([key]) => fullPath.startsWith(key + '/'))?.[1];
+  const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
   }
