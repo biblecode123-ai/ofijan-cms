@@ -118,7 +118,7 @@ export default function CreateShortNotePage() {
   const [selectedCourseId, setSelectedCourseId] = useState("");
   const [selectedChapterId, setSelectedChapterId] = useState("");
   const [selectedTopicId, setSelectedTopicId] = useState("");
-  const [selectedSubTopicId, setSelectedSubTopicId] = useState("");
+  const [selectedSubTopicId, setSelectedSubTopicId] = useState("none");
   const [level, setLevel] = useState("course");
 
   const [title, setTitle] = useState("");
@@ -290,7 +290,7 @@ export default function CreateShortNotePage() {
       formData.append("course_id", selectedCourseId);
       if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
       if (selectedTopicId) formData.append("topic_id", selectedTopicId);
-      if (selectedSubTopicId) formData.append("sub_topic_id", selectedSubTopicId);
+      if (selectedSubTopicId && selectedSubTopicId !== "none") formData.append("sub_topic_id", selectedSubTopicId);
 
       assets.forEach((asset, idx) => {
         formData.append(`assets[${idx}][language_code]`, asset.language_code);
@@ -472,7 +472,7 @@ export default function CreateShortNotePage() {
                         <SelectValue placeholder="Select sub topic..." />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>

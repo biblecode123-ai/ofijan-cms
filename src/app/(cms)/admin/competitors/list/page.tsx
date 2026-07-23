@@ -31,7 +31,7 @@ export default function CompetitorsListPage() {
     name: "", slug: "", description: "", website: "", headquarters: "",
     founded_year: "", employee_count: "", funding_stage: "", total_funding: "",
     key_investors: "", market_share: "", target_audience: "", business_model: "",
-    category_id: "", logo_url: "",
+    category_id: "none", logo_url: "",
   });
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
@@ -66,7 +66,7 @@ export default function CompetitorsListPage() {
     name: "", slug: "", description: "", website: "", headquarters: "",
     founded_year: "", employee_count: "", funding_stage: "", total_funding: "",
     key_investors: "", market_share: "", target_audience: "", business_model: "",
-    category_id: "", logo_url: "",
+    category_id: "none", logo_url: "",
   });
 
   const openCreate = () => { resetForm(); setIsCreateOpen(true); };
@@ -79,7 +79,7 @@ export default function CompetitorsListPage() {
       total_funding: c.total_funding || "", key_investors: c.key_investors || "",
       market_share: c.market_share || "", target_audience: c.target_audience || "",
       business_model: c.business_model || "",
-      category_id: c.category_id ? String(c.category_id) : "",
+      category_id: c.category_id ? String(c.category_id) : "none",
       logo_url: c.logo_url || "",
     });
     setIsEditOpen(true);
@@ -92,7 +92,7 @@ export default function CompetitorsListPage() {
       await competitorApi.create({
         ...form,
         founded_year: form.founded_year ? Number(form.founded_year) : undefined,
-        category_id: form.category_id ? Number(form.category_id) : undefined,
+        category_id: form.category_id && form.category_id !== "none" ? Number(form.category_id) : undefined,
       });
       toast.success("Competitor created");
       setIsCreateOpen(false);
@@ -108,7 +108,7 @@ export default function CompetitorsListPage() {
       await competitorApi.update(selected.id, {
         ...form,
         founded_year: form.founded_year ? Number(form.founded_year) : undefined,
-        category_id: form.category_id ? Number(form.category_id) : undefined,
+        category_id: form.category_id && form.category_id !== "none" ? Number(form.category_id) : undefined,
       });
       toast.success("Competitor updated");
       setIsEditOpen(false);
@@ -295,7 +295,7 @@ function CompetitorForm({ form, setForm, categories }: {
           <Select value={form.category_id} onValueChange={(v) => update("category_id", v)}>
             <SelectTrigger className="h-10"><SelectValue placeholder="Select" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="">None</SelectItem>
+                <SelectItem value="none">None</SelectItem>
               {categories.map((cat) => (
                 <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
               ))}

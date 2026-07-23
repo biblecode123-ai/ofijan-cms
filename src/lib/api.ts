@@ -3565,23 +3565,31 @@ export type AIImportChunk = DocumentChunk;
 // ============ COMPETITOR ANALYSIS ============
 
 export interface Competitor {
-  id: number;
+  id: string;
   name: string;
   slug?: string;
   website?: string;
   description?: string;
   logo_url?: string;
-  category_id?: number;
+  logo?: string;
+  category_id?: string;
   category?: CompetitorCategory;
   market_share?: string;
+  threat_score?: number;
+  threat_level?: string;
   founded_year?: number;
   headquarters?: string;
+  country?: string;
+  city?: string;
+  company_size?: string;
   employee_count?: string;
   funding_stage?: string;
   total_funding?: string;
   target_audience?: string;
+  target_market?: string;
   business_model?: string;
   key_investors?: string;
+  status?: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -3594,8 +3602,8 @@ export interface CompetitorCategory {
 }
 
 export interface CompetitorFeature {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   feature_name: string;
   feature_category?: string;
   is_supported: boolean;
@@ -3603,8 +3611,8 @@ export interface CompetitorFeature {
 }
 
 export interface PricingPlan {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   plan_name: string;
   price_monthly?: string;
   price_yearly?: string;
@@ -3614,8 +3622,8 @@ export interface PricingPlan {
 }
 
 export interface CompetitorProduct {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   product_name: string;
   name?: string;
   product_type?: string;
@@ -3626,8 +3634,8 @@ export interface CompetitorProduct {
 }
 
 export interface AIInsight {
-  id: number;
-  competitor_id?: number;
+  id: string;
+  competitor_id?: string;
   title: string;
   content?: string;
   description?: string;
@@ -3640,8 +3648,8 @@ export interface AIInsight {
 }
 
 export interface CompetitorReview {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   source?: string;
   rating: number;
   title?: string;
@@ -3650,8 +3658,8 @@ export interface CompetitorReview {
 }
 
 export interface CompetitorSocialAccount {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   platform: string;
   handle?: string;
   url?: string;
@@ -3660,8 +3668,8 @@ export interface CompetitorSocialAccount {
 }
 
 export interface CompetitorContent {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   title: string;
   url?: string;
   content_type?: string;
@@ -3671,8 +3679,8 @@ export interface CompetitorContent {
 }
 
 export interface CompetitorCampaign {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   campaign_name: string;
   description?: string;
   campaign_type?: string;
@@ -3683,8 +3691,8 @@ export interface CompetitorCampaign {
 }
 
 export interface CompetitorAlert {
-  id: number;
-  competitor_id: number;
+  id: string;
+  competitor_id: string;
   title: string;
   description?: string;
   type: string;
