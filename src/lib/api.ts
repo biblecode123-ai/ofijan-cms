@@ -3592,30 +3592,29 @@ export interface CompetitorCategory {
 export interface CompetitorFeature {
   id: number;
   competitor_id: number;
-  name: string;
-  description?: string;
-  category?: string;
-  is_available: boolean;
-  notes?: string;
+  feature_name: string;
+  feature_category?: string;
+  is_supported: boolean;
+  support_quality?: string;
 }
 
 export interface PricingPlan {
   id: number;
   competitor_id: number;
-  name: string;
-  price: number;
-  billing_cycle: string;
+  plan_name: string;
+  price_monthly?: string;
+  price_yearly?: string;
   description?: string;
-  features?: string[];
+  is_popular?: boolean;
   is_active: boolean;
 }
 
 export interface CompetitorProduct {
   id: number;
   competitor_id: number;
-  name: string;
-  description?: string;
-  category?: string;
+  product_name: string;
+  product_type?: string;
+  launch_date?: string;
   is_active: boolean;
 }
 
@@ -3623,8 +3622,9 @@ export interface AIInsight {
   id: number;
   competitor_id?: number;
   title: string;
-  description: string;
-  type: string;
+  content?: string;
+  insight_type?: string;
+  confidence_score?: number;
   severity?: string;
   source?: string;
   created_at: string;
@@ -3633,43 +3633,40 @@ export interface AIInsight {
 export interface CompetitorReview {
   id: number;
   competitor_id: number;
-  source: string;
+  source?: string;
   rating: number;
   title?: string;
   content?: string;
-  author?: string;
-  date?: string;
-  url?: string;
+  reviewer_name?: string;
 }
 
 export interface CompetitorSocialAccount {
   id: number;
   competitor_id: number;
   platform: string;
-  url: string;
-  followers?: number;
-  engagement_rate?: number;
+  handle?: string;
+  followers_count?: number;
 }
 
 export interface CompetitorContent {
   id: number;
   competitor_id: number;
   title: string;
-  url?: string;
-  content_type: string;
+  content_type?: string;
   published_at?: string;
   summary?: string;
+  engagement_count?: number;
 }
 
 export interface CompetitorCampaign {
   id: number;
   competitor_id: number;
-  name: string;
+  campaign_name: string;
   description?: string;
-  channel?: string;
+  campaign_type?: string;
   start_date?: string;
   end_date?: string;
-  budget?: number;
+  budget?: string;
   is_active: boolean;
 }
 

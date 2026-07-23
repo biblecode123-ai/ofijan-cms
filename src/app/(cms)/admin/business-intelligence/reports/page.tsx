@@ -21,7 +21,7 @@ export default function BIReportsPage() {
     finally { setLoading(false); }
   };
 
-  const totalFunding = competitors.reduce((sum, c) => sum + (c.total_funding || 0), 0);
+  const totalFunding = competitors.reduce((sum, c) => sum + (parseFloat((c.total_funding || "").replace(/[^0-9.]/g, "")) || 0), 0);
 
   if (loading) return <Skeleton className="h-64 rounded-xl" />;
 
