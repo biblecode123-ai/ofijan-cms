@@ -435,9 +435,9 @@ function TableVisualization({ data }: { data: Record<string, any> }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row: string[], i) => (
+          {rows.map((row: string[], i: number) => (
             <tr key={i} className="border-b border-slate-50">
-              {row.map((cell: string, j) => (
+              {row.map((cell: string, j: number) => (
                 <td key={j} className="py-2 px-3 text-slate-700">{cell}</td>
               ))}
             </tr>
