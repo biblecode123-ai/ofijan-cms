@@ -3694,21 +3694,21 @@ export interface CompetitorAlert {
 }
 
 export const competitorApi = {
-  getAll: () => fetchApi<any>("/competitors"),
-  getById: (id: number) => fetchApi<any>(`/competitors/${id}`),
-  getCategories: () => fetchApi<any>("/competitors/categories"),
+  getAll: async () => { try { return await fetchApi<any>("/competitors"); } catch { return []; } },
+  getById: async (id: number) => { try { return await fetchApi<any>(`/competitors/${id}`); } catch { return null as any; } },
+  getCategories: async () => { try { return await fetchApi<any>("/competitors/categories"); } catch { return []; } },
   create: (data: any) => fetchApi<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: any) => fetchApi<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   delete: (id: number) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
-  getFeatures: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"),
-  getPricingPlans: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"),
-  getProducts: (competitorId: number) => fetchApi<any>(`/competitors/${competitorId}/products`),
-  getAIInsights: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"),
-  getReviews: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"),
-  getSocialAccounts: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"),
-  getContentItems: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"),
-  getCampaigns: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"),
-  getAlerts: () => fetchApi<any>("/competitors/alerts"),
+  getFeatures: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"); } catch { return []; } },
+  getPricingPlans: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"); } catch { return []; } },
+  getProducts: async (competitorId: number) => { try { return await fetchApi<any>(`/competitors/${competitorId}/products`); } catch { return []; } },
+  getAIInsights: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"); } catch { return []; } },
+  getReviews: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"); } catch { return []; } },
+  getSocialAccounts: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"); } catch { return []; } },
+  getContentItems: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"); } catch { return []; } },
+  getCampaigns: async (competitorId?: number) => { try { return await fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"); } catch { return []; } },
+  getAlerts: async () => { try { return await fetchApi<any>("/competitors/alerts"); } catch { return []; } },
 };
 
 // ============ CURRICULUM API ============
