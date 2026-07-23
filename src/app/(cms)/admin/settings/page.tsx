@@ -67,7 +67,7 @@ interface SystemSettings {
 function AdminSettingsContent() {
   const searchParams = useSearchParams();
   const tabParam = searchParams.get("tab");
-  const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram", "import-history", "ai-logs"];
+  const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram", "import-history", "ai-logs", "bi"];
   const [activeTab, setActiveTab] = useState(validTabs.includes(tabParam || "") ? tabParam! : "guest");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -331,6 +331,7 @@ function AdminSettingsContent() {
     { id: "telegram", label: "Telegram", icon: Send },
     { id: "import-history", label: "Import History", icon: History },
     { id: "ai-logs", label: "AI Logs", icon: Terminal },
+    { id: "bi", label: "Business Intelligence", icon: Settings },
   ];
 
   if (loading) {
@@ -1259,6 +1260,28 @@ function AdminSettingsContent() {
         {/* AI Logs Tab */}
         {activeTab === "ai-logs" && (
           <AILogsSection />
+        )}
+
+        {/* Business Intelligence Tab */}
+        {activeTab === "bi" && (
+          <div className="space-y-6">
+            <Card className="border-slate-200 shadow-sm rounded-3xl">
+              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-8">
+                <div className="flex items-center gap-4">
+                  <div className="p-3 bg-primary/10 rounded-2xl">
+                    <Settings className="h-6 w-6 text-primary" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-2xl font-bold text-slate-900">Business Intelligence Settings</CardTitle>
+                    <p className="text-slate-500 mt-1">Configure business intelligence module settings.</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="py-16 text-center text-slate-400 text-sm">
+                Settings are coming soon. This feature will allow configuration of API connections, crawling schedules, and notification preferences.
+              </CardContent>
+            </Card>
+          </div>
         )}
       </div>
     </div>
