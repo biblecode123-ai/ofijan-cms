@@ -41,9 +41,20 @@ export default function CompetitorsListPage() {
   const fetchData = async () => {
     try {
       setLoading(true); setError(null);
+      
+      // Helper to wrap calls
+      const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await call;
+        } catch (err) {
+          console.error("Competitors List Fetch Error:", err);
+          return fallback;
+        }
+      };
+
       const [compData, catData] = await Promise.all([
-        competitorApi.getAll(),
-        competitorApi.getCategories(),
+        safeCall(competitorApi.getAll(), []),
+        safeCall(competitorApi.getCategories(), []),
       ]);
       setCompetitors(Array.isArray(compData) ? compData : []);
       setCategories(Array.isArray(catData) ? catData : []);

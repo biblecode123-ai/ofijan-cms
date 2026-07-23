@@ -39,23 +39,46 @@ export default function BusinessIntelligencePage() {
 
   const fetchData = async () => {
     setLoading(true);
+    
+    // Define helper to wrap calls with error handling
+    const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await call;
+      } catch (err) {
+        console.error("BI Fetch Error:", err);
+        return fallback;
+      }
+    };
+
     const [c, cat, p, sc, i, a] = await Promise.all([
-      competitorApi.getAll(),
-      competitorApi.getCategories(),
-      competitorApi.getAll().then(async (comps: Competitor[]) => {
-        const arr = Array.isArray(comps) ? comps : [];
-        const results = await Promise.all(
-          arr.map(async (comp) => {
-              const prods = await competitorApi.getProducts(comp.id as string);
-            return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
-          })
-        );
-        return results.filter((r) => r.products.length > 0);
-      }),
-      competitorApi.getSocialAccounts(),
-      competitorApi.getAIInsights(),
-      competitorApi.getAlerts(),
+      safeCall(competitorApi.getAll(), []),
+      safeCall(competitorApi.getCategories(), []),
+      (async () => {
+        try {
+          const comps = await competitorApi.getAll();
+          const arr = Array.isArray(comps) ? comps : [];
+          const results = await Promise.all(
+            arr.map(async (comp) => {
+              try {
+                const prods = await competitorApi.getProducts(comp.id as string);
+                return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
+              } catch (e) {
+                console.error("Products Fetch Error:", e);
+                return { competitor: comp, products: [] };
+              }
+            })
+          );
+          return results.filter((r) => r.products.length > 0);
+        } catch (e) {
+          console.error("Products List Fetch Error:", e);
+          return [];
+        }
+      })(),
+      safeCall(competitorApi.getSocialAccounts(), []),
+      safeCall(competitorApi.getAIInsights(), []),
+      safeCall(competitorApi.getAlerts(), []),
     ]);
+
     setCompetitors(Array.isArray(c) ? c : []);
     setCategories(Array.isArray(cat) ? cat : []);
     setProducts(p);
