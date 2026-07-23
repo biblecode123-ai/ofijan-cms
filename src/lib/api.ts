@@ -3249,16 +3249,39 @@ export interface BlueprintTheme {
   courses?: BlueprintCourse[];
 }
 
+export interface BlueprintArea {
+  id: number;
+  blueprint_id?: number;
+  name: string;
+  description?: string;
+  order_index?: number;
+  weight_percentage?: number;
+  competencies?: BlueprintCompetency[];
+}
+
+export interface BlueprintCompetency {
+  id: number;
+  blueprint_area_id?: number;
+  name: string;
+  description?: string;
+  questions_count?: number;
+  learning_domain?: string;
+  order_index?: number;
+}
+
 export interface Blueprint {
   id: number;
+  name?: string;
   department_id: number;
   academic_year_ec: string;
+  is_active?: boolean;
   published_date?: string;
   compiled_by?: string;
   created_at?: string;
   updated_at?: string;
   themes?: BlueprintTheme[];
   themes_count?: number;
+  areas?: BlueprintArea[];
 }
 
 export interface BlueprintCoverage {
@@ -3510,3 +3533,337 @@ export default {
 
 export type AIImportDocument = SourceDocument;
 export type AIImportChunk = DocumentChunk;
+
+// ============ COMPETITOR ANALYSIS ============
+
+export interface Competitor {
+  id: number;
+  name: string;
+  website?: string;
+  description?: string;
+  logo_url?: string;
+  category_id?: number;
+  category?: CompetitorCategory;
+  market_share?: number;
+  founded_year?: number;
+  headquarters?: string;
+  employee_count?: number;
+  funding_stage?: string;
+  total_funding?: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorCategory {
+  id: number;
+  name: string;
+  description?: string;
+}
+
+export interface CompetitorFeature {
+  id: number;
+  competitor_id: number;
+  name: string;
+  description?: string;
+  category?: string;
+  is_available: boolean;
+  notes?: string;
+}
+
+export interface PricingPlan {
+  id: number;
+  competitor_id: number;
+  name: string;
+  price: number;
+  billing_cycle: string;
+  description?: string;
+  features?: string[];
+  is_active: boolean;
+}
+
+export interface CompetitorProduct {
+  id: number;
+  competitor_id: number;
+  name: string;
+  description?: string;
+  category?: string;
+  is_active: boolean;
+}
+
+export interface AIInsight {
+  id: number;
+  competitor_id?: number;
+  title: string;
+  description: string;
+  type: string;
+  severity?: string;
+  source?: string;
+  created_at: string;
+}
+
+export interface CompetitorReview {
+  id: number;
+  competitor_id: number;
+  source: string;
+  rating: number;
+  title?: string;
+  content?: string;
+  author?: string;
+  date?: string;
+  url?: string;
+}
+
+export interface CompetitorSocialAccount {
+  id: number;
+  competitor_id: number;
+  platform: string;
+  url: string;
+  followers?: number;
+  engagement_rate?: number;
+}
+
+export interface CompetitorContent {
+  id: number;
+  competitor_id: number;
+  title: string;
+  url?: string;
+  content_type: string;
+  published_at?: string;
+  summary?: string;
+}
+
+export interface CompetitorCampaign {
+  id: number;
+  competitor_id: number;
+  name: string;
+  description?: string;
+  channel?: string;
+  start_date?: string;
+  end_date?: string;
+  budget?: number;
+  is_active: boolean;
+}
+
+export interface CompetitorAlert {
+  id: number;
+  competitor_id: number;
+  title: string;
+  description?: string;
+  type: string;
+  severity: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export const competitorApi = {
+  getAll: () => fetchApi<any>("/competitors"),
+  getById: (id: number) => fetchApi<any>(`/competitors/${id}`),
+  getCategories: () => fetchApi<any>("/competitors/categories"),
+  create: (data: any) => fetchApi<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: any) => fetchApi<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
+  getFeatures: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features"),
+  getPricingPlans: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing"),
+  getProducts: (competitorId: number) => fetchApi<any>(`/competitors/${competitorId}/products`),
+  getAIInsights: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights"),
+  getReviews: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews"),
+  getSocialAccounts: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social"),
+  getContentItems: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content"),
+  getCampaigns: (competitorId?: number) => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns"),
+  getAlerts: () => fetchApi<any>("/competitors/alerts"),
+};
+
+// ============ CURRICULUM API ============
+
+export interface Curriculum {
+  id: number;
+  department_id: number;
+  name: string;
+  description?: string;
+  academic_year?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CurriculumTopic {
+  id: number;
+  chapter_id: number;
+  name: string;
+  description?: string;
+  order_index: number;
+}
+
+export interface SubTopic {
+  id: number;
+  topic_id: number;
+  name: string;
+  description?: string;
+  order_index: number;
+}
+
+export const curriculumApi = {
+  getCurriculum: (id: number) => fetchApi<any>(`/curriculums/${id}`),
+  getCourses: (curriculumId: number) => fetchApi<any>(`/curriculums/${curriculumId}/courses`),
+  getChapters: (courseId: number) => fetchApi<any>(`/courses/${courseId}/chapters`),
+  getChapterTopics: (chapterId: number) => fetchApi<any>(`/chapters/${chapterId}/topics`),
+  getSubTopics: (topicId: number) => fetchApi<any>(`/topics/${topicId}/subtopics`),
+  departmentCourses: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}/courses`),
+  createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
+  createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
+  updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCourse: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+  createChapter: (data: any) => fetchApi<any>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+  updateChapter: (id: number, data: any) => fetchApi<any>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteChapter: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+  createTopic: (data: any) => fetchApi<any>("/topics", { method: "POST", body: JSON.stringify(data) }),
+  updateTopic: (id: number, data: any) => fetchApi<any>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteTopic: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
+  createSubTopic: (data: any) => fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+  updateSubTopic: (id: number, data: any) => fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteSubTopic: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+};
+
+// ============ SHORT NOTES API ============
+
+export interface ShortNoteAsset {
+  id: number;
+  short_note_id: number;
+  file_path: string;
+  original_filename: string;
+  file_extension: string;
+  file_size: number;
+  created_at: string;
+}
+
+export const shortNoteApi = {
+  getAll: () => fetchApi<any>("/study-materials?type=short_note"),
+  getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
+  create: (data: any) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      if (!res.ok) throw new Error("Failed to create short note");
+      const result = await res.json();
+      return result.data || result;
+    });
+  },
+  update: (id: number, data: any) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials/${id}?_method=PUT`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      if (!res.ok) throw new Error("Failed to update short note");
+      const result = await res.json();
+      return result.data || result;
+    });
+  },
+  delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
+  getAssets: (id: number) => fetchApi<any>(`/study-materials/${id}/assets`),
+  addAsset: (id: number, data: any) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials/${id}/assets`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      if (!res.ok) throw new Error("Failed to add asset");
+      const result = await res.json();
+      return result.data || result;
+    });
+  },
+  deleteAsset: (id: number, assetId: number) => fetchApi<void>(`/study-materials/${id}/assets/${assetId}`, { method: "DELETE" }),
+};
+
+// ============ STUDY ADMIN API ============
+
+export interface StudyPlanTask {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  description?: string;
+  status: string;
+  due_date?: string;
+  completed_at?: string;
+  created_at: string;
+}
+
+export interface StudySession {
+  id: number;
+  student_id: number;
+  study_plan_id: number;
+  start_time: string;
+  end_time?: string;
+  duration_minutes?: number;
+  topics_covered?: string[];
+  notes?: string;
+}
+
+export interface StudyQuiz {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  description?: string;
+  questions_count: number;
+  score?: number;
+  status: string;
+  created_at: string;
+}
+
+export interface StudyPlanNotification {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  message: string;
+  type: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export const studyAdminApi = {
+  getAtRiskStudents: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/at-risk${query}`);
+  },
+  getAnalytics: () => fetchApi<any>("/admin/study/analytics"),
+  getTasks: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/tasks${query}`);
+  },
+  getTaskDetail: (id: number) => fetchApi<any>(`/admin/study/tasks/${id}`),
+  getSessions: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/sessions${query}`);
+  },
+  getQuizzes: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/quizzes${query}`);
+  },
+  getQuizDetail: (id: number) => fetchApi<any>(`/admin/study/quizzes/${id}`),
+  getProgress: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/progress${query}`);
+  },
+  getNotifications: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/notifications${query}`);
+  },
+  getSettings: () => fetchApi<any>("/admin/study/settings"),
+  updateSettings: (settings: any) => fetchApi<any>("/admin/study/settings", { method: "PUT", body: JSON.stringify(settings) }),
+  getStudentInsights: (studentId: number) => fetchApi<any>(`/admin/study/students/${studentId}/insights`),
+  getBlueprintReadiness: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/blueprint-readiness${query}`);
+  },
+};

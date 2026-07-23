@@ -41,7 +41,7 @@ export default function BlueprintExplorer() {
   const loadBlueprint = async () => {
     try {
       setLoading(true);
-      const res = await blueprintApi.get(blueprintId);
+      const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
     } catch (err) {
       toast.error("Failed to load blueprint explorer");

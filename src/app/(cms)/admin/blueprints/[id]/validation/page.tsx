@@ -42,7 +42,7 @@ export default function BlueprintValidation() {
   const runValidation = async () => {
     try {
       setLoading(true);
-      const res = await blueprintApi.get(blueprintId);
+      const res = await blueprintApi.getById(blueprintId);
       const bp = res as any;
       setBlueprint(bp);
 

@@ -104,7 +104,7 @@ export default function BlueprintStructureBuilder() {
       setLoading(true);
       setError(null);
       const [bpRes, deptRes] = await Promise.all([
-        blueprintApi.get(blueprintId),
+        blueprintApi.getById(blueprintId),
         departmentApi.getAllSimple(),
       ]);
       setBlueprint(bpRes as any);

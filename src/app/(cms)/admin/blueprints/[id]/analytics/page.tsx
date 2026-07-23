@@ -34,7 +34,7 @@ export default function BlueprintAnalytics() {
   const loadBlueprint = async () => {
     try {
       setLoading(true);
-      const res = await blueprintApi.get(blueprintId);
+      const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
     } catch (err) {
       setError("Failed to load analytics data.");

@@ -52,7 +52,7 @@ export default function BlueprintDependencies() {
       setError(null);
       
       const [bpRes] = await Promise.all([
-        blueprintApi.get(blueprintId),
+        blueprintApi.getById(blueprintId),
       ]);
       
       setBlueprint(bpRes as any);
