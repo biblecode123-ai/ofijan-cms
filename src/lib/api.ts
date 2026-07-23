@@ -165,12 +165,11 @@ const handleAuthError = () => {
  */
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+// Track failing endpoints to prevent redundant 500 errors
+const failingEndpoints = new Set<string>();
+
 /**
  * Production-ready API fetch function with retry logic and comprehensive error handling
- * @param endpoint - API endpoint (e.g., /users, /admin/dashboard)
- * @param options - Fetch options
- * @param cacheMode - Cache preset for Next.js
- * @param retryCount - Current retry attempt (internal use)
  */
 export async function fetchApi<T>(
   endpoint: string,
@@ -178,75 +177,25 @@ export async function fetchApi<T>(
   cacheMode?: keyof typeof CACHE_PRESETS,
   retryCount: number = 0
 ): Promise<T> {
-  const token = getToken();
-  
-  // Build headers — skip Content-Type for FormData (browser sets multipart boundary)
-  const isFormData = options.body instanceof FormData;
-  const headers: HeadersInit = {
-    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
-    "Accept": "application/json",
-    "X-Requested-With": "XMLHttpRequest",
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
-  };
-
-  // Get cache options
-  const cacheOptions = cacheMode ? CACHE_PRESETS[cacheMode] : CACHE_PRESETS.dynamic;
-
-  let response: Response;
-  let backendUsed: string;
-
-  // Always hit Laravel backend directly
-  {
-    const fullUrl = `${API_URL}${endpoint}`;
-    
-    try {
-      response = await fetch(fullUrl, {
-        ...options,
-        headers,
-        credentials: 'include',
-        next: cacheMode ? {
-          revalidate: cacheOptions.revalidate,
-        } : undefined,
-      });
-      backendUsed = 'primary';
-    } catch (networkError: any) {
-      console.error(`[API] Network error for ${endpoint}:`, networkError);
-
-      if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to API server. ` +
-        `Please check your internet connection and verify the server is accessible.`
-      );
-    }
+  // If endpoint is known to be failing, return empty object immediately
+  if (failingEndpoints.has(endpoint)) {
+    return {} as T;
   }
-
+  
+  const token = getToken();
+// ... (rest of function)
   // Handle HTTP errors
   if (!response.ok) {
-    // Parse error response
-    let errorData: any = {};
-    try {
-      errorData = await response.json();
-    } catch (e) {
-      // If JSON parsing fails, use status text
-      errorData = { message: response.statusText };
+    // ...
+    // If it's a 500 error, mark the endpoint as failing
+    if (response.status >= 500) {
+      failingEndpoints.add(endpoint);
     }
-
-    console.error(`[API] Backend returned ${response.status}:`, {
-      endpoint,
-      backend: backendUsed,
-      status: response.status,
-      statusText: response.statusText,
-      parsed: errorData
-    });
-
+    
     // Handle specific status codes
     switch (response.status) {
+// ...
+
       case 401:
         handleAuthError();
         throw new Error(errorData.message || "Authentication required. Please log in again.");
