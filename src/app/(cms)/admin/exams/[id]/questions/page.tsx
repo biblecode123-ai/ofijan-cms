@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, visualizationApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import { VisualizationPanel } from "@/components/ai/visualization";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -133,6 +134,9 @@ export default function ExamQuestionsViewPage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [topicsList, setTopicsList] = useState<Topic[]>([]);
+
+  // Visualization state
+  const [visualizingAll, setVisualizingAll] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
@@ -694,6 +698,24 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  // Handle batch visualization generation for all questions
+  const handleVisualizeAll = async () => {
+    try {
+      setVisualizingAll(true);
+      const questionIds = questions.map(eq => eq.question_id || eq.question?.id).filter(Boolean);
+      if (questionIds.length === 0) {
+        toast.error("No questions to visualize");
+        return;
+      }
+      await visualizationApi.batchGenerate(questionIds, true);
+      toast.success(`Visualization generation queued for ${questionIds.length} questions`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to queue visualization generation");
+    } finally {
+      setVisualizingAll(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -781,6 +803,20 @@ export default function ExamQuestionsViewPage() {
 
           {/* Quality Analysis & Fill Buttons */}
           <div className="flex items-center gap-1 ml-2 pl-2 border-l border-slate-200">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleVisualizeAll}
+              disabled={visualizingAll || questions.length === 0}
+              className="h-8 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200"
+            >
+              {visualizingAll ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Visualize All
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -918,9 +954,15 @@ export default function ExamQuestionsViewPage() {
                                      {(question as any).sub_topic.name || (question as any).sub_topic.topic_name}
                                    </Badge>
                                  )}
-                               </div>
-                            </div>
-                          );
+                                 </div>
+                                <div className="ml-7 mt-2">
+                                  <VisualizationPanel
+                                    questionId={qId}
+                                    compact={true}
+                                  />
+                                </div>
+                             </div>
+                           );
                         })}
                       </div>
                       <div className="space-y-3">
@@ -1040,6 +1082,12 @@ export default function ExamQuestionsViewPage() {
                             )}
                             {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
                             {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
+                            <div className="px-4 pb-3">
+                              <VisualizationPanel
+                                questionId={qId}
+                                compact={false}
+                              />
+                            </div>
                             {a && a.total_attempts > 0 && (<div className="px-4 pb-3"><div className="flex items-center gap-3 text-[11px] text-slate-400"><Users className="h-3 w-3" /><span>{a.total_attempts} attempts</span><span>&#8226;</span><span className="text-green-600">{a.correct_answers} correct</span><span>&#8226;</span><span className="text-red-500">{a.wrong_answers} wrong</span>{a.skipped_answers > 0 && (<><span>&#8226;</span><span>{a.skipped_answers} skipped</span></>)}<div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1"><div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} /></div></div></div>)}
                           </div>
                         );

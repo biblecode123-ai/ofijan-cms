@@ -18,6 +18,20 @@ import {
   Lightbulb,
   Target,
   Sparkles,
+  Globe,
+  Map,
+  Clock,
+  Cpu,
+  Image as ImageIcon,
+  Layers,
+  TreePine,
+  CircleDot,
+  Workflow,
+  Atom,
+  Heart,
+  Leaf,
+  Sun,
+  Orbit,
 } from "lucide-react";
 import type { VisualizationData } from "./types";
 
@@ -91,15 +105,18 @@ export function VisualizationRenderer({ data, className }: VisualizationRenderer
 }
 
 function VisualizationContent({ data }: { data: VisualizationData }) {
-  const vData = data.visualization_data || {};
+  const vData = data.visualization_json || data.visualization_data || {};
 
   switch (data.visualization_type) {
     case "cycle":
-      return <CycleVisualization steps={vData.steps || []} />;
+    case "cycle_diagram":
+      return <CycleVisualization steps={vData.steps || vData.stages || []} />;
     case "flowchart":
     case "process":
+    case "process_diagram":
       return <FlowchartVisualization steps={vData.steps || []} />;
     case "comparison":
+    case "comparison_table":
       return <ComparisonVisualization data={vData} />;
     case "concept_map":
     case "mind_map":
@@ -113,16 +130,47 @@ function VisualizationContent({ data }: { data: VisualizationData }) {
     case "table":
       return <TableVisualization data={vData} />;
     case "mathematical_steps":
+    case "geometry":
       return <MathStepsVisualization data={vData} />;
     case "anatomy_diagram":
     case "scientific_diagram":
+    case "diagram":
+    case "cell_structure":
       return <DiagramVisualization data={vData} />;
     case "electric_circuit":
+    case "physics_diagram":
+    case "physics_simulation":
       return <CircuitVisualization data={vData} />;
     case "chemical_reaction":
+    case "chemical_structure":
       return <ChemicalReactionVisualization data={vData} />;
     case "network":
+    case "network_diagram":
       return <NetworkVisualization data={vData} />;
+    case "timeline":
+    case "historical_map":
+      return <TimelineVisualization data={vData} />;
+    case "ecosystem":
+    case "food_chain":
+    case "food_web":
+      return <EcosystemVisualization data={vData} />;
+    case "geographical_map":
+    case "map":
+    case "earth_system":
+      return <MapVisualization data={vData} />;
+    case "solar_system":
+    case "orbit":
+      return <SolarSystemVisualization data={vData} />;
+    case "algorithm_flow":
+    case "algorithm":
+      return <AlgorithmVisualization data={vData} />;
+    case "biology_process":
+      return <BiologyProcessVisualization data={vData} />;
+    case "3d_model":
+    case "interactive_scene":
+    case "educational_image":
+    case "image":
+      return <ImageVisualization data={data} />;
     default:
       return <GenericVisualization data={data} />;
   }
@@ -188,9 +236,32 @@ function FlowchartVisualization({ steps }: { steps: string[] }) {
 }
 
 function ComparisonVisualization({ data }: { data: Record<string, any> }) {
-  const items = data.items || [];
-  const points = data.comparison_points || [];
+  if (data.columns && data.columns.length > 0) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-slate-200">
+              {data.columns.map((col: string, i: number) => (
+                <th key={i} className="text-left py-2 px-3 font-semibold text-slate-600">{col}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(data.rows || []).map((row: string[], i: number) => (
+              <tr key={i} className="border-b border-slate-50">
+                {row.map((cell: string, j: number) => (
+                  <td key={j} className="py-2 px-3 text-slate-700">{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
 
+  const items = data.items || [];
   if (items.length === 0) return null;
 
   const allAttributes: string[] = [...new Set(items.flatMap((item: any) => Object.keys(item.attributes || {})))] as string[];
@@ -212,7 +283,7 @@ function ComparisonVisualization({ data }: { data: Record<string, any> }) {
               <td className="py-2 px-3 text-slate-500 capitalize">{attr.replace(/_/g, " ")}</td>
               {items.map((item: any, j: number) => (
                 <td key={j} className="py-2 px-3 text-slate-700">
-                  {item.attributes?.[attr] || "—"}
+                  {item.attributes?.[attr] || "---"}
                 </td>
               ))}
             </tr>
@@ -265,7 +336,6 @@ function ConceptMapVisualization({ data }: { data: Record<string, any> }) {
 
 function TreeVisualization({ data }: { data: Record<string, any> }) {
   const nodes = data.nodes || [];
-  const edges = data.edges || [];
 
   if (nodes.length === 0) return null;
 
@@ -365,9 +435,9 @@ function TableVisualization({ data }: { data: Record<string, any> }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row: string[], i: number) => (
+          {rows.map((row: string[], i) => (
             <tr key={i} className="border-b border-slate-50">
-              {row.map((cell: string, j: number) => (
+              {row.map((cell: string, j) => (
                 <td key={j} className="py-2 px-3 text-slate-700">{cell}</td>
               ))}
             </tr>
@@ -385,7 +455,7 @@ function MathStepsVisualization({ data }: { data: Record<string, any> }) {
 
   return (
     <div className="space-y-2">
-      {steps.map((s: any, i: number) => (
+      {steps.map((s: any, i) => (
         <div key={i} className="flex items-start gap-3">
           <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary shrink-0 mt-0.5">
             {s.step || i + 1}
@@ -439,7 +509,7 @@ function CircuitVisualization({ data }: { data: Record<string, any> }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {components.map((comp: any, i: number) => (
+        {components.map((comp: any, i) => (
           <div key={i} className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200">
             <Zap className="h-3 w-3 text-amber-500" />
             <span className="text-[10px] font-medium text-slate-700">{comp.label}</span>
@@ -449,7 +519,7 @@ function CircuitVisualization({ data }: { data: Record<string, any> }) {
       </div>
       {connections.length > 0 && (
         <div className="space-y-1">
-          {connections.map((conn: any, i: number) => (
+          {connections.map((conn: any, i) => (
             <div key={i} className="flex items-center gap-1 text-[10px] text-slate-500 justify-center">
               <span className="font-medium">{conn.from}</span>
               <ArrowRight className="h-3 w-3" />
@@ -477,7 +547,7 @@ function ChemicalReactionVisualization({ data }: { data: Record<string, any> }) 
         <div>
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Reactants</p>
           <div className="flex flex-wrap gap-1">
-            {reactants.map((r: string, i: number) => (
+            {reactants.map((r: string, i) => (
               <Badge key={i} variant="outline" className="text-[10px]">{r}</Badge>
             ))}
           </div>
@@ -485,7 +555,7 @@ function ChemicalReactionVisualization({ data }: { data: Record<string, any> }) 
         <div>
           <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Products</p>
           <div className="flex flex-wrap gap-1">
-            {products.map((p: string, i: number) => (
+            {products.map((p: string, i) => (
               <Badge key={i} variant="secondary" className="text-[10px]">{p}</Badge>
             ))}
           </div>
@@ -512,7 +582,7 @@ function NetworkVisualization({ data }: { data: Record<string, any> }) {
         ))}
       </div>
       <div className="space-y-1">
-        {edges.map((edge: any, i: number) => (
+        {edges.map((edge: any, i) => (
           <div key={i} className="flex items-center gap-2 text-[10px] text-slate-500 justify-center">
             <span className="font-medium">{nodes.find((n: any) => n.id === edge.from)?.label || edge.from}</span>
             <ArrowRight className="h-3 w-3" />
@@ -520,6 +590,241 @@ function NetworkVisualization({ data }: { data: Record<string, any> }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+function TimelineVisualization({ data }: { data: Record<string, any> }) {
+  const events = data.events || [];
+
+  if (events.length === 0) return null;
+
+  return (
+    <div className="relative pl-6 space-y-3">
+      <div className="absolute left-2 top-0 bottom-0 w-0.5 bg-slate-200" />
+      {events.map((event: any, i: number) => (
+        <div key={i} className="relative">
+          <div className="absolute -left-4 top-1 h-3 w-3 rounded-full bg-primary border-2 border-white" />
+          <div className="ml-2">
+            {event.date && (
+              <p className="text-[10px] font-semibold text-primary">{event.date}</p>
+            )}
+            <p className="text-xs text-slate-700">{event.description}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function EcosystemVisualization({ data }: { data: Record<string, any> }) {
+  const producers = data.producers || [];
+  const consumers = data.consumers || [];
+  const decomposers = data.decomposers || [];
+  const flow = data.flow || [];
+
+  if (flow.length > 0) {
+    return (
+      <div className="flex flex-col items-center gap-1">
+        {flow.map((item: string, i: number) => (
+          <React.Fragment key={i}>
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-700">
+              <Leaf className="h-3 w-3" />
+              {item}
+            </div>
+            {i < flow.length - 1 && (
+              <ArrowRight className="h-4 w-4 text-slate-300 rotate-90" />
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {producers.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold text-emerald-600 uppercase tracking-wider mb-1">Producers</p>
+          <div className="flex flex-wrap gap-1">
+            {producers.map((p: string, i) => (
+              <Badge key={i} variant="secondary" className="text-[10px] bg-emerald-50 text-emerald-700">{p}</Badge>
+            ))}
+          </div>
+        </div>
+      )}
+      {consumers.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold text-blue-600 uppercase tracking-wider mb-1">Consumers</p>
+          <div className="flex flex-wrap gap-1">
+            {consumers.map((c: string, i) => (
+              <Badge key={i} variant="secondary" className="text-[10px] bg-blue-50 text-blue-700">{c}</Badge>
+            ))}
+          </div>
+        </div>
+      )}
+      {decomposers.length > 0 && (
+        <div>
+          <p className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider mb-1">Decomposers</p>
+          <div className="flex flex-wrap gap-1">
+            {decomposers.map((d: string, i) => (
+              <Badge key={i} variant="secondary" className="text-[10px] bg-amber-50 text-amber-700">{d}</Badge>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MapVisualization({ data }: { data: Record<string, any> }) {
+  const features = data.features || data.locations || [];
+  const description = data.description || "";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 px-3 py-2 bg-blue-50 rounded-lg border border-blue-200">
+        <Globe className="h-4 w-4 text-blue-500" />
+        <span className="text-xs font-medium text-blue-700">Geographic Visualization</span>
+      </div>
+      {description && (
+        <p className="text-xs text-slate-600">{description}</p>
+      )}
+      {features.length > 0 && (
+        <div className="space-y-1">
+          {features.map((f: any, i: number) => (
+            <div key={i} className="flex items-center gap-2 text-xs">
+              <Map className="h-3 w-3 text-slate-400" />
+              <span className="text-slate-700">{typeof f === "string" ? f : f.label || f.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SolarSystemVisualization({ data }: { data: Record<string, any> }) {
+  const bodies = data.bodies || data.planets || [];
+  const description = data.description || "";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 px-3 py-2 bg-indigo-50 rounded-lg border border-indigo-200">
+        <Orbit className="h-4 w-4 text-indigo-500" />
+        <span className="text-xs font-medium text-indigo-700">Solar System</span>
+      </div>
+      {description && (
+        <p className="text-xs text-slate-600">{description}</p>
+      )}
+      {bodies.length > 0 && (
+        <div className="flex flex-wrap gap-2 justify-center">
+          {bodies.map((body: any, i: number) => (
+            <div key={i} className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-50 border border-slate-200">
+              <Sun className="h-3 w-3 text-amber-500" />
+              <span className="text-[10px] font-medium text-slate-700">{typeof body === "string" ? body : body.name}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AlgorithmVisualization({ data }: { data: Record<string, any> }) {
+  const steps = data.steps || [];
+  const description = data.description || "";
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 px-3 py-2 bg-violet-50 rounded-lg border border-violet-200">
+        <Workflow className="h-4 w-4 text-violet-500" />
+        <span className="text-xs font-medium text-violet-700">Algorithm Flow</span>
+      </div>
+      {description && (
+        <p className="text-xs text-slate-600">{description}</p>
+      )}
+      <div className="flex flex-col items-center gap-1">
+        {steps.map((step: string, i: number) => (
+          <React.Fragment key={i}>
+            <div className={cn(
+              "px-4 py-2 rounded-lg border text-xs font-medium text-center max-w-xs w-full",
+              i === 0 ? "bg-violet-50 border-violet-200 text-violet-700" :
+              i === steps.length - 1 ? "bg-emerald-50 border-emerald-200 text-emerald-700" :
+              "bg-slate-50 border-slate-200 text-slate-700"
+            )}>
+              {step}
+            </div>
+            {i < steps.length - 1 && (
+              <ArrowRight className="h-4 w-4 text-slate-300 rotate-90" />
+            )}
+          </React.Fragment>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BiologyProcessVisualization({ data }: { data: Record<string, any> }) {
+  const steps = data.steps || [];
+  const stages = data.stages || [];
+  const description = data.description || "";
+  const items = steps.length > 0 ? steps : stages;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2 px-3 py-2 bg-green-50 rounded-lg border border-green-200">
+        <Heart className="h-4 w-4 text-green-500" />
+        <span className="text-xs font-medium text-green-700">Biological Process</span>
+      </div>
+      {description && (
+        <p className="text-xs text-slate-600">{description}</p>
+      )}
+      {items.length > 0 && (
+        <div className="flex flex-col items-center gap-1">
+          {items.map((step: string, i: number) => (
+            <React.Fragment key={i}>
+              <div className="flex items-center gap-3 w-full max-w-xs">
+                <div className="h-7 w-7 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 bg-green-100 text-green-700">
+                  {i + 1}
+                </div>
+                <div className="flex-1 px-3 py-1.5 rounded-lg bg-green-50 border border-green-100">
+                  <p className="text-xs font-medium text-slate-700">{step}</p>
+                </div>
+              </div>
+              {i < items.length - 1 && (
+                <ChevronRight className="h-4 w-4 text-green-300 rotate-90" />
+              )}
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ImageVisualization({ data }: { data: VisualizationData }) {
+  const vData = data.visualization_json || data.visualization_data || {};
+
+  if (data.image_prompt) {
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-lg border border-slate-200">
+          <ImageIcon className="h-4 w-4 text-slate-500" />
+          <span className="text-xs font-medium text-slate-700">Educational Image</span>
+        </div>
+        <div className="px-3 py-2 bg-slate-50 rounded-lg">
+          <p className="text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Image Description</p>
+          <p className="text-xs text-slate-600 italic">{data.image_prompt}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-center py-4">
+      <ImageIcon className="h-8 w-8 text-slate-300 mx-auto mb-2" />
+      <p className="text-xs text-slate-500">Image visualization</p>
     </div>
   );
 }
@@ -539,9 +844,11 @@ function GenericVisualization({ data }: { data: VisualizationData }) {
 function getTypeIcon(type: string) {
   switch (type) {
     case "cycle":
+    case "cycle_diagram":
       return <GitMerge className="h-3.5 w-3.5 text-primary" />;
     case "flowchart":
     case "process":
+    case "process_diagram":
       return <GitBranch className="h-3.5 w-3.5 text-primary" />;
     case "concept_map":
     case "mind_map":
@@ -550,17 +857,53 @@ function getTypeIcon(type: string) {
     case "chart":
       return <BarChart3 className="h-3.5 w-3.5 text-primary" />;
     case "table":
+    case "comparison_table":
       return <Table2 className="h-3.5 w-3.5 text-primary" />;
     case "mathematical_steps":
+    case "geometry":
       return <Calculator className="h-3.5 w-3.5 text-primary" />;
     case "anatomy_diagram":
     case "scientific_diagram":
+    case "diagram":
+    case "cell_structure":
       return <Brain className="h-3.5 w-3.5 text-primary" />;
     case "chemical_reaction":
     case "chemical_structure":
       return <Dna className="h-3.5 w-3.5 text-primary" />;
     case "electric_circuit":
+    case "physics_diagram":
+    case "physics_simulation":
       return <Zap className="h-3.5 w-3.5 text-primary" />;
+    case "timeline":
+    case "historical_map":
+      return <Clock className="h-3.5 w-3.5 text-primary" />;
+    case "ecosystem":
+    case "food_chain":
+    case "food_web":
+      return <Leaf className="h-3.5 w-3.5 text-primary" />;
+    case "geographical_map":
+    case "map":
+    case "earth_system":
+      return <Globe className="h-3.5 w-3.5 text-primary" />;
+    case "solar_system":
+      return <Orbit className="h-3.5 w-3.5 text-primary" />;
+    case "algorithm_flow":
+    case "algorithm":
+      return <Workflow className="h-3.5 w-3.5 text-primary" />;
+    case "biology_process":
+      return <Heart className="h-3.5 w-3.5 text-primary" />;
+    case "hierarchy":
+    case "tree":
+      return <TreePine className="h-3.5 w-3.5 text-primary" />;
+    case "network":
+    case "network_diagram":
+      return <Cpu className="h-3.5 w-3.5 text-primary" />;
+    case "3d_model":
+    case "interactive_scene":
+      return <Layers className="h-3.5 w-3.5 text-primary" />;
+    case "educational_image":
+    case "image":
+      return <ImageIcon className="h-3.5 w-3.5 text-primary" />;
     default:
       return <Sparkles className="h-3.5 w-3.5 text-primary" />;
   }

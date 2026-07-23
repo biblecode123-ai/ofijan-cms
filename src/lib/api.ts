@@ -3455,34 +3455,67 @@ export const aiImportApi = {
 };
 
 // Visualization API
+export interface QuestionVisualizationData {
+  id: number;
+  question_id: number;
+  concept: string | null;
+  learning_objective: string | null;
+  visualization_type: string | null;
+  visualization_json: Record<string, any> | null;
+  image_prompt: string | null;
+  image_url: string | null;
+  status: "pending" | "processing" | "completed" | "failed";
+  ai_provider: string | null;
+  ai_model: string | null;
+  generation_version: number;
+  error_message: string | null;
+  confidence: number | null;
+  student_focus: string[] | null;
+  keywords: string[] | null;
+  generation_time_ms: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export const visualizationApi = {
   getByQuestion: (questionId: number) =>
     fetchApi<{
       id: number;
-      visualization_type: string | null;
-      visualization_data: Record<string, any> | null;
-      visualization_image_prompt: string | null;
       visualization_generated: boolean;
+      visualization: QuestionVisualizationData | null;
     }>(`/visualization/question/${questionId}`),
 
   generateForQuestion: (questionId: number) =>
-    fetchApi<{
-      concept: string;
-      learning_objective: string;
-      visualization_type: string;
-      requires_image: boolean;
-      image_prompt: string | null;
-      visualization_data: Record<string, any>;
-      student_focus: string[];
-      keywords: string[];
-      difficulty: string;
-      confidence: number;
-    }>(`/visualization/question/${questionId}/generate`, { method: "POST" }),
+    fetchApi<QuestionVisualizationData>(`/visualization/question/${questionId}/generate`, { method: "POST" }),
 
-  batchGenerate: (questionIds: number[], async = true) =>
+  regenerateForQuestion: (questionId: number) =>
+    fetchApi<QuestionVisualizationData>(`/visualization/question/${questionId}/regenerate`, { method: "POST" }),
+
+  deleteForQuestion: (questionId: number) =>
+    fetchApi<any>(`/visualization/question/${questionId}`, { method: "DELETE" }),
+
+  batchGenerate: (questionIds: number[], asyncMode = true) =>
     fetchApi<any>("/visualization/batch-generate", {
       method: "POST",
-      body: JSON.stringify({ question_ids: questionIds, async }),
+      body: JSON.stringify({ question_ids: questionIds, async: asyncMode }),
+    }),
+
+  generateForExam: (examId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/exam/${examId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
+    }),
+
+  generateForChapter: (chapterId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/chapter/${chapterId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
+    }),
+
+  generateForSubject: (courseId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/subject/${courseId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
     }),
 
   generateForImport: (documentId: number) =>

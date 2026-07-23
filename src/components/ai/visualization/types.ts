@@ -1,16 +1,29 @@
 "use client";
 
 export interface VisualizationData {
+  id?: number;
+  question_id?: number;
   concept: string;
   learning_objective: string;
   visualization_type: string;
   requires_image: boolean;
   image_prompt: string | null;
   visualization_data: Record<string, any>;
+  visualization_json?: Record<string, any> | null;
   student_focus: string[];
+  labels?: string[];
+  interaction?: string;
   keywords: string[];
   difficulty: string;
   confidence: number;
+  status?: "pending" | "processing" | "completed" | "failed";
+  ai_provider?: string | null;
+  ai_model?: string | null;
+  generation_version?: number;
+  generation_time_ms?: number | null;
+  error_message?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface QuestionVisualization {
@@ -25,9 +38,19 @@ export interface CycleStep {
   steps: string[];
 }
 
+export interface TimelineEvent {
+  date: string;
+  description: string;
+}
+
+export interface TimelineData {
+  events: TimelineEvent[];
+}
+
 export interface ComparisonData {
-  items: { name: string; attributes: Record<string, string> }[];
-  comparison_points: string[];
+  columns?: string[];
+  items?: { name: string; attributes: Record<string, string> }[];
+  comparison_points?: string[];
 }
 
 export interface ConceptMapData {
@@ -68,4 +91,22 @@ export interface ChemicalReactionData {
   products: string[];
   conditions: string;
   balanced: string;
+}
+
+export interface ProcessData {
+  steps: string[];
+  inputs?: string[];
+  outputs?: string[];
+}
+
+export interface EcosystemData {
+  producers?: string[];
+  consumers?: string[];
+  decomposers?: string[];
+  relationships?: { from: string; to: string; type: string }[];
+}
+
+export interface FoodChainData {
+  organisms: { name: string; role: string }[];
+  flow: string[];
 }
