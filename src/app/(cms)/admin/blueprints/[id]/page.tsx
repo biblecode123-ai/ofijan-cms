@@ -121,7 +121,7 @@ export default function BlueprintStructureBuilder() {
   const loadBlueprintItems = async () => {
     try {
       setItemsLoading(true);
-      const res = await blueprintApi.getTree(blueprint?.department_id || 0);
+      const res = await blueprintApi.tree(blueprint?.department_id || 0);
       const flattenedItems: any[] = [];
       const bpData = extractArray(res);
       const currentBp = bpData.find((b: any) => b.id === blueprintId);

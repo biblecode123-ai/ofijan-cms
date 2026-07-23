@@ -3372,6 +3372,29 @@ export const blueprintApi = {
       body: JSON.stringify(data),
     }),
 
+  // Area CRUD
+  createArea: (data: Partial<BlueprintArea>) =>
+    fetchApi<BlueprintArea>("/blueprints/areas", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  // Competency CRUD
+  createCompetency: (data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>("/blueprints/competencies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateCompetency: (id: number, data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>(`/blueprints/competencies/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteCompetency: (id: number) =>
+    fetchApi<void>(`/blueprints/competencies/${id}`, { method: "DELETE" }),
+
   // Outcome CRUD
   createOutcome: (data: Partial<BlueprintOutcome>) =>
     fetchApi<BlueprintOutcome>("/blueprints/outcomes", {
