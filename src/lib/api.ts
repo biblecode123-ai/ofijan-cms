@@ -3272,6 +3272,7 @@ export interface BlueprintCompetency {
 export interface Blueprint {
   id: number;
   name?: string;
+  description?: string;
   department_id: number;
   academic_year_ec: string;
   is_active?: boolean;
@@ -3562,17 +3563,21 @@ export type AIImportChunk = DocumentChunk;
 export interface Competitor {
   id: number;
   name: string;
+  slug?: string;
   website?: string;
   description?: string;
   logo_url?: string;
   category_id?: number;
   category?: CompetitorCategory;
-  market_share?: number;
+  market_share?: string;
   founded_year?: number;
   headquarters?: string;
-  employee_count?: number;
+  employee_count?: string;
   funding_stage?: string;
-  total_funding?: number;
+  total_funding?: string;
+  target_audience?: string;
+  business_model?: string;
+  key_investors?: string;
   is_active: boolean;
   created_at: string;
   updated_at: string;
