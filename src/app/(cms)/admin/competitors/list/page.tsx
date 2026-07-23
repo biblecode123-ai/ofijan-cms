@@ -31,7 +31,7 @@ export default function CompetitorsListPage() {
     name: "", slug: "", description: "", website: "", headquarters: "",
     founded_year: "", employee_count: "", funding_stage: "", total_funding: "",
     key_investors: "", market_share: "", target_audience: "", business_model: "",
-    category_id: "none", logo_url: "",
+    category_id: "__none__", logo_url: "",
   });
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
@@ -46,8 +46,7 @@ export default function CompetitorsListPage() {
       const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
         try {
           return await call;
-        } catch (err) {
-          console.error("Competitors List Fetch Error:", err);
+        } catch {
           return fallback;
         }
       };
@@ -64,6 +63,8 @@ export default function CompetitorsListPage() {
     } finally { setLoading(false); }
   };
 
+  const validCategories = categories.filter((c) => c && c.id);
+
   const handleSearch = (query: string) => setSearchQuery(query);
 
   const filtered = competitors.filter(c =>
@@ -77,7 +78,7 @@ export default function CompetitorsListPage() {
     name: "", slug: "", description: "", website: "", headquarters: "",
     founded_year: "", employee_count: "", funding_stage: "", total_funding: "",
     key_investors: "", market_share: "", target_audience: "", business_model: "",
-    category_id: "none", logo_url: "",
+    category_id: "__none__", logo_url: "",
   });
 
   const openCreate = () => { resetForm(); setIsCreateOpen(true); };
@@ -90,7 +91,7 @@ export default function CompetitorsListPage() {
       total_funding: c.total_funding || "", key_investors: c.key_investors || "",
       market_share: c.market_share || "", target_audience: c.target_audience || "",
       business_model: c.business_model || "",
-      category_id: c.category_id ? String(c.category_id) : "none",
+      category_id: c.category_id ? String(c.category_id) : "__none__",
       logo_url: c.logo_url || "",
     });
     setIsEditOpen(true);
@@ -103,7 +104,7 @@ export default function CompetitorsListPage() {
       await competitorApi.create({
         ...form,
         founded_year: form.founded_year ? Number(form.founded_year) : undefined,
-        category_id: form.category_id && form.category_id !== "none" ? Number(form.category_id) : undefined,
+        category_id: form.category_id && form.category_id !== "__none__" ? Number(form.category_id) : undefined,
       });
       toast.success("Competitor created");
       setIsCreateOpen(false);
@@ -119,7 +120,7 @@ export default function CompetitorsListPage() {
        await competitorApi.update(String(selected.id), {
         ...form,
         founded_year: form.founded_year ? Number(form.founded_year) : undefined,
-        category_id: form.category_id && form.category_id !== "none" ? Number(form.category_id) : undefined,
+        category_id: form.category_id && form.category_id !== "__none__" ? Number(form.category_id) : undefined,
       });
       toast.success("Competitor updated");
       setIsEditOpen(false);
@@ -211,7 +212,7 @@ export default function CompetitorsListPage() {
             <DialogTitle>Add Competitor</DialogTitle>
             <DialogDescription>Track a new competitor in the intelligence system.</DialogDescription>
           </DialogHeader>
-          <CompetitorForm form={form} setForm={setForm} categories={categories} />
+          <CompetitorForm form={form} setForm={setForm} categories={validCategories} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)}>Cancel</Button>
             <Button onClick={handleCreate} disabled={isSubmitting} className="bg-[#594fb6] hover:bg-[#4a41a0]">
@@ -228,7 +229,7 @@ export default function CompetitorsListPage() {
             <DialogTitle>Edit Competitor</DialogTitle>
             <DialogDescription>Update competitor information.</DialogDescription>
           </DialogHeader>
-          <CompetitorForm form={form} setForm={setForm} categories={categories} />
+          <CompetitorForm form={form} setForm={setForm} categories={validCategories} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditOpen(false)}>Cancel</Button>
             <Button onClick={handleEdit} disabled={isSubmitting} className="bg-[#594fb6] hover:bg-[#4a41a0]">
@@ -303,15 +304,15 @@ function CompetitorForm({ form, setForm, categories }: {
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs font-bold text-slate-700">Category</Label>
-          <Select value={form.category_id} onValueChange={(v) => update("category_id", v)}>
-            <SelectTrigger className="h-10"><SelectValue placeholder="Select" /></SelectTrigger>
-            <SelectContent>
-                <SelectItem value="none">None</SelectItem>
-              {categories.map((cat) => (
-                <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+           <Select value={form.category_id || undefined} onValueChange={(v) => update("category_id", v)}>
+             <SelectTrigger className="h-10"><SelectValue placeholder="Select category" /></SelectTrigger>
+             <SelectContent>
+               <SelectItem value="__none__">None</SelectItem>
+               {categories.map((cat) => (
+                 <SelectItem key={cat.id} value={String(cat.id)}>{cat.name}</SelectItem>
+               ))}
+             </SelectContent>
+           </Select>
         </div>
       </div>
       <div className="grid grid-cols-2 gap-4">
