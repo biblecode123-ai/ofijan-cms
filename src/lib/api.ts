@@ -3164,7 +3164,7 @@ export const studyPlanApi = {
     return { data: [], total: 0, last_page: 1 };
   },
   getById: async (id: number) => {
-    const endpoints = [`/study-plans/${id}`, `/admin/study-plans/${id}`, `/student-plans/${id}`];
+    const endpoints = [`/study-plans/${id}`];
     for (const ep of endpoints) {
       try {
         return await fetchApi<StudyPlanDetail>(ep);
@@ -3173,7 +3173,7 @@ export const studyPlanApi = {
     return null as any;
   },
   getStatistics: async () => {
-    const endpoints = ["/study-plans/statistics", "/admin/study-plans/statistics", "/student-plans/statistics"];
+    const endpoints = ["/study-plans/statistics"];
     for (const ep of endpoints) {
       try {
         return await fetchApi<StudyPlanAnalytics>(ep);
