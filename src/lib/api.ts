@@ -3050,20 +3050,44 @@ export const templateApi = {
 
 export interface StudyPlan {
   id: number;
-  student_id: number;
-  student_name: string;
-  department: string;
+  student_id?: number;
+  student?: {
+    id: number;
+    name: string;
+    email?: string;
+    gender?: string;
+    university?: string;
+  };
+  student_name?: string;
+  department?: {
+    id: number;
+    name: string;
+  };
+  department_id?: number;
   institution?: string;
-  exam_type: string;
-  target_duration_days: number;
-  start_date: string;
-  expected_completion_date: string;
-  current_progress: number;
-  completed_topics: number;
-  remaining_topics: number;
-  status: "active" | "completed" | "paused" | "expired";
-  last_activity: string;
-  created_at: string;
+  purpose?: string;
+  purpose_label?: string;
+  exam_type?: string;
+  target_duration_days?: number;
+  duration_days?: number;
+  start_date?: string;
+  created_at?: string;
+  expected_completion_date?: string;
+  exam_date?: string;
+  current_progress?: number;
+  progress?: number;
+  completed_topics?: number;
+  completed_tasks?: number;
+  remaining_topics?: number;
+  remaining_tasks?: number;
+  status: "active" | "completed" | "paused" | "cancelled" | "expired";
+  status_label?: string;
+  last_activity?: string;
+  updated_at?: string;
+  stream?: string;
+  targets?: any[];
+  availabilities?: any[];
+  tasks?: any[];
 }
 
 export interface StudyPlanDetail extends StudyPlan {
@@ -3144,9 +3168,9 @@ export const studyPlanApi = {
     if (params?.page) searchParams.append("page", params.page.toString());
     if (params?.limit) searchParams.append("per_page", params.limit.toString());
     if (params?.search) searchParams.append("search", params.search);
-    if (params?.department) searchParams.append("department", params.department);
+    if (params?.department) searchParams.append("department_id", params.department);
     if (params?.institution) searchParams.append("institution", params.institution);
-    if (params?.exam_type) searchParams.append("exam_type", params.exam_type);
+    if (params?.exam_type) searchParams.append("purpose", params.exam_type);
     if (params?.status) searchParams.append("status", params.status);
     if (params?.progress_min !== undefined) searchParams.append("progress_min", params.progress_min.toString());
     if (params?.progress_max !== undefined) searchParams.append("progress_max", params.progress_max.toString());
@@ -3155,7 +3179,8 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    const endpoints = ["/study-plans"];
+    // Use admin endpoint for admin dashboard
+    const endpoints = ["/admin/study/plans", "/study-plans"];
     for (const ep of endpoints) {
       try {
         return await fetchApi<any>(`${ep}${query ? `?${query}` : ""}`);
@@ -3168,7 +3193,18 @@ export const studyPlanApi = {
     for (const ep of endpoints) {
       try {
         return await fetchApi<StudyPlanDetail>(ep);
-      } catch { /* try next */ }
+      } catch (err: any) {
+        // If 403 (permission denied), provide helpful error message
+        if (err?.message?.includes('permission') || err?.message?.includes('403')) {
+          console.warn(`[StudyPlans] Access denied to study plan ${id}:`, err.message);
+          throw new Error("You don't have permission to view this study plan. Please check your access permissions.");
+        }
+        // If 404, the plan doesn't exist
+        if (err?.message?.includes('not found') || err?.message?.includes('404')) {
+          console.warn(`[StudyPlans] Study plan ${id} not found:`, err.message);
+          throw new Error("Study plan not found. It may have been deleted or the ID is incorrect.");
+        }
+      }
     }
     return null as any;
   },
@@ -3469,11 +3505,29 @@ export const visualizationApi = {
   deleteForQuestion: (questionId: number) =>
     fetchApi<any>(`/visualization/question/${questionId}`, { method: "DELETE" }),
 
-  batchGenerate: (questionIds: number[], asyncMode = true) =>
-    fetchApi<any>("/visualization/batch-generate", {
-      method: "POST",
-      body: JSON.stringify({ question_ids: questionIds, async: asyncMode }),
-    }),
+  batchGenerate: async (questionIds: number[], asyncMode = true) => {
+    try {
+      return await fetchApi<any>("/visualization/batch-generate", {
+        method: "POST",
+        body: JSON.stringify({ question_ids: questionIds, async: asyncMode }),
+      });
+    } catch (err: any) {
+      console.error("[Visualization] Batch generation failed:", err);
+      // Fallback: generate individually if batch endpoint fails
+      console.log("[Visualization] Falling back to individual generation");
+      const results = [];
+      for (const questionId of questionIds) {
+        try {
+          await visualizationApi.generateForQuestion(questionId);
+          results.push({ questionId, success: true });
+        } catch (individualErr: any) {
+          console.error(`[Visualization] Failed to generate for question ${questionId}:`, individualErr);
+          results.push({ questionId, success: false, error: individualErr.message });
+        }
+      }
+      return { success: true, results, fallback: true };
+    }
+  },
 
   generateForExam: (examId: number, asyncMode = true) =>
     fetchApi<any>(`/visualization/exam/${examId}/generate`, {

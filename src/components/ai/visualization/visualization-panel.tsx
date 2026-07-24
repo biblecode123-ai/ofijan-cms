@@ -15,6 +15,7 @@ import {
 import { toast } from "sonner";
 import { VisualizationRenderer } from "./visualization-renderer";
 import type { VisualizationData } from "./types";
+import { visualizationApi, type QuestionVisualizationData } from "@/lib/api";
 import {
   Sparkles,
   Loader2,
@@ -62,99 +63,105 @@ export function VisualizationPanel({
     }
   }, [initialData]);
 
-  const getAuthToken = useCallback(() => {
-    return localStorage.getItem("auth_token");
-  }, []);
-
-  const apiBase = process.env.NEXT_PUBLIC_API_URL || "https://ofijan.barakaagroplc.com/api/v1";
-
   const handleGenerate = useCallback(async () => {
     setLoading(true);
     setStatus("processing");
     try {
-      const token = getAuthToken();
-      const res = await fetch(`${apiBase}/visualization/question/${questionId}/generate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!res.ok) throw new Error("Failed to generate visualization");
-
-      const json = await res.json();
-      const vizData = json.data;
+      const apiData = await visualizationApi.generateForQuestion(questionId);
+      // Convert QuestionVisualizationData to VisualizationData
+      const vizData: VisualizationData = {
+        id: apiData.id,
+        question_id: apiData.question_id,
+        concept: apiData.concept || "",
+        learning_objective: apiData.learning_objective || "",
+        visualization_type: apiData.visualization_type || "",
+        requires_image: !!apiData.image_prompt,
+        image_prompt: apiData.image_prompt,
+        visualization_data: apiData.visualization_json || {},
+        visualization_json: apiData.visualization_json,
+        student_focus: apiData.student_focus || [],
+        keywords: apiData.keywords || [],
+        difficulty: "medium", // Default value since API doesn't provide it
+        confidence: apiData.confidence || 0,
+        status: apiData.status,
+        ai_provider: apiData.ai_provider,
+        ai_model: apiData.ai_model,
+        generation_version: apiData.generation_version,
+        generation_time_ms: apiData.generation_time_ms,
+        error_message: apiData.error_message,
+        created_at: apiData.created_at,
+        updated_at: apiData.updated_at,
+      };
       setData(vizData);
       setStatus("completed");
       setExpanded(true);
       toast.success("Visualization generated successfully!");
       onGenerate?.(vizData);
-    } catch (err) {
+    } catch (err: any) {
       setStatus("failed");
-      toast.error("Failed to generate visualization");
+      toast.error(err?.message || "Failed to generate visualization");
     } finally {
       setLoading(false);
     }
-  }, [questionId, onGenerate, getAuthToken, apiBase]);
+  }, [questionId, onGenerate]);
 
   const handleRegenerate = useCallback(async () => {
     setLoading(true);
     setStatus("processing");
     try {
-      const token = getAuthToken();
-      const res = await fetch(`${apiBase}/visualization/question/${questionId}/regenerate`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!res.ok) throw new Error("Failed to regenerate visualization");
-
-      const json = await res.json();
-      const vizData = json.data;
+      const apiData = await visualizationApi.regenerateForQuestion(questionId);
+      // Convert QuestionVisualizationData to VisualizationData
+      const vizData: VisualizationData = {
+        id: apiData.id,
+        question_id: apiData.question_id,
+        concept: apiData.concept || "",
+        learning_objective: apiData.learning_objective || "",
+        visualization_type: apiData.visualization_type || "",
+        requires_image: !!apiData.image_prompt,
+        image_prompt: apiData.image_prompt,
+        visualization_data: apiData.visualization_json || {},
+        visualization_json: apiData.visualization_json,
+        student_focus: apiData.student_focus || [],
+        keywords: apiData.keywords || [],
+        difficulty: "medium", // Default value since API doesn't provide it
+        confidence: apiData.confidence || 0,
+        status: apiData.status,
+        ai_provider: apiData.ai_provider,
+        ai_model: apiData.ai_model,
+        generation_version: apiData.generation_version,
+        generation_time_ms: apiData.generation_time_ms,
+        error_message: apiData.error_message,
+        created_at: apiData.created_at,
+        updated_at: apiData.updated_at,
+      };
       setData(vizData);
       setStatus("completed");
       setExpanded(true);
       toast.success("Visualization regenerated successfully!");
       onGenerate?.(vizData);
-    } catch (err) {
+    } catch (err: any) {
       setStatus("failed");
-      toast.error("Failed to regenerate visualization");
+      toast.error(err?.message || "Failed to regenerate visualization");
     } finally {
       setLoading(false);
     }
-  }, [questionId, onGenerate, getAuthToken, apiBase]);
+  }, [questionId, onGenerate]);
 
   const handleDelete = useCallback(async () => {
     setDeleting(true);
     try {
-      const token = getAuthToken();
-      const res = await fetch(`${apiBase}/visualization/question/${questionId}`, {
-        method: "DELETE",
-        headers: {
-          Accept: "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-      });
-
-      if (!res.ok) throw new Error("Failed to delete visualization");
-
+      await visualizationApi.deleteForQuestion(questionId);
       setData(null);
       setStatus("idle");
       setShowDeleteDialog(false);
       toast.success("Visualization deleted successfully!");
       onDelete?.();
-    } catch (err) {
-      toast.error("Failed to delete visualization");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to delete visualization");
     } finally {
       setDeleting(false);
     }
-  }, [questionId, onDelete, getAuthToken, apiBase]);
+  }, [questionId, onDelete]);
 
   if (compact) {
     if (!data && !loading) {

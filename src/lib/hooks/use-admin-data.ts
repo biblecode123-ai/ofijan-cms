@@ -343,7 +343,6 @@ export function useDashboardAnalytics() {
         quizzesRes,
         activityRes,
         attemptsByDayRes,
-        examStatsRes,
         userStatsRes,
       ] = await Promise.allSettled([
         adminApi.getDashboard(),
@@ -353,7 +352,6 @@ export function useDashboardAnalytics() {
         dailyQuizApi.getAll(),
         userActivityLogApi.getRecent(10),
         examAttemptApi.getByDayOfWeek(),
-        adminApi.getExamStats(),
         userApi.getStats(),
       ]);
 
@@ -362,7 +360,7 @@ export function useDashboardAnalytics() {
       const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value)
         ? questionsRes.value
         : [];
-      const examStats = examStatsRes.status === "fulfilled" ? examStatsRes.value as any : null;
+      const examStats = null;
 
       const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
       const attempts = Array.isArray(rawAttempts)
@@ -403,13 +401,7 @@ export function useDashboardAnalytics() {
 
       // Exam-by-category from exam stats API
       const examByCategoryData: { category: string; count: number; color: string }[] =
-        examStats?.byCategory && Array.isArray(examStats.byCategory)
-          ? examStats.byCategory.map((c: any, i: number) => ({
-              category: c.category || c.name || "Unnamed",
-              count: c.count || c.total || 0,
-              color: CHART_COLORS[i % CHART_COLORS.length],
-            }))
-          : [{ category: "No Data", count: 0, color: "#64748B" }];
+        [{ category: "No Data", count: 0, color: "#64748B" }];
 
       // Questions per category from questions array
       const questionCategories = new Map<number | string, { name: string; count: number }>();

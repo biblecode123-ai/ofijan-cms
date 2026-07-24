@@ -140,68 +140,71 @@ export default function AdminStudyPlansPage() {
     {
       key: "student_name",
       header: "Student Name",
-      render: (p) => <span className="font-medium text-slate-900">{p.student_name}</span>,
+      render: (p) => <span className="font-medium text-slate-900">{p.student?.name || p.student_name || '-'}</span>,
     },
     {
       key: "department",
       header: "Department",
-      render: (p) => <Badge variant="outline" className="bg-slate-50">{p.department}</Badge>,
+      render: (p) => <Badge variant="outline" className="bg-slate-50">{p.department?.name || p.department || '-'}</Badge>,
     },
     {
       key: "exam_type",
       header: "Exam Type",
-      render: (p) => <Badge variant="secondary">{p.exam_type}</Badge>,
+      render: (p) => <Badge variant="secondary">{p.purpose_label || p.purpose || p.exam_type || '-'}</Badge>,
     },
     {
       key: "target_duration_days",
       header: "Duration",
-      render: (p) => <span className="text-slate-600">{p.target_duration_days}d</span>,
+      render: (p) => <span className="text-slate-600">{p.duration_days ? `${p.duration_days}d` : '-'}</span>,
     },
     {
       key: "start_date",
       header: "Start Date",
-      render: (p) => <span className="text-slate-600">{p.start_date ? new Date(p.start_date).toLocaleDateString() : "-"}</span>,
+      render: (p) => <span className="text-slate-600">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '-'}</span>,
     },
     {
       key: "expected_completion_date",
       header: "Expected Completion",
-      render: (p) => <span className="text-slate-600">{p.expected_completion_date ? new Date(p.expected_completion_date).toLocaleDateString() : "-"}</span>,
+      render: (p) => <span className="text-slate-600">{p.exam_date ? new Date(p.exam_date).toLocaleDateString() : '-'}</span>,
     },
     {
       key: "current_progress",
       header: "Progress",
-      render: (p) => (
-        <div className="flex items-center gap-2 min-w-[100px]">
-          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${
-                p.current_progress >= 80 ? "bg-emerald-500" :
-                p.current_progress >= 50 ? "bg-blue-500" :
-                p.current_progress >= 25 ? "bg-amber-500" : "bg-red-500"
-              }`}
-              style={{ width: `${p.current_progress}%` }}
-            />
+      render: (p) => {
+        const progress = p.progress ?? p.current_progress ?? 0;
+        return (
+          <div className="flex items-center gap-2 min-w-[100px]">
+            <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  progress >= 80 ? "bg-emerald-500" :
+                  progress >= 50 ? "bg-blue-500" :
+                  progress >= 25 ? "bg-amber-500" : "bg-red-500"
+                }`}
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <span className="text-xs font-medium text-slate-600 w-10 text-right">{progress}%</span>
           </div>
-          <span className="text-xs font-medium text-slate-600 w-10 text-right">{p.current_progress}%</span>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "completed_topics",
       header: "Completed",
-      render: (p) => <span className="text-emerald-600 font-medium">{p.completed_topics}</span>,
+      render: (p) => <span className="text-emerald-600 font-medium">{p.completed_tasks ?? p.completed_topics ?? 0}</span>,
     },
     {
       key: "remaining_topics",
       header: "Remaining",
-      render: (p) => <span className="text-slate-500">{p.remaining_topics}</span>,
+      render: (p) => <span className="text-slate-500">{p.remaining_tasks ?? p.remaining_topics ?? 0}</span>,
     },
     {
       key: "status",
       header: "Status",
       render: (p) => (
         <Badge className={`capitalize ${statusColors[p.status] || "bg-slate-100"}`}>
-          {p.status}
+          {p.status_label || p.status}
         </Badge>
       ),
     },
@@ -210,7 +213,7 @@ export default function AdminStudyPlansPage() {
       header: "Last Activity",
       render: (p) => (
         <span className="text-xs text-slate-500">
-          {p.last_activity ? new Date(p.last_activity).toLocaleDateString() : "-"}
+          {p.last_activity ? new Date(p.last_activity).toLocaleDateString() : p.updated_at ? new Date(p.updated_at).toLocaleDateString() : '-'}
         </span>
       ),
     },

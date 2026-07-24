@@ -707,8 +707,18 @@ export default function ExamQuestionsViewPage() {
         toast.error("No questions to visualize");
         return;
       }
-      await visualizationApi.batchGenerate(questionIds, true);
-      toast.success(`Visualization generation queued for ${questionIds.length} questions`);
+      const result = await visualizationApi.batchGenerate(questionIds, true);
+      if (result?.fallback) {
+        const successCount = result.results?.filter((r: any) => r.success).length || 0;
+        const failCount = result.results?.filter((r: any) => !r.success).length || 0;
+        if (failCount > 0) {
+          toast.warning(`Generated ${successCount} visualizations, ${failCount} failed (using fallback mode)`);
+        } else {
+          toast.success(`Generated ${successCount} visualizations (using fallback mode)`);
+        }
+      } else {
+        toast.success(`Visualization generation queued for ${questionIds.length} questions`);
+      }
     } catch (err: any) {
       toast.error(err?.message || "Failed to queue visualization generation");
     } finally {
