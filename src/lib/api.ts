@@ -377,32 +377,23 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
       maxPages
     );
     
-    // Fetch remaining pages in parallel for performance
-    const pagePromises = [];
+    // Fetch remaining pages sequentially to avoid flooding the backend
+    // The backend closes connections when hit with too many parallel requests
     for (let page = 2; page <= lastPage; page++) {
-      const sep = endpoint.includes('?') ? '&' : '?';
-      const url = `${API_URL}${endpoint}${sep}page=${page}`;
-      pagePromises.push(
-        fetch(url, { headers, credentials: 'include' })
-          .then(async (resp) => {
-            if (!resp.ok) throw new Error(`Page ${page} failed`);
-            return await resp.json();
-          })
-          .catch(e => {
-            console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
-            return { data: [] };
-          })
-      );
-    }
-
-    const results = await Promise.all(pagePromises);
-
-    results.forEach((pageData) => {
-      const items = pageData.data || pageData;
-      if (Array.isArray(items)) {
-        allItems.push(...items);
+      try {
+        const sep = endpoint.includes('?') ? '&' : '?';
+        const url = `${API_URL}${endpoint}${sep}page=${page}`;
+        const resp = await fetch(url, { headers, credentials: 'include' });
+        if (!resp.ok) throw new Error(`Page ${page} failed: ${resp.status}`);
+        const pageData = await resp.json();
+        const items = pageData.data || pageData;
+        if (Array.isArray(items)) {
+          allItems.push(...items);
+        }
+      } catch (e) {
+        console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
       }
-    });
+    }
 
     return allItems;
   } catch (error) {

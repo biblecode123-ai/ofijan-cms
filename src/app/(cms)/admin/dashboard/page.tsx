@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useMemo } from "react";
 import dynamic from "next/dynamic";
+import { useQueryClient } from "@tanstack/react-query";
 import { StatsCard } from "@/components/dashboard/stats-card";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
   Users,
@@ -22,15 +22,10 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import {
-  adminApi,
-  userApi,
-  questionApi,
-  examApi,
-  dailyQuizApi,
-  examAttemptApi,
-  userActivityLogApi,
-  categoryApi,
-} from "@/lib/api";
+  useDashboardAnalytics,
+  dashboardAnalyticsQueryKey,
+} from "@/lib/hooks";
+import type { DashboardAnalyticsData } from "@/lib/hooks";
 import { DashboardErrorBoundary, ErrorBoundary } from "@/components/error-boundary";
 import type { ChartData } from "@/components/dashboard/chart-content";
 
@@ -39,393 +34,23 @@ const ChartSection = dynamic(
   { ssr: false }
 );
 
-// ─── Types ────────────────────────────────────────────────
-interface AnalyticsData {
-  stats: {
-    totalUsers: number;
-    paidUsers: number;
-    totalQuestions: number;
-    activeExams: number;
-  totalQuizzes: number;
-  userGrowth: number;
-  questionGrowth: number;
-  examGrowth: number;
-  };
-  attemptStats: {
-    totalAttempts: number;
-    completedAttempts: number;
-    ongoingAttempts: number;
-    abandonedAttempts: number;
-    monthlyAttempts: number;
-  };
-  userGrowthData: { month: string; users: number }[];
-  examAttemptsData: { day: string; attempts: number }[];
-  premiumUserGrowthData: { month: string; premiumUsers: number }[];
-  examByCategoryData: { category: string; count: number; color: string }[];
-  topExamsByAttempts: { exam: string; attempts: number; color: string }[];
-  questionsPerCategoryData: { category: string; questions: number; color: string }[];
-  quizParticipationData: { scoreRange: string; count: number; color: string }[];
-  monthlySubmissionsData: { month: string; submissions: number }[];
-  recentActivity: {
-    id: number;
-    user: string;
-    action: string;
-    type: string;
-    time: string;
-    status: string;
-  }[];
-}
-
-// ─── Helpers ──────────────────────────────────────────────
-const MONTH_NAMES = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-];
-
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const CHART_COLORS = [
-  "#3B82F6", "#10B981", "#F59E0B", "#EF4444", "#8B5CF6",
-  "#EC4899", "#14B8A6", "#F97316", "#6366F1", "#84CC16", "#06B6D4",
-];
-
-const DIFFICULTY_COLORS: Record<string, string> = {
-  easy: "#22C55E",
-  medium: "#F59E0B",
-  hard: "#EF4444",
-  expert: "#8B5CF6",
-};
-
-function formatTimeAgo(dateString: string): string {
-  if (!dateString) return "Unknown";
-  const date = new Date(dateString);
-  const now = new Date();
-  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-  if (seconds < 60) return "Just now";
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} minutes ago`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hours ago`;
-  if (seconds < 604800) return `${Math.floor(seconds / 86400)} days ago`;
-  return date.toLocaleDateString();
-}
-
-function groupByMonth<T extends Record<string, any>>(
-  records: any[],
-  dateField: string,
-  valueLabel: string,
-  months: number = 6
-): T[] {
-  const now = new Date();
-  const result: Record<string, any>[] = [];
-
-  for (let i = months - 1; i >= 0; i--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    result.push({ month: MONTH_NAMES[d.getMonth()], [valueLabel]: 0 });
-  }
-
-  records.forEach((r) => {
-    const d = new Date(r[dateField]);
-    if (isNaN(d.getTime())) return;
-    const monthDiff =
-      (now.getFullYear() - d.getFullYear()) * 12 +
-      (now.getMonth() - d.getMonth());
-    if (monthDiff >= 0 && monthDiff < months) {
-      const idx = months - 1 - monthDiff;
-      result[idx][valueLabel]++;
-    }
-  });
-
-  return result as T[];
-}
-
-function groupByDayOfWeek(
-  attempts: any[],
-  dateField: string
-): { day: string; attempts: number }[] {
-  const counts = [0, 0, 0, 0, 0, 0, 0];
-  attempts.forEach((a) => {
-    const d = new Date(a[dateField]);
-    if (isNaN(d.getTime())) return;
-    const dayIdx = (d.getDay() + 6) % 7;
-    counts[dayIdx]++;
-  });
-  return DAY_NAMES.map((day, i) => ({ day, attempts: counts[i] }));
-}
-
-function computeTopExamsByAttempts(
-  attempts: any[],
-  exams: any[]
-): { exam: string; attempts: number; color: string }[] {
-  if (attempts.length === 0 || exams.length === 0) {
-    return [{ exam: "No Data", attempts: 0, color: "#64748B" }];
-  }
-
-  const examMap = new Map<number, string>();
-  exams.forEach((e: any) => {
-    examMap.set(e.id, e.exam_title || e.title || `Exam ${e.id}`);
-  });
-
-  const attemptCounts = new Map<number, number>();
-  attempts.forEach((a: any) => {
-    const id = a.exam_id;
-    if (id) attemptCounts.set(id, (attemptCounts.get(id) || 0) + 1);
-  });
-
-  return [...attemptCounts.entries()]
-    .map(([examId, count], i) => ({
-      exam: examMap.get(examId) || `Exam ${examId}`,
-      attempts: count,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-    }))
-    .sort((a, b) => b.attempts - a.attempts)
-    .slice(0, 5);
-}
-
-function computeQuestionsPerCategory(
-  questions: any[],
-  categories: any[]
-): { category: string; questions: number; color: string }[] {
-  if (categories.length === 0) {
-    return [{ category: "No Categories", questions: 0, color: "#64748B" }];
-  }
-  const countByCategory: Record<number, number> = {};
-  questions.forEach((q: any) => {
-    const catId = q.category_id;
-    if (catId != null) countByCategory[catId] = (countByCategory[catId] || 0) + 1;
-  });
-  return categories
-    .map((c: any, i: number) => ({
-      category: c.name || c.category_name || "Unnamed",
-      questions: countByCategory[c.id] ?? 0,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-    }))
-    .filter((c) => c.questions > 0)
-    .sort((a, b) => b.questions - a.questions)
-    .slice(0, 10);
-}
-
-function computeExamsByCategory(
-  exams: any[],
-  categories: any[]
-): { category: string; count: number; color: string }[] {
-  if (categories.length === 0) {
-    return [{ category: "No Data", count: 0, color: "#64748B" }];
-  }
-
-  const catMap = new Map<number, string>();
-  categories.forEach((c: any) => {
-    catMap.set(c.id, c.name || c.category_name || "Unnamed");
-  });
-
-  const examCounts: Record<string, number> = {};
-  exams.forEach((e: any) => {
-    const name = catMap.get(e.category_id) || "Uncategorized";
-    examCounts[name] = (examCounts[name] || 0) + 1;
-  });
-
-  return categories.map((c: any, i: number) => {
-    const name = c.name || c.category_name || "Unnamed";
-    return {
-      category: name,
-      count: examCounts[name] || 0,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-    };
-  });
-}
-
-function computeQuizParticipation(
-  quizzes: any[]
-): { scoreRange: string; count: number; color: string }[] {
-  if (quizzes.length === 0) {
-    return [{ scoreRange: "No Quizzes", count: 0, color: "#64748B" }];
-  }
-
-  const bins = [
-    { max: 10, label: "1-10 participants", count: 0 },
-    { max: 50, label: "11-50 participants", count: 0 },
-    { max: 100, label: "51-100 participants", count: 0 },
-    { max: 500, label: "101-500 participants", count: 0 },
-    { max: Infinity, label: "500+ participants", count: 0 },
-  ];
-
-  quizzes.forEach((quiz: any) => {
-    const participants = quiz.participants_count ?? quiz.attempts_count ?? 0;
-    for (const bin of bins) {
-      if (participants <= bin.max) {
-        bin.count++;
-        break;
-      }
-    }
-  });
-
-  return bins
-    .filter((b) => b.count > 0 || b.max <= 100)
-    .map((b, i) => ({
-      scoreRange: b.label,
-      count: b.count,
-      color: CHART_COLORS[i % CHART_COLORS.length],
-    }));
-}
-
 // ─── Page Component ───────────────────────────────────────
 export default function AdminDashboard() {
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<AnalyticsData | null>(null);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const queryClient = useQueryClient();
+  const {
+    data,
+    isLoading,
+    isRefetching,
+    error,
+    refetch,
+    dataUpdatedAt,
+  } = useDashboardAnalytics();
 
-  const [rawUsers, setRawUsers] = useState<any[]>([]);
-  const [rawQuestions, setRawQuestions] = useState<any[]>([]);
-  const [rawExams, setRawExams] = useState<any[]>([]);
-  const [rawCategories, setRawCategories] = useState<any[]>([]);
-
-  const fetchAll = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const [
-        dashboardRes,
-        statsRes,
-        usersRes,
-        questionsRes,
-        examsRes,
-        categoriesRes,
-        attemptsRes,
-        quizzesRes,
-        activityRes,
-        attemptsByDayRes,
-      ] = await Promise.allSettled([
-        adminApi.getDashboard(),
-        adminApi.getStats(),
-        userApi.getAllNoPagination(),
-        questionApi.getAll(),
-        examApi.getAllNoPagination(),
-        categoryApi.getAll(),
-        examAttemptApi.getAll(),
-        dailyQuizApi.getAll(),
-        userActivityLogApi.getRecent(10),
-        examAttemptApi.getByDayOfWeek(),
-      ]);
-
-      const dashboard = dashboardRes.status === "fulfilled" ? dashboardRes.value : null;
-      const statsData = statsRes.status === "fulfilled" ? statsRes.value : null;
-      const users = usersRes.status === "fulfilled" && Array.isArray(usersRes.value) ? usersRes.value : [];
-      const questions = questionsRes.status === "fulfilled" && Array.isArray(questionsRes.value) ? questionsRes.value : [];
-      const exams = examsRes.status === "fulfilled" && Array.isArray(examsRes.value) ? examsRes.value : [];
-      const categories = categoriesRes.status === "fulfilled" && Array.isArray(categoriesRes.value) ? categoriesRes.value : [];
-
-      setRawUsers(users);
-      setRawQuestions(questions);
-      setRawExams(exams);
-      setRawCategories(categories);
-
-      const rawAttempts = attemptsRes.status === "fulfilled" ? attemptsRes.value : null;
-      const attempts = Array.isArray(rawAttempts)
-        ? rawAttempts
-        : Array.isArray((rawAttempts as any)?.data)
-          ? (rawAttempts as any).data
-          : [];
-      const quizzes = quizzesRes.status === "fulfilled" && Array.isArray(quizzesRes.value) ? quizzesRes.value : [];
-      const activityLogs = Array.isArray(activityRes.status === "fulfilled" ? activityRes.value : null)
-        ? activityRes.status === "fulfilled" ? activityRes.value : []
-        : [];
-      const attemptsByDay = attemptsByDayRes.status === "fulfilled" && Array.isArray(attemptsByDayRes.value) ? attemptsByDayRes.value : null;
-
-      const sd = (statsData as any)?.data || statsData;
-      const userGrowth = sd?.total_users?.percentage ?? sd?.total_users?.vs_last_month ?? 0;
-      const questionGrowth = sd?.total_questions?.percentage ?? sd?.total_questions?.vs_last_month ?? 0;
-      const examGrowth = sd?.active_exams?.percentage ?? sd?.active_exams?.vs_last_month ?? 0;
-
-      const getValidCount = (analyticsVal: any, fallback: number) => {
-        const num = Number(analyticsVal);
-        return (num > 0) ? num : fallback;
-      };
-
-      const paidUsers = getValidCount(
-        null,
-        users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1').length
-      );
-
-      const now = new Date();
-      const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const monthlyAttempts = attempts.filter((a: any) => {
-        const d = new Date(a.started_at || a.created_at);
-        return d >= currentMonthStart;
-      }).length;
-
-      const completedAttempts = attempts.filter((a: any) => a.status === "submitted").length;
-      const ongoingAttempts = attempts.filter((a: any) => a.status === "ongoing").length;
-      const abandonedAttempts = attempts.filter((a: any) => a.status === "abandoned").length;
-
-      const analyticsData: AnalyticsData = {
-        stats: {
-          totalUsers: getValidCount(
-            (dashboard as any)?.total_users,
-            users.length
-          ),
-          paidUsers,
-          totalQuestions: getValidCount(
-            (dashboard as any)?.total_questions,
-            questions.length
-          ),
-          activeExams: getValidCount(
-            (dashboard as any)?.total_exams,
-            exams.filter((e: any) => e.is_active !== false).length
-          ),
-          totalQuizzes: getValidCount(
-            (dashboard as any)?.total_quizzes,
-            quizzes.length
-          ),
-          userGrowth,
-          questionGrowth,
-          examGrowth,
-        },
-        attemptStats: {
-          totalAttempts: attempts.length,
-          completedAttempts,
-          ongoingAttempts,
-          abandonedAttempts,
-          monthlyAttempts,
-        },
-        userGrowthData: groupByMonth(users, "created_at", "users", 6),
-        examAttemptsData: attemptsByDay
-          ? DAY_NAMES.map((day) => {
-              const match = attemptsByDay.find((d: any) => d.day === day);
-              return { day, attempts: match ? match.attempts : 0 };
-            })
-          : groupByDayOfWeek(attempts, "started_at"),
-        premiumUserGrowthData: groupByMonth(
-          users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1'),
-          "created_at", "premiumUsers", 6
-        ),
-        examByCategoryData: computeExamsByCategory(exams, categories),
-        topExamsByAttempts: computeTopExamsByAttempts(attempts, exams),
-        questionsPerCategoryData: computeQuestionsPerCategory(questions, categories),
-        quizParticipationData: computeQuizParticipation(quizzes),
-        monthlySubmissionsData: groupByMonth(questions, "created_at", "submissions", 12),
-        recentActivity: activityLogs.map((log: any, i: number) => ({
-          id: log.id || i,
-          user: log.user?.name || log.student?.name || log.user_name || log.name || "Unknown User",
-          action: log.description || log.activity_type || log.action || log.activity || "performed an action",
-          type: log.activity_type || log.type || "activity",
-          time: formatTimeAgo(log.created_at),
-          status: log.status || "pending",
-        })),
-      };
-
-      setData(analyticsData);
-      setLastUpdated(new Date());
-    } catch (err: any) {
-      console.error("Dashboard fetch error:", err);
-      if (!data) setError("Some data failed to load. Dashboard showing partial results.");
-    } finally {
-      setLoading(false);
-    }
+  const handleRefresh = () => {
+    queryClient.invalidateQueries({ queryKey: dashboardAnalyticsQueryKey });
   };
 
-  useEffect(() => {
-    fetchAll();
-  }, []);
+  const lastUpdated = dataUpdatedAt ? new Date(dataUpdatedAt) : null;
 
   const statsCards = useMemo(() => {
     if (!data) return [];
@@ -444,7 +69,7 @@ export default function AdminDashboard() {
     ];
   }, [data]);
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex h-[400px] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
@@ -464,9 +89,9 @@ export default function AdminDashboard() {
           </div>
           <div>
             <h3 className="text-lg font-semibold text-slate-900">Failed to Load Dashboard</h3>
-            <p className="text-sm text-slate-500 mt-2">{error}</p>
+            <p className="text-sm text-slate-500 mt-2">{error instanceof Error ? error.message : "An unexpected error occurred. Please try again."}</p>
           </div>
-          <Button onClick={fetchAll}>
+          <Button onClick={() => refetch()}>
             <RefreshCw className="mr-2 h-4 w-4" /> Retry
           </Button>
         </div>
@@ -475,7 +100,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <DashboardErrorBoundary onRetry={fetchAll}>
+    <DashboardErrorBoundary onRetry={handleRefresh}>
       <div className="space-y-8">
       {/* Page Header */}
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
@@ -493,8 +118,8 @@ export default function AdminDashboard() {
               Updated: {lastUpdated.toLocaleTimeString()}
             </span>
           )}
-          <Button variant="outline" size="sm" onClick={fetchAll} disabled={loading}>
-            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isRefetching}>
+            <RefreshCw className={`mr-2 h-4 w-4 ${isRefetching ? "animate-spin" : ""}`} />
             Refresh
           </Button>
         </div>
