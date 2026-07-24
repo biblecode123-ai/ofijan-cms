@@ -688,6 +688,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-violet-500" />
+                    <Label htmlFor="is_premium" className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      Premium Exam
+                    </Label>
+                  </div>
+                  <Switch
+                    id="is_premium"
+                    checked={!!formData.is_premium}
+                    onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
                     <Shuffle className="h-4 w-4 text-indigo-500" />
                     <Label htmlFor="shuffle_questions" className="text-sm font-bold text-slate-700 dark:text-slate-300">
                       Shuffle Questions
