@@ -3179,14 +3179,8 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    // Use admin endpoint for admin dashboard
-    const endpoints = ["/admin/study/plans", "/study-plans"];
-    for (const ep of endpoints) {
-      try {
-        return await fetchApi<any>(`${ep}${query ? `?${query}` : ""}`);
-      } catch { /* try next */ }
-    }
-    return { data: [], total: 0, last_page: 1 };
+    // Use admin endpoint for admin dashboard - this now exists in backend
+    return await fetchApi<any>(`/admin/study/plans${query ? `?${query}` : ""}`);
   },
   getById: async (id: number) => {
     const endpoints = [`/study-plans/${id}`];
