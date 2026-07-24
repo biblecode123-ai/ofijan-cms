@@ -237,7 +237,7 @@ export default function StudyPlanDetailPage() {
             </div>
             <div>
               <p className="text-xs text-slate-500">Department</p>
-              <p className="text-sm font-medium text-slate-900">{plan.department}</p>
+              <p className="text-sm font-medium text-slate-900">{plan.department?.name || "N/A"}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Institution</p>
