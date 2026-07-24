@@ -370,7 +370,7 @@ export default function AdminCategoriesPage() {
             <DialogTitle className="text-destructive">Delete Category</DialogTitle>
             <DialogDescription>
               Are you sure you want to delete the category <strong>{safeRender(selectedCategory?.category_name || selectedCategory?.name)}</strong>?
-              This action cannot be undone. You will not be able to delete this category if there are exams associated with it.
+              This action cannot be undone. All exams under this category will also be permanently deleted.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="mt-4">
