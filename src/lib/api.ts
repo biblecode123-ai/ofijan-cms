@@ -3155,7 +3155,7 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    const endpoints = ["/study-plans", "/admin/study-plans", "/student-plans"];
+    const endpoints = ["/study-plans"];
     for (const ep of endpoints) {
       try {
         return await fetchApi<any>(`${ep}${query ? `?${query}` : ""}`);
