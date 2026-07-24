@@ -14,7 +14,7 @@ import Link from "next/link";
 
 export default function CompetitorDetailPage() {
   const params = useParams();
-  const id = Number(params.id);
+  const id = params.id as string;
   const [competitor, setCompetitor] = useState<Competitor | null>(null);
   const [features, setFeatures] = useState<CompetitorFeature[]>([]);
   const [pricing, setPricing] = useState<PricingPlan[]>([]);
@@ -32,15 +32,15 @@ export default function CompetitorDetailPage() {
     try {
       setLoading(true);
       const [c, f, p, pr, i, r, s, ct, ca] = await Promise.all([
-         competitorApi.getById(String(id)),
-         competitorApi.getFeatures(String(id)).catch(() => []),
-         competitorApi.getPricingPlans(String(id)).catch(() => []),
-         competitorApi.getProducts(String(id)).catch(() => []),
-         competitorApi.getAIInsights(String(id)).catch(() => []),
-         competitorApi.getReviews(id as any).catch(() => []),
-         competitorApi.getSocialAccounts(id as any).catch(() => []),
-         competitorApi.getContentItems(id as any).catch(() => []),
-         competitorApi.getCampaigns(id as any).catch(() => []),
+         competitorApi.getById(id),
+         competitorApi.getFeatures(id).catch(() => []),
+         competitorApi.getPricingPlans(id).catch(() => []),
+         competitorApi.getProducts(id).catch(() => []),
+         competitorApi.getAIInsights(id).catch(() => []),
+         competitorApi.getReviews(id).catch(() => []),
+         competitorApi.getSocialAccounts(id).catch(() => []),
+         competitorApi.getContentItems(id).catch(() => []),
+         competitorApi.getCampaigns(id).catch(() => []),
       ]);
       setCompetitor(c);
       setFeatures(Array.isArray(f) ? f : []);
