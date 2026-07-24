@@ -10,7 +10,6 @@ interface SidebarItemProps {
   title: string;
   href: string;
   icon: LucideIcon;
-  collapsed: boolean;
   badge?: string | number;
   children?: {
     title: string;
@@ -56,7 +55,6 @@ export function SidebarItem({
   title,
   href,
   icon: Icon,
-  collapsed,
   badge,
   children,
   searchQuery: propSearchQuery,
@@ -102,10 +100,8 @@ export function SidebarItem({
             "group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-all duration-150 ease-out w-full text-left",
             isChildActive
               ? "bg-[#594fb6]/20 text-white"
-              : "text-white/65 hover:text-white hover:bg-white/[0.04]",
-            collapsed && "justify-center px-0 w-12 h-12 mx-auto"
+              : "text-white/65 hover:text-white hover:bg-white/[0.04]"
           )}
-          title={collapsed ? title : undefined}
         >
           {/* Active indicator pill */}
           {isChildActive && (
@@ -122,17 +118,13 @@ export function SidebarItem({
             <Icon className="h-4 w-4 transition-transform duration-150 group-hover:scale-105" />
           </div>
           
-          {!collapsed && (
-            <>
-              <span className="flex-1 text-left text-[13px]">{title}</span>
-              <ChevronDown
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
-                  isExpanded ? "rotate-180 text-white/50" : "text-white/25"
-                )}
-              />
-            </>
-          )}
+          <span className="flex-1 text-left text-[13px]">{title}</span>
+          <ChevronDown
+            className={cn(
+              "h-3.5 w-3.5 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
+              isExpanded ? "rotate-180 text-white/50" : "text-white/25"
+            )}
+          />
         </button>
         
         {/* Nested Children */}
@@ -184,10 +176,8 @@ export function SidebarItem({
         "group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-all duration-150 ease-out",
         isActive
           ? "bg-[#594fb6]/20 text-white"
-          : "text-white/65 hover:text-white hover:bg-white/[0.04]",
-        collapsed && "justify-center px-0 w-12 h-12 mx-auto"
+          : "text-white/65 hover:text-white hover:bg-white/[0.04]"
       )}
-      title={collapsed ? title : undefined}
     >
       {/* Active indicator pill */}
       {isActive && (
@@ -204,15 +194,11 @@ export function SidebarItem({
         <Icon className="h-4 w-4 transition-transform duration-150 group-hover:scale-105" />
       </div>
       
-      {!collapsed && (
-        <>
-          <span className="flex-1 text-[13px]">{title}</span>
-          {badge && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/10 text-white/80 px-1.5 text-[10px] font-semibold">
-              {badge}
-            </span>
-          )}
-        </>
+      <span className="flex-1 text-[13px]">{title}</span>
+      {badge && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/10 text-white/80 px-1.5 text-[10px] font-semibold">
+          {badge}
+        </span>
       )}
     </Link>
   );

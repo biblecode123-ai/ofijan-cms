@@ -2,35 +2,13 @@
 
 import { SidebarItem } from "./sidebar-item";
 import { SidebarGroup as SidebarGroupType } from "./sidebar-types";
-import { cn } from "@/lib/utils";
 
 interface SidebarGroupProps {
   group: SidebarGroupType;
-  collapsed: boolean;
   searchQuery?: string;
 }
 
-export function SidebarGroup({ group, collapsed, searchQuery }: SidebarGroupProps) {
-  if (collapsed) {
-    // When collapsed, show all items without group title
-    return (
-      <div className="flex flex-col gap-1">
-        {group.items.map((item) => (
-          <SidebarItem
-            key={item.href}
-            title={item.title}
-            href={item.href}
-            icon={item.icon}
-            collapsed={collapsed}
-            badge={item.badge}
-            children={item.children}
-            searchQuery={searchQuery}
-          />
-        ))}
-      </div>
-    );
-  }
-
+export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
   return (
     <div className="mb-5">
       {group.title && (
@@ -48,7 +26,6 @@ export function SidebarGroup({ group, collapsed, searchQuery }: SidebarGroupProp
             title={item.title}
             href={item.href}
             icon={item.icon}
-            collapsed={collapsed}
             badge={item.badge}
             children={item.children}
             searchQuery={searchQuery}

@@ -6,18 +6,17 @@ import { cn } from "@/lib/utils";
 
 interface SidebarSectionProps {
   section: SidebarSectionType;
-  collapsed: boolean;
   searchQuery?: string;
   isLastSection?: boolean;
 }
 
-export function SidebarSection({ section, collapsed, searchQuery, isLastSection }: SidebarSectionProps) {
+export function SidebarSection({ section, searchQuery, isLastSection }: SidebarSectionProps) {
   return (
     <div className={cn(!isLastSection && "mb-1")}>
       {section.groups.map((group, index) => (
-        <SidebarGroup key={index} group={group} collapsed={collapsed} searchQuery={searchQuery} />
+        <SidebarGroup key={index} group={group} searchQuery={searchQuery} />
       ))}
-      {!isLastSection && !collapsed && (
+      {!isLastSection && (
         <div className="mx-3 my-1.5 h-px bg-white/[0.04]" />
       )}
     </div>

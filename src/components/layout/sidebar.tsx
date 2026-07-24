@@ -151,7 +151,6 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
                 <SidebarSection
                   key={index}
                   section={section}
-                  collapsed={false}
                   searchQuery={searchQuery}
                   isLastSection={index === menuConfig.length - 1}
                 />

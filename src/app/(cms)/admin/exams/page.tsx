@@ -434,30 +434,30 @@ const [examStats, setExamStats] = useState<any>(null);
   ];
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-6 min-w-0 max-w-full">
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Exams</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 truncate">
             {(dashboard?.total_exams || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Total Questions</div>
-          <div className="text-2xl font-bold text-violet-600">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Questions</div>
+          <div className="text-xl sm:text-2xl font-bold text-violet-600 truncate">
             {(dashboard?.total_questions || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Active Exams</div>
-          <div className="text-2xl font-bold text-emerald-600">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Active Exams</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-600 truncate">
             {(dashboard?.active_exams || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Categories</div>
-          <div className="text-2xl font-bold text-[#594fb6]">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Categories</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#594fb6] truncate">
             {(dashboard?.total_categories || 0).toLocaleString()}
           </div>
         </div>
@@ -465,13 +465,13 @@ const [examStats, setExamStats] = useState<any>(null);
 
       {/* Category Tabs */}
       <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
-        <div className="w-full overflow-x-auto pb-1">
+        <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
           <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
-            <TabsTrigger value="all" className="px-4 py-2">
+            <TabsTrigger value="all" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
               All Categories
             </TabsTrigger>
             {Array.isArray(categories) ? categories.map((cat) => (
-              <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
+              <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                 {safeRender(cat.name || cat.category_name)}
               </TabsTrigger>
             )) : null}

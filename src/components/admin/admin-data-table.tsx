@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, memo } from "react";
+import { cn } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -259,20 +260,31 @@ export function AdminDataTable<T extends { id: string | number }>({
           </CardContent>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <Table className="min-w-[760px] 2xl:min-w-[900px]">
+            <div className="overflow-x-auto relative">
+              {/* Fade indicators for horizontal scroll */}
+              <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white/80 to-transparent z-10" />
+              <Table className="min-w-[600px] md:min-w-[760px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50/50">
-                    {columns.map((column) => (
-                      <TableHead
-                        key={column.key}
-                        className="font-semibold text-slate-700 2xl:text-base"
-                      >
-                        {column.header}
-                      </TableHead>
-                    ))}
+                    {columns.map((column, colIdx) => {
+                      // Hide non-essential columns on small screens
+                      const hideOnMobile = colIdx >= 2 && colIdx < columns.length - 1;
+                      return (
+                        <TableHead
+                          key={column.key}
+                          className={cn(
+                            "font-semibold text-slate-700 2xl:text-base whitespace-nowrap",
+                            hideOnMobile && "hidden md:table-cell"
+                          )}
+                        >
+                          {column.header}
+                        </TableHead>
+                      );
+                    })}
                     {(onView || onEdit || onDelete || actions) && (
-                      <TableHead className="w-20">Actions</TableHead>
+                      <TableHead className="w-[60px] md:w-20 sticky right-0 bg-slate-50/50 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                        <span className="sr-only md:not-sr-only">Actions</span>
+                      </TableHead>
                     )}
                   </TableRow>
                 </TableHeader>
@@ -282,15 +294,24 @@ export function AdminDataTable<T extends { id: string | number }>({
                       key={item.id}
                       className="hover:bg-slate-50/50 transition-colors"
                     >
-                      {columns.map((column) => (
-                        <TableCell key={column.key} className="2xl:text-[15px]">
-                          {column.render
-                            ? column.render(item)
-                            : safeRender((item as any)[column.key])}
-                        </TableCell>
-                      ))}
+                      {columns.map((column, colIdx) => {
+                        const hideOnMobile = colIdx >= 2 && colIdx < columns.length - 1;
+                        return (
+                          <TableCell 
+                            key={column.key} 
+                            className={cn(
+                              "2xl:text-[15px]",
+                              hideOnMobile && "hidden md:table-cell"
+                            )}
+                          >
+                            {column.render
+                              ? column.render(item)
+                              : safeRender((item as any)[column.key])}
+                          </TableCell>
+                        );
+                      })}
                       {(onView || onEdit || onDelete || actions) && (
-                        <TableCell>
+                        <TableCell className="sticky right-0 bg-white z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
                           <ActionButton
                             item={item}
                             onView={onView as ((item: ActionItem) => void) | undefined}
