@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { LucideIcon, ChevronDown } from "lucide-react";
-import { createContext, useContext, useState, useCallback } from "react";
+import { createContext, useContext, useState, useCallback, useMemo } from "react";
 
 interface SidebarItemProps {
   title: string;
@@ -17,17 +17,36 @@ interface SidebarItemProps {
     href: string;
     icon: LucideIcon;
   }[];
+  searchQuery?: string;
 }
 
-const OpenItemContext = createContext<{ openHref: string | null; setOpenHref: (href: string | null) => void }>({
-  openHref: null,
-  setOpenHref: () => {},
+interface OpenItemContextType {
+  collapsedSet: Set<string>;
+  toggleCollapsed: (href: string) => void;
+  searchQuery: string;
+}
+
+const OpenItemContext = createContext<OpenItemContextType>({
+  collapsedSet: new Set(),
+  toggleCollapsed: () => {},
+  searchQuery: "",
 });
 
-export function OpenItemProvider({ children }: { children: React.ReactNode }) {
-  const [openHref, setOpenHref] = useState<string | null>(null);
+export function OpenItemProvider({ children, searchQuery = "" }: { children: React.ReactNode; searchQuery?: string }) {
+  const [collapsedSet, setCollapsedSet] = useState<Set<string>>(new Set());
+  const toggleCollapsed = useCallback((href: string) => {
+    setCollapsedSet(prev => {
+      const next = new Set(prev);
+      if (next.has(href)) {
+        next.delete(href);
+      } else {
+        next.add(href);
+      }
+      return next;
+    });
+  }, []);
   return (
-    <OpenItemContext.Provider value={{ openHref, setOpenHref }}>
+    <OpenItemContext.Provider value={{ collapsedSet, toggleCollapsed, searchQuery }}>
       {children}
     </OpenItemContext.Provider>
   );
@@ -40,19 +59,39 @@ export function SidebarItem({
   collapsed,
   badge,
   children,
+  searchQuery: propSearchQuery,
 }: SidebarItemProps) {
   const pathname = usePathname();
-  const { openHref, setOpenHref } = useContext(OpenItemContext);
+  const { collapsedSet, toggleCollapsed, searchQuery: ctxSearchQuery } = useContext(OpenItemContext);
+  const searchQuery = propSearchQuery ?? ctxSearchQuery;
   
   const hasChildren = children && children.length > 0;
-  const isActive = pathname === href || (hasChildren && children.some(child => pathname === child.href));
-  const isChildActive = hasChildren && children.some(child => pathname.startsWith(child.href));
+  
+  // Check if this item or any child matches search
+  const matchesSearch = useMemo(() => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    if (title.toLowerCase().includes(q)) return true;
+    if (hasChildren) {
+      return children!.some(child => child.title.toLowerCase().includes(q));
+    }
+    return false;
+  }, [searchQuery, title, hasChildren, children]);
 
-  const isExpanded = hasChildren && (openHref === href || isChildActive);
+  const isActive = pathname === href || (hasChildren && children!.some(child => pathname === child.href));
+  const isChildActive = hasChildren && children!.some(child => pathname.startsWith(child.href));
+
+  // Auto-expand if searching and matches
+  const isExpanded = hasChildren && (searchQuery ? matchesSearch : !collapsedSet.has(href));
 
   const handleToggle = useCallback(() => {
-    setOpenHref(openHref === href ? null : href);
-  }, [openHref, href, setOpenHref]);
+    toggleCollapsed(href);
+  }, [href, toggleCollapsed]);
+
+  // Don't render if doesn't match search
+  if (searchQuery && !matchesSearch) {
+    return null;
+  }
 
   if (hasChildren) {
     return (
@@ -60,25 +99,36 @@ export function SidebarItem({
         <button
           onClick={handleToggle}
           className={cn(
-            "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
+            "group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-all duration-150 ease-out w-full text-left",
             isChildActive
-              ? "bg-[#594fb6] text-white shadow-lg"
-              : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
+              ? "bg-[#594fb6]/20 text-white"
+              : "text-white/65 hover:text-white hover:bg-white/[0.04]",
             collapsed && "justify-center px-0 w-12 h-12 mx-auto"
           )}
           title={collapsed ? title : undefined}
         >
-          {isChildActive && !collapsed && (
-            <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-primary shadow-[0_0_10px_rgba(var(--primary),0.5)]" />
+          {/* Active indicator pill */}
+          {isChildActive && (
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.25)]" />
           )}
-          <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+          
+          {/* Icon with subtle container */}
+          <div className={cn(
+            "flex h-7 w-7 items-center justify-center rounded-lg transition-all duration-150 shrink-0",
+            isChildActive 
+              ? "bg-[#594fb6] text-white shadow-sm" 
+              : "text-white/60 group-hover:text-white/80 group-hover:bg-white/[0.06]"
+          )}>
+            <Icon className="h-4 w-4 transition-transform duration-150 group-hover:scale-105" />
+          </div>
+          
           {!collapsed && (
             <>
-              <span className="flex-1 text-left">{title}</span>
+              <span className="flex-1 text-left text-[13px]">{title}</span>
               <ChevronDown
                 className={cn(
-                  "h-4 w-4 shrink-0 transition-transform duration-300 opacity-50",
-                  isExpanded && "rotate-180"
+                  "h-3.5 w-3.5 shrink-0 transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
+                  isExpanded ? "rotate-180 text-white/50" : "text-white/25"
                 )}
               />
             </>
@@ -86,27 +136,43 @@ export function SidebarItem({
         </button>
         
         {/* Nested Children */}
-        {!collapsed && isExpanded && (
-          <div className="ml-9 mt-1 flex flex-col gap-1 border-l border-white/5 pl-2">
-            {children.map((child) => {
-              const isChildItemActive = pathname === child.href;
-              return (
-                <Link
-                  key={child.href}
-                  href={child.href}
-                  className={cn(
-                    "flex items-center gap-3 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200",
-                    isChildItemActive
-                      ? "text-white bg-[#594fb6]/30"
-                      : "text-white/60 hover:text-white hover:bg-[#594fb6]/20"
-                  )}
-                >
-                  <span>{child.title}</span>
-                </Link>
-              );
-            })}
+        <div
+          className={cn(
+            "grid transition-all duration-200 ease-[cubic-bezier(0.4,0,0.2,1)]",
+            isExpanded 
+              ? "grid-rows-[1fr] opacity-100 mt-0.5" 
+              : "grid-rows-[0fr] opacity-0"
+          )}
+        >
+          <div className="overflow-hidden">
+            <div className="relative ml-6 pl-3 border-l border-white/[0.06] flex flex-col gap-0.5 py-0.5">
+              {/* Connecting line top dot */}
+              <div className="absolute left-0 top-[18px] -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-white/[0.06]" />
+              
+              {children.map((child, childIdx) => {
+                const isChildItemActive = pathname === child.href;
+                const isLastChild = childIdx === children.length - 1;
+                return (
+                  <Link
+                    key={child.href}
+                    href={child.href}
+                    className={cn(
+                      "relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all duration-150",
+                      isChildItemActive
+                        ? "text-white bg-[#594fb6]/20"
+                        : "text-white/50 hover:text-white hover:bg-white/[0.04]"
+                    )}
+                  >
+                    {isChildItemActive && (
+                      <div className="absolute -left-3 top-1/2 -translate-y-1/2 h-1 w-1 rounded-full bg-white shadow-[0_0_6px_rgba(255,255,255,0.4)]" />
+                    )}
+                    <span>{child.title}</span>
+                  </Link>
+                );
+              })}
+            </div>
           </div>
-        )}
+        </div>
       </div>
     );
   }
@@ -115,30 +181,38 @@ export function SidebarItem({
     <Link
       href={href}
       className={cn(
-        "group relative flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all duration-200",
+        "group relative flex items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm font-medium transition-all duration-150 ease-out",
         isActive
-          ? "bg-[#594fb6] text-white shadow-lg"
-          : "text-white/70 hover:bg-[#594fb6]/30 hover:text-white",
+          ? "bg-[#594fb6]/20 text-white"
+          : "text-white/65 hover:text-white hover:bg-white/[0.04]",
         collapsed && "justify-center px-0 w-12 h-12 mx-auto"
       )}
       title={collapsed ? title : undefined}
     >
-      {isActive && !collapsed && (
-        <div className="absolute left-0 top-1/4 h-1/2 w-1 rounded-r-full bg-white/30" />
+      {/* Active indicator pill */}
+      {isActive && (
+        <div className="absolute left-0 top-1/2 -translate-y-1/2 h-5 w-[3px] rounded-r-full bg-white shadow-[0_0_8px_rgba(255,255,255,0.25)]" />
       )}
-      <Icon className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+      
+      {/* Icon with subtle container */}
+      <div className={cn(
+        "flex h-7 w-7 items-center justify-center rounded-lg transition-all duration-150 shrink-0",
+        isActive 
+          ? "bg-[#594fb6] text-white shadow-sm" 
+          : "text-white/60 group-hover:text-white/80 group-hover:bg-white/[0.06]"
+      )}>
+        <Icon className="h-4 w-4 transition-transform duration-150 group-hover:scale-105" />
+      </div>
+      
       {!collapsed && (
         <>
-          <span className="flex-1">{title}</span>
+          <span className="flex-1 text-[13px]">{title}</span>
           {badge && (
-            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/20 text-white px-1.5 text-[10px] font-bold">
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white/10 text-white/80 px-1.5 text-[10px] font-semibold">
               {badge}
             </span>
           )}
         </>
-      )}
-      {isActive && collapsed && (
-        <div className="absolute right-0 top-1/4 h-1/2 w-1 rounded-l-full bg-white/30" />
       )}
     </Link>
   );
