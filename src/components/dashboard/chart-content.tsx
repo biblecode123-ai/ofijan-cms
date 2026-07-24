@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { safeRender } from "@/lib/utils/safe-render";
-import { CheckCircle, XCircle, Clock, TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
 
 import {
@@ -43,13 +42,6 @@ const tooltipStyle = {
 
 const DONUT_COLORS = ["#22C55E", "#F59E0B", "#EF4444"];
 
-function getStatusIcon(status: string) {
-  switch (status) {
-    case "approved": return <CheckCircle className="h-4 w-4 text-emerald-500" />;
-    case "rejected": return <XCircle className="h-4 w-4 text-red-500" />;
-    default: return <Clock className="h-4 w-4 text-amber-500" />;
-  }
-}
 
 export function ChartContent({ data }: { data: ChartData }) {
   const [mounted, setMounted] = useState(false);
@@ -312,35 +304,6 @@ export function ChartContent({ data }: { data: ChartData }) {
         </Card>
       </div>
 
-      {/* Row 5: Recent Activity */}
-      <div className="grid grid-cols-1">
-        <Card className="shadow-sm border-slate-200/60">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-lg font-semibold text-slate-900">Recent Activity</CardTitle>
-            <p className="text-sm text-slate-500 mt-1">Latest actions across the platform</p>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 max-h-[260px] overflow-y-auto pr-1">
-              {data.recentActivity.length === 0 ? (
-                <p className="text-sm text-slate-400 text-center py-8 col-span-full">No recent activity</p>
-              ) : (
-                data.recentActivity.map((activity) => (
-                  <div key={activity.id} className="flex items-center gap-3 p-3 rounded-lg border border-slate-100 bg-white/50 hover:bg-slate-50 hover:border-slate-200 transition-all duration-200">
-                    <div className="flex-shrink-0">{getStatusIcon(activity.status)}</div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
-                        <span className="font-semibold">{safeRender(activity.user)}</span>{" "}
-                        <span className="text-slate-600 font-normal">{safeRender(activity.action)}</span>
-                      </p>
-                      <p className="text-xs text-slate-400">{activity.time}</p>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
     </>
   );
 }
