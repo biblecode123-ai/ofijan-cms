@@ -14,6 +14,13 @@ import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, shouldRedirectToLogin, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 
+// Supported AI roles — promoter uses encoder-level AI features
+type AIRole = "admin" | "encoder" | "teacher" | "student";
+const toAIRole = (role: string): AIRole => {
+  if (["admin", "encoder", "teacher", "student"].includes(role)) return role as AIRole;
+  return "student"; // fallback for promoter and unknown roles
+};
+
 export default function CMSLayout({
   children,
 }: {
@@ -47,6 +54,8 @@ export default function CMSLayout({
   const userRole = typeof user?.role === 'string' 
     ? user.role 
     : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+
+  const aiRole = toAIRole(userRole || "student");
 
   // Handle redirects after auth is initialized
   useEffect(() => {
@@ -105,7 +114,7 @@ export default function CMSLayout({
 
   return (
     <ReactQueryProvider>
-      <AIProvider defaultRole={userRole as "admin" | "encoder" | "teacher" | "student"}>
+      <AIProvider defaultRole={aiRole}>
         <AdminDataProvider>
           <div className="min-h-screen bg-slate-50 flex">
             <Sidebar />
@@ -125,7 +134,7 @@ export default function CMSLayout({
                 type: pathname.includes('/admin/exams') ? 'exam' :
                   pathname.includes('/admin/questions') ? 'question' :
                     pathname.includes('/admin') ? 'admin' : 'general',
-                userRole: userRole as "admin" | "encoder" | "teacher" | "student"
+                userRole: aiRole,
               }}
             />
 
@@ -138,7 +147,7 @@ export default function CMSLayout({
                   type: pathname.includes('/admin/exams') ? 'exam' :
                     pathname.includes('/admin/questions') ? 'question' :
                       pathname.includes('/admin') ? 'admin' : 'general',
-                  userRole: userRole as "admin" | "encoder" | "teacher" | "student"
+                  userRole: aiRole,
                 }}
               />
             )}

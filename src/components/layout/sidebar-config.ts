@@ -31,6 +31,7 @@ import {
   Bot,
   Radio,
   AlertCircle,
+  Gift,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -183,6 +184,34 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Feedback",
         items: [
           { title: "Testimony", href: "/admin/feedback", icon: MessageSquare },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Marketing & Referrals",
+        items: [
+          {
+            title: "Promoters",
+            href: "/admin/promoters",
+            icon: Gift,
+            children: [
+              { title: "Promoter Workspace", href: "/admin/promoters", icon: List },
+              { title: "Pending Approvals", href: "/admin/promoters?tab=pending", icon: AlertCircle },
+              { title: "Commissions", href: "/admin/promoters?tab=commissions", icon: Trophy },
+              { title: "Withdrawals", href: "/admin/promoters?tab=withdrawals", icon: Send },
+            ],
+          },
+          {
+            title: "Referrals",
+            href: "/admin/referrals",
+            icon: Users,
+            children: [
+              { title: "Referral Overview", href: "/admin/referrals", icon: List },
+            ],
+          },
         ],
       },
     ],
@@ -369,6 +398,61 @@ export const teacherSidebarConfig: SidebarConfig = [
               { title: "Browse Materials", href: "/teacher/study-materials", icon: List },
             ],
           },
+        ],
+      },
+    ],
+  },
+];
+
+// ─── PROMOTER SIDEBAR CONFIG ────────────────────────────
+
+export const promoterSidebarConfig: SidebarConfig = [
+  {
+    groups: [
+      {
+        title: "Overview",
+        items: [
+          { title: "Dashboard", href: "/promoter/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Referral Management",
+        items: [
+          {
+            title: "My Referral Links",
+            href: "/promoter/links",
+            icon: Send,
+          },
+          {
+            title: "My Users",
+            href: "/promoter/users",
+            icon: Users,
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Earnings",
+        items: [
+          { title: "Revenue Dashboard", href: "/promoter/revenue", icon: BarChart },
+          { title: "Commission History", href: "/promoter/commissions", icon: Trophy },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Marketing",
+        items: [
+          { title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone },
         ],
       },
     ],

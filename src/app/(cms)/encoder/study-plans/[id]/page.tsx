@@ -88,7 +88,7 @@ export default function EncoderStudyPlanDetailPage() {
         <CardHeader className="pb-3 border-b border-slate-100"><CardTitle className="flex items-center gap-2 text-sm font-semibold text-slate-700"><User className="h-4 w-4" /> Student Information</CardTitle></CardHeader>
         <CardContent className="pt-4 grid grid-cols-2 md:grid-cols-4 gap-4">
           <div><p className="text-xs text-slate-500">Name</p><p className="text-sm font-medium text-slate-900">{plan.student_name}</p></div>
-          <div><p className="text-xs text-slate-500">Department</p><p className="text-sm font-medium text-slate-900">{plan.department}</p></div>
+           <div><p className="text-xs text-slate-500">Department</p><p className="text-sm font-medium text-slate-900">{(typeof plan.department === 'object' ? plan.department?.name : plan.department) || '-'}</p></div>
           <div><p className="text-xs text-slate-500">Institution</p><p className="text-sm font-medium text-slate-900">{plan.institution || "N/A"}</p></div>
           <div><p className="text-xs text-slate-500">Exam Type</p><Badge variant="secondary">{plan.exam_type}</Badge></div>
         </CardContent>

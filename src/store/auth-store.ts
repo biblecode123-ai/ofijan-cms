@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { authApi } from "@/lib/api";
 
-export type UserRole = "admin" | "encoder" | "teacher" | "student";
+export type UserRole = "admin" | "encoder" | "teacher" | "student" | "promoter";
 
 export interface User {
   id: string;
@@ -136,6 +136,12 @@ export const isAdmin = (): boolean => {
 export const isEncoder = (): boolean => {
   const { user } = useAuthStore.getState();
   return user?.role === "encoder";
+};
+
+// Helper to check if user is promoter
+export const isPromoter = (): boolean => {
+  const { user } = useAuthStore.getState();
+  return user?.role === "promoter";
 };
 
 // Helper to check role

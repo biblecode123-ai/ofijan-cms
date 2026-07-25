@@ -145,7 +145,7 @@ export default function AdminStudyPlansPage() {
     {
       key: "department",
       header: "Department",
-      render: (p) => <Badge variant="outline" className="bg-slate-50">{p.department?.name || p.department || '-'}</Badge>,
+      render: (p) => <Badge variant="outline" className="bg-slate-50">{(typeof p.department === 'object' ? p.department?.name : p.department) || '-'}</Badge>,
     },
     {
       key: "exam_type",

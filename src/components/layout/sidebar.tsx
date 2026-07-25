@@ -14,6 +14,7 @@ import {
   adminSidebarConfig,
   encoderSidebarConfig,
   teacherSidebarConfig,
+  promoterSidebarConfig,
 } from "./sidebar-config";
 import type { SidebarConfig } from "./sidebar-types";
 
@@ -54,7 +55,9 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
     ? adminSidebarConfig
     : userRole === "teacher"
       ? teacherSidebarConfig
-      : encoderSidebarConfig;
+      : userRole === "promoter"
+        ? promoterSidebarConfig
+        : encoderSidebarConfig;
 
   return (
     <>

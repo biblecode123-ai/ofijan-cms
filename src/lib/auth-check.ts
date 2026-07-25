@@ -26,6 +26,8 @@ export const getRedirectPath = (userRole?: string): string => {
       return '/teacher/dashboard';
     case 'student':
       return '/student/dashboard';
+    case 'promoter':
+      return '/promoter/dashboard';
     default:
       return '/login';
   }
@@ -51,6 +53,10 @@ export const hasAccessToRoute = (userRole: string, pathname: string): boolean =>
   }
   
   if (pathname.startsWith('/student') && !['admin', 'student'].includes(userRole)) {
+    return false;
+  }
+  
+  if (pathname.startsWith('/promoter') && !['admin', 'promoter'].includes(userRole)) {
     return false;
   }
   
