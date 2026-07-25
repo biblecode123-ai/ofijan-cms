@@ -72,11 +72,11 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: promoterId } = await params;
+  const auth = request.headers.get("authorization");
+  const { searchParams } = new URL(request.url);
+  const action = searchParams.get("action") || "detail";
 
   try {
-    const auth = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const action = searchParams.get("action") || "detail";
 
     let endpoint = "";
     if (action === "commissions") {

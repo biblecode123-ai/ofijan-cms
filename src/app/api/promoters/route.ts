@@ -189,11 +189,12 @@ const mockWithdrawals = {
 };
 
 export async function GET(request: NextRequest) {
+  const auth = request.headers.get("authorization");
+  const { searchParams } = new URL(request.url);
+  const action = searchParams.get("action") || "list";
+  const tab = searchParams.get("tab") || "";
+
   try {
-    const auth = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const action = searchParams.get("action") || "list";
-    const tab = searchParams.get("tab") || "";
 
     let endpoint = "";
     if (action === "analytics") {
