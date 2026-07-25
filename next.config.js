@@ -120,9 +120,6 @@ const nextConfig = {
     removeConsole: process.env.NODE_ENV === 'production',
   },
   
-  // Disable font optimization to prevent network fetch errors in restricted environments
-  optimizeFonts: false,
-  
   // Turbopack empty config to silence the webpack warning
   turbopack: {},
 };

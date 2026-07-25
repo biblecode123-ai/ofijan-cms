@@ -265,7 +265,7 @@ export default function BiDashboardPage() {
             <BarChart3 className="h-6 w-6 text-[#594fb6]" />
             <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Business Intelligence</h1>
           </div>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">Student growth, exam popularity, revenue performance &amp; marketing effectiveness</p>
+
         </div>
         <div className="flex items-center gap-3">
           {updatedAt && <span className="text-xs text-slate-400 flex items-center gap-1"><Calendar className="h-3 w-3" /> {updatedAt}</span>}

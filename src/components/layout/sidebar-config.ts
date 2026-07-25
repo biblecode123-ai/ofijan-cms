@@ -32,6 +32,7 @@ import {
   Radio,
   AlertCircle,
   Gift,
+  Wallet,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -202,6 +203,7 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Pending Approvals", href: "/admin/promoters?tab=pending", icon: AlertCircle },
               { title: "Commissions", href: "/admin/promoters?tab=commissions", icon: Trophy },
               { title: "Withdrawals", href: "/admin/promoters?tab=withdrawals", icon: Send },
+              { title: "Settings", href: "/admin/promoters/settings", icon: Settings },
             ],
           },
           {
@@ -222,6 +224,32 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Business Intelligence",
         items: [
           { title: "Business Intelligence", href: "/admin/business-intelligence", icon: BarChart },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Tutor Marketplace",
+        items: [
+          {
+            title: "Tutor Marketplace",
+            href: "/admin/tutor-marketplace",
+            icon: GraduationCap,
+            children: [
+              { title: "Dashboard", href: "/admin/tutor-marketplace", icon: LayoutDashboard },
+              { title: "Tutor Applications", href: "/admin/tutor-marketplace/applications", icon: FileText },
+              { title: "Approved Tutors", href: "/admin/tutor-marketplace/tutors", icon: Users },
+              { title: "Tutor Requests", href: "/admin/tutor-marketplace/requests", icon: Send },
+              { title: "Smart Matching", href: "/admin/tutor-marketplace/matching", icon: Bot },
+              { title: "Assignment Center", href: "/admin/tutor-marketplace/assignments", icon: Target },
+              { title: "Active Sessions", href: "/admin/tutor-marketplace/sessions", icon: Radio },
+              { title: "Payments", href: "/admin/tutor-marketplace/payments", icon: DollarSign },
+              { title: "Reviews", href: "/admin/tutor-marketplace/reviews", icon: MessageSquare },
+              { title: "Reports", href: "/admin/tutor-marketplace/reports", icon: BarChart },
+            ],
+          },
         ],
       },
     ],
@@ -443,6 +471,7 @@ export const promoterSidebarConfig: SidebarConfig = [
         items: [
           { title: "Revenue Dashboard", href: "/promoter/revenue", icon: BarChart },
           { title: "Commission History", href: "/promoter/commissions", icon: Trophy },
+          { title: "My Wallet", href: "/promoter/wallet", icon: Wallet },
         ],
       },
     ],

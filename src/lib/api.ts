@@ -3875,6 +3875,223 @@ export interface StudyPlanNotification {
   created_at: string;
 }
 
+// ============ PROMOTER MANAGEMENT ============
+
+export interface PromoterApplication {
+  id: string;
+  user_id: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  country: string;
+  city: string;
+  telegram?: string;
+  whatsapp?: string;
+  marketing_experience?: string;
+  reason: string;
+  payment_method: string;
+  payment_email?: string;
+  payment_phone?: string;
+  additional_notes?: string;
+  status: "pending" | "approved" | "rejected" | "suspended";
+  rejection_reason?: string;
+  reviewed_by?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromoterProfile {
+  id: string;
+  user_id: string;
+  referral_code: string;
+  referral_link: string;
+  status: "active" | "suspended";
+  total_referrals: number;
+  active_referrals: number;
+  premium_referrals: number;
+  lifetime_earnings: number;
+  wallet_balance: number;
+  pending_commission: number;
+  paid_commission: number;
+  created_at: string;
+}
+
+export interface WalletData {
+  balance: { pending: number; approved: number; paid: number };
+  lifetime_earned: number;
+  lifetime_withdrawn: number;
+}
+
+export interface CommissionRecord {
+  id: string;
+  promoter_id: string;
+  referral_id: string;
+  referral_name?: string;
+  commission_type: "ad_revenue" | "premium_purchase";
+  amount: number;
+  currency: string;
+  source: string;
+  status: "pending" | "approved" | "paid" | "cancelled";
+  calculation_details?: {
+    impressions?: number;
+    rpm?: number;
+    ad_revenue?: number;
+    commission_rate?: number;
+    premium_price?: number;
+  };
+  created_at: string;
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  promoter_id: string;
+  amount: number;
+  payment_method: string;
+  account_details: Record<string, string>;
+  status: "pending" | "approved" | "rejected" | "completed";
+  transaction_reference?: string;
+  admin_notes?: string;
+  processed_by?: string;
+  processed_at?: string;
+  created_at: string;
+}
+
+export interface PromoterSettings {
+  free_commission_percentage: number;
+  premium_commission_percentage: number;
+  min_withdrawal_amount: number;
+  max_withdrawal_amount: number;
+  payment_methods: string[];
+  auto_approve_withdrawals: boolean;
+  rpm_value: number | null;
+}
+
+export const promoterApi = {
+  // ── Application ──
+  getApplicationStatus: () => fetchApi<{ status: string; application?: PromoterApplication }>("/promoter/application-status"),
+  submitApplication: (data: Record<string, any>) =>
+    fetchApi<any>("/promoter/apply", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/promoter/dashboard"),
+
+  // ── Referral Links ──
+  getLinks: () => fetchApi<PromoterProfile["referral_code"][]>("/affiliate/links"),
+
+  // ── Wallet ──
+  getWallet: () => fetchApi<WalletData>("/promoter/wallet"),
+  getTransactions: (page: number = 1, perPage: number = 15) =>
+    fetchApi<any>(`/promoter/wallet/transactions?page=${page}&per_page=${perPage}`),
+
+  // ── Withdrawals ──
+  getWithdrawals: (page: number = 1) => fetchApi<any>(`/promoter/withdrawals?page=${page}`),
+  requestWithdrawal: (data: { amount: number; payment_method: string; account_details: Record<string, string>; notes?: string }) =>
+    fetchApi<any>("/promoter/withdrawals/request", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/promoter/commissions${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Referrals ──
+  getReferrals: () => fetchApi<any>("/promoter/referrals"),
+
+  // ── Users ──
+  getUsers: (page: number = 1) => fetchApi<any>(`/promoter/users?page=${page}`),
+};
+
+// ─── ADMIN PROMOTER API ───
+
+export const adminPromoterApi = {
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/admin/promoters/dashboard"),
+
+  // ── Applications ──
+  getApplications: (params?: { status?: string; search?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/applications${qs ? `?${qs}` : ""}`);
+  },
+  approveApplication: (id: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/approve`, { method: "POST" }),
+  rejectApplication: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Promoters ──
+  getPromoters: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters${qs ? `?${qs}` : ""}`);
+  },
+  getPromoterDetail: (id: string) => fetchApi<any>(`/admin/promoters/${id}`),
+  suspendPromoter: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/suspend`, { method: "POST", body: JSON.stringify({ reason }) }),
+  activatePromoter: (id: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/activate`, { method: "POST" }),
+
+  // ── Referrals ──
+  getReferrals: (promoterId: string, params?: { page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/${promoterId}/referrals${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Wallet ──
+  getWallet: (promoterId: string) => fetchApi<any>(`/admin/promoters/${promoterId}/wallet`),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/commissions${qs ? `?${qs}` : ""}`);
+  },
+  approveCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/approve`, { method: "POST" }),
+  payCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/pay`, { method: "POST" }),
+  cancelCommission: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Withdrawals ──
+  getWithdrawals: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/withdrawals${qs ? `?${qs}` : ""}`);
+  },
+  approveWithdrawal: (id: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/approve`, { method: "POST" }),
+  rejectWithdrawal: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+  markWithdrawalPaid: (id: string, transactionRef?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/pay`, { method: "POST", body: JSON.stringify({ transaction_reference: transactionRef }) }),
+
+  // ── Analytics ──
+  getAnalytics: () => fetchApi<any>("/admin/promoters/analytics"),
+
+  // ── Settings ──
+  getSettings: () => fetchApi<PromoterSettings>("/admin/promoters/settings"),
+  updateSettings: (settings: Partial<PromoterSettings>) =>
+    fetchApi<any>("/admin/promoters/settings", { method: "PUT", body: JSON.stringify(settings) }),
+};
+
 export const studyAdminApi = {
   getAtRiskStudents: (params?: any) => {
     const query = params ? `?${new URLSearchParams(params).toString()}` : "";
