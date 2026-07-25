@@ -93,15 +93,18 @@ export default function TeacherStudyPlansPage() {
     {
       key: "current_progress",
       header: "Progress",
-      render: (p) => (
-        <div className="flex items-center gap-2 min-w-[100px]">
-          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full rounded-full ${p.current_progress >= 80 ? "bg-emerald-500" : p.current_progress >= 50 ? "bg-blue-500" : "bg-amber-500"}`}
-              style={{ width: `${p.current_progress}%` }} />
+      render: (p) => {
+        const progress = p.current_progress ?? 0;
+        return (
+          <div className="flex items-center gap-2 min-w-[100px]">
+            <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div className={`h-full rounded-full ${progress >= 80 ? "bg-emerald-500" : progress >= 50 ? "bg-blue-500" : "bg-amber-500"}`}
+                style={{ width: `${progress}%` }} />
+            </div>
+            <span className="text-xs font-medium text-slate-600 w-10 text-right">{progress}%</span>
           </div>
-          <span className="text-xs font-medium text-slate-600 w-10 text-right">{p.current_progress}%</span>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "status",
