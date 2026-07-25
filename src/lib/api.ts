@@ -1,9 +1,14 @@
 // API Service for Ofijan CMS Backend
 
-// Backend configuration - always point to the Laravel backend
+// Backend configuration
+// On the client side we route through the Next.js API proxy (/api/v1/...)
+// to avoid CORS errors. On the server side (SSR/SSG) we call the backend directly.
 const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
   .replace(/\/api\/?$/, '');
-const API_URL = `${LARAVEL_API_URL}/api/v1`;
+const isClient = typeof window !== 'undefined';
+const API_URL = isClient
+  ? '/api/v1'  // Next.js proxy — same-origin, no CORS
+  : `${LARAVEL_API_URL}/api/v1`; // Direct server-side call
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
@@ -194,11 +199,14 @@ export async function fetchApi<T>(
     const fullUrl = `${API_URL}${endpoint}`;
     
     try {
+      // On the client, don't include credentials: 'include' with the proxy
+      // since it's same-origin and cookies are sent automatically.
+      // On the server, we don't need credentials either.
       response = await fetch(fullUrl, {
         ...options,
         headers,
-        credentials: 'include',
-        next: cacheMode ? {
+        ...(isClient ? {} : { credentials: 'include' }),
+        next: cacheMode && !isClient ? {
           revalidate: cacheOptions.revalidate,
         } : undefined,
       });
@@ -221,6 +229,19 @@ export async function fetchApi<T>(
 
   // Handle HTTP errors
   if (!response.ok) {
+    // For proxy responses, the error body may contain the original backend error
+    if (isClient && response.status === 502) {
+      try {
+        const errorBody = await response.json();
+        throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
+      } catch (err: any) {
+        if (err instanceof SyntaxError) {
+          // Not JSON; fall through to default handling
+        } else {
+          throw err;
+        }
+      }
+    }
     // Parse error response
     let errorData: any = {};
     try {
@@ -344,7 +365,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
   const fetchRaw = async (pageNum: number): Promise<any> => {
     const sep = endpoint.includes('?') ? '&' : '?';
     const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
-    const response = await fetch(url, { headers, credentials: 'include' });
+    const response = await fetch(url, { headers });
     if (!response.ok) throw new Error(`Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`);
     return await response.json();
   };
@@ -383,7 +404,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
       try {
         const sep = endpoint.includes('?') ? '&' : '?';
         const url = `${API_URL}${endpoint}${sep}page=${page}`;
-        const resp = await fetch(url, { headers, credentials: 'include' });
+        const resp = await fetch(url, { headers });
         if (!resp.ok) throw new Error(`Page ${page} failed: ${resp.status}`);
         const pageData = await resp.json();
         const items = pageData.data || pageData;
@@ -423,60 +444,11 @@ export interface AuthResponse {
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    try {
-      const response = await fetch(`${API_URL}/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "X-Requested-With": "XMLHttpRequest"
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(credentials),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        // Handle specific error codes
-        if (response.status === 401) {
-          throw new Error(errorData.message || "Invalid email or password");
-        }
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        if (response.status >= 500) {
-          throw new Error("Server error. Please try again later.");
-        }
-        
-        throw new Error(errorData.message || "Login failed");
-      }
-
-      const data = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = data.data?.token || data.token;
-      const userData = data.data?.user || data.user;
-      
-      if (!token) {
-        throw new Error("No token received from server");
-      }
-      
-      setToken(token);
-      return { user: userData, token };
-    } catch (error: any) {
-      // Re-throw network errors with helpful message
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/login', {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
   },
 
   logout: async () => {
@@ -487,24 +459,13 @@ export const authApi = {
         return;
       }
 
-      const response = await fetch(`${API_URL}/logout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: 'include',
-        mode: 'cors',
-      });
-
-      // Handle 401 gracefully - token is already invalid/expired
-      if (response.status === 401) {
-        removeToken();
-        return;
+      try {
+        // Use fetchApi so it goes through the proxy on client side
+        await fetchApi<any>('/logout', { method: "POST" });
+      } catch {
+        // Network error - just clean up locally
+        console.warn('[Auth] Logout request failed, cleaning up locally');
       }
-    } catch (error) {
-      // Network error - just clean up locally
-      console.warn('[Auth] Logout request failed, cleaning up locally');
     } finally {
       removeToken();
     }
@@ -515,82 +476,24 @@ export const authApi = {
   },
 
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
-    try {
-      const response = await fetch(`${API_URL}/register`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        
-        throw new Error(errorData.message || "Registration failed");
-      }
-
-      const result = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = result.data?.token || result.token;
-      const userData = result.data?.user || result.user;
-      
-      if (token) {
-        setToken(token);
-      }
-      
-      return { user: userData, token };
-    } catch (error: any) {
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/register', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 
-  verifyEmail: async (token: string) => {
-    const response = await fetch(`${API_URL}/verify-email`, {
+  verifyEmail: async (verificationToken: string) => {
+    return fetchApi<any>('/verify-email', {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: verificationToken }),
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Email verification failed");
-    }
-
-    return response.json();
   },
 
   resendVerification: async () => {
-    const response = await fetch(`${API_URL}/resend-verification`, {
+    return fetchApi<any>('/resend-verification', {
       method: "POST",
-      headers: { 
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`
-      },
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to resend verification email");
-    }
-
-    return response.json();
   },
 };
 
