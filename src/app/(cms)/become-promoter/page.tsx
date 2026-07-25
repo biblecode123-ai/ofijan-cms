@@ -81,10 +81,10 @@ export default function BecomePromoterPage() {
   useEffect(() => {
     const checkStatus = async () => {
       try {
-        const result = await fetchApi<any>("/promoter/application-status");
+        const result = await fetchApi<any>("/affiliate/application-status");
         setStatus(result.status || "none");
-        if (result.application) {
-          setExistingApp(result.application);
+        if (result.promoter) {
+          setExistingApp(result.promoter);
         }
       } catch {
         // API not available yet
@@ -119,7 +119,7 @@ export default function BecomePromoterPage() {
 
     setSubmitting(true);
     try {
-      await fetchApi<any>("/promoter/apply", {
+      await fetchApi<any>("/affiliate/apply", {
         method: "POST",
         body: JSON.stringify(form),
       });

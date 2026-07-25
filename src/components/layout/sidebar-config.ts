@@ -33,6 +33,7 @@ import {
   AlertCircle,
   Gift,
   Wallet,
+  DollarSign,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -482,6 +483,16 @@ export const promoterSidebarConfig: SidebarConfig = [
         title: "Marketing",
         items: [
           { title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Account",
+        items: [
+          { title: "Settings", href: "/promoter/settings", icon: Settings },
         ],
       },
     ],

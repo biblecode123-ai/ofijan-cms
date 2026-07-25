@@ -57,7 +57,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -80,13 +80,13 @@ export async function GET(request: NextRequest) {
     const auth = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const page = searchParams.get("page") || "1";
-    const limit = searchParams.get("limit") || "20";
+    const per_page = searchParams.get("per_page") || searchParams.get("limit") || "20";
     const is_premium = searchParams.get("is_premium");
     const subscription_type = searchParams.get("subscription_type");
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
+      per_page,
       ...(is_premium && { is_premium }),
       ...(subscription_type && { subscription_type }),
     });
@@ -98,6 +98,19 @@ export async function GET(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -145,6 +158,19 @@ export async function POST(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -175,6 +201,19 @@ export async function PUT(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }

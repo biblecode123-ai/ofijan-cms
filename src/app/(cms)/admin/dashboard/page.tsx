@@ -460,17 +460,18 @@ export default function BiDashboardPage() {
 
         {/* ─────── SECTION 4: REVENUE INTELLIGENCE ─────── */}
         <TabsContent value="revenue" className="space-y-6 mt-0">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <StatCard title="Current Revenue" value={fmtCurr(revenue.current_revenue)} icon={DollarSign} color="green" />
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+            <StatCard title="Monthly Revenue (MRR)" value={fmtCurr(revenue.current_mrr)} icon={DollarSign} subtitle={`Lifetime: ${fmtCurr(revenue.lifetime_revenue)}`} color="green" />
+            <StatCard title="Active Premium" value={fmtNum(revenue.active_premium_subscribers)} icon={CheckCircle2} subtitle={`of ${fmtNum(revenue.premium_users)} total premium`} color="emerald" />
+            <StatCard title="Premium Users" value={fmtNum(revenue.premium_users)} icon={Crown} subtitle={`${revenue.conversion_rate}% of all students`} color="amber" />
             <StatCard title="Pending Revenue" value={fmtCurr(revenue.pending_revenue)} icon={Clock} color="orange" />
-            <StatCard title="Premium Users" value={fmtNum(revenue.premium_users)} icon={Crown} subtitle={`${revenue.conversion_rate}% conversion`} color="amber" />
             <StatCard title="Projected Next Month" value={fmtCurr(revenue.projected_next_month)} icon={TrendingUp} color="blue" />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base font-bold"><BarChart3 className="h-5 w-5 text-[#594fb6]" /> Monthly Revenue (12 Mo)</CardTitle>
-                <CardDescription>Revenue trends</CardDescription>
+                <CardTitle className="flex items-center gap-2 text-base font-bold"><BarChart3 className="h-5 w-5 text-[#594fb6]" /> MRR Trend (12 Mo)</CardTitle>
+                <CardDescription>Monthly Recurring Revenue — approved payments per month</CardDescription>
               </CardHeader>
               <CardContent>
                 <SimpleBarChart data={revenue.monthly_revenue || []} xKey="label" yKey="revenue" height={250} />
@@ -503,7 +504,7 @@ export default function BiDashboardPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-bold text-slate-700">Revenue Projection</p>
-                    <p className="text-xs text-slate-500 mt-0.5">Next month: premium × avg price × 10% growth</p>
+                    <p className="text-xs text-slate-500 mt-0.5">Based on last 3 months average revenue × 10% growth</p>
                   </div>
                   <div className="text-right">
                     <p className="text-xl font-extrabold text-[#594fb6]">{fmtCurr(revenue.projected_next_month)}</p>

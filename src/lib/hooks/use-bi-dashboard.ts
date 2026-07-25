@@ -73,12 +73,14 @@ export interface UniversityStat {
 }
 
 export interface RevenueAnalytics {
-  current_revenue: number;
+  current_mrr: number;
+  lifetime_revenue: number;
   pending_revenue: number;
   monthly_revenue: { month: string; label: string; revenue: number }[];
   total_students: number;
   free_users: number;
   premium_users: number;
+  active_premium_subscribers: number;
   conversion_rate: number;
   avg_subscription_price: number;
   projected_next_month: number;

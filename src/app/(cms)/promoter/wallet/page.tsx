@@ -30,9 +30,15 @@ import { fetchApi } from "@/lib/api";
 // ─── Types ──────────────────────────────────────────────
 
 interface WalletData {
-  balance: { pending: number; approved: number; paid: number };
-  lifetime_earned: number;
-  lifetime_withdrawn: number;
+  id?: number;
+  promoter_id?: number;
+  pending_balance: number;
+  approved_balance: number;
+  paid_balance: number;
+  withdrawable_balance?: number;
+  lifetime_earnings: number;
+  lifetime_paid: number;
+  currency?: string;
 }
 
 interface Transaction {
@@ -93,14 +99,14 @@ export default function PromoterWalletPage() {
   // Fetch wallet data
   const { data: wallet, isLoading: walletLoading } = useQuery<WalletData>({
     queryKey: ["promoter", "wallet"],
-    queryFn: () => fetchApi<WalletData>("/promoter/wallet"),
+    queryFn: () => fetchApi<WalletData>("/affiliate/wallet"),
     staleTime: 30 * 1000,
   });
 
   // Fetch transactions
   const { data: txData, isLoading: txLoading } = useQuery({
     queryKey: ["promoter", "wallet", "transactions", page],
-    queryFn: () => fetchApi<any>(`/promoter/wallet/transactions?page=${page}&per_page=15`),
+    queryFn: () => fetchApi<any>("/affiliate/commissions", {}, "semiStatic"),
     staleTime: 30 * 1000,
   });
 
@@ -146,28 +152,28 @@ export default function PromoterWalletPage() {
             <Card className="bg-gradient-to-br from-[#594fb6]/5 to-transparent border-[#594fb6]/10">
               <CardContent className="p-5">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Available Balance</p>
-                <p className="text-3xl font-extrabold text-[#594fb6] mt-1">{fmtCurr(wallet.balance.approved)}</p>
+                <p className="text-3xl font-extrabold text-[#594fb6] mt-1">{fmtCurr(wallet.approved_balance)}</p>
                 <p className="text-xs text-slate-400 mt-1">Ready to withdraw</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-5">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Pending</p>
-                <p className="text-2xl font-extrabold text-amber-600 mt-1">{fmtCurr(wallet.balance.pending)}</p>
+                <p className="text-2xl font-extrabold text-amber-600 mt-1">{fmtCurr(wallet.pending_balance)}</p>
                 <p className="text-xs text-slate-400 mt-1">Awaiting approval</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-5">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Paid</p>
-                <p className="text-2xl font-extrabold text-emerald-600 mt-1">{fmtCurr(wallet.balance.paid)}</p>
+                <p className="text-2xl font-extrabold text-emerald-600 mt-1">{fmtCurr(wallet.paid_balance)}</p>
                 <p className="text-xs text-slate-400 mt-1">Lifetime paid out</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-5">
                 <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Lifetime Earned</p>
-                <p className="text-2xl font-extrabold text-slate-900 mt-1">{fmtCurr(wallet.lifetime_earned)}</p>
+                <p className="text-2xl font-extrabold text-slate-900 mt-1">{fmtCurr(wallet.lifetime_earnings)}</p>
                 <p className="text-xs text-slate-400 mt-1">Total all-time earnings</p>
               </CardContent>
             </Card>
@@ -176,8 +182,8 @@ export default function PromoterWalletPage() {
           {/* Quick Actions */}
           <div className="flex gap-3 flex-wrap">
             <Button variant="outline" size="sm" onClick={() => setShowWithdrawDialog(true)}
-              className="border-slate-200 rounded-lg h-9 font-semibold" disabled={wallet.balance.approved <= 0}>
-              <Send className="h-4 w-4 mr-2" /> Withdraw {fmtCurr(wallet.balance.approved)}
+              className="border-slate-200 rounded-lg h-9 font-semibold" disabled={wallet.approved_balance <= 0}>
+              <Send className="h-4 w-4 mr-2" /> Withdraw {fmtCurr(wallet.approved_balance)}
             </Button>
           </div>
         </>
@@ -255,7 +261,7 @@ export default function PromoterWalletPage() {
       <WithdrawalDialog
         open={showWithdrawDialog}
         onClose={() => setShowWithdrawDialog(false)}
-        maxAmount={wallet?.balance.approved || 0}
+        maxAmount={wallet?.approved_balance || 0}
         onSuccess={() => {
           setShowWithdrawDialog(false);
           queryClient.invalidateQueries({ queryKey: ["promoter", "wallet"] });
@@ -291,18 +297,12 @@ function WithdrawalDialog({
       const accountDetails: Record<string, string> = { account_name: accountName, account_number: accountNumber };
       if (method === "bank_transfer") accountDetails.bank = bank;
 
-      const res = await fetch("/api/v1/promoter/withdrawals/request", {
+      await fetchApi("/affiliate/withdrawals", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: numAmount, payment_method: method, account_details: accountDetails, notes }),
       });
-      const result = await res.json();
-      if (result.success) {
-        toast.success("Withdrawal request submitted!");
-        onSuccess();
-      } else {
-        toast.error(result.message || "Failed to submit withdrawal");
-      }
+      toast.success("Withdrawal request submitted!");
+      onSuccess();
     } catch {
       toast.error("Network error. Please try again.");
     } finally {
