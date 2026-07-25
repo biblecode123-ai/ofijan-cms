@@ -103,24 +103,24 @@ const UserRow = memo(({
   return (
     <TableRow className="group hover:bg-slate-50/50 transition-colors">
       <TableCell className="py-3 px-4">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-9 w-9 border border-slate-100">
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar className="h-9 w-9 border border-slate-100 shrink-0">
             <AvatarFallback className="bg-slate-100 text-[#594fb6] font-semibold text-xs">
               {user.name?.charAt(0).toUpperCase() || "?"}
             </AvatarFallback>
           </Avatar>
-          <div className="flex flex-col">
-            <span className="font-semibold text-slate-900 leading-none mb-1">{safeRender(user.name)}</span>
-            <span className="text-xs text-slate-500 leading-none">{safeRender(user.email)}</span>
+          <div className="flex flex-col min-w-0">
+            <span className="font-semibold text-slate-900 leading-none mb-1 truncate">{safeRender(user.name)}</span>
+            <span className="text-xs text-slate-500 leading-none truncate">{safeRender(user.email)}</span>
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-3 px-4">
+      <TableCell className="py-3 px-4 hidden md:table-cell">
         <Badge variant="outline" className={cn("font-medium capitalize px-2 py-0", getRoleColor(role))}>
           {role}
         </Badge>
       </TableCell>
-      <TableCell className="py-3 px-4">
+      <TableCell className="py-3 px-4 hidden md:table-cell">
         {user.is_premium ? (
           <Badge className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 font-medium px-2 py-0">
             <Crown className="w-3 h-3 mr-1" />
@@ -132,7 +132,7 @@ const UserRow = memo(({
           </Badge>
         )}
       </TableCell>
-      <TableCell className="py-3 px-4">
+      <TableCell className="py-3 px-4 hidden md:table-cell">
         <div className="flex items-center gap-2">
           <div className={cn("h-1.5 w-1.5 rounded-full", isActive ? "bg-emerald-500" : "bg-slate-300")} />
           <span className={cn("text-xs font-medium", isActive ? "text-emerald-700" : "text-slate-500")}>
@@ -140,10 +140,10 @@ const UserRow = memo(({
           </span>
         </div>
       </TableCell>
-      <TableCell className="py-3 px-4 text-right">
+      <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+            <Button variant="ghost" className="h-8 w-8 p-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -183,22 +183,22 @@ const TableSkeleton = memo(({ rows = 5 }: { rows?: number }) => (
       <TableRow key={i}>
         <TableCell className="py-3 px-4">
           <div className="flex items-center gap-3">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <div className="space-y-2">
+            <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+            <div className="space-y-2 min-w-0 flex-1">
               <Skeleton className="h-3.5 w-24" />
               <Skeleton className="h-3 w-32" />
             </div>
           </div>
         </TableCell>
-        <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-        <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-        <TableCell className="py-3 px-4">
+        <TableCell className="py-3 px-4 hidden md:table-cell"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden md:table-cell"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden md:table-cell">
           <div className="flex items-center gap-2">
             <Skeleton className="h-1.5 w-1.5 rounded-full" />
             <Skeleton className="h-3 w-12" />
           </div>
         </TableCell>
-        <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
+        <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
       </TableRow>
     ))}
   </>
@@ -413,7 +413,7 @@ export default function AdminUsersPage() {
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
         {[
           { label: "Total Users", value: stats.total, icon: Users, color: "text-slate-600", bg: "bg-slate-50" },
           { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
@@ -542,15 +542,19 @@ export default function AdminUsersPage() {
 
       {/* Main Table */}
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
+        <div className="overflow-x-auto relative">
+          {/* Fade indicator for horizontal scroll */}
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white/80 to-transparent z-10" />
+          <Table className="min-w-[500px] md:min-w-[760px]">
             <TableHeader className="bg-slate-50/50">
               <TableRow className="hover:bg-transparent border-b-slate-100">
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">User</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Role</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Plan</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
-                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Role</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Plan</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Status</TableHead>
+                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 sticky right-0 bg-slate-50/50 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                  <span className="sr-only md:not-sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
