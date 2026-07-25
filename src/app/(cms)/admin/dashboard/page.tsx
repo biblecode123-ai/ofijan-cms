@@ -51,10 +51,11 @@ const STAT_COLORS: Record<string, { bg: string; text: string }> = {
 const CHIP_BG = ["bg-purple-50", "bg-blue-50", "bg-emerald-50", "bg-amber-50", "bg-violet-50", "bg-rose-50", "bg-cyan-50", "bg-orange-50"];
 const CHIP_TX = ["text-purple-600", "text-blue-600", "text-emerald-600", "text-amber-600", "text-violet-600", "text-rose-600", "text-cyan-600", "text-orange-600"];
 
-const fmtCurr = (v: number): string =>
-  new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v);
+const fmtCurr = (v: number | undefined | null): string =>
+  new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v ?? 0);
 
-const fmtNum = (n: number): string => {
+const fmtNum = (n: number | undefined | null): string => {
+  if (n == null) return "0";
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
   if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
   return n.toLocaleString();
