@@ -10,6 +10,7 @@ import { fetchApi } from "@/lib/api";
 import { toast } from "sonner";
 import {
   Link2, Copy, Plus, ExternalLink, Globe, RefreshCw, AlertTriangle,
+  QrCode, Share2, MessageCircle, Send, Smartphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ interface ReferralLink {
 
 export default function PromoterLinksPage() {
   const [copied, setCopied] = useState<string | null>(null);
+  const [qrFor, setQrFor] = useState<string | null>(null);
+  const [showShareFor, setShowShareFor] = useState<string | null>(null);
 
   const { data: links, isLoading, error, refetch } = useQuery<ReferralLink[]>({
     queryKey: ["promoter", "links"],
@@ -99,37 +102,109 @@ export default function PromoterLinksPage() {
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {links.map((link) => (
-                <div key={link.id} className="p-4 hover:bg-slate-50/50 transition-colors">
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Globe className="h-4 w-4 text-[#594fb6]" />
-                        <h3 className="font-semibold text-slate-900 text-sm">{link.campaign || "Referral Link"}</h3>
-                        <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-600 border-slate-200">{link.code}</Badge>
-                        <Badge variant="outline" className={cn("text-[10px]", link.is_active ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-50 text-slate-400 border-slate-200")}>
-                          {link.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </div>
-                      <div className="flex items-center gap-2 mt-1">
-                        <code className="text-xs bg-slate-100 px-2 py-1 rounded text-slate-600 truncate max-w-[300px]">{link.url || `https://ofijan.com/register?ref=${link.code}`}</code>
-                        <Button variant="ghost" size="icon" className="h-6 w-6" onClick={() => handleCopy(link.url || `https://ofijan.com/register?ref=${link.code}`, link.id)} title="Copy link">
-                          <Copy className={cn("h-3.5 w-3.5", copied === link.id ? "text-emerald-500" : "text-slate-400")} />
-                        </Button>
-                        {link.url && (
-                          <a href={link.url} target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-[#594fb6] transition-colors">
+              {links.map((link) => {
+                const linkUrl = link.url || `https://ofijan.com/register?ref=${link.code}`;
+                const encodedUrl = encodeURIComponent(linkUrl);
+                return (
+                  <div key={link.id} className="p-4 hover:bg-slate-50/50 transition-colors">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <Globe className="h-4 w-4 text-[#594fb6]" />
+                          <h3 className="font-semibold text-slate-900 text-sm">{link.campaign || "Referral Link"}</h3>
+                          <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-600 border-slate-200">{link.code}</Badge>
+                          <Badge variant="outline" className={cn("text-[10px]", link.is_active ? "bg-emerald-50 text-emerald-700 border-emerald-100" : "bg-slate-50 text-slate-400 border-slate-200")}>
+                            {link.is_active ? "Active" : "Inactive"}
+                          </Badge>
+                        </div>
+                        <div className="flex items-center gap-1 mt-1 flex-wrap">
+                          <code className="text-xs bg-slate-100 px-2 py-1 rounded text-slate-600 truncate max-w-[240px] sm:max-w-[300px]">{linkUrl}</code>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => handleCopy(linkUrl, link.id)} title="Copy link">
+                            <Copy className={cn("h-3.5 w-3.5", copied === link.id ? "text-emerald-500" : "text-slate-400")} />
+                          </Button>
+                          <a href={linkUrl} target="_blank" rel="noopener noreferrer" className="text-slate-300 hover:text-[#594fb6] transition-colors p-1">
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
-                        )}
+                          {/* QR Code Button */}
+                          <Button variant="ghost" size="icon" className="h-7 w-7"
+                            onClick={() => setQrFor(qrFor === link.id ? null : link.id)}
+                            title="Show QR Code">
+                            <QrCode className={cn("h-3.5 w-3.5", qrFor === link.id ? "text-[#594fb6]" : "text-slate-400")} />
+                          </Button>
+                          {/* Share Button */}
+                          <Button variant="ghost" size="icon" className="h-7 w-7"
+                            onClick={() => setShowShareFor(showShareFor === link.id ? null : link.id)}
+                            title="Share">
+                            <Share2 className={cn("h-3.5 w-3.5", showShareFor === link.id ? "text-[#594fb6]" : "text-slate-400")} />
+                          </Button>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="text-center"><p className="text-sm font-bold text-slate-900">{link.clicks_count || 0}</p><p className="text-[9px] text-slate-400 uppercase tracking-wider">Clicks</p></div>
+                        <div className="text-center"><p className="text-sm font-bold text-slate-900">{link.conversions_count || 0}</p><p className="text-[9px] text-slate-400 uppercase tracking-wider">Signups</p></div>
                       </div>
                     </div>
-                    <div className="flex items-center gap-4 shrink-0">
-                      <div className="text-center"><p className="text-sm font-bold text-slate-900">{link.clicks_count || 0}</p><p className="text-[9px] text-slate-400 uppercase tracking-wider">Clicks</p></div>
-                      <div className="text-center"><p className="text-sm font-bold text-slate-900">{link.conversions_count || 0}</p><p className="text-[9px] text-slate-400 uppercase tracking-wider">Signups</p></div>
-                    </div>
+
+                    {/* QR Code Section */}
+                    {qrFor === link.id && (
+                      <div className="mt-3 p-4 bg-slate-50 rounded-xl border border-slate-100 flex items-center gap-4">
+                        <div className="shrink-0 bg-white p-2 rounded-lg shadow-sm">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodedUrl}`}
+                            alt={`QR code for ${link.code}`}
+                            className="w-[120px] h-[120px]"
+                            width={120}
+                            height={120}
+                          />
+                        </div>
+                        <div className="text-xs text-slate-500">
+                          <p className="font-semibold text-slate-700 mb-1">Scan to share</p>
+                          <p>Students can scan this QR code with their phone camera to open the registration page with your referral code pre-filled.</p>
+                          <Button variant="outline" size="sm" className="mt-2 h-7 text-xs rounded-lg"
+                            onClick={() => handleCopy(linkUrl, `qr-${link.id}`)}>
+                            <Copy className="h-3 w-3 mr-1" /> Copy Link
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Share Buttons */}
+                    {showShareFor === link.id && (
+                      <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-100 flex flex-wrap items-center gap-2">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-1">Share via:</span>
+                        <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs border-slate-200" asChild>
+                          <a href={`https://telegram.me/share/url?url=${encodedUrl}&text=Join%20Ofijan%20using%20my%20referral%20link!`}
+                            target="_blank" rel="noopener noreferrer">
+                            <MessageCircle className="h-3.5 w-3.5 mr-1.5 text-blue-500" /> Telegram
+                          </a>
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs border-slate-200" asChild>
+                          <a href={`https://wa.me/?text=${encodedUrl}`}
+                            target="_blank" rel="noopener noreferrer">
+                            <Smartphone className="h-3.5 w-3.5 mr-1.5 text-emerald-500" /> WhatsApp
+                          </a>
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs border-slate-200" asChild>
+                          <a href={`mailto:?subject=Join%20Ofijan&body=Join%20Ofijan%20using%20my%20referral%20link%3A%20${encodedUrl}`}>
+                            <Send className="h-3.5 w-3.5 mr-1.5 text-slate-500" /> Email
+                          </a>
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs border-slate-200"
+                          onClick={() => {
+                            if (navigator.share) {
+                              navigator.share({ title: "Join Ofijan", text: "Join Ofijan using my referral link!", url: linkUrl });
+                            } else {
+                              handleCopy(linkUrl, `share-${link.id}`);
+                            }
+                          }}>
+                          <Share2 className="h-3.5 w-3.5 mr-1.5 text-[#594fb6]" /> More
+                        </Button>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </CardContent>
