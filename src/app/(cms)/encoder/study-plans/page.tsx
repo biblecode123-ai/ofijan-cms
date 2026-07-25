@@ -49,7 +49,7 @@ export default function EncoderStudyPlansPage() {
   const columns: Column<StudyPlan>[] = [
     { key: "id", header: "Plan ID", render: (p) => <span className="font-mono text-sm text-slate-500">#{p.id}</span> },
     { key: "student_name", header: "Student", render: (p) => <span className="font-medium text-slate-900">{p.student_name}</span> },
-    { key: "department", header: "Department", render: (p) => <Badge variant="outline" className="bg-slate-50">{(typeof p.department === 'object' ? p.department?.name : p.department) || '-'}</Badge> },
+    { key: "department", header: "Department", render: (p) => <Badge variant="outline" className="bg-slate-50">{String(p.department?.name || p.department || '-')}</Badge> },
     { key: "exam_type", header: "Exam Type", render: (p) => <Badge variant="secondary">{p.exam_type}</Badge> },
     {
       key: "current_progress", header: "Progress",

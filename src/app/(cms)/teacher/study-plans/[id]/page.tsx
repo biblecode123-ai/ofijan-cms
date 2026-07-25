@@ -140,7 +140,7 @@ export default function TeacherStudyPlanDetailPage() {
         <CardContent className="pt-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div><p className="text-xs text-slate-500">Name</p><p className="text-sm font-medium text-slate-900">{plan.student_name}</p></div>
-            <div><p className="text-xs text-slate-500">Department</p><p className="text-sm font-medium text-slate-900">{plan.department}</p></div>
+            <div><p className="text-xs text-slate-500">Department</p><p className="text-sm font-medium text-slate-900">{(typeof plan.department === 'object' ? plan.department?.name : plan.department) || '-'}</p></div>
             <div><p className="text-xs text-slate-500">Institution</p><p className="text-sm font-medium text-slate-900">{plan.institution || "N/A"}</p></div>
             <div><p className="text-xs text-slate-500">Exam Type</p><Badge variant="secondary">{plan.exam_type}</Badge></div>
           </div>
