@@ -49,15 +49,15 @@ export default function EncoderStudyPlansPage() {
   const columns: Column<StudyPlan>[] = [
     { key: "id", header: "Plan ID", render: (p) => <span className="font-mono text-sm text-slate-500">#{p.id}</span> },
     { key: "student_name", header: "Student", render: (p) => <span className="font-medium text-slate-900">{p.student_name}</span> },
-    { key: "department", header: "Department", render: (p) => <Badge variant="outline" className="bg-slate-50">{p.department}</Badge> },
+    { key: "department", header: "Department", render: (p) => <Badge variant="outline" className="bg-slate-50">{(typeof p.department === 'object' ? p.department?.name : p.department) || '-'}</Badge> },
     { key: "exam_type", header: "Exam Type", render: (p) => <Badge variant="secondary">{p.exam_type}</Badge> },
     {
       key: "current_progress", header: "Progress",
       render: (p) => (
         <div className="flex items-center gap-2 min-w-[100px]">
           <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-            <div className={`h-full rounded-full ${p.current_progress >= 80 ? "bg-emerald-500" : p.current_progress >= 50 ? "bg-blue-500" : "bg-amber-500"}`}
-              style={{ width: `${p.current_progress}%` }} />
+            <div className={`h-full rounded-full ${(p.current_progress ?? 0) >= 80 ? "bg-emerald-500" : (p.current_progress ?? 0) >= 50 ? "bg-blue-500" : "bg-amber-500"}`}
+              style={{ width: `${p.current_progress ?? 0}%` }} />
           </div>
           <span className="text-xs font-medium text-slate-600 w-10 text-right">{p.current_progress}%</span>
         </div>
