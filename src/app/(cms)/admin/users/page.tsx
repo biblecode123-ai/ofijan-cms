@@ -288,9 +288,24 @@ export default function AdminUsersPage() {
       setUsers(userList);
       setTotalItems(meta.total || userList.length);
       setTotalPages(meta.last_page || Math.ceil((meta.total || userList.length) / pageSize) || 1);
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Fetch error:", err);
-      toast.error("Failed to load users");
+      // Enhanced error handling with specific messages
+      if (err.status === 401) {
+        toast.error("Authentication required. Please log in again.");
+      } else if (err.status === 403) {
+        toast.error("Permission denied. You don't have access to user management.");
+      } else if (err.status === 500) {
+        toast.error("Server error: Users endpoint is not available. Using empty data.");
+        // Set empty state to prevent page crash
+        setUsers([]);
+        setTotalItems(0);
+        setTotalPages(1);
+      } else if (err.status === 502) {
+        toast.error("Backend server temporarily unavailable. Please try again later.");
+      } else {
+        toast.error("Failed to load users. Please try again.");
+      }
     } finally {
       setIsLoading(false);
       setIsFetching(false);
@@ -308,8 +323,13 @@ export default function AdminUsersPage() {
           premium: statsData.premium || 0,
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Stats error:", err);
+      // Enhanced error handling for stats endpoint
+      if (err.status === 500 || err.status === 502) {
+        // Use fallback empty stats to prevent page crash
+        setStats({ total: 0, byRole: {}, premium: 0 });
+      }
     }
   }, []);
 

@@ -173,6 +173,10 @@ export function useBiSummary() {
     queryFn: () => fetchBi<BiSummary>("/admin/bi/dashboard/summary"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Summary fetch error:", error);
+    },
   });
 }
 
@@ -182,6 +186,10 @@ export function useBiTopExams() {
     queryFn: () => fetchBi<TopExam[]>("/admin/bi/dashboard/top-exams"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Top exams fetch error:", error);
+    },
   });
 }
 
@@ -191,6 +199,10 @@ export function useBiTopCategories() {
     queryFn: () => fetchBi<TopCategory[]>("/admin/bi/dashboard/top-categories"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Top categories fetch error:", error);
+    },
   });
 }
 
@@ -200,6 +212,10 @@ export function useBiTopDepartments() {
     queryFn: () => fetchBi<DepartmentStat[]>("/admin/bi/dashboard/top-departments"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Top departments fetch error:", error);
+    },
   });
 }
 
@@ -209,6 +225,10 @@ export function useBiUserDistribution() {
     queryFn: () => fetchBi<UserDistribution>("/admin/bi/dashboard/users/distribution"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] User distribution fetch error:", error);
+    },
   });
 }
 
@@ -218,6 +238,10 @@ export function useBiUniversityStats() {
     queryFn: () => fetchBi<{ by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] }>("/admin/bi/dashboard/users/universities"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] University stats fetch error:", error);
+    },
   });
 }
 
@@ -227,6 +251,10 @@ export function useBiRevenue() {
     queryFn: () => fetchBi<RevenueAnalytics>("/admin/bi/dashboard/revenue"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Revenue fetch error:", error);
+    },
   });
 }
 
@@ -236,6 +264,10 @@ export function useBiMarketing() {
     queryFn: () => fetchBi<MarketingSource[]>("/admin/bi/dashboard/marketing"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
+    onError: (error: any) => {
+      console.error("[BI Dashboard] Marketing fetch error:", error);
+    },
   });
 }
 
@@ -253,6 +285,11 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
     queryFn: () => fetchBi<PaginatedUserDirectory>(`/admin/bi/dashboard/users/directory?${qs}`),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
+    retry: 1, // Only retry once for this endpoint
+    onError: (error: any) => {
+      console.error("[BI Dashboard] User directory fetch error:", error);
+      // Error is handled by the API proxy returning empty data
+    },
   });
 }
 

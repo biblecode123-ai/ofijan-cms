@@ -270,6 +270,21 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
   '/admin/stats': { data: {} },
   '/admin/revenue': { data: { total: 0, monthly: [] } },
+  // Users endpoints that don't exist in backend - return empty data to prevent 500 errors
+  '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/users/stats': { data: { total: 0, byRole: {}, premium: 0 } },
+  // BI dashboard endpoints that don't exist in backend
+  '/admin/bi/dashboard/users/directory': { data: { data: [], meta: { current_page: 1, per_page: 15, total: 0, last_page: 1 } } },
+  '/admin/bi/dashboard/summary': { data: { total_users: 0, total_students: 0, total_exams: 0, total_questions: 0 } },
+  '/admin/bi/dashboard/top-exams': { data: [] },
+  '/admin/bi/dashboard/top-categories': { data: [] },
+  '/admin/bi/dashboard/top-departments': { data: [] },
+  '/admin/bi/dashboard/users/distribution': { data: { by_department: [], by_university: [], total_students: 0 } },
+  '/admin/bi/dashboard/users/universities': { data: { by_relation: [], by_string: [] } },
+  '/admin/bi/dashboard/revenue': { data: { current_mrr: 0, lifetime_revenue: 0, monthly_revenue: [] } },
+  '/admin/bi/dashboard/marketing': { data: [] },
+  '/admin/bi/dashboard/all': { data: { summary: {}, top_exams: [], top_categories: [] } },
   // V1 prefixed versions for proper matching through the API proxy
   '/v1/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   '/v1/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
