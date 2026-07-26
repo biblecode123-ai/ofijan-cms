@@ -290,6 +290,11 @@ export default function BiDashboardPage() {
     { q: debouncedSearch, ...dirFilters }, dirPage, dirPageSize,
   );
 
+  // Type guard to ensure dirData has the correct structure
+  const isPaginatedData = (data: any): data is { data: UserDirectoryItem[]; meta: { current_page: number; per_page: number; total: number; last_page: number } } => {
+    return data && typeof data === 'object' && 'data' in data && 'meta' in data;
+  };
+
   // Debounce
   useEffect(() => {
     const t = setTimeout(() => { setDebouncedSearch(dirSearch); setDirPage(1); }, 400);
@@ -301,7 +306,7 @@ export default function BiDashboardPage() {
     setDirFilters(p => { const n = { ...p }; if (v && v !== "all") n[k] = v; else delete n[k]; return n; });
     setDirPage(1);
   }, []);
-  const handleExport = useCallback(() => { if (dirData?.data?.data) exportCsv(dirData.data.data, `students-${new Date().toISOString().slice(0, 10)}.csv`); }, [dirData]);
+  const handleExport = useCallback(() => { if (dirData && isPaginatedData(dirData) && dirData.data) exportCsv(dirData.data, `students-${new Date().toISOString().slice(0, 10)}.csv`); }, [dirData]);
   const handleClear = useCallback(() => { setDirFilters({}); setDirSearch(""); setDebouncedSearch(""); setDirPage(1); }, []);
 
   if (isLoading) return <DashboardSkeleton />;
@@ -642,7 +647,7 @@ export default function BiDashboardPage() {
               )}
               <div className="h-6 w-px bg-slate-200 mx-1 hidden lg:block" />
               <PageSizeSelector value={dirPageSize} onChange={(v) => { setDirPageSize(v); setDirPage(1); }} />
-              <Button variant="outline" size="sm" className="h-10 text-xs font-semibold" onClick={handleExport} disabled={!dirData?.data?.data?.length}>
+              <Button variant="outline" size="sm" className="h-10 text-xs font-semibold" onClick={handleExport} disabled={!dirData || !isPaginatedData(dirData) || !dirData.data?.length}>
                 <DownloadCloud className="h-3.5 w-3.5 mr-1.5" /> Export CSV
               </Button>
             </div>
@@ -668,9 +673,9 @@ export default function BiDashboardPage() {
                     ? Array.from({ length: 5 }).map((_, i) => (
                         <TableRow key={i}>{Array.from({ length: 7 }).map((_, j) => <TableCell key={j} className="py-3 px-4"><Skeleton className="h-5 w-full" /></TableCell>)}</TableRow>
                       ))
-                    : !dirData?.data?.data?.length
+                    : !dirData || !isPaginatedData(dirData) || !dirData.data?.length
                     ? <TableRow><TableCell colSpan={7} className="h-48 text-center"><div className="flex flex-col items-center gap-2"><Users className="h-6 w-6 text-slate-300" /><p className="text-slate-500 text-sm">No students found</p></div></TableCell></TableRow>
-                    : dirData.data.data.map((s: UserDirectoryItem) => (
+                    : (dirData as any).data.map((s: UserDirectoryItem) => (
                         <TableRow key={s.id} className="hover:bg-slate-50/50 transition-colors">
                           <TableCell className="py-3 px-4">
                             <div className="flex items-center gap-3">
@@ -712,9 +717,9 @@ export default function BiDashboardPage() {
                 </TableBody>
               </Table>
             </div>
-            {dirData?.data?.meta && dirData.data.meta.last_page > 1 && (
+            {dirData && isPaginatedData(dirData) && dirData.meta.last_page > 1 && (
               <div className="p-4 border-t border-slate-100">
-                <Pagination currentPage={dirPage} totalPages={dirData.data.meta.last_page} totalItems={dirData.data.meta.total} pageSize={dirData.data.meta.per_page} onPageChange={setDirPage} className="justify-center sm:justify-between" />
+                <Pagination currentPage={dirPage} totalPages={dirData.meta.last_page} totalItems={dirData.meta.total} pageSize={dirData.meta.per_page} onPageChange={setDirPage} className="justify-center sm:justify-between" />
               </div>
             )}
           </Card>
