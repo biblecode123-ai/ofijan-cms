@@ -203,23 +203,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Tutor Marketplace",
         items: [
-          {
-            title: "Tutor Marketplace",
-            href: "/admin/tutor-marketplace",
-            icon: GraduationCap,
-            children: [
-              { title: "Dashboard", href: "/admin/tutor-marketplace", icon: LayoutDashboard },
-              { title: "Applications", href: "/admin/tutor-marketplace/applications", icon: FileText },
-              { title: "Approved Tutors", href: "/admin/tutor-marketplace/tutors", icon: Users },
-              { title: "Requests", href: "/admin/tutor-marketplace/requests", icon: Send },
-              { title: "Smart Matching", href: "/admin/tutor-marketplace/matching", icon: Bot },
-              { title: "Assignments", href: "/admin/tutor-marketplace/assignments", icon: Target },
-              { title: "Active Sessions", href: "/admin/tutor-marketplace/sessions", icon: Radio },
-              { title: "Payments", href: "/admin/tutor-marketplace/payments", icon: DollarSign },
-              { title: "Reviews", href: "/admin/tutor-marketplace/reviews", icon: MessageSquare },
-              { title: "Reports", href: "/admin/tutor-marketplace/reports", icon: BarChart },
-            ],
-          },
+          { title: "Tutor Marketplace", href: "/admin/tutor-marketplace", icon: GraduationCap },
         ],
       },
     ],

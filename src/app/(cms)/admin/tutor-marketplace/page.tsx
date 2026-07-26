@@ -12,7 +12,7 @@ import {
   LayoutDashboard, FileText, Users, Send, Target, Radio,
   DollarSign, MessageSquare, BarChart3, RefreshCw,
   TrendingUp, UserPlus, CheckCircle2, Clock, AlertTriangle,
-  Bot, GraduationCap, Globe, ArrowUpRight,
+  Bot, GraduationCap, Globe, ArrowUpRight, Star,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -92,12 +92,16 @@ export default function TutorMarketplaceDashboardPage() {
   const s = stats || {};
 
   const quickLinks = [
-    { title: "Tutor Applications", href: "/admin/tutor-marketplace/applications", icon: FileText, color: "purple", desc: "Review pending applications" },
+    { title: "Dashboard", href: "/admin/tutor-marketplace", icon: LayoutDashboard, color: "blue", desc: "Overview & metrics" },
+    { title: "Applications", href: "/admin/tutor-marketplace/applications", icon: FileText, color: "purple", desc: "Review pending applications" },
     { title: "Approved Tutors", href: "/admin/tutor-marketplace/tutors", icon: Users, color: "green", desc: "Manage active tutors" },
-    { title: "Tutor Requests", href: "/admin/tutor-marketplace/requests", icon: Send, color: "blue", desc: "View incoming requests" },
+    { title: "Requests", href: "/admin/tutor-marketplace/requests", icon: Send, color: "blue", desc: "View incoming requests" },
     { title: "Smart Matching", href: "/admin/tutor-marketplace/matching", icon: Bot, color: "violet", desc: "AI tutor recommendations" },
-    { title: "Assignment Center", href: "/admin/tutor-marketplace/assignments", icon: Target, color: "amber", desc: "Manage assignments" },
+    { title: "Assignments", href: "/admin/tutor-marketplace/assignments", icon: Target, color: "amber", desc: "Manage assignments" },
     { title: "Active Sessions", href: "/admin/tutor-marketplace/sessions", icon: Radio, color: "emerald", desc: "Ongoing sessions" },
+    { title: "Payments", href: "/admin/tutor-marketplace/payments", icon: DollarSign, color: "cyan", desc: "Payment tracking" },
+    { title: "Reviews", href: "/admin/tutor-marketplace/reviews", icon: Star, color: "rose", desc: "Tutor reviews" },
+    { title: "Reports", href: "/admin/tutor-marketplace/reports", icon: BarChart3, color: "blue", desc: "Analytics & reports" },
   ];
 
   return (
@@ -141,7 +145,7 @@ export default function TutorMarketplaceDashboardPage() {
           <CardDescription>Navigate to each section of the Tutor Marketplace</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
             {quickLinks.map((link, i) => {
               const c = STAT_COLORS[link.color] || STAT_COLORS.blue;
               return (
@@ -253,6 +257,11 @@ export default function TutorMarketplaceDashboardPage() {
             <Link href="/admin/tutor-marketplace/tutors">
               <Button variant="outline" className="w-full justify-start h-10 rounded-lg border-slate-200 hover:border-[#594fb6]/30">
                 <Users className="h-4 w-4 mr-2 text-emerald-600" /> View Tutors
+              </Button>
+            </Link>
+            <Link href="/admin/tutor-marketplace/payments">
+              <Button variant="outline" className="w-full justify-start h-10 rounded-lg border-slate-200 hover:border-[#594fb6]/30">
+                <DollarSign className="h-4 w-4 mr-2 text-cyan-600" /> View Payments
               </Button>
             </Link>
           </CardContent>
