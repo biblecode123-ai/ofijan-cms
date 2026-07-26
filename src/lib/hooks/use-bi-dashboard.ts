@@ -174,9 +174,6 @@ export function useBiSummary() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Summary fetch error:", error);
-    },
   });
 }
 
@@ -187,9 +184,6 @@ export function useBiTopExams() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Top exams fetch error:", error);
-    },
   });
 }
 
@@ -200,9 +194,6 @@ export function useBiTopCategories() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Top categories fetch error:", error);
-    },
   });
 }
 
@@ -213,9 +204,6 @@ export function useBiTopDepartments() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Top departments fetch error:", error);
-    },
   });
 }
 
@@ -226,9 +214,6 @@ export function useBiUserDistribution() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] User distribution fetch error:", error);
-    },
   });
 }
 
@@ -239,9 +224,6 @@ export function useBiUniversityStats() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] University stats fetch error:", error);
-    },
   });
 }
 
@@ -252,9 +234,6 @@ export function useBiRevenue() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Revenue fetch error:", error);
-    },
   });
 }
 
@@ -265,9 +244,6 @@ export function useBiMarketing() {
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
-    onError: (error: any) => {
-      console.error("[BI Dashboard] Marketing fetch error:", error);
-    },
   });
 }
 
@@ -285,11 +261,7 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
     queryFn: () => fetchBi<PaginatedUserDirectory>(`/admin/bi/dashboard/users/directory?${qs}`),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
-    retry: 1, // Only retry once for this endpoint
-    onError: (error: any) => {
-      console.error("[BI Dashboard] User directory fetch error:", error);
-      // Error is handled by the API proxy returning empty data
-    },
+    retry: 1,
   });
 }
 
