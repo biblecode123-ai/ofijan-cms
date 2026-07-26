@@ -252,15 +252,23 @@ export default function BusinessIntelligencePage() {
       setCompetitors(Array.isArray(c) ? c : []);
       setCategories(Array.isArray(cat) ? cat : []);
 
-      // Load growth & ranking data
+      // Load growth & ranking data (with error handling for missing endpoints)
       safeCall(intelligenceApi.getGrowthDashboard(), {}).then((res: any) => {
         if (res?.metrics) setGrowthMetrics(res.metrics);
         if (res?.summary) setGrowthSummary(res.summary);
+      }).catch((err: any) => {
+        console.log("[BI] Growth dashboard endpoint not available yet:", err.message);
+        setGrowthMetrics([]);
+        setGrowthSummary(null);
       }).finally(() => setGrowthLoading(false));
 
       safeCall(intelligenceApi.getRankings(), {}).then((res: any) => {
         if (res?.rankings) setRankings(res.rankings);
         if (res?.tier_distribution) setRankDistribution(res.tier_distribution);
+      }).catch((err: any) => {
+        console.log("[BI] Rankings endpoint not available yet:", err.message);
+        setRankings([]);
+        setRankDistribution(undefined);
       });
 
       // Load first page of paginated data
