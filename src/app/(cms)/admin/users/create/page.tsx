@@ -23,7 +23,7 @@ export default function CreateUserPage() {
     email: "",
     password: "",
     password_confirmation: "",
-    role: "encoder" as "admin" | "encoder" | "teacher",
+    role: "encoder" as "admin" | "encoder" | "teacher" | "promoter",
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
@@ -227,11 +227,12 @@ export default function CreateUserPage() {
               <CardDescription>Select the appropriate access level for this user.</CardDescription>
             </CardHeader>
             <CardContent className="p-8">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[
                   { id: "admin", label: "Administrator", desc: "Full system control", icon: Shield, color: "indigo" },
                   { id: "teacher", label: "Teacher", desc: "Manage courses and students", icon: GraduationCap, color: "emerald" },
                   { id: "encoder", label: "Encoder", desc: "Data entry and management", icon: FileKey, color: "violet" },
+                  { id: "promoter", label: "Promoter", desc: "Referral marketing & commissions", icon: UserPlus, color: "amber" },
                 ].map((role) => (
                   <label key={role.id} className={cn(
                     "relative flex flex-col gap-4 p-6 rounded-[2rem] border-2 transition-all cursor-pointer group",

@@ -46,7 +46,11 @@ export default function LoginPage() {
       }
 
       const userRole = user?.role;
-      const redirectPath = userRole === "encoder" ? "/encoder/dashboard" : "/admin/dashboard";
+      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
+        userRole === "encoder" ? "/encoder/dashboard" :
+        userRole === "teacher" ? "/teacher/dashboard" :
+        userRole === "student" ? "/student/dashboard" :
+        userRole === "promoter" ? "/promoter/dashboard" : "/admin/dashboard";
       console.log("[Login] Redirecting to:", redirectPath);
       window.location.href = redirectPath;
     }
@@ -185,7 +189,8 @@ export default function LoginPage() {
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
                          userRole === "encoder" ? "/encoder/dashboard" : 
                          userRole === "teacher" ? "/teacher/dashboard" : 
-                         userRole === "student" ? "/student/dashboard" : "/";
+                         userRole === "student" ? "/student/dashboard" : 
+                         userRole === "promoter" ? "/promoter/dashboard" : "/";
       
       window.location.href = redirectPath;
     } catch (error: any) {

@@ -264,7 +264,7 @@ export default function BiDashboardPage() {
         <div>
           <div className="flex items-center gap-2">
             <BarChart3 className="h-6 w-6 text-[#594fb6]" />
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Business Intelligence</h1>
+            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Dashboard</h1>
           </div>
 
         </div>

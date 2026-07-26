@@ -99,49 +99,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Study Management",
         items: [
-          {
-            title: "Study Plans",
-            href: "/admin/study-plans",
-            icon: Calendar,
-            children: [
-              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
-              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
-            ],
-          },
-          {
-            title: "Study Materials",
-            href: "/admin/study-materials",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
-              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
-            ],
-          },
-          {
-            title: "Study Sessions",
-            href: "/admin/study-sessions",
-            icon: Clock,
-          },
-          {
-            title: "Study Tasks",
-            href: "/admin/study-tasks",
-            icon: ClipboardCheck,
-          },
-          {
-            title: "Study Quizzes",
-            href: "/admin/study-quizzes",
-            icon: HelpCircle,
-          },
-          {
-            title: "Student Progress",
-            href: "/admin/study-progress",
-            icon: Activity,
-          },
-          {
-            title: "At-Risk Students",
-            href: "/admin/study-at-risk",
-            icon: AlertTriangle,
-          },
+          { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
         ],
       },
     ],
@@ -225,19 +183,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Marketing & Referrals",
         items: [
-          {
-            title: "Marketing & Referrals",
-            href: "/admin/promoters",
-            icon: Gift,
-            children: [
-              { title: "Promoters", href: "/admin/promoters", icon: List },
-              { title: "Pending Approvals", href: "/admin/promoters?tab=pending", icon: AlertCircle },
-              { title: "Commissions", href: "/admin/promoters?tab=commissions", icon: Trophy },
-              { title: "Withdrawals", href: "/admin/promoters?tab=withdrawals", icon: Send },
-              { title: "Referral Overview", href: "/admin/referrals", icon: Users },
-              { title: "Settings", href: "/admin/promoters/settings", icon: Settings },
-            ],
-          },
+          { title: "Marketing & Referrals", href: "/admin/promoters", icon: Gift },
         ],
       },
     ],
