@@ -3625,6 +3625,7 @@ export interface CompetitorSocialAccount {
   url?: string;
   followers_count?: number;
   followers?: number;
+  created_at?: string;
 }
 
 export interface CompetitorContent {
@@ -3648,6 +3649,14 @@ export interface CompetitorCampaign {
   end_date?: string;
   budget?: string;
   is_active: boolean;
+}
+
+export interface IntelligenceReport {
+  id: string;
+  title: string;
+  summary?: string;
+  generated_at?: string;
+  created_at?: string;
 }
 
 export interface CompetitorAlert {
@@ -3682,12 +3691,60 @@ export const competitorApi = {
   getFeatures: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features")),
   getPricingPlans: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing")),
   getProducts: (competitorId: string) => safeArray(() => fetchApi<any>(`/competitors/${competitorId}/products`)),
-  getAIInsights: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights")),
+  getAIInsights: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/insights`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/insights'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/insights?${qs.toString()}`);
+  },
   getReviews: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews")),
-  getSocialAccounts: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social")),
+  getSocialAccounts: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/social`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/social'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/social?${qs.toString()}`);
+  },
   getContentItems: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content")),
   getCampaigns: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns")),
-  getAlerts: () => safeArray(() => fetchApi<any>("/competitors/alerts")),
+  getReports: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/market-intelligence/reports'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/market-intelligence/reports?${qs.toString()}`);
+  },
+  getAlerts: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string; filter?: { severity?: string } }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/alerts'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    if (params.filter?.severity) qs.append('filter[severity]', params.filter.severity);
+    return fetchApi<any>(`/competitors/alerts?${qs.toString()}`);
+  },
 };
 
 // ============ CURRICULUM API ============

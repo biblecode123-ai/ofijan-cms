@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { competitorApi, type Competitor, type CompetitorCategory, type CompetitorProduct, type AIInsight, type CompetitorAlert, type CompetitorSocialAccount } from "@/lib/api";
+import React, { useEffect, useState, useCallback } from "react";
+import { competitorApi, type Competitor, type CompetitorCategory, type CompetitorProduct, type AIInsight, type CompetitorAlert, type CompetitorSocialAccount, type IntelligenceReport } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   TrendingUp, Crosshair, BrainCircuit, AlertTriangle, RefreshCw, ExternalLink,
   Package, Radio, Globe, Bot, Settings, Users, FileText, Bell, LineChart, ShieldAlert,
-  Star, Minus, Plus
+  Star, Minus, Plus, ChevronUp, ChevronDown, ChevronLeft, ChevronRight
 } from "lucide-react";
 import Link from "next/link";
 
@@ -25,74 +25,257 @@ const TABS: { key: Tab; label: string; icon: any }[] = [
   { key: "alerts", label: "Alerts", icon: Bell },
 ];
 
+const PER_PAGE_OPTIONS = [10, 20, 50, 100] as const;
+
+interface PaginationMeta {
+  current_page: number;
+  last_page: number;
+  total: number;
+  per_page: number;
+}
+
+interface SortConfig {
+  key: string;
+  order: "asc" | "desc";
+}
+
+// Shared pagination bar
+function PaginationBar({ meta, onPageChange, onPerPageChange }: {
+  meta: PaginationMeta;
+  onPageChange: (page: number) => void;
+  onPerPageChange?: (perPage: number) => void;
+}) {
+  if (meta.total <= meta.per_page && !onPerPageChange) return null;
+  const from = (meta.current_page - 1) * meta.per_page + 1;
+  const to = Math.min(meta.current_page * meta.per_page, meta.total);
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+      <div className="flex items-center gap-2 text-xs text-slate-500">
+        <span>Showing {from}–{to} of {meta.total}</span>
+        {onPerPageChange && (
+          <div className="flex items-center gap-1 ml-2">
+            <span className="text-slate-400">·</span>
+            <span>Per page:</span>
+            <select
+              value={meta.per_page}
+              onChange={(e) => { onPerPageChange(Number(e.target.value)); }}
+              className="text-xs border border-slate-200 rounded px-1.5 py-0.5 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#594fb6]"
+            >
+              {PER_PAGE_OPTIONS.map((n) => (
+                <option key={n} value={n}>{n}</option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => onPageChange(meta.current_page - 1)}
+          disabled={meta.current_page <= 1}
+          className="p-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          aria-label="Previous page"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+        {Array.from({ length: meta.last_page }, (_, i) => i + 1)
+          .filter((p) => p === 1 || p === meta.last_page || Math.abs(p - meta.current_page) <= 1)
+          .map((p, idx, arr) => (
+            <React.Fragment key={p}>
+              {idx > 0 && arr[idx - 1] !== p - 1 && (
+                <span className="px-1 text-slate-300 text-xs">…</span>
+              )}
+              <button
+                onClick={() => onPageChange(p)}
+                className={`min-w-[28px] h-7 text-xs font-medium rounded border transition-colors ${
+                  p === meta.current_page
+                    ? "bg-[#594fb6] text-white border-[#594fb6]"
+                    : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {p}
+              </button>
+            </React.Fragment>
+          ))}
+        <button
+          onClick={() => onPageChange(meta.current_page + 1)}
+          disabled={meta.current_page >= meta.last_page}
+          className="p-1.5 rounded border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+          aria-label="Next page"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Sortable column header
+function SortHeader({ label, sortKey, currentSort, onSort }: {
+  label: string;
+  sortKey: string;
+  currentSort: SortConfig;
+  onSort: (key: string) => void;
+}) {
+  const active = currentSort.key === sortKey;
+  return (
+    <button
+      onClick={() => onSort(sortKey)}
+      className="flex items-center gap-1 text-xs font-semibold text-slate-500 uppercase tracking-wider hover:text-slate-800 transition-colors"
+    >
+      {label}
+      <span className="inline-flex flex-col leading-none">
+        <ChevronUp className={`h-2.5 w-2.5 -mb-0.5 ${active && currentSort.order === 'asc' ? 'text-[#594fb6]' : 'text-slate-300'}`} />
+        <ChevronDown className={`h-2.5 w-2.5 ${active && currentSort.order === 'desc' ? 'text-[#594fb6]' : 'text-slate-300'}`} />
+      </span>
+    </button>
+  );
+}
+
 export default function BusinessIntelligencePage() {
   const [activeTab, setActiveTab] = useState<Tab>("overview");
   const [competitors, setCompetitors] = useState<Competitor[]>([]);
   const [categories, setCategories] = useState<CompetitorCategory[]>([]);
   const [products, setProducts] = useState<{ competitor: Competitor; products: CompetitorProduct[] }[]>([]);
+
+  // Paginated tab data
   const [accounts, setAccounts] = useState<CompetitorSocialAccount[]>([]);
+  const [accountsMeta, setAccountsMeta] = useState<PaginationMeta>({ current_page: 1, last_page: 1, total: 0, per_page: 20 });
+  const [accountsSort, setAccountsSort] = useState<SortConfig>({ key: "followers", order: "desc" });
+
   const [insights, setInsights] = useState<AIInsight[]>([]);
+  const [insightsMeta, setInsightsMeta] = useState<PaginationMeta>({ current_page: 1, last_page: 1, total: 0, per_page: 20 });
+  const [insightsSort, setInsightsSort] = useState<SortConfig>({ key: "created_at", order: "desc" });
+
   const [alerts, setAlerts] = useState<CompetitorAlert[]>([]);
+  const [alertsMeta, setAlertsMeta] = useState<PaginationMeta>({ current_page: 1, last_page: 1, total: 0, per_page: 20 });
+  const [alertsSort, setAlertsSort] = useState<SortConfig>({ key: "created_at", order: "desc" });
+  const [unreadAlertCount, setUnreadAlertCount] = useState(0);
+  const [severityFilter, setSeverityFilter] = useState<string>("");
+
+  const [reports, setReports] = useState<IntelligenceReport[]>([]);
+  const [reportsMeta, setReportsMeta] = useState<PaginationMeta>({ current_page: 1, last_page: 1, total: 0, per_page: 20 });
+  const [reportsSort, setReportsSort] = useState<SortConfig>({ key: "generated_at", order: "desc" });
+
   const [loading, setLoading] = useState(true);
+
+  // Helper: fetch paginated data
+  const fetchPaginated = useCallback(async <T,>(
+    fetcher: (params: any) => Promise<any>,
+    params: any,
+    setData: (data: T[]) => void,
+    setMeta: (m: PaginationMeta) => void,
+    onResponse?: (resp: any) => void
+  ) => {
+    try {
+      const resp = await fetcher(params);
+      if (resp && resp.data && Array.isArray(resp.data)) {
+        setData(resp.data);
+        setMeta({
+          current_page: resp.current_page ?? 1,
+          last_page: resp.last_page ?? 1,
+          total: resp.total ?? 0,
+          per_page: resp.per_page ?? 20,
+        });
+        onResponse?.(resp);
+      }
+    } catch {
+      // safe fallback
+    }
+  }, []);
+
+  const fetchPaginatedData = useCallback(() => {
+    fetchPaginated(
+      (p) => competitorApi.getSocialAccounts(undefined, p),
+      { page: accountsMeta.current_page, per_page: accountsMeta.per_page, sort_by: accountsSort.key, sort_order: accountsSort.order },
+      setAccounts, setAccountsMeta
+    );
+    fetchPaginated(
+      (p) => competitorApi.getAIInsights(undefined, p),
+      { page: insightsMeta.current_page, per_page: insightsMeta.per_page, sort_by: insightsSort.key, sort_order: insightsSort.order },
+      setInsights, setInsightsMeta
+    );
+    fetchPaginated(
+      (p) => competitorApi.getAlerts(p),
+      { page: alertsMeta.current_page, per_page: alertsMeta.per_page, sort_by: alertsSort.key, sort_order: alertsSort.order, ...(severityFilter ? { filter: { severity: severityFilter } } : {}) },
+      setAlerts, setAlertsMeta, (resp: any) => {
+        if (resp?.unread_count !== undefined) {
+          setUnreadAlertCount(resp.unread_count);
+        }
+      }
+    );
+    fetchPaginated(
+      (p) => competitorApi.getReports(p),
+      { page: reportsMeta.current_page, per_page: reportsMeta.per_page, sort_by: reportsSort.key, sort_order: reportsSort.order },
+      setReports, setReportsMeta
+    );
+  }, [accountsMeta.current_page, accountsMeta.per_page, accountsSort, insightsMeta.current_page, insightsMeta.per_page, insightsSort, alertsMeta.current_page, alertsMeta.per_page, alertsSort, reportsMeta.current_page, reportsMeta.per_page, reportsSort, severityFilter, fetchPaginated]);
 
   useEffect(() => { fetchData(); }, []);
 
   const fetchData = async () => {
     setLoading(true);
-    
     try {
-    // Define helper to wrap calls with error handling
-    const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
-      try {
-        return await call;
-      } catch (err) {
-        return fallback;
-      }
-    };
+      const safeCall = async <T,>(call: Promise<T>, fallback: T): Promise<T> => {
+        try { return await call; } catch { return fallback; }
+      };
 
-    const [c, cat, p, sc, i, a] = await Promise.all([
-      safeCall(competitorApi.getAll(), []),
-      safeCall(competitorApi.getCategories(), []),
-      (async () => {
-        try {
-          const comps = await competitorApi.getAll();
-          const arr = Array.isArray(comps) ? comps : [];
-          const results = await Promise.all(
-            arr.map(async (comp) => {
-              try {
-                const prods = await competitorApi.getProducts(comp.id as string);
-                return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
-              } catch (e) {
-                return { competitor: comp, products: [] };
-              }
-            })
-          );
-          return results.filter((r) => r.products.length > 0);
-        } catch (e) {
-          return [];
-        }
-      })(),
-      safeCall(competitorApi.getSocialAccounts(), []),
-      safeCall(competitorApi.getAIInsights(), []),
-      safeCall(competitorApi.getAlerts(), []),
-    ]);
+      const [c, cat, p] = await Promise.all([
+        safeCall(competitorApi.getAll(), []),
+        safeCall(competitorApi.getCategories(), []),
+        (async () => {
+          try {
+            const comps = await competitorApi.getAll();
+            const arr = Array.isArray(comps) ? comps : [];
+            const results = await Promise.all(
+              arr.map(async (comp) => {
+                try {
+                  const prods = await competitorApi.getProducts(comp.id as string);
+                  return { competitor: comp, products: Array.isArray(prods) ? prods : [] };
+                } catch { return { competitor: comp, products: [] }; }
+              })
+            );
+            return results.filter((r) => r.products.length > 0);
+          } catch { return []; }
+        })(),
+      ]);
 
-    setCompetitors(Array.isArray(c) ? c : []);
-    setCategories(Array.isArray(cat) ? cat : []);
-    setProducts(Array.isArray(p) ? p : []);
-    setAccounts(Array.isArray(sc) ? sc : []);
-    setInsights(Array.isArray(i) ? i : []);
-    setAlerts(Array.isArray(a) ? a : []);
+      setCompetitors(Array.isArray(c) ? c : []);
+      setCategories(Array.isArray(cat) ? cat : []);
+
+      // Load first page of paginated data
+      fetchPaginatedData();
     } catch {
-      // All errors already caught by safeCall, but catch any unexpected errors
+      // All errors already caught
     } finally {
       setLoading(false);
     }
   };
 
-  const unreadAlerts = alerts.filter((a) => !a.is_read).length;
+  const handleSort = (tab: "social" | "insights" | "alerts", sortKey: string) => {
+    const setter = tab === "social" ? setAccountsSort : tab === "insights" ? setInsightsSort : setAlertsSort;
+    const currentSort = tab === "social" ? accountsSort : tab === "insights" ? insightsSort : alertsSort;
+
+    if (currentSort.key === sortKey) {
+      setter({ key: sortKey, order: currentSort.order === "asc" ? "desc" : "asc" });
+    } else {
+      setter({ key: sortKey, order: "desc" });
+    }
+  };
+
+  // Re-fetch when sort or pagination state changes (after initial mount)
+  const isFirstMount = React.useRef(true);
+  useEffect(() => {
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      return;
+    }
+    if (!loading) fetchPaginatedData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountsSort, insightsSort, alertsSort, reportsSort, severityFilter, accountsMeta.current_page, accountsMeta.per_page, insightsMeta.current_page, insightsMeta.per_page, alertsMeta.current_page, alertsMeta.per_page, reportsMeta.current_page, reportsMeta.per_page]);
+
+  const unreadAlerts = unreadAlertCount;
   const criticalAlerts = alerts.filter((a) => a.severity === "critical" || a.severity === "high").length;
-  const totalFollowers = accounts.reduce((s, a) => s + (a.followers_count || 0), 0);
   const totalFunding = competitors.reduce((sum, c) => sum + (parseFloat((c.total_funding || "").replace(/[^0-9.]/g, "")) || 0), 0);
 
   if (loading) {
@@ -112,7 +295,7 @@ export default function BusinessIntelligencePage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { title: "Tracked Competitors", value: competitors.length, icon: Crosshair, color: "text-blue-600", bg: "bg-blue-50" },
-          { title: "AI Insights", value: insights.length, icon: BrainCircuit, color: "text-purple-600", bg: "bg-purple-50" },
+          { title: "AI Insights", value: insightsMeta.total, icon: BrainCircuit, color: "text-purple-600", bg: "bg-purple-50" },
           { title: "Active Alerts", value: unreadAlerts, icon: AlertTriangle, color: "text-amber-600", bg: "bg-amber-50" },
           { title: "Categories", value: new Set(competitors.map((c) => c.category_id).filter(Boolean)).size, icon: TrendingUp, color: "text-emerald-600", bg: "bg-emerald-50" },
         ].map((stat, i) => (
@@ -346,68 +529,126 @@ export default function BusinessIntelligencePage() {
       <p className="text-sm text-slate-500">Track competitor social media presence.</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card className="border-slate-200/60 shadow-sm">
-          <CardContent className="pt-6"><p className="text-sm font-medium text-slate-500">Total Accounts</p><p className="text-2xl font-bold text-slate-900 mt-1">{accounts.length}</p></CardContent>
+          <CardContent className="pt-6"><p className="text-sm font-medium text-slate-500">Total Accounts</p><p className="text-2xl font-bold text-slate-900 mt-1">{accountsMeta.total}</p></CardContent>
         </Card>
         <Card className="border-slate-200/60 shadow-sm">
-          <CardContent className="pt-6"><p className="text-sm font-medium text-slate-500">Total Followers</p><p className="text-2xl font-bold text-slate-900 mt-1">{totalFollowers.toLocaleString()}</p></CardContent>
+          <CardContent className="pt-6"><p className="text-sm font-medium text-slate-500">Accounts This Page</p><p className="text-2xl font-bold text-slate-900 mt-1">{accounts.length}</p></CardContent>
         </Card>
       </div>
       {accounts.length === 0 ? (
         <Card><CardContent className="py-16 text-center text-slate-400 text-sm">No social accounts tracked.</CardContent></Card>
       ) : (
-        <div className="space-y-2">
-          {accounts.map((s) => (
-            <Card key={s.id} className="border-slate-200/60 shadow-sm">
-              <CardContent className="py-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Badge variant="outline" className="text-xs w-24 justify-center font-bold">{s.platform}</Badge>
-                    <span className="font-semibold text-sm text-slate-800">{s.handle || s.platform}</span>
-                  </div>
-                  {s.followers_count !== undefined && s.followers_count !== null && (
-                    <span className="text-sm text-slate-500 flex items-center gap-1"><Users className="h-3.5 w-3.5" />{s.followers_count.toLocaleString()}</span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <Card className="border-slate-200/60 shadow-sm overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50/50">
+                  <th className="text-left py-3 px-4"><SortHeader label="Platform" sortKey="username" currentSort={accountsSort} onSort={(k) => handleSort("social", k)} /></th>
+                  <th className="text-left py-3 px-4"><SortHeader label="Handle" sortKey="username" currentSort={accountsSort} onSort={(k) => handleSort("social", k)} /></th>
+                  <th className="text-right py-3 px-4"><SortHeader label="Followers" sortKey="followers" currentSort={accountsSort} onSort={(k) => handleSort("social", k)} /></th>
+                  <th className="text-right py-3 px-4"><SortHeader label="Created" sortKey="created_at" currentSort={accountsSort} onSort={(k) => handleSort("social", k)} /></th>
+                </tr>
+              </thead>
+              <tbody>
+                {accounts.map((s) => (
+                  <tr key={s.id} className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors">
+                    <td className="py-3 px-4"><Badge variant="outline" className="text-xs font-bold">{s.platform}</Badge></td>
+                    <td className="py-3 px-4 font-medium text-slate-800">{s.handle || s.platform}</td>
+                    <td className="py-3 px-4 text-right text-slate-600">{s.followers_count?.toLocaleString() || "0"}</td>
+                    <td className="py-3 px-4 text-right text-slate-400 text-xs">{s.created_at ? new Date(s.created_at).toLocaleDateString() : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="px-4 pb-3">
+            <PaginationBar
+              meta={accountsMeta}
+              onPageChange={(p) => setAccountsMeta((prev) => ({ ...prev, current_page: p }))}
+              onPerPageChange={(n) => setAccountsMeta((prev) => ({ ...prev, per_page: n, current_page: 1 }))}
+            />
+          </div>
+        </Card>
       )}
     </div>
   );
 
   const renderInsights = () => (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">AI-generated intelligence and analysis across all competitors.</p>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">AI-generated intelligence and analysis across all competitors.</p>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-400">Sort:</span>
+          <select
+            value={`${insightsSort.key}:${insightsSort.order}`}
+            onChange={(e) => {
+              const [key, order] = e.target.value.split(":");
+              setInsightsSort({ key, order: order as "asc" | "desc" });
+            }}
+            className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#594fb6]"
+          >
+            <option value="created_at:desc">Newest first</option>
+            <option value="created_at:asc">Oldest first</option>
+            <option value="confidence_score:desc">Highest confidence</option>
+            <option value="confidence_score:asc">Lowest confidence</option>
+          </select>
+        </div>
+      </div>
       {insights.length === 0 ? (
         <Card><CardContent className="py-16 text-center text-slate-400 text-sm">No insights generated yet.</CardContent></Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {insights.map((insight) => (
-            <Card key={insight.id} className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow">
-              <CardContent className="pt-6">
-                <div className="flex items-start justify-between mb-3">
-                  <Badge variant="outline" className="text-[10px]">{insight.insight_type || "General"}</Badge>
-                </div>
-                <h3 className="font-semibold text-slate-900 text-sm mb-1">{insight.title}</h3>
-                <p className="text-xs text-slate-500 line-clamp-4">{insight.content}</p>
-                {insight.source && <p className="text-[10px] text-slate-400 mt-2">Source: {insight.source}</p>}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {insights.map((insight) => (
+              <Card key={insight.id} className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow">
+                <CardContent className="pt-6">
+                  <div className="flex items-start justify-between mb-3">
+                    <Badge variant="outline" className="text-[10px]">{insight.insight_type || "General"}</Badge>
+                  </div>
+                  <h3 className="font-semibold text-slate-900 text-sm mb-1">{insight.title}</h3>
+                  <p className="text-xs text-slate-500 line-clamp-4">{insight.content}</p>
+                  {insight.source && <p className="text-[10px] text-slate-400 mt-2">Source: {insight.source}</p>}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <PaginationBar
+            meta={insightsMeta}
+            onPageChange={(p) => setInsightsMeta((prev) => ({ ...prev, current_page: p }))}
+            onPerPageChange={(n) => setInsightsMeta((prev) => ({ ...prev, per_page: n, current_page: 1 }))}
+          />
+        </>
       )}
     </div>
   );
 
   const renderReports = () => (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">Market analysis and competitive landscape overview.</p>
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">Market analysis reports generated by the intelligence engine.</p>
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-slate-400">Sort:</span>
+          <select
+            value={`${reportsSort.key}:${reportsSort.order}`}
+            onChange={(e) => {
+              const [key, order] = e.target.value.split(":");
+              setReportsSort({ key, order: order as "asc" | "desc" });
+            }}
+            className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#594fb6]"
+          >
+            <option value="generated_at:desc">Newest first</option>
+            <option value="generated_at:asc">Oldest first</option>
+            <option value="created_at:desc">Recently created</option>
+            <option value="created_at:asc">Oldest created</option>
+          </select>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { label: "Total Competitors", value: competitors.length, icon: TrendingUp, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Avg Funding (est.)", value: competitors.length > 0 ? `$${(totalFunding / competitors.length / 1_000_000).toFixed(1)}M` : "N/A", icon: Minus, color: "text-green-600", bg: "bg-green-50" },
-          { label: "Active Categories", value: new Set(competitors.map((c) => c.category_id).filter(Boolean)).size, icon: Minus, color: "text-purple-600", bg: "bg-purple-50" },
+          { label: "Total Reports", value: reportsMeta.total, icon: FileText, color: "text-blue-600", bg: "bg-blue-50" },
+          { label: "Avg Funding (est.)", value: competitors.length > 0 ? `$${(totalFunding / competitors.length / 1_000_000).toFixed(1)}M` : "N/A", icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
+          { label: "Tracked Competitors", value: competitors.length, icon: Crosshair, color: "text-purple-600", bg: "bg-purple-50" },
         ].map((s, i) => (
           <Card key={i} className="border-slate-200/60 shadow-sm">
             <CardContent className="pt-6">
@@ -419,43 +660,100 @@ export default function BusinessIntelligencePage() {
           </Card>
         ))}
       </div>
-      <Card className="border-slate-200/60 shadow-sm">
-        <CardHeader><CardTitle className="text-base">Competitive Landscape</CardTitle></CardHeader>
-        <CardContent>
-          {competitors.length === 0 ? (
-            <p className="text-sm text-slate-400 text-center py-8">No competitors tracked.</p>
-          ) : (
-            <div className="space-y-3">
-              {competitors.map((c) => (
-                <div key={c.id} className="flex items-center justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-lg bg-[#594fb6]/10 flex items-center justify-center text-[#594fb6] font-bold text-sm">{c.name?.charAt(0) || "?"}</div>
-                    <div>
-                      <p className="font-semibold text-sm text-slate-800">{c.name}</p>
-                      <p className="text-xs text-slate-400">{c.funding_stage || c.headquarters || "N/A"}</p>
+
+      {reports.length === 0 ? (
+        <Card><CardContent className="py-16 text-center text-slate-400 text-sm">No reports generated yet.</CardContent></Card>
+      ) : (
+        <div className="space-y-3">
+          {reports.map((r) => (
+            <Card key={r.id} className="border-slate-200/60 shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="py-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-semibold text-slate-900 text-sm mb-1">{r.title}</h3>
+                    {r.summary && <p className="text-xs text-slate-500 line-clamp-2">{r.summary}</p>}
+                    <div className="flex items-center gap-3 mt-2">
+                      <Badge variant="outline" className="text-[10px]">Report</Badge>
+                      {r.generated_at && (
+                        <span className="text-[10px] text-slate-400">
+                          Generated: {new Date(r.generated_at).toLocaleDateString()}
+                        </span>
+                      )}
+                      {r.created_at && (
+                        <span className="text-[10px] text-slate-400">
+                          Created: {new Date(r.created_at).toLocaleDateString()}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-3 text-xs text-slate-500">
-                    {c.funding_stage && <Badge variant="outline" className="text-[10px]">{c.funding_stage}</Badge>}
-                    {c.market_share && <span>{c.market_share}</span>}
-                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+              </CardContent>
+            </Card>
+          ))}
+          <PaginationBar
+            meta={reportsMeta}
+            onPageChange={(p) => setReportsMeta((prev) => ({ ...prev, current_page: p }))}
+            onPerPageChange={(n) => setReportsMeta((prev) => ({ ...prev, per_page: n, current_page: 1 }))}
+          />
+        </div>
+      )}
     </div>
   );
 
   const renderAlerts = () => (
     <div className="space-y-4">
-      <p className="text-sm text-slate-500">Monitor intelligence alerts and notifications.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-500">Monitor intelligence alerts and notifications.</p>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-400">Filter:</span>
+          {["", "critical", "high", "medium", "low"].map((sev) => (
+            <button
+              key={sev}
+              onClick={() => {
+                setSeverityFilter(sev);
+                setAlertsMeta((prev) => ({ ...prev, current_page: 1 }));
+              }}
+              className={`px-2.5 py-1 rounded-full border transition-colors ${
+                severityFilter === sev
+                  ? sev === "critical" || sev === "high"
+                    ? "bg-red-50 border-red-200 text-red-700"
+                    : sev === "medium"
+                    ? "bg-amber-50 border-amber-200 text-amber-700"
+                    : sev === "low"
+                    ? "bg-slate-50 border-slate-200 text-slate-600"
+                    : "bg-[#594fb6]/10 border-[#594fb6]/30 text-[#594fb6]"
+                  : "bg-white border-slate-200 text-slate-500 hover:bg-slate-50"
+              }`}
+            >
+              {sev || "All"}
+              {sev === "critical" && " 🔴"}
+              {sev === "high" && " 🟠"}
+              {sev === "medium" && " 🟡"}
+              {sev === "low" && " ⚪"}
+            </button>
+          ))}
+          <span className="text-slate-300 mx-1">|</span>
+          <span className="text-slate-400">Sort:</span>
+          <select
+            value={`${alertsSort.key}:${alertsSort.order}`}
+            onChange={(e) => {
+              const [key, order] = e.target.value.split(":");
+              setAlertsSort({ key, order: order as "asc" | "desc" });
+            }}
+            className="text-xs border border-slate-200 rounded px-2 py-1 bg-white text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#594fb6]"
+          >
+            <option value="created_at:desc">Newest first</option>
+            <option value="created_at:asc">Oldest first</option>
+            <option value="severity:desc">Highest severity</option>
+            <option value="severity:asc">Lowest severity</option>
+          </select>
+        </div>
+      </div>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="border-slate-200/60 shadow-sm">
           <CardContent className="pt-6">
             <p className="text-sm font-medium text-slate-500">Total Alerts</p>
-            <p className="text-2xl font-bold text-slate-900 mt-1">{alerts.length}</p>
+            <p className="text-2xl font-bold text-slate-900 mt-1">{alertsMeta.total}</p>
           </CardContent>
         </Card>
         <Card className="border-slate-200/60 shadow-sm">
@@ -474,12 +772,12 @@ export default function BusinessIntelligencePage() {
       {alerts.length === 0 ? (
         <Card><CardContent className="py-16 text-center text-slate-400 text-sm">No alerts.</CardContent></Card>
       ) : (
-        <div className="space-y-2">
-          {alerts.map((a) => (
-            <Card key={a.id} className="border-slate-200/60 shadow-sm">
-              <CardContent className="py-4">
+        <Card className="border-slate-200/60 shadow-sm">
+          <div className="divide-y divide-slate-100">
+            {alerts.map((a) => (
+              <div key={a.id} className="p-4 hover:bg-slate-50/50 transition-colors">
                 <div className="flex items-start gap-3">
-                  <div className={`mt-1 p-1.5 rounded-lg ${a.severity === "critical" || a.severity === "high" ? "bg-red-50" : a.severity === "medium" ? "bg-amber-50" : "bg-slate-50"}`}>
+                  <div className={`mt-1 p-1.5 rounded-lg shrink-0 ${a.severity === "critical" || a.severity === "high" ? "bg-red-50" : a.severity === "medium" ? "bg-amber-50" : "bg-slate-50"}`}>
                     {a.severity === "critical" || a.severity === "high" ? <ShieldAlert className="h-4 w-4 text-red-500" /> : <AlertTriangle className="h-4 w-4 text-amber-500" />}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -496,10 +794,17 @@ export default function BusinessIntelligencePage() {
                     </div>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+              </div>
+            ))}
+          </div>
+          <div className="px-4 pb-3">
+            <PaginationBar
+              meta={alertsMeta}
+              onPageChange={(p) => setAlertsMeta((prev) => ({ ...prev, current_page: p }))}
+              onPerPageChange={(n) => setAlertsMeta((prev) => ({ ...prev, per_page: n, current_page: 1 }))}
+            />
+          </div>
+        </Card>
       )}
     </div>
   );
