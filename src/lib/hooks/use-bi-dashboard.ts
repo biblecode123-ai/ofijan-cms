@@ -100,16 +100,27 @@ export interface UserDirectoryItem {
   email: string;
   phone: string | null;
   department: string | null;
+  department_name?: string | null;
   university: string | null;
   university_name?: string;
   registration_date: string;
   subscription_status: "premium" | "free";
+  subscription_plan_name?: string | null;
+  subscription_start_date?: string | null;
+  subscription_expiry_date?: string | null;
+  subscription_days_left?: number | null;
   premium_expires_at: string | null;
   is_active: boolean;
   registration_source: string | null;
   last_activity_at: string | null;
   last_attempt_at: string | null;
   total_attempts: number;
+  exam_preferences?: {
+    category_id: number;
+    category_name: string;
+    preferred_difficulty?: string | null;
+    preferred_topics?: string[] | null;
+  }[];
 }
 
 export interface PaginatedUserDirectory {

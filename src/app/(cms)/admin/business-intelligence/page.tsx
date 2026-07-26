@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
-import { competitorApi, type Competitor, type CompetitorCategory, type CompetitorProduct, type AIInsight, type CompetitorAlert, type CompetitorSocialAccount, type IntelligenceReport } from "@/lib/api";
+import { competitorApi, intelligenceApi, type Competitor, type CompetitorCategory, type CompetitorProduct, type AIInsight, type CompetitorAlert, type CompetitorSocialAccount, type IntelligenceReport, type GrowthMetricItem, type RankingItem } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GrowthChart, GrowthSummary } from "@/components/intelligence/GrowthChart";
+import { CompetitorRankingTable } from "@/components/intelligence/CompetitorRankingTable";
 import {
   TrendingUp, Crosshair, BrainCircuit, AlertTriangle, RefreshCw, ExternalLink,
   Package, Radio, Globe, Bot, Settings, Users, FileText, Bell, LineChart, ShieldAlert,
@@ -157,6 +159,13 @@ export default function BusinessIntelligencePage() {
   const [reportsMeta, setReportsMeta] = useState<PaginationMeta>({ current_page: 1, last_page: 1, total: 0, per_page: 20 });
   const [reportsSort, setReportsSort] = useState<SortConfig>({ key: "generated_at", order: "desc" });
 
+  // Growth & Ranking data
+  const [growthMetrics, setGrowthMetrics] = useState<GrowthMetricItem[]>([]);
+  const [growthSummary, setGrowthSummary] = useState<{ total_metrics: number; average_growth: number; positive_growth_count: number; negative_growth_count: number } | null>(null);
+  const [rankings, setRankings] = useState<RankingItem[]>([]);
+  const [rankDistribution, setRankDistribution] = useState<Record<string, number> | undefined>(undefined);
+  const [growthLoading, setGrowthLoading] = useState(true);
+
   const [loading, setLoading] = useState(true);
 
   // Helper: fetch paginated data
@@ -242,6 +251,17 @@ export default function BusinessIntelligencePage() {
 
       setCompetitors(Array.isArray(c) ? c : []);
       setCategories(Array.isArray(cat) ? cat : []);
+
+      // Load growth & ranking data
+      safeCall(intelligenceApi.getGrowthDashboard(), {}).then((res: any) => {
+        if (res?.metrics) setGrowthMetrics(res.metrics);
+        if (res?.summary) setGrowthSummary(res.summary);
+      }).finally(() => setGrowthLoading(false));
+
+      safeCall(intelligenceApi.getRankings(), {}).then((res: any) => {
+        if (res?.rankings) setRankings(res.rankings);
+        if (res?.tier_distribution) setRankDistribution(res.tier_distribution);
+      });
 
       // Load first page of paginated data
       fetchPaginatedData();

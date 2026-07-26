@@ -209,14 +209,68 @@ function SimplePieChart({ data, labelKey, valueKey, size = 160 }: { data: any[];
 function exportCsv(data: UserDirectoryItem[], name = "students.csv") {
   if (!data?.length) return;
   const rows = data.map(s => [
-    `"${s.name}"`, `"${s.email}"`, `"${s.phone || ""}"`, `"${s.department || ""}"`,
+    `"${s.name}"`, `"${s.email}"`, `"${s.phone || ""}"`,
+    `"${s.department_name || s.department || ""}"`,
     `"${s.university_name || s.university || ""}"`, s.subscription_status,
+    s.subscription_plan_name || "",
+    s.subscription_start_date ? new Date(s.subscription_start_date).toLocaleDateString() : "",
+    s.subscription_expiry_date ? new Date(s.subscription_expiry_date).toLocaleDateString() : "",
+    s.subscription_days_left != null ? String(s.subscription_days_left) : "",
     s.registration_date ? new Date(s.registration_date).toLocaleDateString() : "",
     s.last_attempt_at ? new Date(s.last_attempt_at).toLocaleDateString() : "", s.total_attempts,
+    s.exam_preferences?.map(p => p.category_name).join("; ") || "",
   ]);
-  const csv = [["Name","Email","Phone","Department","University","Status","Registered","Last Activity","Attempts"].join(","), ...rows.map(r => r.join(","))].join("\n");
+  const csv = [["Name","Email","Phone","Department","University","Status","Plan","Start Date","Expiry Date","Days Left","Registered","Last Activity","Attempts","Exam Preferences"].join(","), ...rows.map(r => r.join(","))].join("\n");
   const b = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const u = URL.createObjectURL(b); const a = document.createElement("a"); a.href = u; a.download = name; a.click(); URL.revokeObjectURL(u);
+}
+
+// ─── Subscription Badge Helper ─────────────────────────
+function SubscriptionCell({ s }: { s: UserDirectoryItem }) {
+  if (s.subscription_status !== "premium") {
+    return <Badge variant="outline" className="text-slate-500 text-[10px]">Free</Badge>;
+  }
+
+  const daysLeft = s.subscription_days_left;
+  const isExpiring = daysLeft != null && daysLeft <= 30;
+  const isExpired = daysLeft != null && daysLeft <= 0;
+
+  return (
+    <div className="group relative">
+      <Badge className={cn(
+        "font-medium text-[10px] cursor-help",
+        isExpired ? "bg-red-50 text-red-700 border-red-100" :
+        isExpiring ? "bg-orange-50 text-orange-700 border-orange-100" :
+        "bg-amber-50 text-amber-700 border-amber-100"
+      )}>
+        <Crown className="h-2.5 w-2.5 mr-1" />
+        {s.subscription_plan_name || "Premium"}
+        {daysLeft != null && (
+          <span className="ml-1 font-bold">
+            ({daysLeft > 0 ? `${daysLeft}d` : "Expired"})
+          </span>
+        )}
+      </Badge>
+      {/* Hover card - inline tooltip without external dependency */}
+      <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200">
+        <div className="bg-white rounded-lg shadow-xl border border-slate-200 p-3 text-xs space-y-1">
+          <p className="font-semibold text-slate-900">{s.subscription_plan_name || "Premium"} Plan</p>
+          {s.subscription_start_date && (
+            <p className="text-slate-500">Started: {new Date(s.subscription_start_date).toLocaleDateString()}</p>
+          )}
+          {s.subscription_expiry_date && (
+            <p className="text-slate-500">Expires: {new Date(s.subscription_expiry_date).toLocaleDateString()}</p>
+          )}
+          {daysLeft != null && (
+            <p className={cn("font-semibold", isExpired ? "text-red-600" : isExpiring ? "text-orange-600" : "text-emerald-600")}>
+              {daysLeft > 0 ? `${daysLeft} days remaining` : "Expired"}
+            </p>
+          )}
+          <div className="absolute top-full left-1/2 -translate-x-1/2 border-8 border-transparent border-t-white" />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ============================================================================
@@ -604,7 +658,7 @@ export default function BiDashboardPage() {
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Contact</TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Department</TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">University</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Subscription</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Plan</TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Registered</TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Last Activity</TableHead>
                   </TableRow>
@@ -623,21 +677,36 @@ export default function BiDashboardPage() {
                               <Avatar className="h-8 w-8 border border-slate-100">
                                 <AvatarFallback className="bg-[#594fb6]/10 text-[#594fb6] font-semibold text-xs">{s.name?.charAt(0)?.toUpperCase() || "?"}</AvatarFallback>
                               </Avatar>
-                              <div className="min-w-0"><p className="font-semibold text-slate-900 text-sm truncate">{safeRender(s.name)}</p><p className="text-[10px] text-slate-400 truncate">{s.email}</p></div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 text-sm truncate">{safeRender(s.name)}</p>
+                                <p className="text-[10px] text-slate-400 truncate">{s.email}</p>
+                              </div>
                             </div>
                           </TableCell>
                           <TableCell className="py-3 px-4">
-                            {s.phone ? <span className="flex items-center gap-1.5 text-xs text-slate-600"><Phone className="h-3 w-3 text-slate-400" />{s.phone}</span> : <span className="text-xs text-slate-400">—</span>}
+                            {s.phone ? (
+                              <span className="flex items-center gap-1.5 text-xs text-slate-600">
+                                <Phone className="h-3 w-3 text-slate-400" />{s.phone}
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
                           </TableCell>
-                          <TableCell className="py-3 px-4 text-xs text-slate-600">{s.department || "—"}</TableCell>
-                          <TableCell className="py-3 px-4 text-xs text-slate-600 truncate max-w-[120px] block">{s.university_name || s.university || "—"}</TableCell>
+                          <TableCell className="py-3 px-4 text-xs text-slate-600">
+                            {s.department_name || s.department || <span className="text-slate-400">—</span>}
+                          </TableCell>
+                          <TableCell className="py-3 px-4 text-xs text-slate-600 truncate max-w-[120px] block">
+                            {s.university_name || s.university || <span className="text-slate-400">—</span>}
+                          </TableCell>
                           <TableCell className="py-3 px-4">
-                            {s.subscription_status === "premium"
-                              ? <Badge className="bg-amber-50 text-amber-700 border-amber-100 font-medium text-[10px]"><Crown className="h-2.5 w-2.5 mr-1" /> Premium</Badge>
-                              : <Badge variant="outline" className="text-slate-500 text-[10px]">Free</Badge>}
+                            <SubscriptionCell s={s} />
                           </TableCell>
-                          <TableCell className="py-3 px-4 text-xs text-slate-500">{s.registration_date ? new Date(s.registration_date).toLocaleDateString() : "—"}</TableCell>
-                          <TableCell className="py-3 px-4 text-xs text-slate-500">{s.last_attempt_at ? new Date(s.last_attempt_at).toLocaleDateString() : "Never"}</TableCell>
+                          <TableCell className="py-3 px-4 text-xs text-slate-500">
+                            {s.registration_date ? new Date(s.registration_date).toLocaleDateString() : "—"}
+                          </TableCell>
+                          <TableCell className="py-3 px-4 text-xs text-slate-500">
+                            {s.last_attempt_at ? new Date(s.last_attempt_at).toLocaleDateString() : "Never"}
+                          </TableCell>
                         </TableRow>
                       ))}
                 </TableBody>

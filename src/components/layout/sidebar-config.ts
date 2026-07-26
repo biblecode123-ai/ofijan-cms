@@ -251,6 +251,11 @@ export const adminSidebarConfig: SidebarConfig = [
             href: "/admin/settings",
             icon: Settings,
           },
+          {
+            title: "AI Settings",
+            href: "/admin/settings?tab=ai-settings",
+            icon: Sparkles,
+          },
         ],
       },
     ],

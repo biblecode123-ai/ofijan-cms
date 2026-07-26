@@ -3748,6 +3748,112 @@ export const competitorApi = {
 };
 
 // ============ CURRICULUM API ============
+// ============ INTELLIGENCE GROWTH API ============
+
+export interface GrowthMetricItem {
+  id: number;
+  competitor_id: number;
+  metric_type: string;
+  source: string;
+  current_value: number;
+  previous_value: number;
+  growth_percentage: number | null;
+  absolute_change: number | null;
+  period: string;
+  period_start: string;
+  period_end: string;
+  competitor?: { id: number; name: string; slug: string; logo?: string };
+}
+
+export interface RankingItem {
+  rank: number;
+  competitor_id: number;
+  name: string;
+  slug: string;
+  logo?: string | null;
+  country?: string | null;
+  overall_score: number;
+  tier: string;
+  category_breakdown?: Record<string, { score: number; weight: number }> | null;
+  calculated_at?: string;
+}
+
+export interface RevenueEstimateItem {
+  id: number;
+  competitor_id: number;
+  estimated_min: number;
+  estimated_max: number;
+  estimated_mid: number;
+  currency: string;
+  confidence_score: number;
+  signals: string[];
+  competitor?: { id: number; name: string; slug: string };
+}
+
+export const intelligenceApi = {
+  // Growth Dashboard
+  getGrowthDashboard: (filters?: { period?: string; metric_type?: string; source?: string }) => {
+    const qs = new URLSearchParams();
+    if (filters?.period) qs.append('period', filters.period);
+    if (filters?.metric_type) qs.append('metric_type', filters.metric_type);
+    if (filters?.source) qs.append('source', filters.source);
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/dashboard${query ? `?${query}` : ''}`);
+  },
+
+  // Competitor Growth
+  getCompetitorGrowth: (competitorId: number, metricType?: string, limit?: number) => {
+    const qs = new URLSearchParams();
+    if (metricType) qs.append('metric_type', metricType);
+    if (limit) qs.append('limit', String(limit));
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/competitor/${competitorId}${query ? `?${query}` : ''}`);
+  },
+
+  // Rankings
+  getRankings: () => fetchApi<any>('/intelligence/rankings'),
+  recalculateScores: () => fetchApi<any>('/intelligence/rankings/recalculate', { method: 'POST' }),
+
+  // Revenue Intelligence
+  getRevenueEstimates: () => fetchApi<any>('/intelligence/revenue/estimates'),
+  estimateCompetitorRevenue: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/revenue/estimate/${competitorId}`, { method: 'POST' }),
+
+  // AI Analysis
+  weeklySummary: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/weekly-summary', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  swotAnalysis: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/ai-analysis/swot/${competitorId}`),
+  growthAnalysis: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/growth-analysis', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  marketOpportunities: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/opportunities', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  threatDetection: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/threats', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  strategicRecommendations: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/recommendations', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  customerPainPoints: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/pain-points', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+};
+
 
 export interface Curriculum {
   id: number;
