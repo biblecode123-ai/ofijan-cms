@@ -52,6 +52,7 @@ import {
   ChevronRight,
   CheckCircle2,
   Loader2,
+  BarChart3,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
@@ -323,15 +324,15 @@ function AdminSettingsContent() {
   };
 
   const tabs = [
-    { id: "guest", label: "Guest Access", icon: Users },
-    { id: "exam", label: "Exam Settings", icon: BookOpen },
-    { id: "payments", label: "Payments", icon: CreditCard },
-    { id: "plans", label: "Subscription Plans", icon: Briefcase },
-    { id: "ai", label: "AI", icon: Sparkles },
-    { id: "telegram", label: "Telegram", icon: Send },
-    { id: "import-history", label: "Import History", icon: History },
-    { id: "ai-logs", label: "AI Logs", icon: Terminal },
-    { id: "bi", label: "Business Intelligence", icon: Settings },
+    { id: "guest", label: "Guest Access", icon: Users, description: "Control public access" },
+    { id: "exam", label: "Exam Settings", icon: BookOpen, description: "Configure exam rules" },
+    { id: "payments", label: "Payments", icon: CreditCard, description: "Manage payment requests" },
+    { id: "plans", label: "Subscription Plans", icon: Briefcase, description: "Premium tiers" },
+    { id: "ai", label: "AI Configuration", icon: Sparkles, description: "AI provider settings" },
+    { id: "telegram", label: "Telegram", icon: Send, description: "Bot integration" },
+    { id: "import-history", label: "Import History", icon: History, description: "AI import logs" },
+    { id: "ai-logs", label: "AI Logs", icon: Terminal, description: "System logs" },
+    { id: "bi", label: "Business Intelligence", icon: BarChart3, description: "Analytics settings" },
   ];
 
   if (loading) {
@@ -385,8 +386,8 @@ function AdminSettingsContent() {
         </div>
       )}
 
-      {/* Modern Tabs Navigation */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 inline-flex shadow-sm mb-8 w-full overflow-x-auto">
+      {/* Modern Tabs Navigation - BI Style */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -394,14 +395,15 @@ function AdminSettingsContent() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2.5 py-2.5 px-6 rounded-xl font-bold text-sm transition-all duration-300 ${
+              className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all duration-300 ${
                 isActive
-                  ? 'bg-primary text-white shadow-md shadow-primary/20 scale-100'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 scale-95 hover:scale-100'
+                  ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20 scale-100'
+                  : 'bg-white text-slate-500 border-slate-200 hover:border-primary/30 hover:shadow-md scale-95 hover:scale-100'
               }`}
             >
-              <Icon className={`h-4 w-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-              {tab.label}
+              <Icon className={`h-5 w-5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+              <span className="text-xs font-bold">{tab.label}</span>
+              <span className="text-[9px] opacity-70">{tab.description}</span>
             </button>
           );
         })}
