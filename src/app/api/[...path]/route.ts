@@ -270,7 +270,14 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
   '/admin/stats': { data: {} },
   '/admin/revenue': { data: { total: 0, monthly: [] } },
-};
+  // V1 prefixed versions for proper matching through the API proxy
+  '/v1/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/v1/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/v1/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/v1/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/v1/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/v1/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+}
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {

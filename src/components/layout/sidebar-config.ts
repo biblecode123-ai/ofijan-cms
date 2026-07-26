@@ -34,6 +34,11 @@ import {
   Gift,
   Wallet,
   DollarSign,
+  Clock,
+  Activity,
+  AlertTriangle,
+  HelpCircle,
+  ClipboardCheck,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -92,7 +97,7 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Study Plans",
+        title: "Study Management",
         items: [
           {
             title: "Study Plans",
@@ -111,6 +116,31 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Materials", href: "/admin/study-materials", icon: List },
               { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
             ],
+          },
+          {
+            title: "Study Sessions",
+            href: "/admin/study-sessions",
+            icon: Clock,
+          },
+          {
+            title: "Study Tasks",
+            href: "/admin/study-tasks",
+            icon: ClipboardCheck,
+          },
+          {
+            title: "Study Quizzes",
+            href: "/admin/study-quizzes",
+            icon: HelpCircle,
+          },
+          {
+            title: "Student Progress",
+            href: "/admin/study-progress",
+            icon: Activity,
+          },
+          {
+            title: "At-Risk Students",
+            href: "/admin/study-at-risk",
+            icon: AlertTriangle,
           },
         ],
       },
@@ -196,23 +226,16 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Marketing & Referrals",
         items: [
           {
-            title: "Promoters",
+            title: "Marketing & Referrals",
             href: "/admin/promoters",
             icon: Gift,
             children: [
-              { title: "Promoter Workspace", href: "/admin/promoters", icon: List },
+              { title: "Promoters", href: "/admin/promoters", icon: List },
               { title: "Pending Approvals", href: "/admin/promoters?tab=pending", icon: AlertCircle },
               { title: "Commissions", href: "/admin/promoters?tab=commissions", icon: Trophy },
               { title: "Withdrawals", href: "/admin/promoters?tab=withdrawals", icon: Send },
+              { title: "Referral Overview", href: "/admin/referrals", icon: Users },
               { title: "Settings", href: "/admin/promoters/settings", icon: Settings },
-            ],
-          },
-          {
-            title: "Referrals",
-            href: "/admin/referrals",
-            icon: Users,
-            children: [
-              { title: "Referral Overview", href: "/admin/referrals", icon: List },
             ],
           },
         ],
@@ -240,11 +263,11 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: GraduationCap,
             children: [
               { title: "Dashboard", href: "/admin/tutor-marketplace", icon: LayoutDashboard },
-              { title: "Tutor Applications", href: "/admin/tutor-marketplace/applications", icon: FileText },
+              { title: "Applications", href: "/admin/tutor-marketplace/applications", icon: FileText },
               { title: "Approved Tutors", href: "/admin/tutor-marketplace/tutors", icon: Users },
-              { title: "Tutor Requests", href: "/admin/tutor-marketplace/requests", icon: Send },
+              { title: "Requests", href: "/admin/tutor-marketplace/requests", icon: Send },
               { title: "Smart Matching", href: "/admin/tutor-marketplace/matching", icon: Bot },
-              { title: "Assignment Center", href: "/admin/tutor-marketplace/assignments", icon: Target },
+              { title: "Assignments", href: "/admin/tutor-marketplace/assignments", icon: Target },
               { title: "Active Sessions", href: "/admin/tutor-marketplace/sessions", icon: Radio },
               { title: "Payments", href: "/admin/tutor-marketplace/payments", icon: DollarSign },
               { title: "Reviews", href: "/admin/tutor-marketplace/reviews", icon: MessageSquare },
