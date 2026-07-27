@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { aiSettingsApi, type AIProvider } from "@/lib/ai-settings-api";
-import { RefreshCw, Wifi, WifiOff, Activity, CheckCircle, AlertTriangle, XCircle, Globe, Zap, Cpu, Eye, EyeOff, Edit, Power, PowerOff, TestTube, Plus } from "lucide-react";
+import { RefreshCw, Activity, CheckCircle, AlertTriangle, XCircle, Edit, TestTube } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const PROVIDER_LOGOS: Record<string, string> = {
@@ -120,8 +120,12 @@ export default function AIProvidersTab() {
   const handleHealthCheckAll = async () => {
     try {
       setHealthChecking(true);
-      const results = await aiSettingsApi.healthCheckAllProviders();
-      toast.success(`Health check complete`);
+      const results: any = await aiSettingsApi.healthCheckAllProviders();
+      if (results?.failed && results.failed > 0) {
+        toast.warning(`Health check complete: ${results.failed} provider(s) unhealthy`);
+      } else {
+        toast.success("Health check complete: all providers healthy");
+      }
       fetchProviders();
     } catch (error: any) {
       toast.error(error?.message || "Health check failed");

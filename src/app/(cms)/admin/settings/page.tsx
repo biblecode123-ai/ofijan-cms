@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, Suspense, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { adminApi, planApi as paymentsPlanApi } from "@/lib/api";
+import { adminApi } from "@/lib/api";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,7 +58,7 @@ import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
 import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import Image from "next/image";
+
 
 // AI Settings sub-tab components
 import AIGeneralTab from "@/components/ai/settings/ai-general-tab";
@@ -146,6 +146,7 @@ function AdminSettingsContent() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [paidOnlyFilter, setPaidOnlyFilter] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<any>(undefined);
 
@@ -632,21 +633,25 @@ function AdminSettingsContent() {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-8 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
-                    <p className="text-sm font-medium text-amber-800">Pending Approval</p>
-                    <p className="text-2xl font-bold text-amber-900 mt-1">{payments.filter((p: any) => p.status === "pending").length}</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
-                    <p className="text-sm font-medium text-green-800">Total Approved</p>
-                    <p className="text-2xl font-bold text-green-900 mt-1">{payments.filter((p: any) => p.status === "approved").length}</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
-                    <p className="text-sm font-medium text-blue-800">Total Processed</p>
-                    <p className="text-2xl font-bold text-blue-900 mt-1">{payments.length}</p>
-                  </div>
-                </div>
+              <CardContent className="p-8 space-y-6">                  {(() => {
+                    const base = paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || 0) > 0) : payments;
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                          <p className="text-sm font-medium text-amber-800">Pending Approval</p>
+                          <p className="text-2xl font-bold text-amber-900 mt-1">{base.filter((p: any) => p.status === "pending").length}</p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
+                          <p className="text-sm font-medium text-green-800">Total Approved</p>
+                          <p className="text-2xl font-bold text-green-900 mt-1">{base.filter((p: any) => p.status === "approved").length}</p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+                          <p className="text-sm font-medium text-blue-800">Total Processed</p>
+                          <p className="text-2xl font-bold text-blue-900 mt-1">{base.length}</p>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <Select value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setCurrentPage(1); fetchPayments(1, val); }}>
@@ -660,12 +665,20 @@ function AdminSettingsContent() {
                       <SelectItem value="rejected">Rejected</SelectItem>
                     </SelectContent>
                   </Select>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="paidOnly"
+                      checked={paidOnlyFilter}
+                      onCheckedChange={setPaidOnlyFilter}
+                    />
+                    <Label htmlFor="paidOnly" className="text-sm text-slate-600 cursor-pointer">Paid Plans Only</Label>
+                  </div>
                 </div>
 
                 <AdminDataTable
                   title="Payment Requests"
                   description="Verify student payment receipts to activate premium subscriptions."
-                  data={payments}
+                  data={paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || p.plan?.price || 0) > 0) : payments}
                   columns={[
                     { key: "id", header: "ID", render: (item: any) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span> },
                     { key: "student", header: "Student", render: (item: any) => (
@@ -674,8 +687,18 @@ function AdminSettingsContent() {
                         <span className="text-xs text-slate-500">{item.user?.email || item.user_id}</span>
                       </div>
                     )},
-                    { key: "plan", header: "Plan", render: (item: any) => <Badge variant="outline" className="bg-slate-50 text-slate-700">{item.plan?.name || `Plan #${item.plan_id}`}</Badge> },
-                    { key: "amount", header: "Amount", render: (item: any) => <span className="font-bold text-slate-900">ETB {(item.amount || 0).toLocaleString()}</span> },
+                    { key: "plan", header: "Plan", render: (item: any) => (
+                      <div className="flex flex-col">
+                        <Badge variant="outline" className="bg-slate-50 text-slate-700">{item.plan_name || item.plan?.name || `Plan #${item.plan_id}`}</Badge>
+                        {item.plan_name && item.plan?.name && item.plan_name !== item.plan.name && (
+                          <span className="text-[9px] text-amber-500 mt-0.5">was renamed from "{item.plan_name}"</span>
+                        )}
+                      </div>
+                    ) },
+                    { key: "amount", header: "Amount", render: (item: any) => {
+                      const displayAmount = item.plan_price != null ? parseFloat(item.plan_price) : parseFloat(item.amount || 0);
+                      return <span className="font-bold text-slate-900">ETB {displayAmount.toLocaleString()}</span>;
+                    } },
                     { key: "status", header: "Status", render: (item: any) => {
                       const variants: Record<string, string> = { pending: "warning", approved: "success", rejected: "destructive" };
                       return <Badge variant={variants[item.status] as any} className="capitalize">{item.status}</Badge>;

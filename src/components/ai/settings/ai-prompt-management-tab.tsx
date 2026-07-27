@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { aiSettingsApi, type AIPromptTemplate } from "@/lib/ai-settings-api";
-import { RefreshCw, Plus, Edit, Trash2, FileText, Layers, Terminal, Copy, CheckCircle, Eye, EyeOff } from "lucide-react";
+import { RefreshCw, Plus, Edit, Trash2, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const FEATURE_LABELS: Record<string, string> = {
@@ -188,9 +188,8 @@ export default function AIPromptManagementTab() {
                 </TableRow>
               ) : (
                 prompts.map((prompt) => (
-                  <>
+                  <React.Fragment key={prompt.id}>
                     <TableRow
-                      key={prompt.id}
                       className="hover:bg-slate-50/50 cursor-pointer"
                       onClick={() => setExpandedId(expandedId === prompt.id ? null : prompt.id)}
                     >
@@ -259,7 +258,7 @@ export default function AIPromptManagementTab() {
                         </TableCell>
                       </TableRow>
                     )}
-                  </>
+                  </React.Fragment>
                 ))
               )}
             </TableBody>

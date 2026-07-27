@@ -345,7 +345,7 @@ export default function AIFeatureRoutingTab() {
                   <Label className="text-xs font-bold text-slate-700">Fallback Provider</Label>
                   <Select
                     value={editingRoute.fallback_provider_id || ""}
-                    onValueChange={(val) => setEditingRoute({ ...editingRoute, fallback_provider_id: val || undefined })}
+                    onValueChange={(val) => setEditingRoute({ ...editingRoute, fallback_provider_id: val === "none" ? undefined : val })}
                   >
                     <SelectTrigger className="h-10 rounded-lg border-slate-200">
                       <SelectValue placeholder="None" />

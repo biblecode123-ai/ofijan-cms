@@ -171,12 +171,9 @@ export default function AIApiKeysTab() {
   };
 
   const handleCopyKey = (key: AIApiKey) => {
-    if (key.encrypted_api_key) {
-      navigator.clipboard.writeText(key.encrypted_api_key);
-      toast.success("API key copied to clipboard");
-    } else {
-      toast.error("Cannot copy encrypted key");
-    }
+    const text = key.masked_key || key.name || "API key";
+    navigator.clipboard.writeText(text);
+    toast.success(`${key.name} copied to clipboard`);
   };
 
   const filteredKeys = getFilteredData();
