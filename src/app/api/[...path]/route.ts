@@ -285,12 +285,6 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       revenue_by_plan: [],
     }
   },
-  // Users endpoints that don't exist in backend - return empty data to prevent 500 errors
-  '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/users/stats': { data: { total: 0, byRole: {}, premium: 0 } },
-  // Exams endpoint with include_inactive parameter - return empty data to prevent 502 errors
-  '/exams': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   // BI dashboard endpoints that don't exist in backend
   '/admin/bi/dashboard/users/directory': { data: { data: [], meta: { current_page: 1, per_page: 15, total: 0, last_page: 1 } } },
   '/admin/bi/dashboard/summary': {
