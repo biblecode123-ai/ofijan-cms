@@ -159,6 +159,43 @@ export const biQueryKeys = {
   userDirectory: (filters?: string) => ["bi-dashboard", "user-directory", filters] as const,
 };
 
+// ─── Default / Empty values for every type ──────────────
+// These prevent crashes when the backend returns partial data.
+
+const EMPTY_SUMMARY: BiSummary = {
+  total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
+  total_attempts: 0, completed_attempts: 0, completion_rate: 0,
+  premium_users: 0, active_subscriptions: 0,
+  total_revenue: 0, pending_revenue: 0,
+  total_categories: 0, active_exams: 0, pending_questions: 0,
+  monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
+};
+
+const EMPTY_USER_DISTRIBUTION: UserDistribution = {
+  by_department: [], by_university: [], by_university_fk: [],
+  user_growth: [], total_students: 0,
+};
+
+const EMPTY_REVENUE: RevenueAnalytics = {
+  current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+  monthly_revenue: [],
+  total_students: 0, free_users: 0, premium_users: 0,
+  active_premium_subscribers: 0, conversion_rate: 0,
+  avg_subscription_price: 0, projected_next_month: 0,
+  revenue_by_plan: [],
+};
+
+const EMPTY_ALL_METRICS: BiAllMetrics = {
+  summary: EMPTY_SUMMARY,
+  top_exams: [],
+  top_categories: [],
+  top_departments: [],
+  user_distribution: EMPTY_USER_DISTRIBUTION,
+  university_statistics: { by_relation: [], by_string: [] },
+  revenue: EMPTY_REVENUE,
+  marketing: [],
+};
+
 // ─── Fetcher Helper ─────────────────────────────────────
 
 async function fetchBi<T>(endpoint: string): Promise<T> {
@@ -271,5 +308,20 @@ export function useBiAllMetrics() {
     queryFn: () => fetchBi<BiAllMetrics>("/admin/bi/dashboard/all"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    // Merge partial API response with full defaults so missing sub-objects
+    // (e.g. revenue, user_distribution) never leave destructured vars undefined.
+    select: (data): BiAllMetrics => ({
+      summary: { ...EMPTY_SUMMARY, ...data?.summary },
+      top_exams: data?.top_exams ?? [],
+      top_categories: data?.top_categories ?? [],
+      top_departments: data?.top_departments ?? [],
+      user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...data?.user_distribution },
+      university_statistics: {
+        by_relation: data?.university_statistics?.by_relation ?? [],
+        by_string: data?.university_statistics?.by_string ?? [],
+      },
+      revenue: { ...EMPTY_REVENUE, ...data?.revenue },
+      marketing: data?.marketing ?? [],
+    }),
   });
 }

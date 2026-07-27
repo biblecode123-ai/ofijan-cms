@@ -3326,7 +3326,49 @@ export const blueprintApi = {
     fetchApi<void>(`/blueprints/outcomes/${id}`, { method: "DELETE" }),
 };
 
+// ─── Local API fetcher (bypasses /api/v1 proxy for routes that live in Next.js) ───
+// AI import, visualization, and other internal routes are served by Next.js API
+// routes under /api/...  — they are NOT in the Laravel backend, so they must
+// bypass the catch-all proxy which forwards /api/v1/* to Laravel.
+async function fetchLocal<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const isFormData = options.body instanceof FormData;
+  const headers: HeadersInit = {
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+    "Accept": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`/api${endpoint}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch {
+      errorData = { message: response.statusText };
+    }
+    throw new Error(errorData.message || errorData.error || `Request failed (${response.status})`);
+  }
+
+  const data = await response.json();
+  // Unwrap Laravel-style { data: ... } wrapper for consistent consumption
+  if (data && data.data !== undefined) {
+    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
+      return data as T;
+    }
+    return data.data as T;
+  }
+  return data as T;
+}
+
 // AI Import API - document upload, processing, and question extraction
+// Uses fetchLocal() to hit Next.js API routes directly instead of the Laravel proxy
 export const aiImportApi = {
   getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
     const query = new URLSearchParams();
@@ -3335,12 +3377,12 @@ export const aiImportApi = {
     if (params?.status) query.append("status", params.status);
     if (params?.search) query.append("search", params.search);
     const qs = query.toString();
-    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+    return fetchLocal<any>(`/ai-import${qs ? `?${qs}` : ""}`);
   },
-  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
+  getById: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}`),
   upload: (formData: FormData) => {
     const token = getToken();
-    return fetchApi<SourceDocument>("/ai-import/upload", {
+    return fetchLocal<SourceDocument>("/ai-import/upload", {
       method: "POST",
       body: formData,
       headers: {
@@ -3349,16 +3391,19 @@ export const aiImportApi = {
       },
     });
   },
-  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
-  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
-  import: (id: number) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, { method: "POST" }),
-  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
+  process: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchLocal<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number, selectedIndices?: number[]) => fetchLocal<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
+    method: "POST",
+    body: JSON.stringify({ selectedIndices }),
+  }),
+  delete: (id: number) => fetchLocal<void>(`/ai-import/${id}`, { method: "DELETE" }),
   getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.per_page) query.append("per_page", String(params.per_page));
     if (params?.search) query.append("search", params.search);
-    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
+    return fetchLocal<any>(`/ai-import/history?${query.toString()}`);
   },
 };
 

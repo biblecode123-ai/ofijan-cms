@@ -155,17 +155,23 @@ export default function AdminStudyPlansPage() {
     {
       key: "target_duration_days",
       header: "Duration",
-      render: (p) => <span className="text-slate-600">{p.duration_days ? `${p.duration_days}d` : '-'}</span>,
+      render: (p) => <span className="text-slate-600">{(p.duration_days ?? p.target_duration_days) ? `${p.duration_days ?? p.target_duration_days}d` : '-'}</span>,
     },
     {
       key: "start_date",
       header: "Start Date",
-      render: (p) => <span className="text-slate-600">{p.created_at ? new Date(p.created_at).toLocaleDateString() : '-'}</span>,
+      render: (p) => {
+        const d = p.start_date || p.created_at;
+        return <span className="text-slate-600">{d ? new Date(d).toLocaleDateString() : '-'}</span>;
+      },
     },
     {
       key: "expected_completion_date",
       header: "Expected Completion",
-      render: (p) => <span className="text-slate-600">{p.exam_date ? new Date(p.exam_date).toLocaleDateString() : '-'}</span>,
+      render: (p) => {
+        const d = p.expected_completion_date || p.exam_date;
+        return <span className="text-slate-600">{d ? new Date(d).toLocaleDateString() : '-'}</span>;
+      },
     },
     {
       key: "current_progress",
