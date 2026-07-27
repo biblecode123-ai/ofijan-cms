@@ -40,6 +40,8 @@ import {
   HelpCircle,
   ClipboardCheck,
   Crown,
+  HeartPulse,
+  Beaker,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -235,6 +237,16 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Settings",
             href: "/admin/settings",
             icon: Settings,
+          },
+          {
+            title: "API Health",
+            href: "/admin/health",
+            icon: HeartPulse,
+          },
+          {
+            title: "API Diagnostics",
+            href: "/admin/api-diagnostics",
+            icon: Beaker,
           },
         ],
       },
