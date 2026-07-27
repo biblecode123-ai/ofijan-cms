@@ -194,37 +194,36 @@ export async function fetchApi<T>(
   let response: Response;
   let backendUsed: string;
 
-  // Always hit Laravel backend directly
-  {
-    const fullUrl = `${API_URL}${endpoint}`;
-    
-    try {
-      // On the client, don't include credentials: 'include' with the proxy
-      // since it's same-origin and cookies are sent automatically.
-      // On the server, we don't need credentials either.
-      response = await fetch(fullUrl, {
-        ...options,
-        headers,
-        ...(isClient ? {} : { credentials: 'include' }),
-        next: cacheMode && !isClient ? {
-          revalidate: cacheOptions.revalidate,
-        } : undefined,
-      });
-      backendUsed = 'primary';
-    } catch (networkError: any) {
-      console.error(`[API] Network error for ${endpoint}:`, networkError);
-
-      if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to API server. ` +
-        `Please check your internet connection and verify the server is accessible.`
+  try {
+    if (isClient) {
+      // Client-side: use proxy
+      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, 10000);
+      backendUsed = 'proxy';
+    } else {
+      // Server-side: use direct URL with fallback logic
+      const fallbackBase = process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL;
+      const result = await fetchWithFallback(
+        `${LARAVEL_API_URL}/api/v1${endpoint}`,
+        `${fallbackBase}/api/v1${endpoint}`,
+        { ...options, headers, ...cacheOptions },
+        endpoint
       );
+      response = result.response;
+      backendUsed = result.backend;
     }
+  } catch (networkError: any) {
+    console.error(`[API] Network error for ${endpoint}:`, networkError);
+
+    if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
+      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+      await delay(RETRY_DELAY * (retryCount + 1));
+      return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+    }
+
+    throw new Error(
+      `Network error: Unable to connect to API server. ` +
+      `Please check your internet connection and verify the server is accessible.`
+    );
   }
 
   // Handle HTTP errors
