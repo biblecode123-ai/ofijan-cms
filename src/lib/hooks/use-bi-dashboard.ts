@@ -310,7 +310,7 @@ export function useBiAllMetrics() {
     gcTime: CACHE_TIME,
     // Merge partial API response with full defaults so missing sub-objects
     // (e.g. revenue, user_distribution) never leave destructured vars undefined.
-    select: (raw): BiAllMetrics => {
+    select: (raw: any): BiAllMetrics => {
       // Handle potential double-wrapping: { data: { summary: {...} } }
       const data = raw?.data || raw;
       if (process.env.NODE_ENV === "development" && data && !data.summary) {
