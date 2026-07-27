@@ -285,8 +285,9 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       revenue_by_plan: [],
     }
   },
-  // Users — backend returns 500 (DB connection or controller error)
-  '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
+  // Users — backend now fixed, real data flows through. Keep fallback commented
+  // in case the backend regression occurs again.
+  // '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
   // Study management endpoints — backend returns 500
   '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
