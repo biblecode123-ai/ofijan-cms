@@ -336,6 +336,66 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       message: 'Request logs (backend not fully deployed)',
     }
   },
+  // BI dashboard endpoints — backend returns 500 (routes missing or broken on Laravel)
+  '/admin/bi/dashboard/all': {
+    data: {
+      summary: {
+        total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
+        total_attempts: 0, completed_attempts: 0, completion_rate: 0,
+        premium_users: 0, active_subscriptions: 0,
+        total_revenue: 0, pending_revenue: 0,
+        total_categories: 0, active_exams: 0, pending_questions: 0,
+        monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
+      },
+      top_exams: [], top_categories: [], top_departments: [],
+      user_distribution: {
+        by_department: [], by_university: [], by_university_fk: [],
+        user_growth: [], total_students: 0,
+      },
+      university_statistics: { by_relation: [], by_string: [] },
+      revenue: {
+        current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+        monthly_revenue: [],
+        total_students: 0, free_users: 0, premium_users: 0,
+        active_premium_subscribers: 0, conversion_rate: 0,
+        avg_subscription_price: 0, projected_next_month: 0,
+        revenue_by_plan: [],
+      },
+      marketing: [],
+    }
+  },
+  '/admin/bi/dashboard/summary': {
+    data: {
+      total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
+      total_attempts: 0, completed_attempts: 0, completion_rate: 0,
+      premium_users: 0, active_subscriptions: 0,
+      total_revenue: 0, pending_revenue: 0,
+      total_categories: 0, active_exams: 0, pending_questions: 0,
+      monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
+    }
+  },
+  '/admin/bi/dashboard/top-exams': { data: [] },
+  '/admin/bi/dashboard/top-categories': { data: [] },
+  '/admin/bi/dashboard/top-departments': { data: [] },
+  '/admin/bi/dashboard/users/distribution': {
+    data: {
+      by_department: [], by_university: [], by_university_fk: [],
+      user_growth: [], total_students: 0,
+    }
+  },
+  '/admin/bi/dashboard/users/universities': { data: { by_relation: [], by_string: [] } },
+  '/admin/bi/dashboard/revenue': {
+    data: {
+      current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+      monthly_revenue: [],
+      total_students: 0, free_users: 0, premium_users: 0,
+      active_premium_subscribers: 0, conversion_rate: 0,
+      avg_subscription_price: 0, projected_next_month: 0,
+      revenue_by_plan: [],
+    }
+  },
+  '/admin/bi/dashboard/marketing': { data: [] },
+  '/admin/bi/dashboard/users/directory': { data: { data: [], meta: { current_page: 1, per_page: 15, total: 0, last_page: 1 } } },
   // Intelligence endpoints (growth/competitor analytics) — not in Laravel backend
   '/intelligence/growth/dashboard': { data: { metrics: [], summary: null } },
   '/intelligence/rankings': { data: { rankings: [], distribution: {} } },
