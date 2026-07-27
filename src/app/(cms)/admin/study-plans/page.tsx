@@ -81,10 +81,14 @@ export default function AdminStudyPlansPage() {
         items = result;
         total = result.length;
         totalPages = Math.ceil(total / pagination.limit);
-      } else if (result?.data && Array.isArray(result.data)) {
+      } else if (Array.isArray(result?.data)) {
         items = result.data;
         total = result.total || result.meta?.total || items.length;
         totalPages = result.last_page || result.meta?.last_page || Math.ceil(total / pagination.limit);
+      } else if (Array.isArray(result?.data?.data)) {
+        items = result.data.data;
+        total = result.data.total || result.data.meta?.total || result.total || items.length;
+        totalPages = result.data.last_page || result.data.meta?.last_page || result.last_page || Math.ceil(total / pagination.limit);
       } else if (result?.plans && Array.isArray(result.plans)) {
         items = result.plans;
         total = result.total || items.length;
