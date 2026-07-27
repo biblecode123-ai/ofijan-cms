@@ -285,14 +285,15 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       revenue_by_plan: [],
     }
   },
-  // Study management endpoints — apparently supported by backend now, remove fallback
-  // so real data flows through. Keep commented in case the backend drops support again.
-  // '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // Users — backend returns 500 (DB connection or controller error)
+  '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
+  // Study management endpoints — backend returns 500
+  '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   // AI Settings endpoints — backend controllers exist locally but may not be deployed
   '/admin/ai/providers': {
     data: {
