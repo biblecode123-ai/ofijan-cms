@@ -285,68 +285,6 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       revenue_by_plan: [],
     }
   },
-  // BI dashboard endpoints that don't exist in backend
-  '/admin/bi/dashboard/users/directory': { data: { data: [], meta: { current_page: 1, per_page: 15, total: 0, last_page: 1 } } },
-  '/admin/bi/dashboard/summary': {
-    data: {
-      total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
-      total_attempts: 0, completed_attempts: 0, completion_rate: 0,
-      premium_users: 0, active_subscriptions: 0,
-      total_revenue: 0, pending_revenue: 0,
-      total_categories: 0, active_exams: 0, pending_questions: 0,
-      monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
-    }
-  },
-  '/admin/bi/dashboard/top-exams': { data: [] },
-  '/admin/bi/dashboard/top-categories': { data: [] },
-  '/admin/bi/dashboard/top-departments': { data: [] },
-  '/admin/bi/dashboard/users/distribution': {
-    data: {
-      by_department: [], by_university: [], by_university_fk: [],
-      user_growth: [], total_students: 0,
-    }
-  },
-  '/admin/bi/dashboard/users/universities': { data: { by_relation: [], by_string: [] } },
-  '/admin/bi/dashboard/revenue': {
-    data: {
-      current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
-      monthly_revenue: [],
-      total_students: 0, free_users: 0, premium_users: 0,
-      active_premium_subscribers: 0, conversion_rate: 0,
-      avg_subscription_price: 0, projected_next_month: 0,
-      revenue_by_plan: [],
-    }
-  },
-  '/admin/bi/dashboard/marketing': { data: [] },
-  '/admin/bi/dashboard/all': {
-    data: {
-      summary: {
-        total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
-        total_attempts: 0, completed_attempts: 0, completion_rate: 0,
-        premium_users: 0, active_subscriptions: 0,
-        total_revenue: 0, pending_revenue: 0,
-        total_categories: 0, active_exams: 0, pending_questions: 0,
-        monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
-      },
-      top_exams: [],
-      top_categories: [],
-      top_departments: [],
-      user_distribution: {
-        by_department: [], by_university: [], by_university_fk: [],
-        user_growth: [], total_students: 0,
-      },
-      university_statistics: { by_relation: [], by_string: [] },
-      revenue: {
-        current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
-        monthly_revenue: [],
-        total_students: 0, free_users: 0, premium_users: 0,
-        active_premium_subscribers: 0, conversion_rate: 0,
-        avg_subscription_price: 0, projected_next_month: 0,
-        revenue_by_plan: [],
-      },
-      marketing: [],
-    }
-  },
   // Study management endpoints — apparently supported by backend now, remove fallback
   // so real data flows through. Keep commented in case the backend drops support again.
   // '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
@@ -355,6 +293,49 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   // '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   // '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   // '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // AI Settings endpoints — backend controllers exist locally but may not be deployed
+  '/admin/ai/providers': {
+    data: {
+      success: true,
+      data: [],
+      message: 'AI providers (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/feature-routes': {
+    data: {
+      success: true,
+      data: [],
+      message: 'Feature routes (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/prompts': {
+    data: {
+      success: true,
+      data: [],
+      message: 'Prompt templates (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/analytics/dashboard': {
+    data: {
+      success: true,
+      data: {
+        today: { total: 0, successful: 0, failed: 0, total_tokens: 0, avg_latency: 0, estimated_cost: 0 },
+        monthly: { total: 0, total_tokens: 0, estimated_cost: 0 },
+        overall: { success_rate: 0, total_requests: 0, total_tokens: 0, estimated_cost: 0 },
+        by_provider: [],
+        by_feature: [],
+        top_providers: [],
+      },
+      message: 'Analytics (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/analytics/logs': {
+    data: {
+      success: true,
+      data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 },
+      message: 'Request logs (backend not fully deployed)',
+    }
+  },
   // Intelligence endpoints (growth/competitor analytics) — not in Laravel backend
   '/intelligence/growth/dashboard': { data: { metrics: [], summary: null } },
   '/intelligence/rankings': { data: { rankings: [], distribution: {} } },

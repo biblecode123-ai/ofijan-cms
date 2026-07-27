@@ -336,7 +336,7 @@ export async function fetchApi<T>(
 
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
-  if (data && data.data !== undefined) {
+  if (data && data.data != null) {
     // If it's a paginated response (has current_page), return the full object
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
       return data as T;

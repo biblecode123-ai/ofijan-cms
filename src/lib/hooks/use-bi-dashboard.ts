@@ -310,18 +310,29 @@ export function useBiAllMetrics() {
     gcTime: CACHE_TIME,
     // Merge partial API response with full defaults so missing sub-objects
     // (e.g. revenue, user_distribution) never leave destructured vars undefined.
-    select: (data): BiAllMetrics => ({
-      summary: { ...EMPTY_SUMMARY, ...data?.summary },
-      top_exams: data?.top_exams ?? [],
-      top_categories: data?.top_categories ?? [],
-      top_departments: data?.top_departments ?? [],
-      user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...data?.user_distribution },
-      university_statistics: {
-        by_relation: data?.university_statistics?.by_relation ?? [],
-        by_string: data?.university_statistics?.by_string ?? [],
-      },
-      revenue: { ...EMPTY_REVENUE, ...data?.revenue },
-      marketing: data?.marketing ?? [],
-    }),
+    select: (raw): BiAllMetrics => {
+      // Handle potential double-wrapping: { data: { summary: {...} } }
+      const data = raw?.data || raw;
+      if (process.env.NODE_ENV === "development" && data && !data.summary) {
+        console.warn("[BI Dashboard] select: response missing 'summary' field", {
+          rawKeys: raw ? Object.keys(raw) : null,
+          dataKeys: data ? Object.keys(data) : null,
+          raw,
+        });
+      }
+      return {
+        summary: { ...EMPTY_SUMMARY, ...data?.summary },
+        top_exams: data?.top_exams ?? [],
+        top_categories: data?.top_categories ?? [],
+        top_departments: data?.top_departments ?? [],
+        user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...data?.user_distribution },
+        university_statistics: {
+          by_relation: data?.university_statistics?.by_relation ?? [],
+          by_string: data?.university_statistics?.by_string ?? [],
+        },
+        revenue: { ...EMPTY_REVENUE, ...data?.revenue },
+        marketing: data?.marketing ?? [],
+      };
+    },
   });
 }

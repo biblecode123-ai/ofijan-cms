@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { milestoneApi, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +29,7 @@ import {
   SelectLabel,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
+import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3, Search, ChevronsUpDown, X } from "lucide-react";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -62,8 +62,45 @@ export default function AdminMilestonesPage() {
     totalPages: 0,
   });
 
+  // Encoder search state
+  const [encoderSearchOpen, setEncoderSearchOpen] = useState(false);
+  const [encoderSearchQuery, setEncoderSearchQuery] = useState("");
+  const encoderSearchRef = useRef<HTMLDivElement>(null);
+
+  // Filtered encoder/teacher lists for search
+  const filteredEncoders = useMemo(() => {
+    if (!encoderSearchQuery) return encoders;
+    const q = encoderSearchQuery.toLowerCase();
+    return encoders.filter(e =>
+      e.name?.toLowerCase().includes(q) ||
+      e.email?.toLowerCase().includes(q)
+    );
+  }, [encoders, encoderSearchQuery]);
+
+  const filteredTeachers = useMemo(() => {
+    if (!encoderSearchQuery) return teachers;
+    const q = encoderSearchQuery.toLowerCase();
+    return teachers.filter(t =>
+      t.name?.toLowerCase().includes(q) ||
+      t.email?.toLowerCase().includes(q)
+    );
+  }, [teachers, encoderSearchQuery]);
+
+  // Click-outside to close the search dropdown
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (encoderSearchRef.current && !encoderSearchRef.current.contains(e.target as Node)) {
+        setEncoderSearchOpen(false);
+        setEncoderSearchQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
   // Create milestone dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [encodersLoading, setEncodersLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [newMilestone, setNewMilestone] = useState<MilestoneCreatePayload & { encoder_name?: string; encoder_email?: string }>({
     encoder_id: "",
@@ -78,6 +115,12 @@ export default function AdminMilestonesPage() {
     encoder_name: "",
     encoder_email: "",
   });
+
+  // Currently selected encoder object for display
+  const selectedEncoder = useMemo(() =>
+    [...encoders, ...teachers].find(u => String(u.id) === newMilestone.encoder_id),
+    [encoders, teachers, newMilestone.encoder_id]
+  );
 
   // Edit milestone dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -99,19 +142,21 @@ export default function AdminMilestonesPage() {
   };
 
   const fetchEncoders = async (milestonesData?: Milestone[]) => {
+    setEncodersLoading(true);
     try {
       const users = await userApi.getEncoders();
-      if (users.length > 0) { setEncoders(users); return; }
+      if (users.length > 0) { setEncoders(users); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     try {
       const all = await userApi.getAllNoPagination();
       const filtered = all.filter((u) => u.role === "encoder");
-      if (filtered.length > 0) { setEncoders(filtered); return; }
+      if (filtered.length > 0) { setEncoders(filtered); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     if (milestonesData && milestonesData.length > 0) {
       const extracted = fetchUsersFromMilestones(milestonesData);
-      if (extracted.length > 0) { setEncoders(extracted); return; }
+      if (extracted.length > 0) { setEncoders(extracted); setEncodersLoading(false); return; }
     }
+    setEncodersLoading(false);
   };
 
   const fetchTeachers = async (milestonesData?: Milestone[]) => {
@@ -437,7 +482,13 @@ export default function AdminMilestonesPage() {
           <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>
           <p className="text-slate-500">Set and track performance goals for encoders</p>
         </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+        <Dialog open={isCreateDialogOpen} onOpenChange={(open) => {
+          setIsCreateDialogOpen(open);
+          if (!open) {
+            setEncoderSearchOpen(false);
+            setEncoderSearchQuery("");
+          }
+        }}>
           <DialogTrigger asChild>
             <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
               <Plus className="mr-2 h-4 w-4" />
@@ -455,58 +506,145 @@ export default function AdminMilestonesPage() {
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
-                  {encoders.length === 0 && teachers.length === 0 ? (
-                    <div className="space-y-2">
-                      <Input
-                        placeholder="Encoder name..."
-                        value={newMilestone.encoder_name || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_name: e.target.value, encoder_id: e.target.value })}
-                      />
-                      <Input
-                        placeholder="Encoder email (optional)"
-                        value={newMilestone.encoder_email || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_email: e.target.value })}
-                      />
+                  {encodersLoading ? (
+                    <div className="flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 text-sm text-slate-400">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Loading encoders...
                     </div>
                   ) : (
-                    <Select
-                        value={newMilestone.encoder_id || undefined}
-                        onValueChange={(value) => {
-                          const selected = [...encoders, ...teachers].find(u => String(u.id) === value);
-                          setNewMilestone({
-                            ...newMilestone,
-                            encoder_id: value,
-                            encoder_name: selected?.name || "",
-                            encoder_email: selected?.email || "",
-                          });
-                        }}
-                    >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a user..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {encoders.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Encoders</SelectLabel>
-                        {encoders.map((encoder) => (
-                          <SelectItem key={encoder.id} value={String(encoder.id)}>
-                            {encoder.name} ({encoder.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
+                    <div className="relative" ref={encoderSearchRef}>
+                      {/* Trigger Button */}
+                      <button
+                        type="button"
+                        onClick={() => setEncoderSearchOpen(!encoderSearchOpen)}
+                        className="flex h-10 w-full items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-sm hover:bg-slate-50 transition-colors focus:outline-none focus:ring-2 focus:ring-[#594fb6]/20 focus:border-[#594fb6]"
+                      >
+                        {selectedEncoder ? (
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="h-6 w-6 shrink-0 rounded-full bg-[#594fb6]/10 flex items-center justify-center text-[10px] font-bold text-[#594fb6]">
+                              {selectedEncoder.name?.charAt(0)?.toUpperCase() || 'U'}
+                            </div>
+                            <span className="truncate font-medium text-slate-900">{selectedEncoder.name}</span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">
+                            {encoders.length + teachers.length === 0 ? "No users available" : "Select an encoder..."}
+                          </span>
+                        )}
+                        <ChevronsUpDown className="h-4 w-4 shrink-0 text-slate-400 ml-2" />
+                      </button>
+
+                      {/* Search Dropdown */}
+                      {encoderSearchOpen && (
+                        <div className="absolute z-50 w-full mt-1.5 rounded-xl border border-slate-200 bg-white shadow-lg shadow-slate-200/50 overflow-hidden">
+                          {/* Search Input */}
+                          <div className="p-2 border-b border-slate-100">
+                            <div className="relative">
+                              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                              <input
+                                autoFocus
+                                placeholder="Search by name or email..."
+                                value={encoderSearchQuery}
+                                onChange={(e) => setEncoderSearchQuery(e.target.value)}
+                                className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50 text-sm outline-none transition-all focus:border-[#594fb6] focus:ring-1 focus:ring-[#594fb6]/20 focus:bg-white"
+                              />
+                              {encoderSearchQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setEncoderSearchQuery("")}
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Results */}
+                          <div className="max-h-60 overflow-y-auto p-1.5">
+                            {filteredEncoders.length > 0 && (
+                              <div>
+                                <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                                  Encoders
+                                </div>
+                                {filteredEncoders.map((encoder) => (
+                                  <button
+                                    key={encoder.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewMilestone({
+                                        ...newMilestone,
+                                        encoder_id: String(encoder.id),
+                                        encoder_name: encoder.name || "",
+                                        encoder_email: encoder.email || "",
+                                      });
+                                      setEncoderSearchOpen(false);
+                                      setEncoderSearchQuery("");
+                                    }}
+                                    className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm transition-colors hover:bg-slate-50 ${
+                                      String(encoder.id) === newMilestone.encoder_id ? "bg-[#594fb6]/5 ring-1 ring-[#594fb6]/20" : ""
+                                    }`}
+                                  >
+                                    <div className="h-7 w-7 shrink-0 rounded-full bg-[#594fb6]/10 flex items-center justify-center text-[11px] font-bold text-[#594fb6]">
+                                      {encoder.name?.charAt(0)?.toUpperCase() || 'E'}
+                                    </div>
+                                    <div className="text-left min-w-0">
+                                      <div className="font-medium text-slate-900 truncate">{encoder.name}</div>
+                                      <div className="text-xs text-slate-400 truncate">{encoder.email}</div>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {filteredTeachers.length > 0 && (
+                              <div>
+                                <div className="px-2 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+                                  Teachers
+                                </div>
+                                {filteredTeachers.map((teacher) => (
+                                  <button
+                                    key={teacher.id}
+                                    type="button"
+                                    onClick={() => {
+                                      setNewMilestone({
+                                        ...newMilestone,
+                                        encoder_id: String(teacher.id),
+                                        encoder_name: teacher.name || "",
+                                        encoder_email: teacher.email || "",
+                                      });
+                                      setEncoderSearchOpen(false);
+                                      setEncoderSearchQuery("");
+                                    }}
+                                    className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-lg text-sm transition-colors hover:bg-slate-50 ${
+                                      String(teacher.id) === newMilestone.encoder_id ? "bg-[#594fb6]/5 ring-1 ring-[#594fb6]/20" : ""
+                                    }`}
+                                  >
+                                    <div className="h-7 w-7 shrink-0 rounded-full bg-orange-500/10 flex items-center justify-center text-[11px] font-bold text-orange-600">
+                                      {teacher.name?.charAt(0)?.toUpperCase() || 'T'}
+                                    </div>
+                                    <div className="text-left min-w-0">
+                                      <div className="font-medium text-slate-900 truncate">{teacher.name}</div>
+                                      <div className="text-xs text-slate-400 truncate">{teacher.email}</div>
+                                    </div>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {filteredEncoders.length === 0 && filteredTeachers.length === 0 && (
+                              <div className="p-6 text-center">
+                                <Users className="h-8 w-8 mx-auto mb-2 text-slate-200" />
+                                <p className="text-sm font-medium text-slate-500">No matching users</p>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                  {encoderSearchQuery ? `No results for "${encoderSearchQuery}"` : "No encoders or teachers found"}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </div>
                       )}
-                      {teachers.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Teachers</SelectLabel>
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={String(teacher.id)}>
-                            {teacher.name} ({teacher.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      )}
-                    </SelectContent>
-                  </Select>
+                    </div>
                   )}
                 </div>
                 <div className="grid gap-2">

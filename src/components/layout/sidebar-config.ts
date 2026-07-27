@@ -39,6 +39,7 @@ import {
   AlertTriangle,
   HelpCircle,
   ClipboardCheck,
+  Crown,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -249,6 +250,16 @@ export const encoderSidebarConfig: SidebarConfig = [
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Subscription",
+        items: [
+          { title: "Plans & Payment", href: "/student/subscription", icon: Crown },
         ],
       },
     ],
