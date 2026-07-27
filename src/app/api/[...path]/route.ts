@@ -287,13 +287,18 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/bi/dashboard/revenue': { data: { current_mrr: 0, lifetime_revenue: 0, monthly_revenue: [] } },
   '/admin/bi/dashboard/marketing': { data: [] },
   '/admin/bi/dashboard/all': { data: { summary: {}, top_exams: [], top_categories: [] } },
-  // V1 prefixed versions for proper matching through the API proxy
-  '/v1/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/v1/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/v1/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/v1/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/v1/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/v1/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // Study management endpoints — not in Laravel backend
+  '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // Intelligence endpoints (growth/competitor analytics) — not in Laravel backend
+  '/intelligence/growth/dashboard': { data: { metrics: [], summary: null } },
+  '/intelligence/rankings': { data: { rankings: [], distribution: {} } },
+  '/intelligence/rankings/recalculate': { data: { success: true } },
+  '/intelligence/growth/competitor': { data: { metrics: [] } },
 }
 
 // Add GET method support for public routes that may not exist on backend
@@ -312,7 +317,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   );
 
   // Return empty data for routes known to be missing on backend (never forward)
-  const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
+  // Normalize path: check both with and without /v1 prefix since frontend sends /api/v1/*
+  // but some EMPTY_DATA_ROUTES keys use non-prefixed paths for historical reasons
+  const normalizedPath = fullPath.replace(/^\/v1\/?/, '/');
+  const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || (normalizedPath !== fullPath ? EMPTY_DATA_ROUTES[normalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
   }
