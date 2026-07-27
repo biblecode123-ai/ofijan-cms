@@ -80,7 +80,7 @@ const ENDPOINTS: Omit<EndpointCheck, "status" | "statusCode" | "responseTimeMs" 
 
   // Payment
   { id: "plans", label: "Subscription Plans", endpoint: "/api/v1/plans", category: "payment", icon: Shield },
-  { id: "subscription-payments", label: "Subscription Payments", endpoint: "/api/v1/subscription-payments?page=1&per_page=1", category: "payment", icon: Shield },
+  { id: "subscription-payments", label: "Subscription Payments", endpoint: "/api/v1/admin/payments?page=1&per_page=1", category: "payment", icon: Shield },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────
