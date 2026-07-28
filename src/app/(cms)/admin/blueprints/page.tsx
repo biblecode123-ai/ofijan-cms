@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +43,7 @@ import {
   CircleDot,
   Sigma,
   LayoutDashboard,
+  Search,
 } from "lucide-react";
 import {
   blueprintApi,
@@ -132,7 +133,12 @@ export default function AdminBlueprintsPage() {
   const [objectivesForm, setObjectivesForm] = useState({ general_objective: "", specific_objectives: "" });
   const [structuredObjectives, setStructuredObjectives] = useState<{ content: string; outcome: string; share: number }[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [courseSearchQuery, setCourseSearchQuery] = useState("");
   const [courses, setCourses] = useState<{ id: number; name: string; code?: string }[]>([]);
+  const [focusedBpIndex, setFocusedBpIndex] = useState<number | null>(null);
+  const [focusedThemeIndex, setFocusedThemeIndex] = useState<number | null>(null);
+  const bpRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+  const themeRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // ── Data Loading ─────────────────────────────────────────
   useEffect(() => {
@@ -212,6 +218,145 @@ export default function AdminBlueprintsPage() {
     bp.themes?.reduce((sum, t) => sum + themePsy(t), 0) ?? 0;
 
   const distTotal = Number(distForm.cognitive_items) + Number(distForm.attitude_items) + Number(distForm.psychomotor_items);
+
+  // ── Keyboard Navigation ───────────────────────────────────
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      if (isCreateBpOpen || isEditBpOpen || isDeleteBpOpen || isCreateThemeOpen || isEditThemeOpen || isDeleteThemeOpen || isCreateCourseOpen || isEditCourseOpen || isDeleteCourseOpen || isDistOpen || isObjectivesOpen) return;
+      if (blueprints.length === 0) return;
+
+      switch (e.key) {
+        case 'n':
+        case 'N': {
+          e.preventDefault();
+          setBpForm({ academic_year_ec: "", published_date: "", compiled_by: "" });
+          setIsCreateBpOpen(true);
+          break;
+        }
+        case 'ArrowDown': {
+          e.preventDefault();
+          if (focusedBpIndex === null) {
+            setFocusedBpIndex(0);
+          } else if (expandedBlueprint === blueprints[focusedBpIndex]?.id && focusedThemeIndex !== null) {
+            const bp = blueprints[focusedBpIndex];
+            const themes = bp?.themes || [];
+            if (focusedThemeIndex < themes.length - 1) {
+              setFocusedThemeIndex(focusedThemeIndex + 1);
+            } else {
+              setFocusedThemeIndex(null);
+              setFocusedBpIndex(Math.min(focusedBpIndex + 1, blueprints.length - 1));
+            }
+          } else if (expandedBlueprint === blueprints[focusedBpIndex]?.id && focusedThemeIndex === null && (blueprints[focusedBpIndex]?.themes || []).length > 0) {
+            setFocusedThemeIndex(0);
+          } else {
+            setFocusedBpIndex(Math.min(focusedBpIndex + 1, blueprints.length - 1));
+          }
+          break;
+        }
+        case 'ArrowUp': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          if (focusedThemeIndex !== null && focusedThemeIndex > 0) {
+            setFocusedThemeIndex(focusedThemeIndex - 1);
+          } else if (focusedThemeIndex === 0) {
+            setFocusedThemeIndex(null);
+          } else if (focusedThemeIndex === null && focusedBpIndex > 0) {
+            setFocusedBpIndex(focusedBpIndex - 1);
+            const prevBp = blueprints[focusedBpIndex - 1];
+            if (expandedBlueprint === prevBp?.id && (prevBp?.themes || []).length > 0) {
+              setFocusedThemeIndex((prevBp?.themes || []).length - 1);
+            } else {
+              setFocusedThemeIndex(null);
+            }
+          }
+          break;
+        }
+        case 'ArrowRight': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          if (expandedBlueprint !== blueprints[focusedBpIndex].id) {
+            setExpandedBlueprint(blueprints[focusedBpIndex].id);
+          } else if (focusedThemeIndex !== null) {
+            const theme = blueprints[focusedBpIndex]?.themes?.[focusedThemeIndex];
+            if (theme) setExpandedTheme(theme.id);
+          }
+          break;
+        }
+        case 'ArrowLeft': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          if (focusedThemeIndex !== null) {
+            setExpandedTheme(null);
+            setFocusedThemeIndex(null);
+          } else {
+            setExpandedBlueprint(null);
+          }
+          break;
+        }
+        case 'e':
+        case 'E': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          const bp = blueprints[focusedBpIndex];
+          if (focusedThemeIndex === null) {
+            setBpForm({ academic_year_ec: bp.academic_year_ec, published_date: bp.published_date || "", compiled_by: bp.compiled_by || "" });
+            setSelectedBp(bp);
+            setIsEditBpOpen(true);
+          } else {
+            const theme = bp?.themes?.[focusedThemeIndex];
+            if (theme) {
+              setSelectedTheme(theme);
+              setThemeForm({ name: theme.name, theme_share_percentage: String(theme.theme_share_percentage) });
+              setIsEditThemeOpen(true);
+            }
+          }
+          break;
+        }
+        case 'Delete':
+        case 'Backspace': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          const bp = blueprints[focusedBpIndex];
+          if (focusedThemeIndex === null) {
+            setSelectedBp(bp);
+            setIsDeleteBpOpen(true);
+          } else {
+            const theme = bp?.themes?.[focusedThemeIndex];
+            if (theme) {
+              setSelectedTheme(theme);
+              setIsDeleteThemeOpen(true);
+            }
+          }
+          break;
+        }
+        case 'Enter': {
+          e.preventDefault();
+          if (focusedBpIndex === null) break;
+          const bp = blueprints[focusedBpIndex];
+          if (focusedThemeIndex === null) {
+            setExpandedBlueprint(expandedBlueprint === bp.id ? null : bp.id);
+          } else {
+            const theme = bp?.themes?.[focusedThemeIndex];
+            if (theme) setExpandedTheme(expandedTheme === theme.id ? null : theme.id);
+          }
+          break;
+        }
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [blueprints, focusedBpIndex, focusedThemeIndex, expandedBlueprint, expandedTheme, isCreateBpOpen, isEditBpOpen, isDeleteBpOpen, isCreateThemeOpen, isEditThemeOpen, isDeleteThemeOpen, isCreateCourseOpen, isEditCourseOpen, isDeleteCourseOpen, isDistOpen, isObjectivesOpen]);
+
+  // ── Scroll into view on focus change ──────────────────────
+  useEffect(() => {
+    if (focusedBpIndex === null || !blueprints[focusedBpIndex]) return;
+    const bpId = blueprints[focusedBpIndex].id;
+    const el = focusedThemeIndex !== null
+      ? themeRefs.current.get(blueprints[focusedBpIndex]?.themes?.[focusedThemeIndex]?.id ?? -1)
+      : bpRefs.current.get(bpId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, [focusedBpIndex, focusedThemeIndex, blueprints]);
 
   // ── CRUD Handlers (unchanged logic) ─────────────────────
   const handleCreateBp = async () => {
@@ -458,6 +603,9 @@ export default function AdminBlueprintsPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 text-[10px] text-slate-400 font-medium tracking-wide">
+            <span>↑↓</span><span className="text-slate-300">|</span><span>←→</span><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">N</kbd><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">E</kbd><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">Del</kbd>
+          </div>
           <Button variant="outline" size="sm" onClick={loadBlueprints} className="h-9 rounded-xl border-slate-200">
             <RefreshCw className="h-4 w-4 mr-1.5" />
             Refresh
@@ -499,13 +647,18 @@ export default function AdminBlueprintsPage() {
             const pctValid = Math.abs(tTotal - 100) < 0.5;
             const bpThemes = bp.themes || [];
 
+            const isBpFocused = focusedBpIndex === bpIdx;
+
             return (
+              <div key={bp.id} ref={(el) => { if (el) bpRefs.current.set(bp.id, el); }}>
               <Card
-                key={bp.id}
                 className={cn(
                   "overflow-hidden border-2 transition-all duration-200",
-                  isExpanded ? "border-indigo-200 shadow-md" : "border-slate-100 hover:border-slate-200 shadow-sm"
+                  isExpanded ? "border-indigo-200 shadow-md" : "border-slate-100 hover:border-slate-200 shadow-sm",
+                  isBpFocused && !isExpanded && "ring-2 ring-indigo-400/50 ring-offset-2",
+                  isBpFocused && isExpanded && "ring-2 ring-indigo-400"
                 )}
+                onClick={() => { setFocusedBpIndex(bpIdx); setFocusedThemeIndex(null); }}
               >
                 {/* Blueprint Header */}
                 <div
@@ -588,6 +741,27 @@ export default function AdminBlueprintsPage() {
                 {/* Expanded Content */}
                 {isExpanded && (
                   <div className="border-t border-slate-100 animate-in slide-in-from-top-1 duration-200">
+                    {/* Course Search */}
+                    <div className="px-6 py-3 border-b border-slate-100">
+                      <div className="relative">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        <Input
+                          value={courseSearchQuery}
+                          onChange={(e) => setCourseSearchQuery(e.target.value)}
+                          placeholder="Search courses across all themes…"
+                          className="pl-9 h-9 text-sm rounded-xl border-slate-200 bg-white focus:border-indigo-400 focus:ring-indigo-200"
+                        />
+                        {courseSearchQuery && (
+                          <button
+                            onClick={() => setCourseSearchQuery("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-white px-1"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
                     {/* Theme List Header */}
                     <div className="px-6 py-3 bg-slate-50/80 flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -634,7 +808,7 @@ export default function AdminBlueprintsPage() {
 
                         {/* Theme Items */}
                         <div className="divide-y divide-slate-100">
-                          {bpThemes.map((theme) => {
+                          {bpThemes.map((theme, themeIdx) => {
                             const isThemeExpanded = expandedTheme === theme.id;
                             const tCred = themeCredits(theme);
                             const tItems = themeItems(theme);
@@ -642,12 +816,17 @@ export default function AdminBlueprintsPage() {
                             const tAtt = themeAtt(theme);
                             const tPsy = themePsy(theme);
 
+                            const isThemeFocused = focusedBpIndex === bpIdx && focusedThemeIndex === themeIdx;
+
                             return (
-                              <div key={theme.id} className="transition-colors hover:bg-slate-50/30">
+                              <div key={theme.id} ref={(el) => { if (el) themeRefs.current.set(theme.id, el); }} className={cn("transition-colors", isThemeFocused && "bg-indigo-50/50")}>
                                 {/* Theme Header */}
                                 <div
-                                  className="flex items-center justify-between px-6 py-3 cursor-pointer select-none"
-                                  onClick={() => setExpandedTheme(isThemeExpanded ? null : theme.id)}
+                                  className={cn(
+                                    "flex items-center justify-between px-6 py-3 cursor-pointer select-none transition-all",
+                                    isThemeFocused && "ring-1 ring-inset ring-indigo-300 bg-indigo-50/80"
+                                  )}
+                                  onClick={() => { setExpandedTheme(isThemeExpanded ? null : theme.id); setFocusedThemeIndex(themeIdx); }}
                                 >
                                   <div className="flex items-center gap-2.5">
                                     <div className={cn(
@@ -712,29 +891,49 @@ export default function AdminBlueprintsPage() {
                                       </Button>
                                     </div>
 
-                                    {(theme.courses ?? []).length === 0 ? (
-                                      <div className="border border-dashed border-slate-200 rounded-xl py-6 text-center">
-                                        <BookOpen className="h-6 w-6 text-slate-300 mx-auto mb-1" />
-                                        <p className="text-xs text-slate-400">No courses mapped to this theme yet.</p>
-                                      </div>
-                                    ) : (
-                                      <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
-                                        <div className="overflow-x-auto">
-                                          <table className="w-full text-sm">
-                                            <thead>
-                                              <tr className="bg-slate-50 border-b border-slate-100">
-                                                <th className="text-left px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Course Name</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-16">Cr.Hr</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-20">Weight</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Total</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Cog</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Att</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Psy</th>
-                                                <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-28">Actions</th>
-                                              </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-slate-100">
-                                              {(theme.courses ?? []).map((bc) => {
+                                    {(function() {
+                                      const q = courseSearchQuery.toLowerCase().trim();
+                                      const allCourses = theme.courses ?? [];
+                                      const filteredCourses = q
+                                        ? allCourses.filter((bc) => {
+                                            const name = (bc.course?.name ?? `Course #${bc.course_id}`).toLowerCase();
+                                            const code = (bc.course?.code ?? "").toLowerCase();
+                                            return name.includes(q) || code.includes(q);
+                                          })
+                                        : allCourses;
+                                      return filteredCourses.length === 0 && q ? (
+                                        <div className="border border-dashed border-amber-200 rounded-xl py-6 text-center bg-amber-50/30">
+                                          <Search className="h-6 w-6 text-amber-300 mx-auto mb-1" />
+                                          <p className="text-xs text-amber-500 font-medium">No courses match &ldquo;{q}&rdquo;</p>
+                                        </div>
+                                      ) : filteredCourses.length === 0 ? (
+                                        <div className="border border-dashed border-slate-200 rounded-xl py-6 text-center">
+                                          <BookOpen className="h-6 w-6 text-slate-300 mx-auto mb-1" />
+                                          <p className="text-xs text-slate-400">No courses mapped to this theme yet.</p>
+                                        </div>
+                                      ) : (
+                                        <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                                          {q && (
+                                            <div className="px-4 py-2 bg-indigo-50/50 border-b border-indigo-100 text-xs text-indigo-600 font-medium">
+                                              Showing {filteredCourses.length} of {allCourses.length} course{allCourses.length !== 1 ? "s" : ""}
+                                            </div>
+                                          )}
+                                          <div className="overflow-x-auto">
+                                            <table className="w-full text-sm">
+                                              <thead>
+                                                <tr className="bg-slate-50 border-b border-slate-100">
+                                                  <th className="text-left px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Course Name</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-16">Cr.Hr</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-20">Weight</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Total</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Cog</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Att</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Psy</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-28">Actions</th>
+                                                </tr>
+                                              </thead>
+                                              <tbody className="divide-y divide-slate-100">
+                                                {filteredCourses.map((bc) => {
                                                 const dist = bc.item_distribution;
                                                 const proportion = tCred > 0 ? ((bc.credit_hours || 3) / tCred) : 0;
                                                 const propPct = (proportion * Number(theme.theme_share_percentage)).toFixed(1);
@@ -818,7 +1017,8 @@ export default function AdminBlueprintsPage() {
                                           </table>
                                         </div>
                                       </div>
-                                    )}
+                                    );
+                                  })()}
                                   </div>
                                 )}
                               </div>
@@ -851,6 +1051,7 @@ export default function AdminBlueprintsPage() {
                   </div>
                 )}
               </Card>
+              </div>
             );
           })}
         </div>
