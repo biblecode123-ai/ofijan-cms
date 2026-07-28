@@ -1,6 +1,10 @@
 /**
  * Server-side AI helper that reads API settings from the Laravel backend
  * and calls the AI provider directly (OpenAI-compatible).
+ *
+ * Key resolution order:
+ *  1. Backend DB settings (via /api/admin/settings)
+ *  2. Env-variable fallbacks: OPENROUTER_API_KEY, NVIDIA_API_KEY, AI_API_KEY
  */
 
 import { getBackendBaseUrl } from "./backend-url";
@@ -16,26 +20,61 @@ export interface AISettings {
 }
 
 /**
+ * Collect API keys defined in environment variables as a fallback pool.
+ * Supports OPENROUTER_API_KEY, NVIDIA_API_KEY, and generic AI_API_KEY.
+ */
+function getEnvFallbackKeys(): string[] {
+  const keys: string[] = [];
+  if (process.env.NVIDIA_API_KEY?.trim()) keys.push(process.env.NVIDIA_API_KEY.trim());
+  if (process.env.OPENROUTER_API_KEY?.trim()) keys.push(process.env.OPENROUTER_API_KEY.trim());
+  if (process.env.AI_API_KEY?.trim()) keys.push(process.env.AI_API_KEY.trim());
+  return keys;
+}
+
+/**
  * Fetch AI settings from the Laravel backend admin settings endpoint.
+ * Falls back to env variables when backend has no keys configured.
  */
 export async function fetchAISettings(): Promise<AISettings> {
   const base = getBackendBaseUrl();
-  const res = await fetch(`${base}/api/admin/settings`, {
-    headers: { Accept: "application/json" },
-  });
 
-  if (!res.ok) {
-    throw new Error(`Failed to fetch settings: ${res.status}`);
+  let settings: Record<string, any> = {};
+  try {
+    const res = await fetch(`${base}/api/admin/settings`, {
+      headers: { Accept: "application/json" },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      settings = data?.settings || data || {};
+    }
+  } catch {
+    // Backend unreachable – fall through to env-variable fallback
   }
 
-  const data = await res.json();
-  const settings = data?.settings || data || {};
+  // Merge env-variable fallback keys with backend keys
+  const backendKeys: string[] = Array.isArray(settings.ai_api_keys)
+    ? settings.ai_api_keys.filter((k: string) => k?.trim())
+    : [];
+  const envKeys = getEnvFallbackKeys();
+  const mergedKeys = [
+    ...backendKeys,
+    ...envKeys.filter((k) => !backendKeys.includes(k)),
+  ];
+
+  // Pick the best base_url: prefer backend, then auto-detect from key prefix
+  let baseUrl = settings.ai_base_url || "";
+  if (!baseUrl) {
+    const hasNvidia = mergedKeys.some((k) => k.startsWith("nvapi-"));
+    baseUrl = hasNvidia
+      ? "https://integrate.api.nvidia.com/v1"
+      : "https://openrouter.ai/api/v1";
+  }
 
   return {
-    ai_api_key: settings.ai_api_key || "",
-    ai_api_keys: Array.isArray(settings.ai_api_keys) ? settings.ai_api_keys : [],
+    ai_api_key: settings.ai_api_key || envKeys[0] || "",
+    ai_api_keys: mergedKeys,
     ai_model: settings.ai_model || "deepseek/deepseek-chat-v3-0324:free",
-    ai_base_url: settings.ai_base_url || "https://openrouter.ai/api/v1",
+    ai_base_url: baseUrl,
     ai_timeout: settings.ai_timeout || 60,
     ai_extraction_prompt: settings.ai_extraction_prompt || "",
     ai_generation_prompt: settings.ai_generation_prompt || "",
@@ -43,14 +82,26 @@ export async function fetchAISettings(): Promise<AISettings> {
 }
 
 /**
- * Get all API keys (multi-key array + legacy single key) as a flat list.
+ * Get all API keys (multi-key array + legacy single key) as a flat, deduplicated list.
+ * NVIDIA keys (nvapi-*) are always tried first so they take priority.
  */
 function getAllKeys(settings: AISettings): string[] {
-  const keys = [
+  const raw = [
     ...(settings.ai_api_keys || []).filter((k) => k && k.trim()),
     settings.ai_api_key?.trim(),
-  ].filter(Boolean);
-  return keys;
+  ].filter(Boolean) as string[];
+
+  // Deduplicate, NVIDIA keys first
+  const seen = new Set<string>();
+  const nvidia: string[] = [];
+  const others: string[] = [];
+  for (const k of raw) {
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (k.startsWith("nvapi-")) nvidia.push(k);
+    else others.push(k);
+  }
+  return [...nvidia, ...others];
 }
 
 export interface AICompletionMessage {
