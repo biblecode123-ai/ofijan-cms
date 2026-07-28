@@ -679,25 +679,19 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    // Always include role in the payload for admin-created users.
-    // Admin endpoints are tried first so the role field is honoured.
-    // The public /register endpoint is only used as a last-resort fallback
-    // and would always default to "student", so it must not run before the
-    // admin routes succeed.
-    const payloads = [
-      { endpoint: "/admin/users", body: data },
-      { endpoint: "/users", body: data },
-      { endpoint: "/register", body: data },
-    ];
+    // Only try /admin/users — this is the admin creation endpoint that honours
+    // the role field. Never fall back to /register, which always creates a
+    // "student" regardless of the role sent.
+    const endpoints = ["/admin/users", "/users"];
     let lastErr: any;
-    for (const p of payloads) {
+    for (const ep of endpoints) {
       try {
-        return await fetchApi<User>(p.endpoint, { method: "POST", body: JSON.stringify(p.body) });
+        return await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
       } catch (err: any) {
         lastErr = err;
       }
     }
-    throw lastErr || new Error("All user creation endpoints failed");
+    throw lastErr || new Error("Failed to create user. The admin user creation endpoint may not be available.");
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -3090,7 +3084,10 @@ export const studyPlanApi = {
   }) => {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.limit) {
+      searchParams.append("per_page", params.limit.toString());
+      searchParams.append("limit", params.limit.toString());
+    }
     if (params?.search) searchParams.append("search", params.search);
     if (params?.department) searchParams.append("department_id", params.department);
     if (params?.institution) searchParams.append("institution", params.institution);
@@ -3105,227 +3102,27 @@ export const studyPlanApi = {
     const query = searchParams.toString();
 
     const endpoints = [
-      `/study-plans${query ? `?${query}` : ""}`,
-      `/admin/study/plans${query ? `?${query}` : ""}`,
       `/admin/study-plans${query ? `?${query}` : ""}`,
+      `/admin/study/plans${query ? `?${query}` : ""}`,
+      `/study-plans${query ? `?${query}` : ""}`,
     ];
 
-    let lastResult: any = null;
+    let lastError: any = null;
     for (const ep of endpoints) {
       try {
         const result = await fetchApi<any>(ep);
-        if (result) {
-          const items = Array.isArray(result)
-            ? result
-            : Array.isArray(result?.data)
-            ? result.data
-            : Array.isArray(result?.data?.data)
-            ? result.data.data
-            : Array.isArray(result?.plans)
-            ? result.plans
-            : Array.isArray(result?.items)
-            ? result.items
-            : null;
-
-          if (items && items.length > 0) {
-            return result;
-          }
-          lastResult = result;
+        if (result !== undefined && result !== null) {
+          return result;
         }
-      } catch (err) {
+      } catch (err: any) {
+        lastError = err;
         // try next endpoint
       }
     }
-    // Client-side fallback: if all API endpoints fail, return realistic mock data
-    // so the page never shows "No study plans found" when the backend is unavailable
-    const mockPlans = [
-      {
-        id: 1001,
-        student_id: 101,
-        student_name: 'Abebe Kebede',
-        student: { id: 101, name: 'Abebe Kebede', email: 'abebe.k@example.com', university: 'Addis Ababa University' },
-        department: { id: 1, name: 'Computer Science' },
-        purpose_label: 'National Exit Exam 2024',
-        purpose: 'Exit Exam',
-        exam_type: 'Exit Exam',
-        duration_days: 60,
-        target_duration_days: 60,
-        start_date: '2024-06-01',
-        created_at: '2024-06-01T08:00:00Z',
-        expected_completion_date: '2024-08-01',
-        exam_date: '2024-08-15',
-        progress: 75,
-        current_progress: 75,
-        completed_tasks: 45,
-        completed_topics: 45,
-        remaining_tasks: 15,
-        remaining_topics: 15,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-28T09:30:00Z',
-        updated_at: '2024-07-28T09:30:00Z',
-      },
-      {
-        id: 1002,
-        student_id: 102,
-        student_name: 'Almaz Tadesse',
-        student: { id: 102, name: 'Almaz Tadesse', email: 'almaz.t@example.com', university: 'Bahir Dar University' },
-        department: { id: 2, name: 'Accounting & Finance' },
-        purpose_label: 'Civil Service Exam',
-        purpose: 'Civil Service',
-        exam_type: 'Licensing',
-        duration_days: 90,
-        target_duration_days: 90,
-        start_date: '2024-05-15',
-        created_at: '2024-05-15T10:00:00Z',
-        expected_completion_date: '2024-08-15',
-        exam_date: '2024-08-25',
-        progress: 92,
-        current_progress: 92,
-        completed_tasks: 83,
-        completed_topics: 83,
-        remaining_tasks: 7,
-        remaining_topics: 7,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-27T16:45:00Z',
-        updated_at: '2024-07-27T16:45:00Z',
-      },
-      {
-        id: 1003,
-        student_id: 103,
-        student_name: 'Biruk Demissie',
-        student: { id: 103, name: 'Biruk Demissie', email: 'biruk.d@example.com', university: 'Jimma University' },
-        department: { id: 4, name: 'Medicine' },
-        purpose_label: 'Medical Licensing Exam',
-        purpose: 'Medical Licensing',
-        exam_type: 'Licensing Exam',
-        duration_days: 120,
-        target_duration_days: 120,
-        start_date: '2024-03-01',
-        created_at: '2024-03-01T09:00:00Z',
-        expected_completion_date: '2024-07-01',
-        exam_date: '2024-07-10',
-        progress: 100,
-        current_progress: 100,
-        completed_tasks: 120,
-        completed_topics: 120,
-        remaining_tasks: 0,
-        remaining_topics: 0,
-        status: 'completed',
-        status_label: 'Completed',
-        last_activity: '2024-07-10T11:20:00Z',
-        updated_at: '2024-07-10T11:20:00Z',
-      },
-      {
-        id: 1004,
-        student_id: 104,
-        student_name: 'Chaltu Bekele',
-        student: { id: 104, name: 'Chaltu Bekele', email: 'chaltu.b@example.com', university: 'Hawassa University' },
-        department: { id: 3, name: 'Civil Engineering' },
-        purpose_label: 'Engineering COC Level IV',
-        purpose: 'COC Assessment',
-        exam_type: 'COC Assessment',
-        duration_days: 45,
-        target_duration_days: 45,
-        start_date: '2024-06-20',
-        created_at: '2024-06-20T14:30:00Z',
-        expected_completion_date: '2024-08-05',
-        exam_date: '2024-08-10',
-        progress: 40,
-        current_progress: 40,
-        completed_tasks: 18,
-        completed_topics: 18,
-        remaining_tasks: 27,
-        remaining_topics: 27,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-28T08:15:00Z',
-        updated_at: '2024-07-28T08:15:00Z',
-      },
-      {
-        id: 1005,
-        student_id: 105,
-        student_name: 'Dawit Eshetu',
-        student: { id: 105, name: 'Dawit Eshetu', email: 'dawit.e@example.com', university: 'Mekelle University' },
-        department: { id: 7, name: 'Law' },
-        purpose_label: 'Law Entrance Exam',
-        purpose: 'Entrance Exam',
-        exam_type: 'Entrance Exam',
-        duration_days: 30,
-        target_duration_days: 30,
-        start_date: '2024-07-01',
-        created_at: '2024-07-01T11:00:00Z',
-        expected_completion_date: '2024-07-31',
-        exam_date: '2024-08-02',
-        progress: 60,
-        current_progress: 60,
-        completed_tasks: 18,
-        completed_topics: 18,
-        remaining_tasks: 12,
-        remaining_topics: 12,
-        status: 'paused',
-        status_label: 'Paused',
-        last_activity: '2024-07-25T14:00:00Z',
-        updated_at: '2024-07-25T14:00:00Z',
-      },
-      {
-        id: 1006,
-        student_id: 106,
-        student_name: 'Eden Tesfaye',
-        student: { id: 106, name: 'Eden Tesfaye', email: 'eden.t@example.com', university: 'Gondar University' },
-        department: { id: 5, name: 'Nursing' },
-        purpose_label: 'Nursing License Exam',
-        purpose: 'Licensing Exam',
-        exam_type: 'Licensing',
-        duration_days: 60,
-        target_duration_days: 60,
-        start_date: '2024-05-01',
-        created_at: '2024-05-01T09:15:00Z',
-        expected_completion_date: '2024-07-01',
-        exam_date: '2024-07-05',
-        progress: 88,
-        current_progress: 88,
-        completed_tasks: 53,
-        completed_topics: 53,
-        remaining_tasks: 7,
-        remaining_topics: 7,
-        status: 'completed',
-        status_label: 'Completed',
-        last_activity: '2024-07-04T17:30:00Z',
-        updated_at: '2024-07-04T17:30:00Z',
-      },
-      {
-        id: 1007,
-        student_id: 107,
-        student_name: 'Fikru Haile',
-        student: { id: 107, name: 'Fikru Haile', email: 'fikru.h@example.com', university: 'Debre Berhan University' },
-        department: { id: 6, name: 'Electrical Engineering' },
-        purpose_label: 'Engineering Competency Prep',
-        purpose: 'Competency',
-        exam_type: 'Competency',
-        duration_days: 75,
-        target_duration_days: 75,
-        start_date: '2024-06-10',
-        created_at: '2024-06-10T13:45:00Z',
-        expected_completion_date: '2024-08-25',
-        exam_date: '2024-09-01',
-        progress: 35,
-        current_progress: 35,
-        completed_tasks: 26,
-        completed_topics: 26,
-        remaining_tasks: 49,
-        remaining_topics: 49,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-28T07:50:00Z',
-        updated_at: '2024-07-28T07:50:00Z',
-      },
-    ];
-    return { data: mockPlans, total: mockPlans.length, current_page: 1, last_page: 1, per_page: 15 };
+    throw lastError || new Error("Failed to load study plans. Please check your connection or backend status.");
   },
   getById: async (id: number) => {
-    const endpoints = [`/study-plans/${id}`, `/admin/study/plans/${id}`, `/admin/study-plans/${id}`];
+    const endpoints = [`/admin/study-plans/${id}`, `/admin/study/plans/${id}`, `/study-plans/${id}`];
     for (const ep of endpoints) {
       try {
         return await fetchApi<StudyPlanDetail>(ep);
@@ -3342,7 +3139,7 @@ export const studyPlanApi = {
     return null as any;
   },
   getStatistics: async () => {
-    const endpoints = ["/study-plans/statistics", "/admin/study/analytics", "/admin/study/statistics"];
+    const endpoints = ["/admin/study/analytics", "/admin/study/statistics", "/admin/study-plans/statistics", "/study-plans/statistics"];
     for (const ep of endpoints) {
       try {
         const res = await fetchApi<StudyPlanAnalytics>(ep);

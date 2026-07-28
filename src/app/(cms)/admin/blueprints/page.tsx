@@ -66,12 +66,193 @@ interface Department { id: number; name: string; }
 // ─── Colors ──────────────────────────────────────────────
 const CHART_COLORS = ["#6366F1", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16", "#F97316"];
 
+// ─── Skeleton sub-components ─────────────────────────────
+function SkeletonRow({ cells }: { cells: number[] }) {
+  return (
+    <tr className="border-b border-slate-100">
+      {cells.map((w, i) => (
+        <td key={i} className="px-4 py-3">
+          <Skeleton className={`h-4 ${w > 0 ? `w-${w}` : 'w-full'} rounded`} style={w <= 0 ? { width: '100%' } : { width: `${w}px` }} />
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+function SkeletonCourseTable() {
+  return (
+    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm mb-4">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="bg-slate-50/80">
+            {['Course Name', 'Cr.Hr', 'Weight', 'Total', 'Cog', 'Att', 'Psy', 'Actions'].map((h, i) => (
+              <th key={i} className="px-3 py-3"><Skeleton className="h-3 w-12 rounded" /></th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <tr key={i} className="hover:bg-slate-50/70">
+              <td className="px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
+                  <div className="space-y-1.5 min-w-0">
+                    <Skeleton className="h-4 w-36 rounded" />
+                    <Skeleton className="h-3 w-24 rounded" />
+                  </div>
+                </div>
+              </td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-4 w-6 mx-auto rounded" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-4 w-10 mx-auto rounded" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-4 w-6 mx-auto rounded" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-5 w-8 mx-auto rounded-full" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-5 w-8 mx-auto rounded-full" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-5 w-8 mx-auto rounded-full" /></td>
+              <td className="text-center px-3 py-3"><Skeleton className="h-6 w-16 mx-auto rounded" /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SkeletonThemeItem() {
+  return (
+    <div className="border-b border-slate-100">
+      {/* Theme header */}
+      <div className="flex items-center justify-between px-6 py-3">
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-7 w-7 rounded-lg" />
+          <Skeleton className="h-4 w-24 rounded" />
+          <Skeleton className="h-5 w-10 rounded-full" />
+        </div>
+        <div className="flex items-center gap-2.5">
+          <Skeleton className="h-4 w-12 rounded" />
+          <Skeleton className="h-4 w-14 rounded" />
+          <div className="flex items-center gap-1">
+            <Skeleton className="h-5 w-10 rounded-full" />
+            <Skeleton className="h-5 w-10 rounded-full" />
+            <Skeleton className="h-5 w-10 rounded-full" />
+          </div>
+          <div className="flex items-center gap-0.5">
+            <Skeleton className="h-6 w-6 rounded" />
+            <Skeleton className="h-6 w-6 rounded" />
+          </div>
+        </div>
+      </div>
+      {/* Courses (expanded) */}
+      <div className="px-6 pb-4">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-4 w-4 rounded" />
+            <Skeleton className="h-3 w-16 rounded" />
+            <Skeleton className="h-4 w-6 rounded-full" />
+          </div>
+          <Skeleton className="h-7 w-24 rounded-lg" />
+        </div>
+        <SkeletonCourseTable />
+      </div>
+    </div>
+  );
+}
+
+function SkeletonBlueprintCard() {
+  return (
+    <div className="overflow-hidden border-2 border-slate-100 rounded-xl shadow-sm animate-pulse">
+      {/* Blueprint header */}
+      <div className="flex items-center justify-between px-6 py-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <Skeleton className="h-8 w-8 rounded-xl shrink-0" />
+          <Skeleton className="h-5 w-5 shrink-0 rounded" />
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-5 w-32 rounded" />
+              <Skeleton className="h-4 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-3 w-48 rounded" />
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 shrink-0">
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <Skeleton className="h-5 w-16 rounded-full" />
+          <div className="flex items-center gap-1">
+            <Skeleton className="h-2 w-2 rounded-full" />
+            <Skeleton className="h-2 w-2 rounded-full" />
+            <Skeleton className="h-2 w-2 rounded-full" />
+          </div>
+          <div className="flex items-center gap-0.5 ml-1">
+            <Skeleton className="h-7 w-7 rounded-lg" />
+            <Skeleton className="h-7 w-7 rounded-lg" />
+          </div>
+        </div>
+      </div>
+
+      {/* Expanded content area */}
+      <div className="border-t border-slate-100">
+        {/* Search bar */}
+        <div className="px-6 py-3 border-b border-slate-100">
+          <Skeleton className="h-9 w-full rounded-xl" />
+        </div>
+
+        {/* Theme list header */}
+        <div className="px-6 py-3 bg-slate-50/80 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-4 w-4 rounded" />
+            <Skeleton className="h-4 w-16 rounded" />
+            <Skeleton className="h-4 w-5 rounded-full" />
+          </div>
+          <Skeleton className="h-8 w-24 rounded-lg" />
+        </div>
+
+        {/* Weight distribution bars */}
+        <div className="px-6 py-4 border-b border-slate-100 bg-white">
+          <div className="flex items-center justify-between mb-2.5">
+            <Skeleton className="h-3 w-48 rounded" />
+            <Skeleton className="h-4 w-20 rounded-full" />
+          </div>
+          <div className="space-y-2">
+            {[70, 45, 85].map((w, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <Skeleton className="h-3 w-20 rounded shrink-0" />
+                <Skeleton className={`h-4 rounded-full`} style={{ width: `${w}%` }} />
+                <Skeleton className="h-3 w-8 rounded shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Theme items */}
+        <SkeletonThemeItem />
+        <SkeletonThemeItem />
+
+        {/* Grand total footer */}
+        <div className="px-6 py-3.5 bg-gradient-to-r from-indigo-50/80 to-transparent border-t border-slate-100">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-4 w-4 rounded" />
+              <Skeleton className="h-4 w-28 rounded" />
+            </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <Skeleton className="h-5 w-24 rounded-full" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+              <Skeleton className="h-5 w-14 rounded-full" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── Loading Skeleton ────────────────────────────────────
 function BlueprintsSkeleton() {
   return (
     <div className="space-y-4">
-      {Array.from({ length: 3 }).map((_, i) => (
-        <Card key={i}><CardContent className="p-6"><Skeleton className="h-6 w-48 mb-3" /><Skeleton className="h-3 w-72 mb-4" /><Skeleton className="h-32 w-full rounded-lg" /></CardContent></Card>
+      {Array.from({ length: 2 }).map((_, i) => (
+        <SkeletonBlueprintCard key={i} />
       ))}
     </div>
   );
@@ -104,6 +285,13 @@ export default function AdminBlueprintsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState<number | null>(null);
   const [deptLoading, setDeptLoading] = useState(false);
+  const [deptPage, setDeptPage] = useState(1);
+  const [deptLastPage, setDeptLastPage] = useState(1);
+  const [deptTotal, setDeptTotal] = useState(0);
+  const [deptSearch, setDeptSearch] = useState("");
+  const deptSearchRef = useRef(deptSearch);
+  deptSearchRef.current = deptSearch;
+  const PER_PAGE = 12;
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedBlueprint, setExpandedBlueprint] = useState<number | null>(null);
@@ -140,15 +328,31 @@ export default function AdminBlueprintsPage() {
   const bpRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const themeRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
-  // ── Data Loading ─────────────────────────────────────────
-  useEffect(() => {
+  // ── Paginated Department Loading ─────────────────────────
+  const loadDepartments = useCallback((page: number, search?: string) => {
     setDeptLoading(true);
-    departmentApi.getAll().then((res: any) => {
-      const data = (res as any).data ?? res;
-      setDepartments(Array.isArray(data) ? data : []);
+    const query = search?.trim();
+    departmentApi.getPaginated(page, PER_PAGE, query).then((res: any) => {
+      const resData = res?.data ?? res;
+      const items = Array.isArray(resData?.data) ? resData.data : Array.isArray(resData) ? resData : [];
+      setDepartments(items);
+      setDeptPage(resData?.current_page ?? page);
+      setDeptLastPage(resData?.last_page ?? 1);
+      setDeptTotal(resData?.total ?? items.length);
     }).catch(() => toast.error("Failed to load departments"))
       .finally(() => setDeptLoading(false));
   }, []);
+
+  useEffect(() => { loadDepartments(1); }, []);
+
+  // Debounced search — re-fetch page 1 when search changes
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (deptSearchRef.current !== deptSearch) return;
+      loadDepartments(1, deptSearch);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [deptSearch, loadDepartments]);
 
   const loadBlueprints = useCallback(() => {
     if (!selectedDeptId) return;
@@ -517,51 +721,161 @@ export default function AdminBlueprintsPage() {
     setSubmitting(false);
   };
 
-  // ── Department Selector View ──────────────────────────────
+  // ── Paginated Department Selector View ────────────────────
   if (!selectedDeptId) {
+    const filteredDeps = deptSearch.trim()
+      ? departments.filter((d) => d.name.toLowerCase().includes(deptSearch.toLowerCase()))
+      : departments;
+
     return (
-      <div className="space-y-6 max-w-4xl mx-auto">
+      <div className="space-y-6 max-w-5xl mx-auto">
         <SectionHeader
           icon={FolderTree}
           title="Exam Blueprints"
           description="Select a department to manage its exam blueprint structure and item distribution."
         />
-        <Card className="overflow-hidden border-2 border-slate-100 hover:border-indigo-200 transition-colors">
-          <CardContent className="p-8">
-            <div className="space-y-6">
-              <div className="flex items-center gap-3">
-                <div className="p-3 rounded-2xl bg-indigo-100">
-                  <GraduationCap className="h-6 w-6 text-indigo-600" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-slate-500 uppercase tracking-wider">Choose Department</p>
-                  <p className="text-slate-400 text-sm">Pick the department whose blueprint you want to configure</p>
+
+        {/* Search Bar */}
+        <div className="flex items-center gap-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Input
+              value={deptSearch}
+              onChange={(e) => setDeptSearch(e.target.value)}
+              placeholder="Search departments..."
+              className="pl-10 h-11 text-base rounded-xl border-2 border-slate-200 focus:border-indigo-400 focus:ring-indigo-200"
+            />
+            {deptSearch && (
+              <button
+                onClick={() => setDeptSearch("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-white px-1"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          <div className="text-sm text-slate-400 font-medium whitespace-nowrap">
+            {deptTotal > 0 ? `${deptTotal} department${deptTotal !== 1 ? "s" : ""}` : ""}
+          </div>
+        </div>
+
+        {/* Department Grid */}
+        {deptLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Card key={i}>
+                <CardContent className="p-6">
+                  <Skeleton className="h-12 w-12 rounded-2xl mb-4" />
+                  <Skeleton className="h-5 w-3/4 mb-2" />
+                  <Skeleton className="h-3 w-1/2" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : filteredDeps.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
+              <div className="p-4 rounded-2xl bg-slate-100">
+                <Library className="h-10 w-10 text-slate-400" />
+              </div>
+              <div className="text-center max-w-sm">
+                <p className="text-slate-900 font-bold text-lg">
+                  {deptSearch ? "No departments match your search" : "No departments found"}
+                </p>
+                <p className="text-slate-500 text-sm mt-1">
+                  {deptSearch ? "Try a different search term." : "Departments will appear here once added."}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredDeps.map((dept) => (
+                <Card
+                  key={dept.id}
+                  className="cursor-pointer overflow-hidden border-2 border-slate-100 hover:border-indigo-300 hover:shadow-md transition-all duration-200 group"
+                  onClick={() => setSelectedDeptId(dept.id)}
+                >
+                  <CardContent className="p-6">
+                    <div className="flex items-start gap-4">
+                      <div className="p-3 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 duration-200">
+                        <GraduationCap className="h-6 w-6 text-white" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-slate-900 text-base truncate">
+                          {safeRender(dept.name)}
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                          <ChevronRight className="h-3 w-3 text-indigo-400 group-hover:translate-x-1 transition-transform" />
+                          <span>View blueprints</span>
+                        </p>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            {/* Pagination Controls */}
+            {deptLastPage > 1 && (
+              <div className="flex items-center justify-between pt-2">
+                <p className="text-sm text-slate-500">
+                  Page {deptPage} of {deptLastPage}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={deptPage <= 1}
+                    onClick={() => {
+                      const prev = Math.max(1, deptPage - 1);
+                      setDeptPage(prev);
+                      loadDepartments(prev, deptSearchRef.current);
+                    }}
+                    className="rounded-xl h-9"
+                  >
+                    <ArrowLeft className="h-4 w-4 mr-1" />
+                    Previous
+                  </Button>
+                  {Array.from({ length: Math.min(5, deptLastPage) }, (_, i) => {
+                    const start = Math.max(1, Math.min(deptPage - 2, deptLastPage - 4));
+                    const pageNum = start + i;
+                    if (pageNum < 1 || pageNum > deptLastPage) return null;
+                    return (
+                      <Button
+                        key={pageNum}
+                        variant={pageNum === deptPage ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => {
+                          setDeptPage(pageNum);
+                          loadDepartments(pageNum, deptSearchRef.current);
+                        }}
+                        className={`rounded-xl h-9 w-9 ${pageNum === deptPage ? "bg-indigo-600" : ""}`}
+                      >
+                        {pageNum}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={deptPage >= deptLastPage}
+                    onClick={() => {
+                      const next = Math.min(deptLastPage, deptPage + 1);
+                      setDeptPage(next);
+                      loadDepartments(next, deptSearchRef.current);
+                    }}
+                    className="rounded-xl h-9"
+                  >
+                    Next
+                    <ArrowLeft className="h-4 w-4 ml-1 rotate-180" />
+                  </Button>
                 </div>
               </div>
-              <Select onValueChange={(v) => setSelectedDeptId(Number(v))}>
-                <SelectTrigger className="h-12 text-base border-2 border-slate-200 rounded-xl focus:border-indigo-400 focus:ring-indigo-200">
-                  <SelectValue placeholder="Search or select a department..." />
-                </SelectTrigger>
-                <SelectContent className="max-h-80">
-                  {deptLoading ? (
-                    <div className="p-4 text-center text-sm text-slate-400">Loading departments...</div>
-                  ) : departments.length === 0 ? (
-                    <div className="p-4 text-center text-sm text-slate-400">No departments found</div>
-                  ) : (
-                    departments.map((d) => (
-                      <SelectItem key={d.id} value={String(d.id)} className="py-3">
-                        <div className="flex items-center gap-2">
-                          <Library className="h-4 w-4 text-slate-400" />
-                          <span>{safeRender(d.name)}</span>
-                        </div>
-                      </SelectItem>
-                    ))
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
+            )}
+          </>
+        )}
       </div>
     );
   }
