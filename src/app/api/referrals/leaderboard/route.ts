@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -82,15 +83,9 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(new URL(request.url).searchParams.get("limit") || "50");
   const leaderboardData = mockLeaderboard[period as keyof typeof mockLeaderboard] || mockLeaderboard.all_time;
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        period,
-        data: leaderboardData.slice(0, limit),
-        total: leaderboardData.length
-      }
-    },
-    { status: 200 }
-  );
+  return mockResponse({
+    period,
+    data: leaderboardData.slice(0, limit),
+    total: leaderboardData.length
+  });
 }

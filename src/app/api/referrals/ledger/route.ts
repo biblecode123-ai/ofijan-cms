@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mockResponse, mockPaginatedResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -113,19 +114,12 @@ export async function GET(request: NextRequest) {
     console.log("Backend unreachable, using mock data");
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        data: mockLedger,
-        current_page: 1,
-        per_page: 20,
-        total: mockLedger.length,
-        last_page: 1
-      }
-    },
-    { status: 200 }
-  );
+  return mockPaginatedResponse(mockLedger, {
+    current_page: 1,
+    per_page: 20,
+    total: mockLedger.length,
+    last_page: 1,
+  });
 }
 
 export async function POST(request: NextRequest) {

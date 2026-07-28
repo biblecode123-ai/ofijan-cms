@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mockPaginatedResponse, mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -118,19 +119,12 @@ export async function GET(request: NextRequest) {
     filteredData = filteredData.filter(p => p.subscription_type === subscription_type);
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        data: filteredData,
-        current_page: 1,
-        per_page: 20,
-        total: filteredData.length,
-        last_page: 1
-      }
-    },
-    { status: 200 }
-  );
+  return mockPaginatedResponse(filteredData, {
+    current_page: 1,
+    per_page: 20,
+    total: filteredData.length,
+    last_page: 1,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -154,10 +148,7 @@ export async function POST(request: NextRequest) {
     console.log("Backend unreachable, simulating premium assignment");
   }
 
-  return NextResponse.json(
-    { success: true, message: "Premium status assigned successfully" },
-    { status: 200 }
-  );
+  return mockResponse({ message: "Premium status assigned successfully" });
 }
 
 export async function PUT(request: NextRequest) {
@@ -184,8 +175,5 @@ export async function PUT(request: NextRequest) {
     console.log("Backend unreachable, simulating premium update");
   }
 
-  return NextResponse.json(
-    { success: true, message: "Premium status updated successfully" },
-    { status: 200 }
-  );
+  return mockResponse({ message: "Premium status updated successfully" });
 }

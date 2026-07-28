@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mockPaginatedResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -113,17 +114,10 @@ export async function GET(request: NextRequest) {
     filteredData = mockReferrals.filter(r => r.status === status);
   }
 
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        data: filteredData,
-        current_page: parseInt(new URL(request.url).searchParams.get("page") || "1"),
-        per_page: parseInt(new URL(request.url).searchParams.get("limit") || "20"),
-        total: filteredData.length,
-        last_page: Math.ceil(filteredData.length / parseInt(new URL(request.url).searchParams.get("limit") || "20"))
-      }
-    },
-    { status: 200 }
-  );
+  return mockPaginatedResponse(filteredData, {
+    current_page: parseInt(new URL(request.url).searchParams.get("page") || "1"),
+    per_page: parseInt(new URL(request.url).searchParams.get("limit") || "20"),
+    total: filteredData.length,
+    last_page: Math.ceil(filteredData.length / parseInt(new URL(request.url).searchParams.get("limit") || "20")),
+  });
 }

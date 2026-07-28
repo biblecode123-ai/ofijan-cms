@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -79,5 +80,5 @@ export async function GET(request: NextRequest) {
   }
 
   // Fallback to mock data
-  return NextResponse.json({ success: true, data: mockOverviewData }, { status: 200 });
+  return mockResponse(mockOverviewData);
 }
