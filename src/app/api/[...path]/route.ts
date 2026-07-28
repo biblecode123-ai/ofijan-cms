@@ -460,8 +460,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   );
 
   // Return empty data for routes known to be missing on backend (never forward)
+   // Check EMPTY_DATA_ROUTES with normalized path (strips /v1 prefix) and full path
    const cleanNormalizedPath = normalizedPath.replace(/\/+/g, '');
-   const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
+   const emptyRoute = EMPTY_DATA_ROUTES[normalizedPath] || EMPTY_DATA_ROUTES[fullPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
   }
