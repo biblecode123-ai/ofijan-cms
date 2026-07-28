@@ -157,6 +157,9 @@ export async function GET(request: NextRequest) {
     confidence: number;
   }> = {};
 
+  // BI dashboard endpoints — backend now fixed, real data flows through. Keep commented in case the backend regression occurs again.
+  // '/admin/bi/dashboard/all': { data: { summary: {}, top_exams: [], top_categories: [], top_departments: [], user_distribution: {}, university_statistics: {}, revenue: {}, marketing: [] } },
+
   // Probe in batches of 5 to avoid overwhelming the backend
   const batchSize = 5;
   for (let i = 0; i < entries.length; i += batchSize) {
