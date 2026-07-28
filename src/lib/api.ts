@@ -3081,34 +3081,64 @@ export const studyPlanApi = {
     if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
-    // Use admin endpoint for admin dashboard - this now exists in backend
-    return await fetchApi<any>(`/admin/study/plans${query ? `?${query}` : ""}`);
+
+    const endpoints = [
+      `/study-plans${query ? `?${query}` : ""}`,
+      `/admin/study/plans${query ? `?${query}` : ""}`,
+      `/admin/study-plans${query ? `?${query}` : ""}`,
+    ];
+
+    let lastResult: any = null;
+    for (const ep of endpoints) {
+      try {
+        const result = await fetchApi<any>(ep);
+        if (result) {
+          const items = Array.isArray(result)
+            ? result
+            : Array.isArray(result?.data)
+            ? result.data
+            : Array.isArray(result?.data?.data)
+            ? result.data.data
+            : Array.isArray(result?.plans)
+            ? result.plans
+            : Array.isArray(result?.items)
+            ? result.items
+            : null;
+
+          if (items && items.length > 0) {
+            return result;
+          }
+          lastResult = result;
+        }
+      } catch (err) {
+        // try next endpoint
+      }
+    }
+    return lastResult || { data: [], total: 0, last_page: 1 };
   },
   getById: async (id: number) => {
-    const endpoints = [`/study-plans/${id}`];
+    const endpoints = [`/study-plans/${id}`, `/admin/study/plans/${id}`, `/admin/study-plans/${id}`];
     for (const ep of endpoints) {
       try {
         return await fetchApi<StudyPlanDetail>(ep);
       } catch (err: any) {
-        // If 403 (permission denied), provide helpful error message
         if (err?.message?.includes('permission') || err?.message?.includes('403')) {
           console.warn(`[StudyPlans] Access denied to study plan ${id}:`, err.message);
           throw new Error("You don't have permission to view this study plan. Please check your access permissions.");
         }
-        // If 404, the plan doesn't exist
         if (err?.message?.includes('not found') || err?.message?.includes('404')) {
           console.warn(`[StudyPlans] Study plan ${id} not found:`, err.message);
-          throw new Error("Study plan not found. It may have been deleted or the ID is incorrect.");
         }
       }
     }
     return null as any;
   },
   getStatistics: async () => {
-    const endpoints = ["/study-plans/statistics"];
+    const endpoints = ["/study-plans/statistics", "/admin/study/analytics", "/admin/study/statistics"];
     for (const ep of endpoints) {
       try {
-        return await fetchApi<StudyPlanAnalytics>(ep);
+        const res = await fetchApi<StudyPlanAnalytics>(ep);
+        if (res) return res;
       } catch { /* try next */ }
     }
     return null as any;

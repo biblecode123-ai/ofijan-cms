@@ -79,8 +79,8 @@ export default function AdminStudyPlansPage() {
 
       if (Array.isArray(result)) {
         items = result;
-        total = result.length;
-        totalPages = Math.ceil(total / pagination.limit);
+        total = (result as any).total || (result as any).meta?.total || result.length;
+        totalPages = (result as any).last_page || (result as any).meta?.last_page || Math.ceil(total / pagination.limit);
       } else if (Array.isArray(result?.data)) {
         items = result.data;
         total = result.total || result.meta?.total || items.length;

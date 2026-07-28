@@ -940,11 +940,27 @@ export default function PromotersWorkspacePage() {
 
       const result = await fetchApi<any>(`/admin/affiliate/promoters?${params.toString()}`);
 
-      if (result && result.data) {
-        setPromoters(result.data || []);
-        const meta = result.meta || {};
-        setTotalItems(meta.total || 0);
+      // fetchApi may return:
+      // 1) The full paginated object { data: [...], meta: {...}, current_page, last_page }
+      //    (when backend includes current_page at the top level)
+      // 2) The unwrapped array [...] after stripping the outer { data } wrapper
+      // 3) An object with { data: [...], meta: {...} } from the Next.js proxy fallback
+      if (Array.isArray(result)) {
+        // Case 2: fetchApi already unwrapped the array
+        setPromoters(result);
+        setTotalItems(result.length);
+        setTotalPages(1);
+      } else if (result && Array.isArray(result.data)) {
+        // Case 1 or 3: paginated wrapper still intact
+        setPromoters(result.data);
+        const meta = result.meta || result;
+        setTotalItems(meta.total || result.data.length);
         setTotalPages(meta.last_page || 1);
+      } else if (result) {
+        // Unexpected shape but non-null — treat as empty to avoid crash
+        setPromoters([]);
+        setTotalItems(0);
+        setTotalPages(1);
       } else {
         setError("Failed to load promoters");
       }
@@ -961,7 +977,11 @@ export default function PromotersWorkspacePage() {
   const fetchAnalytics = useCallback(async () => {
     try {
       const result = await fetchApi<any>("/admin/affiliate/analytics");
-      if (result) setAnalytics(result);
+      // fetchApi may return the unwrapped analytics object directly
+      if (result && typeof result === "object" && !Array.isArray(result)) {
+        // If it's already the analytics fields, use it directly
+        setAnalytics(result);
+      }
     } catch (err) {
       console.error("[Promoters] Analytics error:", err);
     }
@@ -974,7 +994,11 @@ export default function PromotersWorkspacePage() {
       if (status && status !== "all") params.append("status", status);
 
       const result = await fetchApi<any>(`/admin/affiliate/commissions?${params.toString()}`);
-      if (result && result.data) setCommissions(result.data);
+      if (Array.isArray(result)) {
+        setCommissions(result);
+      } else if (result && Array.isArray(result.data)) {
+        setCommissions(result.data);
+      }
     } catch (err) {
       console.error("[Promoters] Commissions error:", err);
     }
@@ -987,7 +1011,11 @@ export default function PromotersWorkspacePage() {
       if (status && status !== "all") params.append("status", status);
 
       const result = await fetchApi<any>(`/admin/affiliate/withdrawals?${params.toString()}`);
-      if (result && result.data) setWithdrawals(result.data);
+      if (Array.isArray(result)) {
+        setWithdrawals(result);
+      } else if (result && Array.isArray(result.data)) {
+        setWithdrawals(result.data);
+      }
     } catch (err) {
       console.error("[Promoters] Withdrawals error:", err);
     }
