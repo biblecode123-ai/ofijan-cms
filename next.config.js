@@ -52,15 +52,35 @@ const nextConfig = {
   
   // Image optimization configuration
   images: {
-    // Allow images from external domains
+    // Allow images from trusted external domains
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: '**',
+        hostname: 'ofijan.barakaagroplc.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'ofijan.com',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.ofijan.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'storage.googleapis.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'lh3.googleusercontent.com',
       },
       {
         protocol: 'http',
-        hostname: '**',
+        hostname: 'localhost',
+      },
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
       },
     ],
     // Enable modern image formats
@@ -71,8 +91,8 @@ const nextConfig = {
   
   // Enable experimental optimizations
   experimental: {
-    // Optimize package imports
-    optimizePackageImports: ['lucide-react', 'recharts', '@radix-ui/react-*'],
+    // Optimize package imports for tree-shaking
+    optimizePackageImports: ['lucide-react', 'recharts', 'date-fns', 'framer-motion', 'zod', '@radix-ui/react-*'],
   },
   
   // Note: API routes are handled by App Router at src/app/api/[...path]/route.ts

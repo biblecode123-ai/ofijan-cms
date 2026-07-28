@@ -244,11 +244,6 @@ const PUBLIC_ROUTES = [
   '/auth/register',
   '/user',  // For getting current user after login
   '/logout',  // For logging out
-  '/notifications',  // TEMP: Allow notifications without auth for testing
-  '/notifications/unread-count',  // TEMP: Allow unread count without auth
-  // TEMP: Allow admin topics without auth for development
-  '/admin/topics',
-  '/admin/topics/with-questions-count',
   '/topics',
   '/topics/grouped',
   '/user-activity-logs/recent',
