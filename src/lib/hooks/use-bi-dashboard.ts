@@ -336,3 +336,240 @@ export function useBiAllMetrics() {
     },
   });
 }
+
+// ─── Dashboard Hook with Individual-API Fallback ────────
+// Tries the combined /all endpoint first (fast path, 1 request).
+// If it fails, falls back to 8 individual endpoints in parallel.
+// Per-section loading states let the dashboard render progressively.
+
+export interface BiDashboardSectionLoading {
+  summary: boolean;
+  topExams: boolean;
+  topCategories: boolean;
+  topDepartments: boolean;
+  userDistribution: boolean;
+  universityStats: boolean;
+  revenue: boolean;
+  marketing: boolean;
+}
+
+export interface BiDashboardResult {
+  data: BiAllMetrics | undefined;
+  isLoading: boolean;
+  isFetching: boolean;
+  error: Error | null;
+  refetch: () => void;
+  isRefetching: boolean;
+  dataUpdatedAt: number;
+  /** Whether individual endpoints are being used (combined /all failed) */
+  isUsingFallback: boolean;
+  /** Per-section loading states — undefined when combined endpoint succeeds */
+  sectionLoading: BiDashboardSectionLoading | undefined;
+}
+
+function assembleFromIndividual(parts: {
+  summary: BiSummary | undefined;
+  topExams: TopExam[] | undefined;
+  topCategories: TopCategory[] | undefined;
+  topDepartments: DepartmentStat[] | undefined;
+  userDistribution: UserDistribution | undefined;
+  universityStats: { by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] } | undefined;
+  revenue: RevenueAnalytics | undefined;
+  marketing: MarketingSource[] | undefined;
+}): BiAllMetrics {
+  return {
+    summary: { ...EMPTY_SUMMARY, ...parts.summary },
+    top_exams: parts.topExams ?? [],
+    top_categories: parts.topCategories ?? [],
+    top_departments: parts.topDepartments ?? [],
+    user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...parts.userDistribution },
+    university_statistics: {
+      by_relation: parts.universityStats?.by_relation ?? [],
+      by_string: parts.universityStats?.by_string ?? [],
+    },
+    revenue: { ...EMPTY_REVENUE, ...parts.revenue },
+    marketing: parts.marketing ?? [],
+  };
+}
+
+export function useBiDashboardWithFallback(): BiDashboardResult {
+  // ── Primary: combined /all endpoint (fast path, 1 request) ──
+  const combined = useQuery<BiAllMetrics>({
+    queryKey: biQueryKeys.all,
+    queryFn: () => fetchBi<BiAllMetrics>("/admin/bi/dashboard/all"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0, // Don't retry — fail fast so individual queries fire sooner
+    select: (raw: any): BiAllMetrics => {
+      const data = raw?.data || raw;
+      return {
+        summary: { ...EMPTY_SUMMARY, ...data?.summary },
+        top_exams: data?.top_exams ?? [],
+        top_categories: data?.top_categories ?? [],
+        top_departments: data?.top_departments ?? [],
+        user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...data?.user_distribution },
+        university_statistics: {
+          by_relation: data?.university_statistics?.by_relation ?? [],
+          by_string: data?.university_statistics?.by_string ?? [],
+        },
+        revenue: { ...EMPTY_REVENUE, ...data?.revenue },
+        marketing: data?.marketing ?? [],
+      };
+    },
+  });
+
+  // Only fire individual queries when the combined endpoint has errored
+  const shouldFallback = combined.isError && !combined.isLoading && !combined.isFetching;
+
+  // ── Fallback: individual endpoints (8 parallel queries) ──
+  const summaryQ = useQuery<BiSummary>({
+    queryKey: biQueryKeys.summary,
+    queryFn: () => fetchBi<BiSummary>("/admin/bi/dashboard/summary"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const topExamsQ = useQuery<TopExam[]>({
+    queryKey: biQueryKeys.topExams,
+    queryFn: () => fetchBi<TopExam[]>("/admin/bi/dashboard/top-exams"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const topCategoriesQ = useQuery<TopCategory[]>({
+    queryKey: biQueryKeys.topCategories,
+    queryFn: () => fetchBi<TopCategory[]>("/admin/bi/dashboard/top-categories"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const topDepartmentsQ = useQuery<DepartmentStat[]>({
+    queryKey: biQueryKeys.topDepartments,
+    queryFn: () => fetchBi<DepartmentStat[]>("/admin/bi/dashboard/top-departments"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const userDistQ = useQuery<UserDistribution>({
+    queryKey: biQueryKeys.userDistribution,
+    queryFn: () => fetchBi<UserDistribution>("/admin/bi/dashboard/users/distribution"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const uniStatsQ = useQuery<{ by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] }>({
+    queryKey: biQueryKeys.universityStats,
+    queryFn: () => fetchBi<{ by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] }>("/admin/bi/dashboard/users/universities"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const revenueQ = useQuery<RevenueAnalytics>({
+    queryKey: biQueryKeys.revenue,
+    queryFn: () => fetchBi<RevenueAnalytics>("/admin/bi/dashboard/revenue"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const marketingQ = useQuery<MarketingSource[]>({
+    queryKey: biQueryKeys.marketing,
+    queryFn: () => fetchBi<MarketingSource[]>("/admin/bi/dashboard/marketing"),
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 0,
+    enabled: shouldFallback,
+  });
+
+  const isUsingFallback = shouldFallback;
+
+  const sectionLoading: BiDashboardSectionLoading = {
+    summary: summaryQ.isLoading,
+    topExams: topExamsQ.isLoading,
+    topCategories: topCategoriesQ.isLoading,
+    topDepartments: topDepartmentsQ.isLoading,
+    userDistribution: userDistQ.isLoading,
+    universityStats: uniStatsQ.isLoading,
+    revenue: revenueQ.isLoading,
+    marketing: marketingQ.isLoading,
+  };
+
+  // Combined loading: primary OR (fallback active AND any individual still loading)
+  const isLoading = combined.isLoading || (isUsingFallback && (
+    summaryQ.isLoading || topExamsQ.isLoading || topCategoriesQ.isLoading ||
+    topDepartmentsQ.isLoading || userDistQ.isLoading || uniStatsQ.isLoading ||
+    revenueQ.isLoading || marketingQ.isLoading
+  ));
+
+  // Assemble fallback data from individual query results
+  const fallbackData = isUsingFallback
+    ? assembleFromIndividual({
+        summary: summaryQ.data,
+        topExams: topExamsQ.data,
+        topCategories: topCategoriesQ.data,
+        topDepartments: topDepartmentsQ.data,
+        userDistribution: userDistQ.data,
+        universityStats: uniStatsQ.data,
+        revenue: revenueQ.data,
+        marketing: marketingQ.data,
+      })
+    : undefined;
+
+  // Refetch: if using combined, refetch combined; otherwise refetch all individuals
+  const refetchAll = () => {
+    if (!isUsingFallback) {
+      combined.refetch();
+    } else {
+      summaryQ.refetch();
+      topExamsQ.refetch();
+      topCategoriesQ.refetch();
+      topDepartmentsQ.refetch();
+      userDistQ.refetch();
+      uniStatsQ.refetch();
+      revenueQ.refetch();
+      marketingQ.refetch();
+    }
+  };
+
+  // Determine the most recent update timestamp
+  const dataUpdatedAt = isUsingFallback
+    ? Math.max(
+        summaryQ.dataUpdatedAt, topExamsQ.dataUpdatedAt, topCategoriesQ.dataUpdatedAt,
+        topDepartmentsQ.dataUpdatedAt, userDistQ.dataUpdatedAt, uniStatsQ.dataUpdatedAt,
+        revenueQ.dataUpdatedAt, marketingQ.dataUpdatedAt,
+      )
+    : combined.dataUpdatedAt;
+
+  return {
+    data: combined.data ?? fallbackData,
+    isLoading,
+    isFetching: combined.isFetching || (isUsingFallback && (
+      summaryQ.isFetching || topExamsQ.isFetching || topCategoriesQ.isFetching ||
+      topDepartmentsQ.isFetching || userDistQ.isFetching || uniStatsQ.isFetching ||
+      revenueQ.isFetching || marketingQ.isFetching
+    )),
+    error: combined.error,
+    refetch: refetchAll,
+    isRefetching: combined.isRefetching || (isUsingFallback && (
+      summaryQ.isFetching || topExamsQ.isFetching || topCategoriesQ.isFetching ||
+      topDepartmentsQ.isFetching || userDistQ.isFetching || uniStatsQ.isFetching ||
+      revenueQ.isFetching || marketingQ.isFetching
+    )),
+    dataUpdatedAt,
+    isUsingFallback,
+    sectionLoading: isUsingFallback ? sectionLoading : undefined,
+  };
+}

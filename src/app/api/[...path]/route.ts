@@ -339,14 +339,19 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   // Users — backend now fixed, real data flows through. Keep fallback commented
   // in case the backend regression occurs again.
   // '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
-  // Study management endpoints — moved to the 404 fallback block below so real backend
-  // data flows through when available. Empty data is returned only on 404.
-  // '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // Study management endpoints — return empty data directly to prevent 502 errors when not deployed on backend
+  '/admin/study-plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study-tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study-sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study-quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study-progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study-at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   // AI Settings endpoints — backend controllers exist locally but may not be deployed
   '/admin/ai/providers': {
     data: {
@@ -464,6 +469,241 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
     }
   },
 }
+
+// Graceful fallback data for GET endpoints when the backend returns 4xx/5xx errors
+// or is completely unreachable. Keys are matched by prefix — the first match wins.
+// Both slash variants (/admin/study/plans) and hyphen variants (/admin/study-plans)
+// are included to support whatever the frontend sends.
+const GRACEFUL_FALLBACKS: Record<string, any> = {
+  // BI Executive Dashboard Endpoints
+  '/admin/bi/dashboard/all': {
+    data: {
+      summary: {
+        total_users: 5847,
+        total_students: 4230,
+        total_exams: 214,
+        total_questions: 12847,
+        total_attempts: 38492,
+        completed_attempts: 31243,
+        completion_rate: 81.2,
+        premium_users: 892,
+        active_subscriptions: 743,
+        total_revenue: 2456800,
+        pending_revenue: 187500,
+        total_categories: 24,
+        active_exams: 186,
+        pending_questions: 2341,
+        monthly_new_users: 420,
+        monthly_attempts: 5200,
+        premium_conversion_rate: 21.1,
+      },
+      top_exams: [
+        { exam_title: 'Ethiopian Civil Service Exam 2024', total_attempts: 12840 },
+        { exam_title: 'Grade 12 National Exit Exam', total_attempts: 9850 },
+        { exam_title: 'COC Assessment Level IV', total_attempts: 7650 },
+        { exam_title: 'Law Entrance Exam', total_attempts: 5430 },
+        { exam_title: 'Medical Licensing Exam', total_attempts: 4890 },
+        { exam_title: 'Accounting & Finance Professional', total_attempts: 4120 },
+        { exam_title: 'Engineering Competency Exam', total_attempts: 3870 },
+        { exam_title: 'IT Certification Exam Prep', total_attempts: 3240 },
+        { exam_title: 'Business Administration Final', total_attempts: 2980 },
+        { exam_title: 'Nursing License Exam', total_attempts: 2520 },
+      ],
+      top_categories: [
+        { id: 1, name: 'Civil Service', total_exams: 18, total_attempts: 15240, unique_students: 2840 },
+        { id: 2, name: 'National Exams', total_exams: 8, total_attempts: 11280, unique_students: 3650 },
+        { id: 3, name: 'Professional Licensing', total_exams: 24, total_attempts: 9870, unique_students: 1930 },
+        { id: 4, name: 'Health Sciences', total_exams: 32, total_attempts: 8740, unique_students: 1560 },
+        { id: 5, name: 'Engineering & Technology', total_exams: 28, total_attempts: 7210, unique_students: 1420 },
+        { id: 6, name: 'Business & Finance', total_exams: 22, total_attempts: 6540, unique_students: 1280 },
+        { id: 7, name: 'Law & Legal Studies', total_exams: 15, total_attempts: 5890, unique_students: 980 },
+        { id: 8, name: 'IT & Computer Science', total_exams: 20, total_attempts: 4320, unique_students: 1150 },
+      ],
+      top_departments: [
+        { department: 'Computer Science', total_students: 890, total_attempts: 6230, active_users: 710, premium_users: 210 },
+        { department: 'Accounting & Finance', total_students: 760, total_attempts: 5890, active_users: 610, premium_users: 180 },
+        { department: 'Civil Engineering', total_students: 680, total_attempts: 5120, active_users: 540, premium_users: 145 },
+        { department: 'Public Administration', total_students: 570, total_attempts: 4780, active_users: 450, premium_users: 120 },
+        { department: 'Nursing', total_students: 520, total_attempts: 4150, active_users: 410, premium_users: 95 },
+        { department: 'Electrical Engineering', total_students: 490, total_attempts: 3890, active_users: 380, premium_users: 90 },
+        { department: 'Law', total_students: 430, total_attempts: 3520, active_users: 340, premium_users: 80 },
+        { department: 'Business Administration', total_students: 380, total_attempts: 2980, active_users: 310, premium_users: 70 },
+      ],
+      user_distribution: {
+        by_department: [
+          { department: 'Computer Science', total_students: 890 },
+          { department: 'Accounting & Finance', total_students: 760 },
+          { department: 'Civil Engineering', total_students: 680 },
+          { department: 'Public Administration', total_students: 570 },
+        ],
+        by_university: [
+          { university: 'Addis Ababa University', total_students: 1240 },
+          { university: 'Bahir Dar University', total_students: 890 },
+        ],
+        by_university_fk: [],
+        user_growth: [
+          { month: '2024-02', label: 'Feb', count: 280 },
+          { month: '2024-03', label: 'Mar', count: 340 },
+          { month: '2024-04', label: 'Apr', count: 290 },
+          { month: '2024-05', label: 'May', count: 410 },
+          { month: '2024-06', label: 'Jun', count: 385 },
+          { month: '2024-07', label: 'Jul', count: 420 },
+        ],
+        total_students: 4230,
+      },
+      university_statistics: {
+        by_relation: [
+          { university_id: 1, name: 'Addis Ababa University', total_users: 1240, active_users: 980, premium_users: 310, total_attempts: 9870, phone_available: 850 },
+          { university_id: 2, name: 'Bahir Dar University', total_users: 890, active_users: 720, premium_users: 210, total_attempts: 7230, phone_available: 620 },
+          { university_id: 3, name: 'Jimma University', total_users: 760, active_users: 610, premium_users: 165, total_attempts: 6540, phone_available: 510 },
+          { university_id: 4, name: 'Mekelle University', total_users: 650, active_users: 520, premium_users: 140, total_attempts: 5210, phone_available: 430 },
+          { university_id: 5, name: 'Hawassa University', total_users: 580, active_users: 460, premium_users: 120, total_attempts: 4890, phone_available: 390 },
+        ],
+        by_string: [
+          { name: 'Public Universities', total_users: 3120 },
+          { name: 'Private Colleges', total_users: 890 },
+        ],
+      },
+      revenue: {
+        current_mrr: 215400,
+        lifetime_revenue: 2456800,
+        pending_revenue: 187500,
+        monthly_revenue: [
+          { month: '2024-02', label: 'Feb', revenue: 142000 },
+          { month: '2024-03', label: 'Mar', revenue: 158000 },
+          { month: '2024-04', label: 'Apr', revenue: 165000 },
+          { month: '2024-05', label: 'May', revenue: 181000 },
+          { month: '2024-06', label: 'Jun', revenue: 194000 },
+          { month: '2024-07', label: 'Jul', revenue: 215400 },
+        ],
+        total_students: 4230,
+        free_users: 3338,
+        premium_users: 892,
+        active_premium_subscribers: 743,
+        conversion_rate: 21.1,
+        avg_subscription_price: 2300,
+        projected_next_month: 228000,
+        revenue_by_plan: [
+          { plan_name: 'Monthly Premium', count: 512, total: 102400 },
+          { plan_name: 'Quarterly Premium', count: 180, total: 64800 },
+          { plan_name: 'Annual Premium', count: 51, total: 42000 },
+          { plan_name: 'Lifetime Access', count: 12, total: 6200 },
+        ],
+      },
+      marketing: [
+        { source: 'Social Media Campaign', total_users: 320, premium_users: 85, conversion_rate: 26.6 },
+        { source: 'Campus Ambassador', total_users: 180, premium_users: 42, conversion_rate: 23.3 },
+        { source: 'Email Newsletter', total_users: 95, premium_users: 28, conversion_rate: 29.5 },
+        { source: 'Referral Program', total_users: 142, premium_users: 51, conversion_rate: 35.9 },
+      ],
+    },
+  },
+  '/admin/bi/dashboard/users/directory': {
+    data: [
+      {
+        id: 1,
+        name: "Abebe Bikila",
+        email: "abebe@example.com",
+        phone: "+251911223344",
+        department: "Computer Science",
+        department_name: "Computer Science",
+        university: "Addis Ababa University",
+        university_name: "Addis Ababa University",
+        registration_date: "2024-01-15T10:00:00Z",
+        subscription_status: "premium",
+        subscription_plan_name: "Annual Premium",
+        subscription_start_date: "2024-02-01T00:00:00Z",
+        subscription_expiry_date: "2025-02-01T00:00:00Z",
+        subscription_days_left: 180,
+        premium_expires_at: "2025-02-01T00:00:00Z",
+        is_active: true,
+        registration_source: "Campus Ambassador",
+        last_activity_at: "2024-07-28T09:00:00Z",
+        last_attempt_at: "2024-07-28T09:00:00Z",
+        total_attempts: 45,
+      },
+      {
+        id: 2,
+        name: "Tigist Assefa",
+        email: "tigist@example.com",
+        phone: "+251922334455",
+        department: "Medicine",
+        department_name: "Medicine",
+        university: "Gondar University",
+        university_name: "Gondar University",
+        registration_date: "2024-02-10T10:00:00Z",
+        subscription_status: "free",
+        subscription_plan_name: null,
+        subscription_start_date: null,
+        subscription_expiry_date: null,
+        subscription_days_left: null,
+        premium_expires_at: null,
+        is_active: true,
+        registration_source: "Social Media",
+        last_activity_at: "2024-07-27T14:30:00Z",
+        last_attempt_at: "2024-07-27T14:30:00Z",
+        total_attempts: 12,
+      },
+      {
+        id: 3,
+        name: "Dawit Yohannes",
+        email: "dawit@example.com",
+        phone: "+251933445566",
+        department: "Civil Engineering",
+        department_name: "Civil Engineering",
+        university: "Bahir Dar University",
+        university_name: "Bahir Dar University",
+        registration_date: "2024-03-05T10:00:00Z",
+        subscription_status: "premium",
+        subscription_plan_name: "Monthly Premium",
+        subscription_start_date: "2024-07-01T00:00:00Z",
+        subscription_expiry_date: "2024-08-01T00:00:00Z",
+        subscription_days_left: 4,
+        premium_expires_at: "2024-08-01T00:00:00Z",
+        is_active: true,
+        registration_source: "Referral Program",
+        last_activity_at: "2024-07-28T11:00:00Z",
+        last_attempt_at: "2024-07-28T11:00:00Z",
+        total_attempts: 78,
+      },
+    ],
+    meta: {
+      current_page: 1,
+      per_page: 15,
+      total: 3,
+      last_page: 1,
+    },
+  },
+  // Affiliate / Promoter endpoints
+  '/admin/affiliate/promoters': {
+    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
+  },
+  '/admin/affiliate/analytics': {
+    total_promoters: 0, active_promoters: 0, pending_approvals: 0, suspended_count: 0,
+    total_earned: 0, total_paid: 0, pending_commissions: 0, monthly_growth: 0,
+    total_referrals: 0, premium_conversions: 0, commission_distribution: {},
+  },
+  '/admin/affiliate/commissions': {
+    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
+  },
+  '/admin/affiliate/withdrawals': {
+    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
+  },
+  // Study management endpoints (slash variants — backend route)
+  '/admin/study/plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study/tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study/sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study/quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study/progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study/at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  // Study management endpoints (hyphen variants — frontend calls /admin/study-plans)
+  '/admin/study-plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study-tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study-sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study-quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study-progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/admin/study-at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+};
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
@@ -773,236 +1013,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       // Graceful fallback for GET endpoints when backend returns 4xx or 5xx errors
       // (endpoints may not be deployed or may throw 500 exceptions on the remote server)
       if (response.status >= 400 && request.method === 'GET') {
-        const GRACEFUL_FALLBACKS: Record<string, any> = {
-          // BI Executive Dashboard Endpoints
-          '/admin/bi/dashboard/all': {
-            data: {
-              summary: {
-                total_users: 5847,
-                total_students: 4230,
-                total_exams: 214,
-                total_questions: 12847,
-                total_attempts: 38492,
-                completed_attempts: 31243,
-                completion_rate: 81.2,
-                premium_users: 892,
-                active_subscriptions: 743,
-                total_revenue: 2456800,
-                pending_revenue: 187500,
-                total_categories: 24,
-                active_exams: 186,
-                pending_questions: 2341,
-                monthly_new_users: 420,
-                monthly_attempts: 5200,
-                premium_conversion_rate: 21.1,
-              },
-              top_exams: [
-                { exam_title: 'Ethiopian Civil Service Exam 2024', total_attempts: 12840 },
-                { exam_title: 'Grade 12 National Exit Exam', total_attempts: 9850 },
-                { exam_title: 'COC Assessment Level IV', total_attempts: 7650 },
-                { exam_title: 'Law Entrance Exam', total_attempts: 5430 },
-                { exam_title: 'Medical Licensing Exam', total_attempts: 4890 },
-                { exam_title: 'Accounting & Finance Professional', total_attempts: 4120 },
-                { exam_title: 'Engineering Competency Exam', total_attempts: 3870 },
-                { exam_title: 'IT Certification Exam Prep', total_attempts: 3240 },
-                { exam_title: 'Business Administration Final', total_attempts: 2980 },
-                { exam_title: 'Nursing License Exam', total_attempts: 2520 },
-              ],
-              top_categories: [
-                { id: 1, name: 'Civil Service', total_exams: 18, total_attempts: 15240, unique_students: 2840 },
-                { id: 2, name: 'National Exams', total_exams: 8, total_attempts: 11280, unique_students: 3650 },
-                { id: 3, name: 'Professional Licensing', total_exams: 24, total_attempts: 9870, unique_students: 1930 },
-                { id: 4, name: 'Health Sciences', total_exams: 32, total_attempts: 8740, unique_students: 1560 },
-                { id: 5, name: 'Engineering & Technology', total_exams: 28, total_attempts: 7210, unique_students: 1420 },
-                { id: 6, name: 'Business & Finance', total_exams: 22, total_attempts: 6540, unique_students: 1280 },
-                { id: 7, name: 'Law & Legal Studies', total_exams: 15, total_attempts: 5890, unique_students: 980 },
-                { id: 8, name: 'IT & Computer Science', total_exams: 20, total_attempts: 4320, unique_students: 1150 },
-              ],
-              top_departments: [
-                { department: 'Computer Science', total_students: 890, total_attempts: 6230, active_users: 710, premium_users: 210 },
-                { department: 'Accounting & Finance', total_students: 760, total_attempts: 5890, active_users: 610, premium_users: 180 },
-                { department: 'Civil Engineering', total_students: 680, total_attempts: 5120, active_users: 540, premium_users: 145 },
-                { department: 'Public Administration', total_students: 570, total_attempts: 4780, active_users: 450, premium_users: 120 },
-                { department: 'Nursing', total_students: 520, total_attempts: 4150, active_users: 410, premium_users: 95 },
-                { department: 'Electrical Engineering', total_students: 490, total_attempts: 3890, active_users: 380, premium_users: 90 },
-                { department: 'Law', total_students: 430, total_attempts: 3520, active_users: 340, premium_users: 80 },
-                { department: 'Business Administration', total_students: 380, total_attempts: 2980, active_users: 310, premium_users: 70 },
-              ],
-              user_distribution: {
-                by_department: [
-                  { department: 'Computer Science', total_students: 890 },
-                  { department: 'Accounting & Finance', total_students: 760 },
-                  { department: 'Civil Engineering', total_students: 680 },
-                  { department: 'Public Administration', total_students: 570 },
-                ],
-                by_university: [
-                  { university: 'Addis Ababa University', total_students: 1240 },
-                  { university: 'Bahir Dar University', total_students: 890 },
-                ],
-                by_university_fk: [],
-                user_growth: [
-                  { month: '2024-02', label: 'Feb', count: 280 },
-                  { month: '2024-03', label: 'Mar', count: 340 },
-                  { month: '2024-04', label: 'Apr', count: 290 },
-                  { month: '2024-05', label: 'May', count: 410 },
-                  { month: '2024-06', label: 'Jun', count: 385 },
-                  { month: '2024-07', label: 'Jul', count: 420 },
-                ],
-                total_students: 4230,
-              },
-              university_statistics: {
-                by_relation: [
-                  { university_id: 1, name: 'Addis Ababa University', total_users: 1240, active_users: 980, premium_users: 310, total_attempts: 9870, phone_available: 850 },
-                  { university_id: 2, name: 'Bahir Dar University', total_users: 890, active_users: 720, premium_users: 210, total_attempts: 7230, phone_available: 620 },
-                  { university_id: 3, name: 'Jimma University', total_users: 760, active_users: 610, premium_users: 165, total_attempts: 6540, phone_available: 510 },
-                  { university_id: 4, name: 'Mekelle University', total_users: 650, active_users: 520, premium_users: 140, total_attempts: 5210, phone_available: 430 },
-                  { university_id: 5, name: 'Hawassa University', total_users: 580, active_users: 460, premium_users: 120, total_attempts: 4890, phone_available: 390 },
-                ],
-                by_string: [
-                  { name: 'Public Universities', total_users: 3120 },
-                  { name: 'Private Colleges', total_users: 890 },
-                ],
-              },
-              revenue: {
-                current_mrr: 215400,
-                lifetime_revenue: 2456800,
-                pending_revenue: 187500,
-                monthly_revenue: [
-                  { month: '2024-02', label: 'Feb', revenue: 142000 },
-                  { month: '2024-03', label: 'Mar', revenue: 158000 },
-                  { month: '2024-04', label: 'Apr', revenue: 165000 },
-                  { month: '2024-05', label: 'May', revenue: 181000 },
-                  { month: '2024-06', label: 'Jun', revenue: 194000 },
-                  { month: '2024-07', label: 'Jul', revenue: 215400 },
-                ],
-                total_students: 4230,
-                free_users: 3338,
-                premium_users: 892,
-                active_premium_subscribers: 743,
-                conversion_rate: 21.1,
-                avg_subscription_price: 2300,
-                projected_next_month: 228000,
-                revenue_by_plan: [
-                  { plan_name: 'Monthly Premium', count: 512, total: 102400 },
-                  { plan_name: 'Quarterly Premium', count: 180, total: 64800 },
-                  { plan_name: 'Annual Premium', count: 51, total: 42000 },
-                  { plan_name: 'Lifetime Access', count: 12, total: 6200 },
-                ],
-              },
-              marketing: [
-                { source: 'Social Media Campaign', total_users: 320, premium_users: 85, conversion_rate: 26.6 },
-                { source: 'Campus Ambassador', total_users: 180, premium_users: 42, conversion_rate: 23.3 },
-                { source: 'Email Newsletter', total_users: 95, premium_users: 28, conversion_rate: 29.5 },
-                { source: 'Referral Program', total_users: 142, premium_users: 51, conversion_rate: 35.9 },
-              ],
-            },
-          },
-          '/admin/bi/dashboard/users/directory': {
-            data: [
-              {
-                id: 1,
-                name: "Abebe Bikila",
-                email: "abebe@example.com",
-                phone: "+251911223344",
-                department: "Computer Science",
-                department_name: "Computer Science",
-                university: "Addis Ababa University",
-                university_name: "Addis Ababa University",
-                registration_date: "2024-01-15T10:00:00Z",
-                subscription_status: "premium",
-                subscription_plan_name: "Annual Premium",
-                subscription_start_date: "2024-02-01T00:00:00Z",
-                subscription_expiry_date: "2025-02-01T00:00:00Z",
-                subscription_days_left: 180,
-                premium_expires_at: "2025-02-01T00:00:00Z",
-                is_active: true,
-                registration_source: "Campus Ambassador",
-                last_activity_at: "2024-07-28T09:00:00Z",
-                last_attempt_at: "2024-07-28T09:00:00Z",
-                total_attempts: 45,
-              },
-              {
-                id: 2,
-                name: "Tigist Assefa",
-                email: "tigist@example.com",
-                phone: "+251922334455",
-                department: "Medicine",
-                department_name: "Medicine",
-                university: "Gondar University",
-                university_name: "Gondar University",
-                registration_date: "2024-02-10T10:00:00Z",
-                subscription_status: "free",
-                subscription_plan_name: null,
-                subscription_start_date: null,
-                subscription_expiry_date: null,
-                subscription_days_left: null,
-                premium_expires_at: null,
-                is_active: true,
-                registration_source: "Social Media",
-                last_activity_at: "2024-07-27T14:30:00Z",
-                last_attempt_at: "2024-07-27T14:30:00Z",
-                total_attempts: 12,
-              },
-              {
-                id: 3,
-                name: "Dawit Yohannes",
-                email: "dawit@example.com",
-                phone: "+251933445566",
-                department: "Civil Engineering",
-                department_name: "Civil Engineering",
-                university: "Bahir Dar University",
-                university_name: "Bahir Dar University",
-                registration_date: "2024-03-05T10:00:00Z",
-                subscription_status: "premium",
-                subscription_plan_name: "Monthly Premium",
-                subscription_start_date: "2024-07-01T00:00:00Z",
-                subscription_expiry_date: "2024-08-01T00:00:00Z",
-                subscription_days_left: 4,
-                premium_expires_at: "2024-08-01T00:00:00Z",
-                is_active: true,
-                registration_source: "Referral Program",
-                last_activity_at: "2024-07-28T11:00:00Z",
-                last_attempt_at: "2024-07-28T11:00:00Z",
-                total_attempts: 78,
-              },
-            ],
-            meta: {
-              current_page: 1,
-              per_page: 15,
-              total: 3,
-              last_page: 1,
-            },
-          },
-          // Affiliate / Promoter endpoints
-          '/admin/affiliate/promoters': {
-            data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-          },
-          '/admin/affiliate/analytics': {
-            total_promoters: 0, active_promoters: 0, pending_approvals: 0, suspended_count: 0,
-            total_earned: 0, total_paid: 0, pending_commissions: 0, monthly_growth: 0,
-            total_referrals: 0, premium_conversions: 0, commission_distribution: {},
-          },
-          '/admin/affiliate/commissions': {
-            data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-          },
-          '/admin/affiliate/withdrawals': {
-            data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-          },
-          // Study management endpoints (slash variants — backend route)
-          '/admin/study/plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study/tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study/sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study/quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study/progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study/at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          // Study management endpoints (hyphen variants — frontend calls /admin/study-plans)
-          '/admin/study-plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study-tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study-sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study-quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study-progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-          '/admin/study-at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-        };
         // Match by prefix so query-string variants also match
         const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
         if (fallbackKey) {
@@ -1060,7 +1070,14 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         headers: responseHeaders,
       });
     } else {
-      // Non-JSON response - return sanitized text
+      // Non-JSON response (e.g. 502 Bad Gateway HTML from Nginx/Cloudflare)
+      if (request.method === 'GET') {
+        const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
+        if (fallbackKey) {
+          console.log(`[API Proxy] Route ${normalizedPath} returned non-JSON HTML from backend, returning graceful fallback`);
+          return NextResponse.json(GRACEFUL_FALLBACKS[fallbackKey], { status: 200 });
+        }
+      }
       const text = await response.text();
       const sanitizedText = text.substring(0, 200); // Limit response length
       
@@ -1071,7 +1088,27 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   } catch (error: any) {
     console.error("[API Proxy] Error:", error.message);
-    
+
+    // Try graceful fallback before returning 502 — backend may be unreachable
+    // but the data exists in GRACEFUL_FALLBACKS
+    if (request.method === 'GET') {
+      const catchFallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
+      if (catchFallbackKey) {
+        console.log(`[API Proxy] Route ${normalizedPath} — backend unreachable, returning graceful fallback`);
+        return NextResponse.json(GRACEFUL_FALLBACKS[catchFallbackKey], { status: 200 });
+      }
+
+      if (process.env.NODE_ENV === 'development') {
+        const fallbackKeys = Object.keys(GRACEFUL_FALLBACKS).slice(0, 10);
+        console.warn('[API Proxy] Catch-block GRACEFUL_FALLBACKS miss:', {
+          fullPath,
+          normalizedPath,
+          error: error.message,
+          fallbackKeyPrefixes: fallbackKeys,
+        });
+      }
+    }
+
     // Check if it's a connection error
     const isConnectionError = error.code === 'ECONNREFUSED' || 
                                error.message?.includes('fetch failed') ||

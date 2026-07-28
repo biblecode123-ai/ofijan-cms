@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
-import { useBiAllMetrics, useBiUserDirectory } from "@/lib/hooks/use-bi-dashboard";
+import { useBiDashboardWithFallback, useBiUserDirectory } from "@/lib/hooks/use-bi-dashboard";
 import type { UserDirectoryItem } from "@/lib/hooks/use-bi-dashboard";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -553,7 +553,7 @@ function DashboardLoadingSkeleton() {
 // ============================================================================
 
 export default function AdminDashboardPage() {
-  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt } = useBiAllMetrics();
+  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading } = useBiDashboardWithFallback();
   const [activeTab, setActiveTab] = useState("overview");
 
   // Student Directory State
@@ -653,9 +653,14 @@ export default function AdminDashboardPage() {
           description="Real-time analytics across students, exams, revenue, and platform operations."
           action={
             <div className="flex items-center gap-3">
-              {formattedUpdatedAt && (
+              {formattedUpdatedAt && !isUsingFallback && (
                 <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
                   <Clock className="h-3.5 w-3.5 text-slate-400" /> Updated {formattedUpdatedAt}
+                </span>
+              )}
+              {isUsingFallback && (
+                <span className="text-xs text-amber-600 flex items-center gap-1.5 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 font-medium">
+                  <Activity className="h-3.5 w-3.5 text-amber-500" /> Loading sections…
                 </span>
               )}
               <Button
@@ -684,6 +689,16 @@ export default function AdminDashboardPage() {
           </div>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+          {isUsingFallback && sectionLoading?.summary ? (
+            Array.from({ length: 6 }).map((_, i) => (
+              <Card key={i} className="p-5 border-slate-200/80">
+                <Skeleton className="h-3 w-20 mb-3" />
+                <Skeleton className="h-8 w-16 mb-2" />
+                <Skeleton className="h-3 w-24" />
+              </Card>
+            ))
+          ) : (
+            <>
           <StatMetricCard
             title="Total Users"
             value={formatCompactNumber(summary?.total_users)}
@@ -726,6 +741,8 @@ export default function AdminDashboardPage() {
             subtitle={summary?.pending_revenue > 0 ? `${formatCurrency(summary.pending_revenue)} pending` : "100% cleared"}
             color="green"
           />
+          </>
+          )}
         </div>
       </div>
 
@@ -777,6 +794,11 @@ export default function AdminDashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4">
+                {isUsingFallback && sectionLoading?.topExams ? (
+                  <div className="h-[300px] flex items-center justify-center">
+                    <Skeleton className="h-full w-full rounded-xl" />
+                  </div>
+                ) : (
                 <HorizontalBarChart
                   data={(top_exams || []).map((e: any) => ({
                     exam: e.exam_title,
@@ -786,6 +808,7 @@ export default function AdminDashboardPage() {
                   yKey="attempts"
                   height={300}
                 />
+                )}
               </CardContent>
             </Card>
 
@@ -799,6 +822,11 @@ export default function AdminDashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4">
+                {isUsingFallback && sectionLoading?.topCategories ? (
+                  <div className="h-48 flex items-center justify-center">
+                    <Skeleton className="h-full w-full rounded-xl" />
+                  </div>
+                ) : (
                 <PieDonutChart
                   data={(top_categories || []).map((c: any) => ({
                     name: c.name,
@@ -808,6 +836,7 @@ export default function AdminDashboardPage() {
                   valueKey="value"
                   size={190}
                 />
+                )}
               </CardContent>
             </Card>
           </div>
@@ -902,12 +931,18 @@ export default function AdminDashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4">
+                {isUsingFallback && sectionLoading?.userDistribution ? (
+                  <div className="h-[240px] flex items-center justify-center">
+                    <Skeleton className="h-full w-full rounded-xl" />
+                  </div>
+                ) : (
                 <VerticalBarChart
                   data={user_distribution?.user_growth || []}
                   xKey="label"
                   yKey="count"
                   height={240}
                 />
+                )}
               </CardContent>
             </Card>
 
@@ -921,6 +956,11 @@ export default function AdminDashboardPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4">
+                {isUsingFallback && sectionLoading?.topDepartments ? (
+                  <div className="h-[300px] flex items-center justify-center">
+                    <Skeleton className="h-full w-full rounded-xl" />
+                  </div>
+                ) : (
                 <HorizontalBarChart
                   data={(top_departments || []).map((d: any) => ({
                     dept: d.department,
@@ -930,6 +970,7 @@ export default function AdminDashboardPage() {
                   yKey="students"
                   height={300}
                 />
+                )}
               </CardContent>
             </Card>
           </div>
@@ -945,7 +986,12 @@ export default function AdminDashboardPage() {
             </CardHeader>
             <CardContent className="pt-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {(university_statistics?.by_relation?.slice(0, 8) || []).map((uni: any, idx: number) => (
+                {isUsingFallback && sectionLoading?.universityStats ? (
+                <div className="col-span-full h-32 flex items-center justify-center">
+                  <Skeleton className="h-full w-full rounded-xl" />
+                </div>
+              ) : (
+                (university_statistics?.by_relation?.slice(0, 8) || []).map((uni: any, idx: number) => (
                   <div
                     key={uni.university_id || idx}
                     className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:bg-slate-100/70 transition-colors"
@@ -968,7 +1014,8 @@ export default function AdminDashboardPage() {
                       <p className="text-[9px] text-slate-400 uppercase tracking-widest">Students</p>
                     </div>
                   </div>
-                ))}
+                ))
+              )}
               </div>
             </CardContent>
           </Card>
