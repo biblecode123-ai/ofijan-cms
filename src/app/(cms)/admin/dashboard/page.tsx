@@ -51,6 +51,17 @@ const INITIAL_STATE: DashboardState = {
   errors: [],
 };
 
+// ─── Cache ────────────────────────────────────────────────
+
+const CACHE_DURATION = 60_000; // 60 seconds
+
+interface DashboardCache {
+  data: DashboardState;
+  timestamp: number;
+}
+
+let dashboardCache: DashboardCache | null = null;
+
 // ─── Helpers ──────────────────────────────────────────────
 
 const fmtNum = (n: number): string => {
@@ -408,6 +419,7 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isCached, setIsCached] = useState(false);
 
   const fetchDashboard = useCallback(async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
@@ -521,7 +533,10 @@ export default function AdminDashboardPage() {
         errors,
       };
 
+      // Write to cache and clear stale badge
+      dashboardCache = { data: newState, timestamp: Date.now() };
       setData(newState);
+      setIsCached(false);
     } catch (err: any) {
       console.error("[Dashboard] Fatal error:", err);
       setError(err.message || "Failed to load dashboard data");
@@ -531,9 +546,32 @@ export default function AdminDashboardPage() {
     }
   }, []);
 
-  useEffect(() => { fetchDashboard(); }, [fetchDashboard]);
+  // Cache-aware mount logic
+  useEffect(() => {
+    const cached = dashboardCache;
+    if (cached) {
+      const age = Date.now() - cached.timestamp;
+      if (age < CACHE_DURATION) {
+        // Fresh cache — skip fetch entirely
+        setData(cached.data);
+        setIsCached(false);
+        setLoading(false);
+        return;
+      }
+      // Stale cache — show immediately, revalidate in background
+      setData(cached.data);
+      setIsCached(true);
+      setLoading(false);
+      fetchDashboard(true);
+      return;
+    }
+    // No cache — normal fetch
+    fetchDashboard();
+  }, [fetchDashboard]);
 
   const handleRefresh = () => {
+    dashboardCache = null;
+    setIsCached(false);
     fetchDashboard(true);
     toast.success("Refreshing dashboard…");
   };
@@ -576,6 +614,12 @@ export default function AdminDashboardPage() {
             </div>
           </div>
           <div className="flex items-center gap-3">
+            {isCached && !fetching && (
+              <Badge className="bg-sky-500/20 text-sky-200 border-none rounded-full text-[10px] px-3">
+                <Clock className="h-3 w-3 mr-1" />
+                Cached
+              </Badge>
+            )}
             {hasPartialError && (
               <Badge className="bg-amber-500/20 text-amber-200 border-none rounded-full text-[10px] px-3">
                 <AlertTriangle className="h-3 w-3 mr-1" />

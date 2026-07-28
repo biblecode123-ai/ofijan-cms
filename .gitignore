@@ -66,5 +66,6 @@ tsconfig.tsbuildinfo
 nul
 .codebuddy
 
-token.txt
+# FreeBuff
+.freebuff/
 
