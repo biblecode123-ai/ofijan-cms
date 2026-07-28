@@ -4,7 +4,12 @@
  *
  * Key resolution order:
  *  1. Backend DB settings (via /api/admin/settings)
- *  2. Env-variable fallbacks: OPENROUTER_API_KEY, NVIDIA_API_KEY, AI_API_KEY
+ *  2. Env-variable fallbacks: NVIDIA_API_KEY, AINATIVE_API_KEY, OPENROUTER_API_KEY, AI_API_KEY
+ *
+ * Key prefix → provider routing (auto-detected):
+ *  nvapi-*  → https://integrate.api.nvidia.com/v1  (NVIDIA NIM)
+ *  sk_*     → https://api.ainative.studio/v1       (AINative Studio)
+ *  sk-or-*  → https://openrouter.ai/api/v1         (OpenRouter)
  */
 
 import { getBackendBaseUrl } from "./backend-url";
@@ -21,11 +26,12 @@ export interface AISettings {
 
 /**
  * Collect API keys defined in environment variables as a fallback pool.
- * Supports OPENROUTER_API_KEY, NVIDIA_API_KEY, and generic AI_API_KEY.
+ * Priority order: NVIDIA → AINative → OpenRouter → generic AI_API_KEY.
  */
 function getEnvFallbackKeys(): string[] {
   const keys: string[] = [];
   if (process.env.NVIDIA_API_KEY?.trim()) keys.push(process.env.NVIDIA_API_KEY.trim());
+  if (process.env.AINATIVE_API_KEY?.trim()) keys.push(process.env.AINATIVE_API_KEY.trim());
   if (process.env.OPENROUTER_API_KEY?.trim()) keys.push(process.env.OPENROUTER_API_KEY.trim());
   if (process.env.AI_API_KEY?.trim()) keys.push(process.env.AI_API_KEY.trim());
   return keys;
@@ -64,10 +70,15 @@ export async function fetchAISettings(): Promise<AISettings> {
   // Pick the best base_url: prefer backend, then auto-detect from key prefix
   let baseUrl = settings.ai_base_url || "";
   if (!baseUrl) {
-    const hasNvidia = mergedKeys.some((k) => k.startsWith("nvapi-"));
-    baseUrl = hasNvidia
-      ? "https://integrate.api.nvidia.com/v1"
-      : "https://openrouter.ai/api/v1";
+    const hasNvidia   = mergedKeys.some((k) => k.startsWith("nvapi-"));
+    const hasAINative = mergedKeys.some((k) => k.startsWith("sk_"));
+    if (hasNvidia) {
+      baseUrl = "https://integrate.api.nvidia.com/v1";
+    } else if (hasAINative) {
+      baseUrl = "https://api.ainative.studio/v1";
+    } else {
+      baseUrl = "https://openrouter.ai/api/v1";
+    }
   }
 
   return {
@@ -82,8 +93,8 @@ export async function fetchAISettings(): Promise<AISettings> {
 }
 
 /**
- * Get all API keys (multi-key array + legacy single key) as a flat, deduplicated list.
- * NVIDIA keys (nvapi-*) are always tried first so they take priority.
+ * Get all API keys as a flat, deduplicated list ordered by provider priority:
+ *  1. NVIDIA (nvapi-*)  2. AINative (sk_*)  3. OpenRouter (sk-or-*)  4. others
  */
 function getAllKeys(settings: AISettings): string[] {
   const raw = [
@@ -91,17 +102,21 @@ function getAllKeys(settings: AISettings): string[] {
     settings.ai_api_key?.trim(),
   ].filter(Boolean) as string[];
 
-  // Deduplicate, NVIDIA keys first
   const seen = new Set<string>();
-  const nvidia: string[] = [];
-  const others: string[] = [];
+  const nvidia: string[]    = [];
+  const ainative: string[]  = [];
+  const openrouter: string[] = [];
+  const rest: string[]      = [];
+
   for (const k of raw) {
     if (seen.has(k)) continue;
     seen.add(k);
-    if (k.startsWith("nvapi-")) nvidia.push(k);
-    else others.push(k);
+    if (k.startsWith("nvapi-"))  nvidia.push(k);
+    else if (k.startsWith("sk_")) ainative.push(k);
+    else if (k.startsWith("sk-or-")) openrouter.push(k);
+    else rest.push(k);
   }
-  return [...nvidia, ...others];
+  return [...nvidia, ...ainative, ...openrouter, ...rest];
 }
 
 export interface AICompletionMessage {
@@ -133,14 +148,22 @@ export async function callAI(
   let model = settings.ai_model;
   const timeout = settings.ai_timeout * 1000;
 
-  // Auto-detect NVIDIA API keys (nvapi-...)
-  const isNvidiaKey = keys.some((k) => k.startsWith("nvapi-"));
-  if (isNvidiaKey) {
-    if (!settings.ai_base_url || settings.ai_base_url.includes("openrouter") || settings.ai_base_url.includes("openai.com")) {
+  // Per-key routing: pick the correct base URL for each key's provider
+  // We resolve a single global base URL based on the first key's prefix.
+  // (Multi-provider per-call routing would require a larger refactor.)
+  const firstKey = keys[0] || "";
+  if (firstKey.startsWith("nvapi-")) {
+    // NVIDIA NIM
+    if (!settings.ai_base_url || settings.ai_base_url.includes("openrouter") || settings.ai_base_url.includes("openai.com") || settings.ai_base_url.includes("ainative")) {
       baseUrl = "https://integrate.api.nvidia.com/v1";
     }
     if (!model || model.includes("deepseek") || model.includes("gpt-")) {
       model = "meta/llama-3.1-70b-instruct";
+    }
+  } else if (firstKey.startsWith("sk_")) {
+    // AINative Studio
+    if (!settings.ai_base_url || settings.ai_base_url.includes("openrouter") || settings.ai_base_url.includes("openai.com") || settings.ai_base_url.includes("nvidia")) {
+      baseUrl = "https://api.ainative.studio/v1";
     }
   }
 
