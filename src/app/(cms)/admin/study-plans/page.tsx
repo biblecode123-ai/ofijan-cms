@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { studyPlanApi, type StudyPlan, type StudyPlanAnalytics } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
@@ -24,7 +24,7 @@ import {
 
 export default function AdminStudyPlansPage() {
   const router = useRouter();
-  const [plans, setPlans] = useState<StudyPlan[]>([]);
+  const [cachedPlans, setCachedPlans] = useState<StudyPlan[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -56,12 +56,22 @@ export default function AdminStudyPlansPage() {
     }
   };
 
-  const fetchPlans = async (page = 1, search = "") => {
+  const [localPage, setLocalPage] = useState(1);
+  const ITEMS_PER_PAGE = pagination.limit;
+
+  // ─── Client-side slice: show items for the current page ───
+  const displayedPlans = useMemo(() => {
+    const start = (localPage - 1) * ITEMS_PER_PAGE;
+    return cachedPlans.slice(start, start + ITEMS_PER_PAGE);
+  }, [cachedPlans, localPage, ITEMS_PER_PAGE]);
+
+  // ─── Fetch from proxy/backend ────────────────────────────
+  const fetchPlans = async (search = "") => {
     try {
       setLoading(true);
       setError(null);
 
-      const params: any = { page, limit: pagination.limit };
+      const params: any = { page: 1, limit: 100 }; // Fetch enough items for local pagination
       if (search) params.search = search;
       if (statusFilter) params.status = statusFilter;
       if (departmentFilter) params.department = departmentFilter;
@@ -75,36 +85,34 @@ export default function AdminStudyPlansPage() {
 
       let items: StudyPlan[] = [];
       let total = 0;
-      let totalPages = 1;
 
       if (Array.isArray(result)) {
         items = result;
         total = (result as any).total || (result as any).meta?.total || result.length;
-        totalPages = (result as any).last_page || (result as any).meta?.last_page || Math.ceil(total / pagination.limit);
       } else if (Array.isArray(result?.data)) {
         items = result.data;
         total = result.total || result.meta?.total || items.length;
-        totalPages = result.last_page || result.meta?.last_page || Math.ceil(total / pagination.limit);
       } else if (Array.isArray(result?.data?.data)) {
         items = result.data.data;
         total = result.data.total || result.data.meta?.total || result.total || items.length;
-        totalPages = result.data.last_page || result.data.meta?.last_page || result.last_page || Math.ceil(total / pagination.limit);
       } else if (result?.plans && Array.isArray(result.plans)) {
         items = result.plans;
         total = result.total || items.length;
-        totalPages = result.last_page || Math.ceil(total / pagination.limit);
       } else if (result?.items && Array.isArray(result.items)) {
         items = result.items;
         total = result.total || items.length;
-        totalPages = result.last_page || Math.ceil(total / pagination.limit);
       }
 
-      setPlans(items);
-      setPagination({ page, limit: pagination.limit, total, totalPages });
+      const totalItems = total || items.length;
+      const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
+
+      setCachedPlans(items);
+      setLocalPage(1);
+      setPagination({ page: 1, limit: ITEMS_PER_PAGE, total: totalItems, totalPages });
     } catch (err: any) {
       console.error("Failed to fetch study plans:", err);
       setError(err?.message || "Failed to load study plans.");
-      setPlans([]);
+      setCachedPlans([]);
     } finally {
       setLoading(false);
     }
@@ -116,16 +124,19 @@ export default function AdminStudyPlansPage() {
   }, []);
 
   useEffect(() => {
-    fetchPlans(1, searchQuery);
+    fetchPlans(searchQuery);
   }, [statusFilter, departmentFilter, examTypeFilter, progressMin, progressMax, dateFrom, dateTo]);
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
-    fetchPlans(1, query);
+    setLocalPage(1);
+    fetchPlans(query);
   };
 
+  // ─── Client-side page change — no API call ──────────────
   const handlePageChange = (page: number) => {
-    fetchPlans(page, searchQuery);
+    setLocalPage(page);
+    setPagination(prev => ({ ...prev, page }));
   };
 
   const statusColors: Record<string, string> = {
@@ -394,7 +405,7 @@ export default function AdminStudyPlansPage() {
         title="Study Plans"
         description="Monitor and manage student study plans"
         columns={columns}
-        data={plans}
+        data={displayedPlans}
         loading={loading}
         error={error}
         pagination={pagination}

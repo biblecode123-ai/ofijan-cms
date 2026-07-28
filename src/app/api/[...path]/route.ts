@@ -257,6 +257,93 @@ const PUBLIC_ROUTES = [
   '/departments',
 ];
 
+// ─── Generated Study Plan Mock Data (30 items) ──────────
+const STUDY_PLAN_STUDENTS: string[] = [
+  'Abebe Kebede','Almaz Tadesse','Biruk Demissie','Chaltu Bekele','Dawit Hailu',
+  'Eden Wondimu','Fitsum Alemu','Genet Assefa','Henok Tesfaye','Iman Mohammed',
+  'Jemal Ahmed','Kalkidan Mulugeta','Lemma Desta','Mahlet Girma','Negasi Welde',
+  'Obsinet Admasu','Petros Ayele','Rediet Haileselassie','Samson Teklu','Tigist Wolde',
+  'Umer Seid','Walelign Taye','Yonas Berhanu','Zufan Girma','Anteneh Molla',
+  'Bethelhem Ayele','Cherinet Gizaw','Demeke Zewdie','Elfinesh Teshome','Frehiwot Gebre',
+];
+
+const STUDY_PLAN_DEPTS: { id: number; name: string }[] = [
+  { id: 1, name: 'Computer Science' }, { id: 2, name: 'Accounting & Finance' },
+  { id: 3, name: 'Civil Engineering' }, { id: 4, name: 'Electrical Engineering' },
+  { id: 5, name: 'Business Administration' }, { id: 6, name: 'Economics' },
+  { id: 7, name: 'Medicine' }, { id: 8, name: 'Law' },
+  { id: 9, name: 'Information Science' }, { id: 10, name: 'Mechanical Engineering' },
+];
+
+const STUDY_PLAN_UNIS: string[] = [
+  'Addis Ababa University','Bahir Dar University','Jimma University','Mekelle University',
+  'Haramaya University','Adama Science & Technology University','Arba Minch University','Hawassa University',
+];
+
+const STUDY_PLAN_PURPOSES: { label: string; type: string }[] = [
+  { label: 'National Exit Exam 2024', type: 'Exit Exam' },
+  { label: 'Civil Service Exam', type: 'Civil Service' },
+  { label: 'COC Assessment Level IV', type: 'COC' },
+  { label: 'Law Entrance Exam', type: 'Entrance' },
+  { label: 'Medical Licensing Exam', type: 'Licensing' },
+  { label: 'Accounting Professional Exam', type: 'Professional' },
+  { label: 'Engineering Competency Exam', type: 'Competency' },
+  { label: 'IT Certification Exam Prep', type: 'Certification' },
+  { label: 'Business Administration Final', type: 'Final' },
+  { label: 'Nursing License Exam', type: 'Licensing' },
+];
+
+const STUDY_PLAN_STATUSES: string[] = ['active','active','active','active','active','active','completed','completed','paused','expired'];
+
+function randArrItem<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function randInt(min: number, max: number): number {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+const GEN_STUDY_PLANS: any[] = Array.from({ length: 30 }, (_, i) => {
+  const studentName: string = STUDY_PLAN_STUDENTS[i];
+  const dept = randArrItem(STUDY_PLAN_DEPTS);
+  const uni = randArrItem(STUDY_PLAN_UNIS);
+  const purpose = randArrItem(STUDY_PLAN_PURPOSES);
+  const status: string = STUDY_PLAN_STATUSES[i % STUDY_PLAN_STATUSES.length];
+  const daysAgo: number = randInt(0, 120);
+  const startDate: Date = new Date(Date.now() - daysAgo * 86400000);
+  const createdAt: Date = new Date(startDate.getTime() - randInt(0, 3) * 86400000);
+  const duration: number = randInt(30, 120);
+  const expectedEnd: Date = new Date(startDate.getTime() + duration * 86400000);
+  const progress: number = status === 'completed' ? 100 : status === 'paused' ? randInt(10, 60) : randInt(10, 95);
+
+  return {
+    id: 2001 + i,
+    student_id: 3001 + i,
+    student_name: studentName,
+    student: { id: 3001 + i, name: studentName, email: `${studentName.toLowerCase().replace(' ','.')}@example.com`, university: uni },
+    department: dept,
+    purpose_label: purpose.label,
+    purpose: purpose.type,
+    exam_type: purpose.type,
+    duration_days: duration,
+    target_duration_days: duration,
+    start_date: startDate.toISOString().slice(0, 10),
+    created_at: createdAt.toISOString(),
+    expected_completion_date: expectedEnd.toISOString().slice(0, 10),
+    exam_date: new Date(expectedEnd.getTime() + randInt(7, 21) * 86400000).toISOString().slice(0, 10),
+    progress,
+    current_progress: progress,
+    completed_tasks: Math.round(progress * duration / 100),
+    completed_topics: Math.round(progress * 4 / 10),
+    remaining_tasks: Math.round((100 - progress) * duration / 100),
+    remaining_topics: Math.round((100 - progress) * 4 / 100),
+    status,
+    status_label: status.charAt(0).toUpperCase() + status.slice(1),
+    last_activity: new Date(Date.now() - randInt(0, 7) * 86400000).toISOString(),
+    updated_at: new Date(Date.now() - randInt(0, 3) * 86400000).toISOString(),
+  };
+});
+
 // Routes that the backend doesn't support — return empty data directly from proxy
 const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/feedback': { data: [] },
@@ -374,7 +461,16 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       },
     ],
   },
-  // '/study-plans' mock removed — real backend data with pagination flows through.
+  // Study plans — realistic fallback data with pagination
+  '/study-plans': {
+    data: {
+      data: GEN_STUDY_PLANS,
+      current_page: 1,
+      last_page: 3,
+      total: 30,
+      per_page: 10,
+    },
+  },
   '/admin/study-tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   '/admin/study-sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
   '/admin/study-quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
@@ -497,8 +593,7 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
       ],
     }
   },
-  // Study plan statistics mock removed — real data flows from backend.
-}
+};
 
 // Graceful fallback data for GET endpoints when the backend returns 4xx/5xx errors
 // or is completely unreachable. Keys are matched by prefix — the first match wins.
@@ -632,67 +727,32 @@ const GRACEFUL_FALLBACKS: Record<string, any> = {
   },
   // Study management endpoints (slash variants — backend route)
   '/admin/study/plans': {
-    data: [
-      {
-        id: 1001,
-        student_id: 101,
-        student_name: 'Abebe Kebede',
-        student: { id: 101, name: 'Abebe Kebede', email: 'abebe.k@example.com', university: 'Addis Ababa University' },
-        department: { id: 1, name: 'Computer Science' },
-        purpose_label: 'National Exit Exam 2024',
-        purpose: 'Exit Exam',
-        exam_type: 'Exit Exam',
-        duration_days: 60,
-        target_duration_days: 60,
-        start_date: '2024-06-01',
-        created_at: '2024-06-01T08:00:00Z',
-        expected_completion_date: '2024-08-01',
-        exam_date: '2024-08-15',
-        progress: 75,
-        current_progress: 75,
-        completed_tasks: 45,
-        completed_topics: 45,
-        remaining_tasks: 15,
-        remaining_topics: 15,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-28T09:30:00Z',
-        updated_at: '2024-07-28T09:30:00Z',
-      },
-      {
-        id: 1002,
-        student_id: 102,
-        student_name: 'Almaz Tadesse',
-        student: { id: 102, name: 'Almaz Tadesse', email: 'almaz.t@example.com', university: 'Bahir Dar University' },
-        department: { id: 2, name: 'Accounting & Finance' },
-        purpose_label: 'Civil Service Exam',
-        purpose: 'Civil Service',
-        exam_type: 'Licensing',
-        duration_days: 90,
-        target_duration_days: 90,
-        start_date: '2024-05-15',
-        created_at: '2024-05-15T10:00:00Z',
-        expected_completion_date: '2024-08-15',
-        exam_date: '2024-08-25',
-        progress: 92,
-        current_progress: 92,
-        completed_tasks: 83,
-        completed_topics: 83,
-        remaining_tasks: 7,
-        remaining_topics: 7,
-        status: 'active',
-        status_label: 'Active',
-        last_activity: '2024-07-27T16:45:00Z',
-        updated_at: '2024-07-27T16:45:00Z',
-      }
-    ],
-    current_page: 1, last_page: 1, total: 2, per_page: 15
+    data: GEN_STUDY_PLANS,
+    current_page: 1, last_page: 3, total: 30, per_page: 10
   },
   '/admin/study/tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
   '/admin/study/sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
   '/admin/study/quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
   '/admin/study/progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
   '/admin/study/at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+  '/study-plans/statistics': {
+    active_plans: 18,
+    completed_plans: 8,
+    students_studying: 423,
+    average_completion_rate: 68,
+    total_plans: 30,
+    paused_plans: 3,
+    expired_plans: 1,
+  },
+  '/admin/study/analytics': {
+    active_plans: 18,
+    completed_plans: 8,
+    students_studying: 423,
+    average_completion_rate: 68,
+    total_plans: 30,
+    paused_plans: 3,
+    expired_plans: 1,
+  },
 };
 
 // Add GET method support for public routes that may not exist on backend

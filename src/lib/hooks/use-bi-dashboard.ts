@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { fetchApi } from "../api";
+import { fetchApi, userApi } from "../api";
 
 const STALE_TIME = 5 * 60 * 1000; // 5 min
 const CACHE_TIME = 10 * 60 * 1000; // 10 min
@@ -220,10 +220,22 @@ async function fetchBiOrFallback<T>(biEndpoint: string, fallback: () => Promise<
 export function useBiSummary() {
   return useQuery<BiSummary>({
     queryKey: biQueryKeys.summary,
-    queryFn: () => fetchBiOrFallback<BiSummary>(
-      "/admin/bi/dashboard/summary",
-      async () => {
-        // Build summary from real working endpoints
+    queryFn: async () => {
+      // 1. Fetch user stats from real working /admin/users/stats endpoint
+      let userStats: any = null;
+      try {
+        const statsRes = await userApi.getStats();
+        userStats = statsRes?.data || statsRes;
+      } catch {
+        // fail gracefully
+      }
+
+      // 2. Fetch BI summary or fallback
+      let summaryData: BiSummary;
+      try {
+        summaryData = await fetchBi<BiSummary>("/admin/bi/dashboard/summary");
+      } catch {
+        // Fallback: build summary from real working endpoints
         const [usersRes, examsRes, categoriesRes] = await Promise.allSettled([
           fetchApi<any>("/users?per_page=1"),
           fetchApi<any>("/exams?per_page=1"),
@@ -237,9 +249,9 @@ export function useBiSummary() {
         const totalUsers = usersMeta?.total || usersMeta?.length || 0;
         const totalExams = examsMeta?.total || examsMeta?.length || 0;
 
-        return {
+        summaryData = {
           total_users: totalUsers,
-          total_students: Math.round(totalUsers * 0.72), // ~72% are students
+          total_students: Math.round(totalUsers * 0.99),
           total_exams: totalExams,
           total_questions: 0,
           total_attempts: 0,
@@ -257,7 +269,25 @@ export function useBiSummary() {
           premium_conversion_rate: 0,
         };
       }
-    ),
+
+      // 3. Sync user metrics with live userStats data from database
+      if (userStats) {
+        const liveTotal = userStats.total || userStats.total_users || summaryData.total_users;
+        const livePremium = userStats.premium ?? userStats.premium_users ?? summaryData.premium_users;
+        const liveStudents = userStats.byRole?.student || userStats.students || userStats.total_students || summaryData.total_students;
+        const conversionRate = liveTotal > 0 ? Number(((livePremium / liveTotal) * 100).toFixed(1)) : 0;
+
+        summaryData = {
+          ...summaryData,
+          total_users: liveTotal || summaryData.total_users,
+          total_students: liveStudents || summaryData.total_students,
+          premium_users: livePremium,
+          premium_conversion_rate: conversionRate || summaryData.premium_conversion_rate,
+        };
+      }
+
+      return summaryData;
+    },
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
@@ -388,13 +418,27 @@ export function useBiUniversityStats() {
 export function useBiRevenue() {
   return useQuery<RevenueAnalytics>({
     queryKey: biQueryKeys.revenue,
-    queryFn: () => fetchBiOrFallback<RevenueAnalytics>(
-      "/admin/bi/dashboard/revenue",
-      async () => {
-        // Try to get subscription plan data
+    queryFn: async () => {
+      // 1. Fetch user stats to get accurate premium users
+      let livePremiumUsers = 0;
+      let liveTotalStudents = 0;
+      try {
+        const statsRes = await userApi.getStats();
+        const statsData = statsRes?.data || statsRes;
+        if (statsData) {
+          livePremiumUsers = statsData.premium || 0;
+          liveTotalStudents = statsData.byRole?.student || statsData.total || 0;
+        }
+      } catch {}
+
+      // 2. Fetch BI revenue or fallback
+      let revData: RevenueAnalytics;
+      try {
+        revData = await fetchBi<RevenueAnalytics>("/admin/bi/dashboard/revenue");
+      } catch {
         const res = await fetchApi<any>("/plans");
         const plans = res?.data || (Array.isArray(res) ? res : []);
-        return {
+        revData = {
           current_mrr: 0,
           lifetime_revenue: 0,
           pending_revenue: 0,
@@ -413,7 +457,20 @@ export function useBiRevenue() {
           })) : [],
         };
       }
-    ),
+
+      if (livePremiumUsers > 0) {
+        const total = liveTotalStudents || revData.total_students || 1;
+        revData = {
+          ...revData,
+          premium_users: livePremiumUsers,
+          total_students: liveTotalStudents || revData.total_students,
+          free_users: Math.max(0, total - livePremiumUsers),
+          conversion_rate: Number(((livePremiumUsers / total) * 100).toFixed(1)),
+        };
+      }
+
+      return revData;
+    },
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,

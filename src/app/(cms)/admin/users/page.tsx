@@ -213,7 +213,7 @@ export default function AdminUsersPage() {
   
   // Pagination & Filtering
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -282,12 +282,19 @@ export default function AdminUsersPage() {
       });
 
       const responseData = response?.data || response;
-      const userList = Array.isArray(responseData) ? responseData : (responseData?.data || []);
-      const meta = responseData?.meta || response?.meta || {};
+      const userList = Array.isArray(responseData)
+        ? responseData
+        : Array.isArray(responseData?.data)
+        ? responseData.data
+        : (responseData?.users || []);
+      const meta = responseData?.meta || response?.meta || responseData?.pagination || response?.pagination || {};
+
+      const total = responseData?.total || response?.total || meta.total || userList.length;
+      const lastPage = responseData?.last_page || response?.last_page || meta.last_page || Math.ceil(total / pageSize) || 1;
 
       setUsers(userList);
-      setTotalItems(meta.total || userList.length);
-      setTotalPages(meta.last_page || Math.ceil((meta.total || userList.length) / pageSize) || 1);
+      setTotalItems(total);
+      setTotalPages(lastPage);
     } catch (err: any) {
       console.error("[Users] Fetch error:", err);
       // Enhanced error handling with specific messages
@@ -621,7 +628,7 @@ export default function AdminUsersPage() {
         </div>
         
         {/* Pagination */}
-        {totalPages > 1 && (
+        {(totalPages >= 1 && totalItems > 0) && (
           <div className="p-4 border-t border-slate-100">
             <Pagination
               currentPage={currentPage}

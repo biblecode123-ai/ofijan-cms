@@ -644,7 +644,10 @@ export const userApi = {
   getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.limit) {
+      searchParams.append("per_page", params.limit.toString());
+      searchParams.append("limit", params.limit.toString());
+    }
     if (params?.role && params.role !== "all" && params.role !== "premium") {
       searchParams.append("role", params.role);
     }
@@ -653,9 +656,12 @@ export const userApi = {
     }
     if (params?.q) {
       searchParams.append("q", params.q);
+      searchParams.append("search", params.q);
     }
     const query = searchParams.toString();
-    return fetchApi<any>(`/users${query ? `?${query}` : ""}`);
+    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
+      fetchApi<any>(`/users${query ? `?${query}` : ""}`)
+    );
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
