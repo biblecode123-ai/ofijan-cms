@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Save, RefreshCw, Globe, Zap, Activity, Bug } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/api";
@@ -27,6 +27,26 @@ interface AIGeneralSettings {
   ai_extraction_prompt: string;
   ai_generation_prompt: string;
 }
+
+const PRESET_PROVIDERS = [
+  { slug: "gemini", name: "Google Gemini" },
+  { slug: "openrouter", name: "OpenRouter" },
+  { slug: "openai", name: "OpenAI" },
+  { slug: "deepseek", name: "DeepSeek" },
+  { slug: "groq", name: "Groq" },
+  { slug: "nvidia", name: "NVIDIA NIM" },
+  { slug: "claude", name: "Anthropic Claude" },
+];
+
+const PRESET_MODELS = [
+  { value: "gemini-3.6-flash", label: "Gemini 3.6 Flash (Google)" },
+  { value: "gemini-2.0-flash", label: "Gemini 2.0 Flash (Google)" },
+  { value: "gpt-oss-120b", label: "GPT-OSS 120B (Open-Source)" },
+  { value: "gpt-4o-mini", label: "GPT-4o Mini (OpenAI)" },
+  { value: "gpt-4o", label: "GPT-4o (OpenAI)" },
+  { value: "deepseek/deepseek-chat-v3-0324:free", label: "DeepSeek V3 (OpenRouter Free)" },
+  { value: "deepseek-chat", label: "DeepSeek Chat" },
+];
 
 export default function AIGeneralTab() {
   const [settings, setSettings] = useState<AIGeneralSettings>({
@@ -139,17 +159,61 @@ export default function AIGeneralTab() {
           </div>
         </CardHeader>
         <CardContent className="p-6 grid gap-6 md:grid-cols-2">
+          {/* Default Provider */}
+          <div className="space-y-2">
+            <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Default Provider</Label>
+            <Select
+              value={settings.ai_default_provider || "gemini"}
+              onValueChange={(val) => updateSetting("ai_default_provider", val)}
+            >
+              <SelectTrigger className="h-12 text-base border-slate-200 rounded-xl bg-white">
+                <SelectValue placeholder="Select Provider" />
+              </SelectTrigger>
+              <SelectContent>
+                {PRESET_PROVIDERS.map((p) => (
+                  <SelectItem key={p.slug} value={p.slug}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-slate-400">Primary AI provider used by default</p>
+          </div>
+
+          {/* Default Model Select & Custom Input */}
           <div className="space-y-2">
             <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider">Default Model</Label>
+            <Select
+              value={PRESET_MODELS.some(m => m.value === settings.ai_default_model) ? settings.ai_default_model : "custom"}
+              onValueChange={(val) => {
+                if (val !== "custom") {
+                  updateSetting("ai_default_model", val);
+                }
+              }}
+            >
+              <SelectTrigger className="h-12 text-base border-slate-200 rounded-xl bg-white">
+                <SelectValue placeholder="Select Model" />
+              </SelectTrigger>
+              <SelectContent>
+                {PRESET_MODELS.map((m) => (
+                  <SelectItem key={m.value} value={m.value}>
+                    {m.label}
+                  </SelectItem>
+                ))}
+                <SelectItem value="custom">Custom Model Name...</SelectItem>
+              </SelectContent>
+            </Select>
             <Input
               value={settings.ai_default_model}
               onChange={(e) => updateSetting("ai_default_model", e.target.value)}
-              placeholder="gpt-4.1-mini"
-              className="h-12 text-base font-mono border-slate-200 rounded-xl"
+              placeholder="e.g. gemini-3.6-flash, gpt-4o-mini"
+              className="h-10 text-sm font-mono border-slate-200 rounded-xl mt-1"
             />
             <p className="text-xs text-slate-400">Model name used when no feature-specific model is configured</p>
           </div>
-          <div className="space-y-2">
+
+          {/* API Base URL */}
+          <div className="space-y-2 md:col-span-2">
             <Label className="text-xs font-bold text-slate-500 uppercase tracking-wider">API Base URL</Label>
             <Input
               value={settings.ai_base_url}
