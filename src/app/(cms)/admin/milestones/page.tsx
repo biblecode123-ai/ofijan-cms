@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +30,8 @@ import {
 import { toast } from "sonner";
 import { SearchableUserSelect } from "@/components/ui/searchable-select";
 import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
+import { SectionHeader } from "@/components/admin/section-header";
+import { StatPill } from "@/components/admin/stat-pill";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -452,18 +453,19 @@ export default function AdminMilestonesPage() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>
-          <p className="text-slate-500">Set and track performance goals for encoders</p>
-        </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
-              <Plus className="mr-2 h-4 w-4" />
-              Create Milestone
-            </Button>
-          </DialogTrigger>
+      <SectionHeader
+        icon={Target}
+        iconClassName="bg-[#594fb6]/10 text-[#594fb6]"
+        title="Milestones"
+        description="Set and track performance goals for encoders"
+        action={
+          <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
+                <Plus className="mr-2 h-4 w-4" />
+                Create Milestone
+              </Button>
+            </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Create New Milestone</DialogTitle>
@@ -581,183 +583,137 @@ export default function AdminMilestonesPage() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
+      />
 
-        {/* Edit Milestone Dialog */}
-        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Edit Milestone</DialogTitle>
-              <DialogDescription>
-                Update the milestone details. Changes will take effect immediately.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleUpdateMilestone}>
-              <div className="grid gap-4 py-4">
+      {/* Edit Milestone Dialog */}
+
+      {/* Edit Milestone Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Milestone</DialogTitle>
+            <DialogDescription>
+              Update the milestone details. Changes will take effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUpdateMilestone}>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label>Assign To</Label>
+                <SearchableUserSelect
+                  encoders={encoders}
+                  teachers={teachers}
+                  workload={encoderWorkload}
+                  value={editForm.encoder_id}
+                  onSelect={(id) =>
+                    setEditForm({ ...editForm, encoder_id: id })
+                  }
+                  placeholder="Select a user..."
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_title">Title</Label>
+                <Input
+                  id="edit_title"
+                  placeholder="e.g., Monthly Question Target"
+                  value={editForm.title || ""}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_description">Description (Optional)</Label>
+                <Textarea
+                  id="edit_description"
+                  placeholder="Describe the milestone goal..."
+                  value={editForm.description || ""}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  rows={2}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Assign To</Label>
-                  <SearchableUserSelect
-                    encoders={encoders}
-                    teachers={teachers}
-                    workload={encoderWorkload}
-                    value={editForm.encoder_id}
-                    onSelect={(id) =>
-                      setEditForm({ ...editForm, encoder_id: id })
+                  <Label>Target Type</Label>
+                  <Select
+                    value={editForm.target_type || "questions"}
+                    onValueChange={(value) =>
+                      setEditForm({ ...editForm, target_type: value as TargetType })
                     }
-                    placeholder="Select a user..."
-                  />
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select target type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="questions">Questions</SelectItem>
+                      <SelectItem value="exams">Exams</SelectItem>
+                      <SelectItem value="quizzes">Quizzes</SelectItem>
+                      <SelectItem value="students">Students</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_title">Title</Label>
+                  <Label htmlFor="edit_target_count">Target Count</Label>
                   <Input
-                    id="edit_title"
-                    placeholder="e.g., Monthly Question Target"
-                    value={editForm.title || ""}
-                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                    id="edit_target_count"
+                    type="number"
+                    min="1"
+                    value={editForm.target_count || 0}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, target_count: parseInt(e.target.value) || 0 })
+                    }
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_start_date">Start Date</Label>
+                  <Input
+                    id="edit_start_date"
+                    type="date"
+                    value={editForm.start_date || ""}
+                    onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value, period_start: e.target.value })}
                     required
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_description">Description (Optional)</Label>
-                  <Textarea
-                    id="edit_description"
-                    placeholder="Describe the milestone goal..."
-                    value={editForm.description || ""}
-                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                    rows={2}
+                  <Label htmlFor="edit_end_date">End Date</Label>
+                  <Input
+                    id="edit_end_date"
+                    type="date"
+                    value={editForm.end_date || ""}
+                    onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value, period_end: e.target.value })}
+                    required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Target Type</Label>
-                    <Select
-                      value={editForm.target_type || "questions"}
-                      onValueChange={(value) =>
-                        setEditForm({ ...editForm, target_type: value as TargetType })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select target type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="questions">Questions</SelectItem>
-                        <SelectItem value="exams">Exams</SelectItem>
-                        <SelectItem value="quizzes">Quizzes</SelectItem>
-                        <SelectItem value="students">Students</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_target_count">Target Count</Label>
-                    <Input
-                      id="edit_target_count"
-                      type="number"
-                      min="1"
-                      value={editForm.target_count || 0}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, target_count: parseInt(e.target.value) || 0 })
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_start_date">Start Date</Label>
-                    <Input
-                      id="edit_start_date"
-                      type="date"
-                      value={editForm.start_date || ""}
-                      onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value, period_start: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_end_date">End Date</Label>
-                    <Input
-                      id="edit_end_date"
-                      type="date"
-                      value={editForm.end_date || ""}
-                      onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value, period_end: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
               </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isEditing} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
-                  {isEditing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Save Changes"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isEditing} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
+                {isEditing ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Active</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.active}</p>
-              </div>
-              <div className="p-2 bg-blue-100 rounded-xl">
-                <Clock className="h-5 w-5 text-blue-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Completed</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.completed}</p>
-              </div>
-              <div className="p-2 bg-green-100 rounded-xl">
-                <CheckCircle className="h-5 w-5 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Failed</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.failed}</p>
-              </div>
-              <div className="p-2 bg-red-100 rounded-xl">
-                <XCircle className="h-5 w-5 text-red-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Total</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.total}</p>
-              </div>
-              <div className="p-2 bg-[#594fb6]/10 rounded-xl">
-                <Target className="h-5 w-5 text-[#594fb6]" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Stats Strip */}
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <StatPill label="Active" value={stats.active} color="blue" />
+        <StatPill label="Completed" value={stats.completed} color="emerald" />
+        <StatPill label="Failed" value={stats.failed} color="amber" />
+        <StatPill label="Total" value={stats.total} color="violet" />
       </div>
 
       {/* Search */}

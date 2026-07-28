@@ -61,6 +61,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { SectionHeader } from "@/components/admin/section-header";
 
 // ============================================================================
 // Constants & Styling Config
@@ -644,38 +645,32 @@ export default function AdminDashboardPage() {
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto pb-10">
       {/* HEADER BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 bg-[#594fb6]/10 text-[#594fb6] rounded-xl">
-              <BarChart3 className="h-6 w-6" />
+      <div className="px-1">
+        <SectionHeader
+          icon={BarChart3}
+          iconClassName="bg-[#594fb6]/10 text-[#594fb6]"
+          title={<h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Executive Dashboard</h1>}
+          description="Real-time analytics across students, exams, revenue, and platform operations."
+          action={
+            <div className="flex items-center gap-3">
+              {formattedUpdatedAt && (
+                <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                  <Clock className="h-3.5 w-3.5 text-slate-400" /> Updated {formattedUpdatedAt}
+                </span>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefresh}
+                disabled={isRefetching}
+                className="border-slate-200 text-slate-700 bg-white h-9 px-4 rounded-xl font-semibold hover:bg-slate-50 shadow-2xs"
+              >
+                <RefreshCw className={cn("h-4 w-4 mr-2 text-[#594fb6]", isRefetching && "animate-spin")} />
+                Refresh Data
+              </Button>
             </div>
-            <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-              Executive Dashboard
-            </h1>
-          </div>
-          <p className="text-slate-500 font-medium text-xs sm:text-sm mt-1">
-            Real-time analytics across students, exams, revenue, and platform operations.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {formattedUpdatedAt && (
-            <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
-              <Clock className="h-3.5 w-3.5 text-slate-400" /> Updated {formattedUpdatedAt}
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefetching}
-            className="border-slate-200 text-slate-700 bg-white h-9 px-4 rounded-xl font-semibold hover:bg-slate-50 shadow-2xs"
-          >
-            <RefreshCw className={cn("h-4 w-4 mr-2 text-[#594fb6]", isRefetching && "animate-spin")} />
-            Refresh Data
-          </Button>
-        </div>
+          }
+        />
       </div>
 
       {/* SYSTEM OVERVIEW KPI CARDS */}

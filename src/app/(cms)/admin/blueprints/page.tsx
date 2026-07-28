@@ -55,84 +55,15 @@ import {
 } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { cn } from "@/lib/utils";
+import { SectionHeader } from "@/components/admin/section-header";
+import { StatPill } from "@/components/admin/stat-pill";
+import { WeightBar } from "@/components/admin/weight-bar";
+import { DomainBadge } from "@/components/admin/domain-badge";
 
 interface Department { id: number; name: string; }
 
 // ─── Colors ──────────────────────────────────────────────
-const COLORS = {
-  blueprint: { bg: "bg-indigo-500/10", text: "text-indigo-600", icon: "text-indigo-500" },
-  theme: { bg: "bg-emerald-500/10", text: "text-emerald-600", icon: "text-emerald-500" },
-  course: { bg: "bg-violet-500/10", text: "text-violet-600", icon: "text-violet-500" },
-};
-
-const DOMAIN_COLORS: Record<string, { bg: string; text: string; label: string }> = {
-  cognitive: { bg: "bg-blue-100", text: "text-blue-700", label: "Cog" },
-  attitude: { bg: "bg-amber-100", text: "text-amber-700", label: "Att" },
-  psychomotor: { bg: "bg-purple-100", text: "text-purple-700", label: "Psy" },
-};
-
 const CHART_COLORS = ["#6366F1", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16", "#F97316"];
-
-// ─── Layout Wrapper ──────────────────────────────────────
-function SectionHeader({ icon: Icon, title, description, action }: {
-  icon: any; title: string; description?: string; action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="flex items-center gap-3">
-        <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-600 shrink-0">
-          <Icon className="h-5 w-5" />
-        </div>
-        <div>
-          <h2 className="text-lg font-extrabold text-slate-900">{title}</h2>
-          {description && <p className="text-sm text-slate-500 mt-0.5">{description}</p>}
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
-// ─── Stat Pill ────────────────────────────────────────────
-function StatPill({ label, value, color = "blue" }: { label: string; value: string | number; color?: string }) {
-  const bgMap: Record<string, string> = { blue: "bg-blue-50", emerald: "bg-emerald-50", amber: "bg-amber-50", violet: "bg-violet-50", indigo: "bg-indigo-50" };
-  const txMap: Record<string, string> = { blue: "text-blue-700", emerald: "text-emerald-700", amber: "text-amber-700", violet: "text-violet-700", indigo: "text-indigo-700" };
-  return (
-    <div className={cn("flex items-center gap-2 px-3 py-2 rounded-lg", bgMap[color] || "bg-slate-50")}>
-      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</span>
-      <span className={cn("text-sm font-extrabold", txMap[color] || "text-slate-900")}>{value}</span>
-    </div>
-  );
-}
-
-// ─── Weight Bar ──────────────────────────────────────────
-function WeightBar({ value, max = 100, color = "#6366F1", label }: { value: number; max?: number; color?: string; label?: string }) {
-  const pct = Math.min((value / max) * 100, 100);
-  return (
-    <div className="flex items-center gap-2 group">
-      {label && <span className="text-xs text-slate-500 w-16 truncate shrink-0">{label}</span>}
-      <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-        <div
-          className="h-full rounded-full transition-all duration-500 ease-out"
-          style={{ width: `${pct}%`, backgroundColor: color }}
-        />
-      </div>
-      <span className="text-xs font-bold text-slate-700 w-10 text-right shrink-0">{value}%</span>
-    </div>
-  );
-}
-
-// ─── Domain Badge ────────────────────────────────────────
-function DomainBadge({ domain, count }: { domain: string; count: number }) {
-  const dc = DOMAIN_COLORS[domain?.toLowerCase()];
-  if (!dc || count === 0) return null;
-  return (
-    <Badge variant="outline" className={cn("text-[10px] font-semibold border-0 gap-1", dc.bg, dc.text)}>
-      <CircleDot className="h-2.5 w-2.5" />
-      {dc.label} {count}
-    </Badge>
-  );
-}
 
 // ─── Loading Skeleton ────────────────────────────────────
 function BlueprintsSkeleton() {
