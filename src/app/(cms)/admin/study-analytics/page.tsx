@@ -63,6 +63,7 @@ export default function StudyAnalyticsPage() {
   const [data, setData] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     setIsFetching(true);
@@ -71,6 +72,7 @@ export default function StudyAnalyticsPage() {
       setData(res);
     } catch (err) {
       console.error("[StudyAnalytics] Error:", err);
+      setError((err as any)?.response?.data?.message || "Failed to load analytics data");
     } finally {
       setIsLoading(false);
       setIsFetching(false);
@@ -134,15 +136,31 @@ export default function StudyAnalyticsPage() {
         </Button>
       </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-2 p-4 rounded-lg bg-amber-50 text-amber-600">
+          <AlertTriangle className="h-5 w-5" />
+          <span>{error}</span>
+        </div>
+      )}
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {[
-          { label: "Total Plans", value: summary?.total_plans, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
-          { label: "Active Plans", value: summary?.active_plans, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Completed", value: summary?.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Study Hours", value: summary?.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
-          { label: "Total Quizzes", value: summary?.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Avg. Score", value: `${summary?.average_quiz_score || 0}%`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ...(summary ? [
+            { label: "Total Plans", value: summary.total_plans, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+            { label: "Active Plans", value: summary.active_plans, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+            { label: "Completed", value: summary.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+            { label: "Study Hours", value: summary.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
+            { label: "Total Quizzes", value: summary.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
+            { label: "Avg. Score", value: `${summary.average_quiz_score || 0}%`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ] : [
+            { label: "Total Plans", value: "—", icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+            { label: "Active Plans", value: "—", icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+            { label: "Completed", value: "—", icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+            { label: "Study Hours", value: "—", icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
+            { label: "Total Quizzes", value: "—", icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
+            { label: "Avg. Score", value: "—", icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ])
         ].map((stat, i) => (
           <Card key={i} className="border-none shadow-sm rounded-2xl overflow-hidden bg-white">
             <CardContent className="p-4 flex flex-col items-center text-center space-y-2">

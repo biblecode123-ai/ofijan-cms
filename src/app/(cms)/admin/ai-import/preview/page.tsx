@@ -65,49 +65,57 @@ export default function AIImportPreviewPage() {
     if (!documentId) return;
     const load = async () => {
       try {
-        const doc = await api.aiImport.getById(documentId);
-        const mockQuestions: PreviewQuestion[] = Array.from({ length: doc.questions_found || 15 }, (_, i) => ({
-          id: `q-${i}`,
-          question_text: `Which of the following best describes the concept of ${["recursion", "inheritance", "polymorphism", "encapsulation", "abstraction", "dynamic programming", "binary search", "hash tables", "graphs", "sorting algorithms"][i % 10]}?`,
-          options: [
-            { label: "A", text: "A method of solving problems by breaking them into smaller subproblems", is_correct: true },
-            { label: "B", text: "A way to store data in memory", is_correct: false },
-            { label: "C", text: "A type of loop structure", is_correct: false },
-            { label: "D", text: "A debugging technique", is_correct: false },
-          ],
-          correct_answer: "A",
-          explanation: "This is the correct definition of the concept as covered in Chapter 3.",
-          reference: "Chapter 3, Page 42",
-          difficulty: ["easy", "medium", "hard", "expert"][i % 4],
-          bloom: ["remember", "understand", "apply", "analyze", "evaluate", "create"][i % 6],
-          language: "english",
-          tags: ["concept", "fundamental", "chapter-3"],
-          estimated_time: 60,
-          marks: 1,
-          topic: ["Data Structures", "Algorithms", "OOP", "Databases"][i % 4],
-          chapter: `Chapter ${Math.ceil((i + 1) / 4)}`,
-          course: "Computer Science 101",
-          department: "Computer Science",
-          source_page: Math.ceil(Math.random() * 20),
-          ai_confidence: 0.75 + Math.random() * 0.25,
-          question_type: ["multiple_choice", "true_false", "short_answer"][i % 3],
-          is_duplicate: i >= 12,
-          validation_warnings: i >= 10 ? ["Low confidence", "Topic missing"] : [],
+        const preview = await api.aiImport.preview(documentId);
+        const questionsList: PreviewQuestion[] = (preview.questions || []).map((q: any, i: number) => ({
+          id: q.id ?? `q-${i}`,
+          question_text: q.question_text ?? "",
+          options: q.options ?? [],
+          correct_answer: q.correct_answer ?? "",
+          explanation: q.explanation ?? "",
+          reference: q.reference ?? "",
+          difficulty: q.difficulty ?? "medium",
+          bloom: q.bloom ?? "understand",
+          language: q.language ?? "english",
+          tags: q.tags ?? [],
+          estimated_time: q.estimated_time ?? 60,
+          marks: q.marks ?? 1,
+          topic: q.topic ?? "",
+          chapter: q.chapter ?? "",
+          course: q.course ?? "",
+          department: q.department ?? "",
+          source_page: q.source_page ?? 0,
+          ai_confidence: q.ai_confidence ?? 0.85,
+          question_type: q.question_type ?? "multiple_choice",
+          is_duplicate: q.is_duplicate ?? false,
+          validation_warnings: q.validation_warnings ?? [],
           selected: true,
         }));
-        setQuestions(mockQuestions);
+        setQuestions(questionsList);
+        // Build stats from the real data
+        const dups = questionsList.filter((q) => q.is_duplicate).length;
+        const warns = questionsList.filter((q) => q.validation_warnings.length > 0).length;
         setStats({
-          total: mockQuestions.length,
-          duplicates: mockQuestions.filter((q) => q.is_duplicate).length,
-          warnings: mockQuestions.filter((q) => q.validation_warnings.length > 0).length,
-          ready: mockQuestions.filter((q) => !q.is_duplicate && q.validation_warnings.length === 0).length,
+          total: questionsList.length,
+          duplicates: dups,
+          warnings: warns,
+          ready: questionsList.filter((q) => !q.is_duplicate && q.validation_warnings.length === 0).length,
         });
-        setWarnings([
-          { type: "Missing Answer", message: "Generated automatically from context", severity: "medium", auto_fix: true },
-          { type: "Low Confidence", message: "AI confidence below 80% for 3 questions", severity: "medium" },
-          { type: "Duplicate Detected", message: "2 questions match existing bank entries", severity: "high" },
-          { type: "Topic Missing", message: "5 questions have no topic assigned", severity: "low", auto_fix: true },
-        ]);
+        // Build warnings list from summary + derived issues
+        const derivedWarnings: ValidationWarning[] = [];
+        if (warns > 0) {
+          derivedWarnings.push({ type: "Validation Warnings", message: `${warns} questions have warnings`, severity: "medium" });
+        }
+        if (dups > 0) {
+          derivedWarnings.push({ type: "Duplicates", message: `${dups} questions may already exist`, severity: "high" });
+        }
+        // Include summary-level issues from the API if provided
+        if (preview.summary) {
+          const s = preview.summary as any;
+          if (s.issues && Array.isArray(s.issues)) {
+            derivedWarnings.push(...s.issues);
+          }
+        }
+        setWarnings(derivedWarnings);
       } catch { toast.error("Failed to load preview"); }
       finally { setLoading(false); }
     };
@@ -152,11 +160,17 @@ export default function AIImportPreviewPage() {
     if (!documentId) return;
     setImporting(true);
     try {
-      await new Promise((r) => setTimeout(r, 2000));
-      toast.success(`Successfully imported ${questions.filter((q) => q.selected).length} questions!`);
-      router.push(`/admin/ai-import/summary?documentId=${documentId}&imported=${questions.filter((q) => q.selected).length}`);
-    } catch { toast.error("Import failed"); }
-    finally { setImporting(false); }
+      const selectedIndices = questions
+        .map((q, i) => (q.selected ? i : -1))
+        .filter((i) => i >= 0);
+      const result = await api.aiImport.import(documentId, selectedIndices);
+      toast.success(`Successfully imported ${result.imported} questions!`);
+      router.push(`/admin/ai-import/summary?documentId=${documentId}&imported=${result.imported}`);
+    } catch {
+      toast.error("Failed to import questions. Please try again.");
+    } finally {
+      setImporting(false);
+    }
   };
 
   if (loading) {

@@ -32,6 +32,16 @@ import {
   Radio,
   AlertCircle,
   Gift,
+  Wallet,
+  DollarSign,
+  Clock,
+  Activity,
+  AlertTriangle,
+  HelpCircle,
+  ClipboardCheck,
+  Crown,
+  HeartPulse,
+  Beaker,
 } from "lucide-react";
 import { SidebarConfig } from "./sidebar-types";
 
@@ -90,26 +100,9 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Study Plans",
+        title: "Study Management",
         items: [
-          {
-            title: "Study Plans",
-            href: "/admin/study-plans",
-            icon: Calendar,
-            children: [
-              { title: "Browse Plans", href: "/admin/study-plans", icon: List },
-              { title: "Analytics", href: "/admin/study-plans/analytics", icon: BarChart },
-            ],
-          },
-          {
-            title: "Study Materials",
-            href: "/admin/study-materials",
-            icon: BookMarked,
-            children: [
-              { title: "Browse Materials", href: "/admin/study-materials", icon: List },
-              { title: "Upload Material", href: "/admin/study-materials/upload", icon: PlusCircle },
-            ],
-          },
+          { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
         ],
       },
     ],
@@ -193,25 +186,7 @@ export const adminSidebarConfig: SidebarConfig = [
       {
         title: "Marketing & Referrals",
         items: [
-          {
-            title: "Promoters",
-            href: "/admin/promoters",
-            icon: Gift,
-            children: [
-              { title: "Promoter Workspace", href: "/admin/promoters", icon: List },
-              { title: "Pending Approvals", href: "/admin/promoters?tab=pending", icon: AlertCircle },
-              { title: "Commissions", href: "/admin/promoters?tab=commissions", icon: Trophy },
-              { title: "Withdrawals", href: "/admin/promoters?tab=withdrawals", icon: Send },
-            ],
-          },
-          {
-            title: "Referrals",
-            href: "/admin/referrals",
-            icon: Users,
-            children: [
-              { title: "Referral Overview", href: "/admin/referrals", icon: List },
-            ],
-          },
+          { title: "Marketing & Referrals", href: "/admin/promoters", icon: Gift },
         ],
       },
     ],
@@ -222,6 +197,16 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Business Intelligence",
         items: [
           { title: "Business Intelligence", href: "/admin/business-intelligence", icon: BarChart },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Tutor Marketplace",
+        items: [
+          { title: "Tutor Marketplace", href: "/admin/tutor-marketplace", icon: GraduationCap },
         ],
       },
     ],
@@ -253,6 +238,16 @@ export const adminSidebarConfig: SidebarConfig = [
             href: "/admin/settings",
             icon: Settings,
           },
+          {
+            title: "API Health",
+            href: "/admin/health",
+            icon: HeartPulse,
+          },
+          {
+            title: "API Diagnostics",
+            href: "/admin/api-diagnostics",
+            icon: Beaker,
+          },
         ],
       },
     ],
@@ -267,6 +262,16 @@ export const encoderSidebarConfig: SidebarConfig = [
         title: "Overview",
         items: [
           { title: "Dashboard", href: "/encoder/dashboard", icon: LayoutDashboard },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Subscription",
+        items: [
+          { title: "Plans & Payment", href: "/student/subscription", icon: Crown },
         ],
       },
     ],
@@ -443,6 +448,7 @@ export const promoterSidebarConfig: SidebarConfig = [
         items: [
           { title: "Revenue Dashboard", href: "/promoter/revenue", icon: BarChart },
           { title: "Commission History", href: "/promoter/commissions", icon: Trophy },
+          { title: "My Wallet", href: "/promoter/wallet", icon: Wallet },
         ],
       },
     ],
@@ -453,6 +459,16 @@ export const promoterSidebarConfig: SidebarConfig = [
         title: "Marketing",
         items: [
           { title: "Marketing Tools", href: "/promoter/performance", icon: Megaphone },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Account",
+        items: [
+          { title: "Settings", href: "/promoter/settings", icon: Settings },
         ],
       },
     ],

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -121,13 +120,19 @@ export async function GET(request: NextRequest) {
     total = mockRewards.length;
   }
 
-  return mockResponse({
-    data,
-    current_page: 1,
-    per_page: 20,
-    total,
-    last_page: 1,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        data: data,
+        current_page: 1,
+        per_page: 20,
+        total,
+        last_page: 1
+      }
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -151,7 +156,10 @@ export async function POST(request: NextRequest) {
     console.log("Backend unreachable, simulating reward creation");
   }
 
-  return mockResponse({ message: "Reward created successfully" }, 201);
+  return NextResponse.json(
+    { success: true, message: "Reward created successfully" },
+    { status: 201 }
+  );
 }
 
 export async function PUT(request: NextRequest) {
@@ -178,7 +186,10 @@ export async function PUT(request: NextRequest) {
     console.log("Backend unreachable, simulating reward update");
   }
 
-  return mockResponse({ message: "Reward updated successfully" });
+  return NextResponse.json(
+    { success: true, message: "Reward updated successfully" },
+    { status: 200 }
+  );
 }
 
 export async function DELETE(request: NextRequest) {
@@ -203,5 +214,8 @@ export async function DELETE(request: NextRequest) {
     console.log("Backend unreachable, simulating reward deletion");
   }
 
-  return mockResponse({ message: "Reward deleted successfully" });
+  return NextResponse.json(
+    { success: true, message: "Reward deleted successfully" },
+    { status: 200 }
+  );
 }

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { milestoneApi, milestoneUsingLocalCache, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
+import React, { useEffect, useState, useMemo } from "react";
+import { milestoneApi, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,8 @@ import {
   SelectLabel,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Loader2, Target, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3, AlertTriangle } from "lucide-react";
+import { SearchableUserSelect } from "@/components/ui/searchable-select";
+import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -53,7 +54,6 @@ export default function AdminMilestonesPage() {
   const [teachers, setTeachers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isLocalData, setIsLocalData] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<MilestoneStatus | "all">("active");
   const [pagination, setPagination] = useState({
@@ -65,6 +65,7 @@ export default function AdminMilestonesPage() {
 
   // Create milestone dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [encodersLoading, setEncodersLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [newMilestone, setNewMilestone] = useState<MilestoneCreatePayload & { encoder_name?: string; encoder_email?: string }>({
     encoder_id: "",
@@ -79,6 +80,22 @@ export default function AdminMilestonesPage() {
     encoder_name: "",
     encoder_email: "",
   });
+
+  // Workload: active milestone count + max progress per user
+  const encoderWorkload = useMemo(() => {
+    const map = new Map<string, { active_count: number; top_progress: number }>();
+    milestones.forEach((m) => {
+      if (!m.encoder_id) return;
+      if (m.status !== "active") return;
+      const key = String(m.encoder_id);
+      const entry = map.get(key) || { active_count: 0, top_progress: 0 };
+      entry.active_count++;
+      const progress = m.target_count > 0 ? Math.min(100, Math.round((m.current_count / m.target_count) * 100)) : 0;
+      if (progress > entry.top_progress) entry.top_progress = progress;
+      map.set(key, entry);
+    });
+    return map;
+  }, [milestones]);
 
   // Edit milestone dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -100,19 +117,21 @@ export default function AdminMilestonesPage() {
   };
 
   const fetchEncoders = async (milestonesData?: Milestone[]) => {
+    setEncodersLoading(true);
     try {
       const users = await userApi.getEncoders();
-      if (users.length > 0) { setEncoders(users); return; }
+      if (users.length > 0) { setEncoders(users); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     try {
       const all = await userApi.getAllNoPagination();
       const filtered = all.filter((u) => u.role === "encoder");
-      if (filtered.length > 0) { setEncoders(filtered); return; }
+      if (filtered.length > 0) { setEncoders(filtered); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     if (milestonesData && milestonesData.length > 0) {
       const extracted = fetchUsersFromMilestones(milestonesData);
-      if (extracted.length > 0) { setEncoders(extracted); return; }
+      if (extracted.length > 0) { setEncoders(extracted); setEncodersLoading(false); return; }
     }
+    setEncodersLoading(false);
   };
 
   const fetchTeachers = async (milestonesData?: Milestone[]) => {
@@ -141,7 +160,6 @@ export default function AdminMilestonesPage() {
       let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
       setMilestones(safeData);
-      setIsLocalData(safeData.length > 0 && milestoneUsingLocalCache);
       return safeData;
     } catch (err: any) {
       console.error("Failed to fetch milestones:", err);
@@ -434,17 +452,6 @@ export default function AdminMilestonesPage() {
 
   return (
     <>
-      {isLocalData && (
-        <div className="flex items-center gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm mb-6">
-          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-          <div className="flex-1 min-w-0">
-            <p className="font-semibold text-amber-800">LOCAL DATA — Not saved to server</p>
-            <p className="text-amber-700 text-xs mt-0.5">
-              The backend milestones API is unavailable. Changes are stored locally in your browser only.
-            </p>
-          </div>
-        </div>
-      )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>
@@ -468,59 +475,17 @@ export default function AdminMilestonesPage() {
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
-                  {encoders.length === 0 && teachers.length === 0 ? (
-                    <div className="space-y-2">
-                      <Input
-                        placeholder="Encoder name..."
-                        value={newMilestone.encoder_name || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_name: e.target.value, encoder_id: e.target.value })}
-                      />
-                      <Input
-                        placeholder="Encoder email (optional)"
-                        value={newMilestone.encoder_email || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_email: e.target.value })}
-                      />
-                    </div>
-                  ) : (
-                    <Select
-                        value={newMilestone.encoder_id || undefined}
-                        onValueChange={(value) => {
-                          const selected = [...encoders, ...teachers].find(u => String(u.id) === value);
-                          setNewMilestone({
-                            ...newMilestone,
-                            encoder_id: value,
-                            encoder_name: selected?.name || "",
-                            encoder_email: selected?.email || "",
-                          });
-                        }}
-                    >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a user..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {encoders.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Encoders</SelectLabel>
-                        {encoders.map((encoder) => (
-                          <SelectItem key={encoder.id} value={String(encoder.id)}>
-                            {encoder.name} ({encoder.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      )}
-                      {teachers.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Teachers</SelectLabel>
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={String(teacher.id)}>
-                            {teacher.name} ({teacher.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      )}
-                    </SelectContent>
-                  </Select>
-                  )}
+                  <SearchableUserSelect
+                    encoders={encoders}
+                    teachers={teachers}
+                    workload={encoderWorkload}
+                    value={newMilestone.encoder_id}
+                    onSelect={(id, name, email) =>
+                      setNewMilestone({ ...newMilestone, encoder_id: id, encoder_name: name, encoder_email: email })
+                    }
+                    loading={encodersLoading}
+                    placeholder="Select an encoder..."
+                  />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="title">Title</Label>
@@ -631,42 +596,16 @@ export default function AdminMilestonesPage() {
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
-                  <Select
-                    value={editForm.encoder_id || undefined}
-                    onValueChange={(value) => setEditForm({ ...editForm, encoder_id: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a user..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>Encoders</SelectLabel>
-                        {encoders.length === 0 && (
-                          <SelectItem value="__no_encoders__" disabled>
-                            No encoders available
-                          </SelectItem>
-                        )}
-                        {encoders.map((encoder) => (
-                          <SelectItem key={encoder.id} value={String(encoder.id)}>
-                            {encoder.name} ({encoder.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      <SelectGroup>
-                        <SelectLabel>Teachers</SelectLabel>
-                        {teachers.length === 0 && (
-                          <SelectItem value="__no_teachers__" disabled>
-                            No teachers available
-                          </SelectItem>
-                        )}
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={String(teacher.id)}>
-                            {teacher.name} ({teacher.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
+                  <SearchableUserSelect
+                    encoders={encoders}
+                    teachers={teachers}
+                    workload={encoderWorkload}
+                    value={editForm.encoder_id}
+                    onSelect={(id) =>
+                      setEditForm({ ...editForm, encoder_id: id })
+                    }
+                    placeholder="Select a user..."
+                  />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="edit_title">Title</Label>

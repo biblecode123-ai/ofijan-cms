@@ -6,9 +6,8 @@ import { userApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { SectionHeader } from "@/components/ui/section-header";
 import { 
   Loader2, ArrowLeft, UserPlus, Gift,
   ChevronRight, User, RefreshCw, 
@@ -192,13 +191,13 @@ export default function CreatePromoterPage() {
           {/* Section 1: Profile Details */}
           <Card className="border-none shadow-xl shadow-slate-200/50 rounded-[2.5rem] overflow-hidden bg-white">
             <CardHeader className="border-b border-slate-50 py-8 px-8">
-              <SectionHeader
-                icon={<User className="h-6 w-6" />}
-                iconWrapperClass="bg-emerald-50 text-emerald-600"
-                title="Profile Details"
-                description="Enter the basic identification for the new promoter."
-                card
-              />
+              <div className="flex items-center gap-3 mb-1">
+                <div className="p-2.5 rounded-2xl bg-emerald-50 text-emerald-600">
+                    <User className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-xl font-bold text-slate-900">Profile Details</CardTitle>
+              </div>
+              <CardDescription>Enter the basic identification for the new promoter.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 space-y-6">
               <div className="grid gap-3">
@@ -231,13 +230,13 @@ export default function CreatePromoterPage() {
           {/* Section 2: Promoter Configuration */}
           <Card className="border-none shadow-xl shadow-slate-200/50 rounded-[2.5rem] overflow-hidden bg-white">
             <CardHeader className="border-b border-slate-50 py-8 px-8">
-              <SectionHeader
-                icon={<Gift className="h-6 w-6" />}
-                iconWrapperClass="bg-amber-50 text-amber-600"
-                title="Promoter Configuration"
-                description="Configure the promoter role, commission rate, and preview the auto-generated referral code."
-                card
-              />
+              <div className="flex items-center gap-3 mb-1">
+                <div className="p-2.5 rounded-2xl bg-amber-50 text-amber-600">
+                    <Gift className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-xl font-bold text-slate-900">Promoter Configuration</CardTitle>
+              </div>
+              <CardDescription>Configure the promoter role, commission rate, and preview the auto-generated referral code.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
               {/* Role Badge (locked) */}
@@ -349,12 +348,12 @@ export default function CreatePromoterPage() {
           {/* Section 3: Security */}
           <Card className="border-none shadow-xl shadow-slate-200/50 rounded-[2.5rem] overflow-hidden bg-white">
             <CardHeader className="border-b border-slate-50 py-8 px-8">
-              <SectionHeader
-                icon={<Lock className="h-6 w-6" />}
-                iconWrapperClass="bg-rose-50 text-rose-600"
-                title="Security"
-                card
-              />
+              <div className="flex items-center gap-3 mb-1">
+                <div className="p-2.5 rounded-2xl bg-rose-50 text-rose-600">
+                    <Lock className="h-6 w-6" />
+                </div>
+                <CardTitle className="text-xl font-bold text-slate-900">Security</CardTitle>
+              </div>
             </CardHeader>
             <CardContent className="p-8 space-y-6">
               <div className="grid gap-3">

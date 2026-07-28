@@ -135,7 +135,7 @@ export default function AIImportDashboardPage() {
       setSelectedFile(null);
       router.push(`/admin/ai-import/process?documentId=${doc.id}`);
     } catch (error: any) {
-      toast.error(error?.data?.message || "Upload failed");
+      toast.error(error?.message || "Upload failed");
     } finally {
       setUploading(false);
     }

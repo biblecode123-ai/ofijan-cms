@@ -81,6 +81,7 @@ import {
 import { cn } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
+import { fetchApi } from "@/lib/api";
 
 // ============================================================================
 // Types
@@ -937,16 +938,15 @@ export default function PromotersWorkspacePage() {
       params.append("page", currentPage.toString());
       params.append("per_page", pageSize.toString());
 
-      const res = await fetch(`/api/promoters?${params.toString()}`);
-      const result = await res.json();
+      const result = await fetchApi<any>(`/admin/affiliate/promoters?${params.toString()}`);
 
-      if (result.success) {
+      if (result && result.data) {
         setPromoters(result.data || []);
         const meta = result.meta || {};
         setTotalItems(meta.total || 0);
         setTotalPages(meta.last_page || 1);
       } else {
-        setError(result.message || "Failed to load promoters");
+        setError("Failed to load promoters");
       }
     } catch (err) {
       console.error("[Promoters] Fetch error:", err);
@@ -960,9 +960,8 @@ export default function PromotersWorkspacePage() {
   // Fetch analytics
   const fetchAnalytics = useCallback(async () => {
     try {
-      const res = await fetch("/api/promoters?action=analytics");
-      const result = await res.json();
-      if (result.success) setAnalytics(result.data);
+      const result = await fetchApi<any>("/admin/affiliate/analytics");
+      if (result) setAnalytics(result);
     } catch (err) {
       console.error("[Promoters] Analytics error:", err);
     }
@@ -972,12 +971,10 @@ export default function PromotersWorkspacePage() {
   const fetchCommissions = useCallback(async (status?: string) => {
     try {
       const params = new URLSearchParams();
-      params.append("action", "commissions");
       if (status && status !== "all") params.append("status", status);
 
-      const res = await fetch(`/api/promoters?${params.toString()}`);
-      const result = await res.json();
-      if (result.success) setCommissions(result.data || []);
+      const result = await fetchApi<any>(`/admin/affiliate/commissions?${params.toString()}`);
+      if (result && result.data) setCommissions(result.data);
     } catch (err) {
       console.error("[Promoters] Commissions error:", err);
     }
@@ -987,12 +984,10 @@ export default function PromotersWorkspacePage() {
   const fetchWithdrawals = useCallback(async (status?: string) => {
     try {
       const params = new URLSearchParams();
-      params.append("action", "withdrawals");
       if (status && status !== "all") params.append("status", status);
 
-      const res = await fetch(`/api/promoters?${params.toString()}`);
-      const result = await res.json();
-      if (result.success) setWithdrawals(result.data || []);
+      const result = await fetchApi<any>(`/admin/affiliate/withdrawals?${params.toString()}`);
+      if (result && result.data) setWithdrawals(result.data);
     } catch (err) {
       console.error("[Promoters] Withdrawals error:", err);
     }
@@ -1036,17 +1031,12 @@ export default function PromotersWorkspacePage() {
   // Approve promoter application
   const handleApprove = async (promoter: Promoter) => {
     try {
-      const res = await fetch(`/api/promoters/${promoter.id}?action=approve-application`, { method: "POST" });
-      const result = await res.json();
-      if (result.success) {
-        toast.success(`${promoter.user.name} approved as promoter`);
-        fetchPromoters();
-        fetchAnalytics();
-      } else {
-        toast.error(result.message || "Failed to approve");
-      }
-    } catch (err) {
-      toast.error("Failed to approve promoter");
+      await fetchApi(`/admin/affiliate/promoters/${promoter.id}/approve-application`, { method: "POST" });
+      toast.success(`${promoter.user.name} approved as promoter`);
+      fetchPromoters();
+      fetchAnalytics();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to approve promoter");
     }
   };
 
@@ -1059,23 +1049,17 @@ export default function PromotersWorkspacePage() {
   const handleRejectSubmit = async (reason: string) => {
     if (!rejectionTarget) return;
     try {
-      const res = await fetch(`/api/promoters/${rejectionTarget.id}?action=reject-application`, {
+      await fetchApi(`/admin/affiliate/promoters/${rejectionTarget.id}/reject-application`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reason }),
       });
-      const result = await res.json();
-      if (result.success) {
-        toast.success(`Application rejected for ${rejectionTarget.user.name}`);
-        setIsRejectionOpen(false);
-        setRejectionTarget(null);
-        fetchPromoters();
-        fetchAnalytics();
-      } else {
-        toast.error(result.message || "Failed to reject");
-      }
-    } catch (err) {
-      toast.error("Failed to reject application");
+      toast.success(`Application rejected for ${rejectionTarget.user.name}`);
+      setIsRejectionOpen(false);
+      setRejectionTarget(null);
+      fetchPromoters();
+      fetchAnalytics();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to reject application");
     }
   };
 
@@ -1083,51 +1067,36 @@ export default function PromotersWorkspacePage() {
   const handleToggleStatus = async (promoter: Promoter, active: boolean) => {
     try {
       const action = active ? "activate" : "suspend";
-      const res = await fetch(`/api/promoters/${promoter.id}?action=${action}`, { method: "POST" });
-      const result = await res.json();
-      if (result.success) {
-        toast.success(`${promoter.user.name} ${active ? "activated" : "suspended"}`);
-        fetchPromoters();
-        fetchAnalytics();
-      } else {
-        toast.error(result.message || `Failed to ${active ? "activate" : "suspend"}`);
-      }
-    } catch (err) {
-      toast.error(`Failed to ${active ? "activate" : "suspend"} promoter`);
+      await fetchApi(`/admin/affiliate/promoters/${promoter.id}/${action}`, { method: "POST" });
+      toast.success(`${promoter.user.name} ${active ? "activated" : "suspended"}`);
+      fetchPromoters();
+      fetchAnalytics();
+    } catch (err: any) {
+      toast.error(err.message || `Failed to ${active ? "activate" : "suspend"} promoter`);
     }
   };
 
   // Commission action (approve/reject/mark-paid)
   const handleCommissionAction = async (commissionId: number, action: string) => {
     try {
-      const res = await fetch(`/api/promoters/${commissionId}?action=${action}`, { method: "POST" });
-      const result = await res.json();
-      if (result.success) {
-        toast.success(`Commission ${action.replace("-", " ")}d successfully`);
-        fetchCommissions();
-        fetchAnalytics();
-      } else {
-        toast.error(result.message || `Failed to ${action} commission`);
-      }
-    } catch (err) {
-      toast.error(`Failed to ${action} commission`);
+      await fetchApi(`/admin/affiliate/commissions/${commissionId}/${action}`, { method: "POST" });
+      toast.success(`Commission ${action.replace("-", " ")}d successfully`);
+      fetchCommissions();
+      fetchAnalytics();
+    } catch (err: any) {
+      toast.error(err.message || `Failed to ${action} commission`);
     }
   };
 
   // Withdrawal action (approve/reject/mark-paid)
   const handleWithdrawalAction = async (withdrawalId: number, action: string) => {
     try {
-      const res = await fetch(`/api/promoters/${withdrawalId}?action=${action}`, { method: "POST" });
-      const result = await res.json();
-      if (result.success) {
-        toast.success(`Withdrawal ${action.replace("-", " ")}d successfully`);
-        fetchWithdrawals();
-        fetchAnalytics();
-      } else {
-        toast.error(result.message || `Failed to ${action} withdrawal`);
-      }
-    } catch (err) {
-      toast.error(`Failed to ${action} withdrawal`);
+      await fetchApi(`/admin/affiliate/withdrawals/${withdrawalId}/${action}`, { method: "POST" });
+      toast.success(`Withdrawal ${action.replace("-", " ")}d successfully`);
+      fetchWithdrawals();
+      fetchAnalytics();
+    } catch (err: any) {
+      toast.error(err.message || `Failed to ${action} withdrawal`);
     }
   };
 

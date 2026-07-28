@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, Suspense, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { adminApi, planApi as paymentsPlanApi } from "@/lib/api";
+import { adminApi } from "@/lib/api";
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,12 +52,21 @@ import {
   ChevronRight,
   CheckCircle2,
   Loader2,
+  BarChart3,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import { toast } from "sonner";
 import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import Image from "next/image";
+
+
+// AI Settings sub-tab components
+import AIGeneralTab from "@/components/ai/settings/ai-general-tab";
+import AIProvidersTab from "@/components/ai/settings/ai-providers-tab";
+import AIApiKeysTab from "@/components/ai/settings/ai-api-keys-tab";
+import AIFeatureRoutingTab from "@/components/ai/settings/ai-feature-routing-tab";
+import AIPromptManagementTab from "@/components/ai/settings/ai-prompt-management-tab";
+import AIAnalyticsTab from "@/components/ai/settings/ai-analytics-tab";
 
 // Types for settings
 interface SystemSettings {
@@ -69,6 +78,16 @@ function AdminSettingsContent() {
   const tabParam = searchParams.get("tab");
   const validTabs = ["guest", "exam", "payments", "plans", "ai", "telegram", "import-history", "ai-logs", "bi"];
   const [activeTab, setActiveTab] = useState(validTabs.includes(tabParam || "") ? tabParam! : "guest");
+  const [aiTab, setAiTab] = useState("general");
+  
+  const aiSubTabs = [
+    { id: "general", label: "General", icon: Sparkles },
+    { id: "providers", label: "Providers", icon: Globe },
+    { id: "api-keys", label: "API Keys", icon: Key },
+    { id: "feature-routing", label: "Feature Routing", icon: Repeat },
+    { id: "prompts", label: "Prompts", icon: FileText },
+    { id: "analytics", label: "Analytics", icon: BarChart3 },
+  ];
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<SystemSettings>({
@@ -127,6 +146,7 @@ function AdminSettingsContent() {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [paidOnlyFilter, setPaidOnlyFilter] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<any>(undefined);
 
@@ -323,15 +343,15 @@ function AdminSettingsContent() {
   };
 
   const tabs = [
-    { id: "guest", label: "Guest Access", icon: Users },
-    { id: "exam", label: "Exam Settings", icon: BookOpen },
-    { id: "payments", label: "Payments", icon: CreditCard },
-    { id: "plans", label: "Subscription Plans", icon: Briefcase },
-    { id: "ai", label: "AI", icon: Sparkles },
-    { id: "telegram", label: "Telegram", icon: Send },
-    { id: "import-history", label: "Import History", icon: History },
-    { id: "ai-logs", label: "AI Logs", icon: Terminal },
-    { id: "bi", label: "Business Intelligence", icon: Settings },
+    { id: "guest", label: "Guest Access", icon: Users, description: "Control public access" },
+    { id: "exam", label: "Exam Settings", icon: BookOpen, description: "Configure exam rules" },
+    { id: "payments", label: "Payments", icon: CreditCard, description: "Manage payment requests" },
+    { id: "plans", label: "Subscription Plans", icon: Briefcase, description: "Premium tiers" },
+    { id: "ai", label: "AI Configuration", icon: Sparkles, description: "AI provider settings" },
+    { id: "telegram", label: "Telegram", icon: Send, description: "Bot integration" },
+    { id: "import-history", label: "Import History", icon: History, description: "AI import logs" },
+    { id: "ai-logs", label: "AI Logs", icon: Terminal, description: "System logs" },
+    { id: "bi", label: "Business Intelligence", icon: BarChart3, description: "Analytics settings" },
   ];
 
   if (loading) {
@@ -385,8 +405,8 @@ function AdminSettingsContent() {
         </div>
       )}
 
-      {/* Modern Tabs Navigation */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 inline-flex shadow-sm mb-8 w-full overflow-x-auto">
+      {/* Modern Tabs Navigation - BI Style */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 mb-8">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -394,14 +414,15 @@ function AdminSettingsContent() {
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2.5 py-2.5 px-6 rounded-xl font-bold text-sm transition-all duration-300 ${
+              className={`flex flex-col items-center gap-2 p-4 rounded-2xl border transition-all duration-300 ${
                 isActive
-                  ? 'bg-primary text-white shadow-md shadow-primary/20 scale-100'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 scale-95 hover:scale-100'
+                  ? 'bg-primary text-white border-primary shadow-lg shadow-primary/20 scale-100'
+                  : 'bg-white text-slate-500 border-slate-200 hover:border-primary/30 hover:shadow-md scale-95 hover:scale-100'
               }`}
             >
-              <Icon className={`h-4 w-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-              {tab.label}
+              <Icon className={`h-5 w-5 ${isActive ? 'text-white' : 'text-slate-400'}`} />
+              <span className="text-xs font-bold">{tab.label}</span>
+              <span className="text-[9px] opacity-70">{tab.description}</span>
             </button>
           );
         })}
@@ -612,21 +633,25 @@ function AdminSettingsContent() {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-8 space-y-6">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
-                    <p className="text-sm font-medium text-amber-800">Pending Approval</p>
-                    <p className="text-2xl font-bold text-amber-900 mt-1">{payments.filter((p: any) => p.status === "pending").length}</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
-                    <p className="text-sm font-medium text-green-800">Total Approved</p>
-                    <p className="text-2xl font-bold text-green-900 mt-1">{payments.filter((p: any) => p.status === "approved").length}</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
-                    <p className="text-sm font-medium text-blue-800">Total Processed</p>
-                    <p className="text-2xl font-bold text-blue-900 mt-1">{payments.length}</p>
-                  </div>
-                </div>
+              <CardContent className="p-8 space-y-6">                  {(() => {
+                    const base = paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || 0) > 0) : payments;
+                    return (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
+                          <p className="text-sm font-medium text-amber-800">Pending Approval</p>
+                          <p className="text-2xl font-bold text-amber-900 mt-1">{base.filter((p: any) => p.status === "pending").length}</p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
+                          <p className="text-sm font-medium text-green-800">Total Approved</p>
+                          <p className="text-2xl font-bold text-green-900 mt-1">{base.filter((p: any) => p.status === "approved").length}</p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
+                          <p className="text-sm font-medium text-blue-800">Total Processed</p>
+                          <p className="text-2xl font-bold text-blue-900 mt-1">{base.length}</p>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                   <Select value={statusFilter} onValueChange={(val) => { setStatusFilter(val); setCurrentPage(1); fetchPayments(1, val); }}>
@@ -640,12 +665,20 @@ function AdminSettingsContent() {
                       <SelectItem value="rejected">Rejected</SelectItem>
                     </SelectContent>
                   </Select>
+                  <div className="flex items-center gap-2">
+                    <Switch
+                      id="paidOnly"
+                      checked={paidOnlyFilter}
+                      onCheckedChange={setPaidOnlyFilter}
+                    />
+                    <Label htmlFor="paidOnly" className="text-sm text-slate-600 cursor-pointer">Paid Plans Only</Label>
+                  </div>
                 </div>
 
                 <AdminDataTable
                   title="Payment Requests"
                   description="Verify student payment receipts to activate premium subscriptions."
-                  data={payments}
+                  data={paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || p.plan?.price || 0) > 0) : payments}
                   columns={[
                     { key: "id", header: "ID", render: (item: any) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span> },
                     { key: "student", header: "Student", render: (item: any) => (
@@ -654,8 +687,18 @@ function AdminSettingsContent() {
                         <span className="text-xs text-slate-500">{item.user?.email || item.user_id}</span>
                       </div>
                     )},
-                    { key: "plan", header: "Plan", render: (item: any) => <Badge variant="outline" className="bg-slate-50 text-slate-700">{item.plan?.name || `Plan #${item.plan_id}`}</Badge> },
-                    { key: "amount", header: "Amount", render: (item: any) => <span className="font-bold text-slate-900">ETB {(item.amount || 0).toLocaleString()}</span> },
+                    { key: "plan", header: "Plan", render: (item: any) => (
+                      <div className="flex flex-col">
+                        <Badge variant="outline" className="bg-slate-50 text-slate-700">{item.plan_name || item.plan?.name || `Plan #${item.plan_id}`}</Badge>
+                        {item.plan_name && item.plan?.name && item.plan_name !== item.plan.name && (
+                          <span className="text-[9px] text-amber-500 mt-0.5">was renamed from "{item.plan_name}"</span>
+                        )}
+                      </div>
+                    ) },
+                    { key: "amount", header: "Amount", render: (item: any) => {
+                      const displayAmount = item.plan_price != null ? parseFloat(item.plan_price) : parseFloat(item.amount || 0);
+                      return <span className="font-bold text-slate-900">ETB {displayAmount.toLocaleString()}</span>;
+                    } },
                     { key: "status", header: "Status", render: (item: any) => {
                       const variants: Record<string, string> = { pending: "warning", approved: "success", rejected: "destructive" };
                       return <Badge variant={variants[item.status] as any} className="capitalize">{item.status}</Badge>;
@@ -747,185 +790,35 @@ function AdminSettingsContent() {
 
         {/* AI Settings Tab */}
         {activeTab === "ai" && (
-          <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
-              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
-                <div className="flex items-center gap-6">
-                  <div className="p-4 bg-purple-500/10 rounded-2xl">
-                    <Sparkles className="h-8 w-8 text-purple-500" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">
-                      AI Configuration
-                    </CardTitle>
-                    <p className="text-slate-500 font-inter mt-1 font-medium">
-                      Configure AI provider for question analysis, explanations, and content generation
-                    </p>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-10 space-y-12">
-                <div className="p-6 rounded-2xl bg-purple-50/50 border border-purple-100">
-                  <p className="text-sm text-purple-700 font-inter font-medium leading-relaxed">
-                    <span className="font-bold">How it works:</span> These settings control the AI provider used for automatic content analysis, question explanations, and filling missing exam data. Works with OpenAI-compatible APIs.
-                  </p>
-                </div>
+          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {/* AI Sub-tab Navigation */}
+            <div className="flex flex-wrap items-center gap-2 p-1 bg-white border border-slate-200 rounded-2xl shadow-sm">
+              {aiSubTabs.map((sub) => {
+                const SubIcon = sub.icon;
+                return (
+                  <button
+                    key={sub.id}
+                    onClick={() => setAiTab(sub.id)}
+                    className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                      aiTab === sub.id
+                        ? "bg-purple-600 text-white shadow-md shadow-purple-200"
+                        : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    <SubIcon className="h-4 w-4" />
+                    {sub.label}
+                  </button>
+                );
+              })}
+            </div>
 
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Key className="h-4 w-4 text-purple-500" />
-                    <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Keys (with auto-fallback)</Label>
-                  </div>
-                  <div className="space-y-2">
-                    {(settings.ai_api_keys || []).map((key: string, idx: number) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <span className="text-xs text-slate-400 font-mono w-6 text-center shrink-0">#{idx + 1}</span>
-                        <Input
-                          type="password"
-                          value={key}
-                          onChange={(e) => {
-                            const newKeys = [...(settings.ai_api_keys || [])];
-                            newKeys[idx] = e.target.value;
-                            updateSetting('ai_api_keys', newKeys);
-                          }}
-                          placeholder="sk-or-v1-..."
-                          className="h-12 border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-xl font-mono shadow-sm bg-slate-50/30"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-10 w-10 shrink-0 text-red-400 hover:text-red-600"
-                          onClick={() => {
-                            const newKeys = (settings.ai_api_keys || []).filter((_: string, i: number) => i !== idx);
-                            updateSetting('ai_api_keys', newKeys);
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => {
-                        const newKeys = [...(settings.ai_api_keys || []), ""];
-                        updateSetting('ai_api_keys', newKeys);
-                      }}
-                    >
-                      <Plus className="h-4 w-4 mr-1" />
-                      Add API Key
-                    </Button>
-                  </div>
-                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">
-                    Add multiple keys for automatic fallback. If one key fails (no credits, rate limited), the next key is tried automatically.
-                  </p>
-
-                  <div className="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-100">
-                    <p className="text-xs text-amber-700 font-medium font-inter">
-                      <span className="font-bold">Legacy single key:</span> If you have a single key in the old format, enter it here and it will be used as a fallback too.
-                    </p>
-                    <Input
-                      type="password"
-                      value={settings.ai_api_key || ""}
-                      onChange={(e) => updateSetting('ai_api_key', e.target.value)}
-                      placeholder="sk-... (legacy single key, optional)"
-                      className="h-12 mt-2 border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-xl font-mono shadow-sm bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-10 lg:grid-cols-2">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Globe className="h-4 w-4 text-purple-500" />
-                      <Label htmlFor="ai_base_url" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">API Base URL</Label>
-                    </div>
-                    <Input
-                      id="ai_base_url"
-                      value={settings.ai_base_url || "https://api.openai.com/v1"}
-                      onChange={(e) => updateSetting('ai_base_url', e.target.value)}
-                      placeholder="https://api.openai.com/v1"
-                      className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                    />
-                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Change for OpenRouter, Groq, Together, or self-hosted providers</p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <BookOpen className="h-4 w-4 text-purple-500" />
-                      <Label htmlFor="ai_model" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Model</Label>
-                    </div>
-                    <Input
-                      id="ai_model"
-                      value={settings.ai_model || "gpt-4.1-mini"}
-                      onChange={(e) => updateSetting('ai_model', e.target.value)}
-                      placeholder="gpt-4.1-mini"
-                      className="h-16 text-lg border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                    />
-                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Model name to use for AI generation</p>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="flex items-center gap-2 mb-2">
-                    <Clock className="h-4 w-4 text-purple-500" />
-                    <Label htmlFor="ai_timeout" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Request Timeout (seconds)</Label>
-                  </div>
-                  <Input
-                    id="ai_timeout"
-                    type="number"
-                    min="10"
-                    max="120"
-                    value={settings.ai_timeout || 60}
-                    onChange={(e) => updateSetting('ai_timeout', parseInt(e.target.value))}
-                    className="h-16 text-2xl font-black border-slate-200 focus:border-purple-500/50 focus:ring-purple-500/10 rounded-2xl font-inter w-48 shadow-sm text-center"
-                  />
-                  <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Maximum time to wait for AI response</p>
-                </div>
-
-                <div className="pt-6 border-t border-slate-100">
-                  <p className="text-xs text-slate-400 font-medium font-inter leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
-                    <span className="font-bold text-slate-600 block mb-1">Supported Providers</span>
-                    OpenAI, OpenRouter, Groq, Together AI, Azure OpenAI, or any OpenAI-compatible endpoint. Just change the Base URL and API Key.
-                  </p>
-                </div>
-
-                {/* Prompt Templates */}
-                <div className="pt-6 border-t border-slate-100 space-y-6">
-                  <div>
-                    <h3 className="text-sm font-bold text-slate-700 mb-1">Prompt Templates</h3>
-                    <p className="text-xs text-slate-400">Customize the prompts used for AI question extraction and generation.</p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="space-y-2">
-                      <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Extraction Prompt</Label>
-                      <textarea
-                        className="w-full min-h-[120px] rounded-xl border border-slate-200 p-3 text-xs font-mono text-slate-700 resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500/50"
-                        value={settings.ai_extraction_prompt || ""}
-                        onChange={(e) => updateSetting('ai_extraction_prompt', e.target.value)}
-                        placeholder="Extract all exam questions from the following text..."
-                      />
-                      <p className="text-[10px] text-slate-400 italic">Used when extracting existing questions from uploaded documents.</p>
-                    </div>
-
-                    <div className="space-y-2">
-                      <Label className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Generation Prompt</Label>
-                      <textarea
-                        className="w-full min-h-[120px] rounded-xl border border-slate-200 p-3 text-xs font-mono text-slate-700 resize-y focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500/50"
-                        value={settings.ai_generation_prompt || ""}
-                        onChange={(e) => updateSetting('ai_generation_prompt', e.target.value)}
-                        placeholder="Based on the following educational content, generate exam questions..."
-                      />
-                      <p className="text-[10px] text-slate-400 italic">Used when generating new questions from document content.</p>
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            {/* Render active sub-tab */}
+            {aiTab === "general" && <AIGeneralTab />}
+            {aiTab === "providers" && <AIProvidersTab />}
+            {aiTab === "api-keys" && <AIApiKeysTab />}
+            {aiTab === "feature-routing" && <AIFeatureRoutingTab />}
+            {aiTab === "prompts" && <AIPromptManagementTab />}
+            {aiTab === "analytics" && <AIAnalyticsTab />}
           </div>
         )}
 

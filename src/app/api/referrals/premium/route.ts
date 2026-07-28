@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockPaginatedResponse, mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -58,7 +57,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -81,13 +80,13 @@ export async function GET(request: NextRequest) {
     const auth = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const page = searchParams.get("page") || "1";
-    const limit = searchParams.get("limit") || "20";
+    const per_page = searchParams.get("per_page") || searchParams.get("limit") || "20";
     const is_premium = searchParams.get("is_premium");
     const subscription_type = searchParams.get("subscription_type");
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
+      per_page,
       ...(is_premium && { is_premium }),
       ...(subscription_type && { subscription_type }),
     });
@@ -99,6 +98,19 @@ export async function GET(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -119,12 +131,19 @@ export async function GET(request: NextRequest) {
     filteredData = filteredData.filter(p => p.subscription_type === subscription_type);
   }
 
-  return mockPaginatedResponse(filteredData, {
-    current_page: 1,
-    per_page: 20,
-    total: filteredData.length,
-    last_page: 1,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        data: filteredData,
+        current_page: 1,
+        per_page: 20,
+        total: filteredData.length,
+        last_page: 1
+      }
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -139,6 +158,19 @@ export async function POST(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -148,7 +180,10 @@ export async function POST(request: NextRequest) {
     console.log("Backend unreachable, simulating premium assignment");
   }
 
-  return mockResponse({ message: "Premium status assigned successfully" });
+  return NextResponse.json(
+    { success: true, message: "Premium status assigned successfully" },
+    { status: 200 }
+  );
 }
 
 export async function PUT(request: NextRequest) {
@@ -166,6 +201,19 @@ export async function PUT(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -175,5 +223,8 @@ export async function PUT(request: NextRequest) {
     console.log("Backend unreachable, simulating premium update");
   }
 
-  return mockResponse({ message: "Premium status updated successfully" });
+  return NextResponse.json(
+    { success: true, message: "Premium status updated successfully" },
+    { status: 200 }
+  );
 }

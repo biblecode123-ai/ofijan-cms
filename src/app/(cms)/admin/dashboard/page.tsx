@@ -794,6 +794,15 @@ export default function AdminDashboardPage() {
                 <p className="text-3xl font-extrabold text-slate-900">{fmtCurr(revenue.total)}</p>
                 <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-1">Total Revenue</p>
               </div>
+
+              {/* 6-Month Trend Line Chart */}
+              <div className="rounded-xl bg-white/60 border border-emerald-100/50 p-3">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.1em] mb-2">
+                  6-Month Trend
+                </p>
+                <RevenueTrendChart trend={revenue.trend} />
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl bg-white border border-slate-100 text-center">
                   <p className="text-lg font-extrabold text-emerald-600">{fmtCurr(revenue.monthly)}</p>

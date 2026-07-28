@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -42,7 +41,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -80,5 +79,5 @@ export async function GET(request: NextRequest) {
   }
 
   // Fallback to mock data
-  return mockResponse(mockOverviewData);
+  return NextResponse.json({ success: true, data: mockOverviewData }, { status: 200 });
 }

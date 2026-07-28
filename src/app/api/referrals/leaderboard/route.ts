@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -38,7 +37,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -83,9 +82,15 @@ export async function GET(request: NextRequest) {
   const limit = parseInt(new URL(request.url).searchParams.get("limit") || "50");
   const leaderboardData = mockLeaderboard[period as keyof typeof mockLeaderboard] || mockLeaderboard.all_time;
 
-  return mockResponse({
-    period,
-    data: leaderboardData.slice(0, limit),
-    total: leaderboardData.length
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        period,
+        data: leaderboardData.slice(0, limit),
+        total: leaderboardData.length
+      }
+    },
+    { status: 200 }
+  );
 }

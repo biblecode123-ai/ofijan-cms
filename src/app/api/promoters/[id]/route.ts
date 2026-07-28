@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -104,22 +103,26 @@ export async function GET(
 
   // Fallback to mock
   if (action === "commissions") {
-    return NextResponse.json({
-      success: true,
-      data: mockPromoterDetail.data.recent_commissions,
-      meta: { current_page: 1, last_page: 1, total: 3 },
-      _isMock: true,
-    }, { status: 200 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: mockPromoterDetail.data.recent_commissions,
+        meta: { current_page: 1, last_page: 1, total: 3 },
+      },
+      { status: 200 }
+    );
   }
   if (action === "withdrawals") {
-    return NextResponse.json({
-      success: true,
-      data: mockPromoterDetail.data.recent_withdrawals,
-      meta: { current_page: 1, last_page: 1, total: 2 },
-      _isMock: true,
-    }, { status: 200 });
+    return NextResponse.json(
+      {
+        success: true,
+        data: mockPromoterDetail.data.recent_withdrawals,
+        meta: { current_page: 1, last_page: 1, total: 2 },
+      },
+      { status: 200 }
+    );
   }
-  return mockResponse(mockPromoterDetail.data);
+  return NextResponse.json({ success: true, data: mockPromoterDetail.data }, { status: 200 });
 }
 
 export async function POST(

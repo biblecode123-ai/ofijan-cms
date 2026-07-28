@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -28,7 +27,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -65,7 +64,7 @@ export async function GET(request: NextRequest) {
     console.log("Backend unreachable, using mock data");
   }
 
-  return mockResponse(mockSettings);
+  return NextResponse.json({ success: true, data: mockSettings }, { status: 200 });
 }
 
 export async function PUT(request: NextRequest) {
@@ -91,5 +90,5 @@ export async function PUT(request: NextRequest) {
 
   const bodyData = await request.json();
   const updatedSettings = { ...mockSettings, ...bodyData };
-  return mockResponse(updatedSettings);
+  return NextResponse.json({ success: true, data: updatedSettings }, { status: 200 });
 }

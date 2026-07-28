@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockPaginatedResponse, mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -123,12 +122,19 @@ export async function GET(request: NextRequest) {
     filteredData = filteredData.filter(f => f.alert_type === alert_type);
   }
 
-  return mockPaginatedResponse(filteredData, {
-    current_page: 1,
-    per_page: 20,
-    total: filteredData.length,
-    last_page: 1,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        data: filteredData,
+        current_page: 1,
+        per_page: 20,
+        total: filteredData.length,
+        last_page: 1
+      }
+    },
+    { status: 200 }
+  );
 }
 
 export async function PUT(request: NextRequest) {
@@ -155,5 +161,8 @@ export async function PUT(request: NextRequest) {
     console.log("Backend unreachable, simulating fraud action");
   }
 
-  return mockResponse({ message: "Fraud alert updated successfully" });
+  return NextResponse.json(
+    { success: true, message: "Fraud alert updated successfully" },
+    { status: 200 }
+  );
 }

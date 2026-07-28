@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, memo } from "react";
-import { userApi, planApi, collegeApi, departmentApi, type User, type Plan, type College, type Department } from "@/lib/api";
+import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,28 +63,14 @@ import {
   Copy,
   Check,
   Lock,
-  RotateCcw,
-  Info,
-  BadgePercent,
-  DollarSign,
-  Gift,
-  Hash,
-  Building2,
-  BookCheck,
-  GitBranch,
-  KeyRound,
-  Eye,
-  Settings2,
-  UserCog,
-  University
+  RotateCcw
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
-import { SectionHeader } from "@/components/ui/section-header";
 
-type UserRole = "admin" | "encoder" | "teacher" | "student" | "promoter";
+type UserRole = "admin" | "encoder" | "teacher" | "student";
 
 interface UserStats {
   total: number;
@@ -248,14 +234,7 @@ export default function AdminUsersPage() {
     password_confirmation: "",
     role: "encoder" as UserRole,
     must_change_password: true,
-    commission_rate: 10,
-    college_id: 0,
-    department_id: 0,
-    permissions: [] as string[],
   });
-  const [colleges, setColleges] = useState<College[]>([]);
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [loadingCollegeData, setLoadingCollegeData] = useState(false);
 
   const generatePassword = () => {
     const length = 14;
@@ -309,9 +288,24 @@ export default function AdminUsersPage() {
       setUsers(userList);
       setTotalItems(meta.total || userList.length);
       setTotalPages(meta.last_page || Math.ceil((meta.total || userList.length) / pageSize) || 1);
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Fetch error:", err);
-      toast.error("Failed to load users");
+      // Enhanced error handling with specific messages
+      if (err.status === 401) {
+        toast.error("Authentication required. Please log in again.");
+      } else if (err.status === 403) {
+        toast.error("Permission denied. You don't have access to user management.");
+      } else if (err.status === 500) {
+        toast.error("Server error: Users endpoint is not available. Using empty data.");
+        // Set empty state to prevent page crash
+        setUsers([]);
+        setTotalItems(0);
+        setTotalPages(1);
+      } else if (err.status === 502) {
+        toast.error("Backend server temporarily unavailable. Please try again later.");
+      } else {
+        toast.error("Failed to load users. Please try again.");
+      }
     } finally {
       setIsLoading(false);
       setIsFetching(false);
@@ -329,8 +323,13 @@ export default function AdminUsersPage() {
           premium: statsData.premium || 0,
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Stats error:", err);
+      // Enhanced error handling for stats endpoint
+      if (err.status === 500 || err.status === 502) {
+        // Use fallback empty stats to prevent page crash
+        setStats({ total: 0, byRole: {}, premium: 0 });
+      }
     }
   }, []);
 
@@ -380,34 +379,15 @@ export default function AdminUsersPage() {
       toast.error("Please fill in all required fields");
       return;
     }
-    if (newUser.role === "teacher" && (!newUser.college_id || !newUser.department_id)) {
-      toast.error("Please select a college and department for the teacher.");
-      return;
-    }
-    if (newUser.role === "admin" && newUser.permissions.length === 0) {
-      toast.error("Please select at least one permission scope for the admin.");
-      return;
-    }
     if (!newUser.password) generatePassword();
     try {
       setIsCreating(true);
-      const payload = { ...newUser };
-      if (payload.role !== "promoter") {
-        delete (payload as any).commission_rate;
-      }
-      if (payload.role !== "teacher") {
-        delete (payload as any).college_id;
-        delete (payload as any).department_id;
-      }
-      if (payload.role !== "admin") {
-        delete (payload as any).permissions;
-      }
-      await userApi.create(payload);
+      await userApi.create({ ...newUser });
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);
       setNewUser({
         name: "", email: "", password: "", password_confirmation: "",
-        role: "encoder", must_change_password: true, commission_rate: 10, college_id: 0, department_id: 0, permissions: [],
+        role: "encoder", must_change_password: true,
       });
       fetchUsers();
       fetchStats();
@@ -421,41 +401,6 @@ export default function AdminUsersPage() {
   useEffect(() => {
     if (isCreateDialogOpen && !newUser.password) generatePassword();
   }, [isCreateDialogOpen]);
-
-  // Fetch colleges when create dialog opens
-  useEffect(() => {
-    if (isCreateDialogOpen) {
-      setLoadingCollegeData(true);
-      Promise.all([
-        collegeApi.getAll().catch(() => []),
-      ]).then(([collegesData]) => {
-        const extractArray = (res: any): College[] => {
-          if (!res) return [];
-          if (Array.isArray(res)) return res;
-          if (res.data && Array.isArray(res.data)) return res.data;
-          return [];
-        };
-        setColleges(extractArray(collegesData));
-      }).finally(() => setLoadingCollegeData(false));
-    }
-  }, [isCreateDialogOpen]);
-
-  // Fetch departments when college_id changes (for teacher role)
-  useEffect(() => {
-    if (isCreateDialogOpen && newUser.role === "teacher" && newUser.college_id > 0) {
-      departmentApi.getByCollege(newUser.college_id).then((res: any) => {
-        const extractArray = (d: any): Department[] => {
-          if (!d) return [];
-          if (Array.isArray(d)) return d;
-          if (d.data && Array.isArray(d.data)) return d.data;
-          return [];
-        };
-        setDepartments(extractArray(res));
-      }).catch(() => setDepartments([]));
-    } else {
-      setDepartments([]);
-    }
-  }, [isCreateDialogOpen, newUser.college_id, newUser.role]);
 
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto">
@@ -546,7 +491,6 @@ export default function AdminUsersPage() {
                 <SelectItem value="admin">Admins</SelectItem>
                 <SelectItem value="teacher">Teachers</SelectItem>
                 <SelectItem value="encoder">Encoders</SelectItem>
-                <SelectItem value="promoter">Promoters</SelectItem>
                 <SelectItem value="student">Students</SelectItem>
               </SelectContent>
             </Select>
@@ -587,7 +531,6 @@ export default function AdminUsersPage() {
             { id: "student", label: "Students" },
             { id: "teacher", label: "Teachers" },
             { id: "encoder", label: "Encoders" },
-            { id: "promoter", label: "Promoters" },
             { id: "admin", label: "Admins" },
             { id: "premium", label: "Premium" },
           ].map((chip) => {
@@ -692,474 +635,114 @@ export default function AdminUsersPage() {
         )}
       </div>
 
-      {/* Create User Dialog — Enhanced like standalone page */}
+      {/* Create User Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent className="sm:max-w-[700px] p-0 rounded-[2rem] overflow-hidden border-none shadow-2xl max-h-[90vh] overflow-y-auto">
-          {/* Header */}
-          <div className="bg-gradient-to-br from-[#594fb6] to-[#4a41a0] p-8 text-white">
-            <div className="flex items-center gap-3 mb-1">
-              <div className="p-2 rounded-xl bg-white/15 backdrop-blur-sm">
-                <UserPlus className="h-6 w-6" />
-              </div>
-              <DialogTitle className="text-xl font-bold">Create New User</DialogTitle>
-            </div>
-            <DialogDescription className="text-indigo-200 mt-2 text-sm">
-              Set up a new administrator, promoter, encoder, or teacher account.
-            </DialogDescription>
+        <DialogContent className="sm:max-w-[500px] p-0 rounded-2xl overflow-hidden border-none shadow-2xl">
+          <div className="bg-[#594fb6] p-6 text-white">
+            <DialogHeader>
+              <DialogTitle className="text-xl font-bold">Add New User</DialogTitle>
+              <DialogDescription className="text-[#594fb6]/20 text-blue-50 font-medium">
+                Create a new administrator or team member.
+              </DialogDescription>
+            </DialogHeader>
           </div>
-
-          <form onSubmit={handleCreateUser} className="p-8 space-y-8 bg-white">
-            {/* Profile Details */}
-            <div className="space-y-5">
-              <SectionHeader
-                icon={<UserIcon className="h-5 w-5" />}
-                iconWrapperClass="bg-indigo-50 text-indigo-600"
-                title="Profile Details"
-                description="Basic identification for the new user."
-              />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          
+          <form onSubmit={handleCreateUser} className="p-6 space-y-5 bg-white">
+            <div className="grid gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="name" className="text-xs font-bold text-slate-700 ml-0.5">Full Name</Label>
+                <Input
+                  id="name"
+                  placeholder="e.g. John Doe"
+                  value={newUser.name}
+                  onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
+                  className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="email" className="text-xs font-bold text-slate-700 ml-0.5">Email Address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="john@example.com"
+                  value={newUser.email}
+                  onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="dialog-name" className="text-xs font-bold text-slate-700">Full Name</Label>
-                  <Input
-                    id="dialog-name"
-                    placeholder="e.g. John Doe"
-                    value={newUser.name}
-                    onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
-                    required
+                  <Label htmlFor="role" className="text-xs font-bold text-slate-700 ml-0.5">Role</Label>
+                  <Select 
+                    value={newUser.role} 
+                    onValueChange={(val) => setNewUser({ ...newUser, role: val as UserRole })}
+                  >
+                    <SelectTrigger className="h-10 rounded-lg border-slate-200 focus:ring-[#594fb6]/20 text-sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-xl border-slate-200">
+                      <SelectItem value="encoder">Encoder</SelectItem>
+                      <SelectItem value="teacher">Teacher</SelectItem>
+                      <SelectItem value="admin">Admin</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center space-x-2 pt-6">
+                  <input
+                    type="checkbox"
+                    id="must_change"
+                    checked={newUser.must_change_password}
+                    onChange={(e) => setNewUser({ ...newUser, must_change_password: e.target.checked })}
+                    className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20 cursor-pointer"
                   />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="dialog-email" className="text-xs font-bold text-slate-700">Email Address</Label>
-                  <Input
-                    id="dialog-email"
-                    type="email"
-                    placeholder="john@ofijan.com"
-                    value={newUser.email}
-                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
-                    required
-                  />
+                  <Label htmlFor="must_change" className="text-[10px] text-slate-500 font-bold cursor-pointer leading-none">
+                    Require password reset
+                  </Label>
                 </div>
               </div>
-            </div>
-
-            {/* System Role Selection */}
-            <div className="space-y-5">
-              <SectionHeader
-                icon={<Shield className="h-5 w-5" />}
-                iconWrapperClass="bg-amber-50 text-amber-600"
-                title="System Role"
-                description="Select the appropriate access level."
-              />
-              <div className="grid grid-cols-2 gap-3">
-                {[
-                  { id: "admin" as UserRole, label: "Administrator", desc: "Full system control", icon: Shield, borderClass: "border-indigo-500", bgClass: "bg-indigo-50/50", solidClass: "bg-indigo-500" },
-                  { id: "teacher" as UserRole, label: "Teacher", desc: "Manage courses & students", icon: GraduationCap, borderClass: "border-emerald-500", bgClass: "bg-emerald-50/50", solidClass: "bg-emerald-500" },
-                  { id: "encoder" as UserRole, label: "Encoder", desc: "Data entry & management", icon: FileKey, borderClass: "border-violet-500", bgClass: "bg-violet-50/50", solidClass: "bg-violet-500" },
-                  { id: "promoter" as UserRole, label: "Promoter", desc: "Referral & commissions", icon: UserPlus, borderClass: "border-amber-500", bgClass: "bg-amber-50/50", solidClass: "bg-amber-500" },
-                ].map((role) => (
-                  <label key={role.id} className={cn(
-                    "relative flex items-start gap-3 p-4 rounded-2xl border-2 transition-all cursor-pointer group",
-                    newUser.role === role.id
-                      ? [role.borderClass, role.bgClass, "shadow-sm"]
-                      : "border-slate-100 hover:border-slate-200 hover:bg-slate-50"
-                  )}>
-                    <input
-                      type="radio"
-                      name="dialog-role"
-                      value={role.id}
-                      checked={newUser.role === role.id}
-                      onChange={(e) => setNewUser({ ...newUser, role: e.target.value as UserRole })}
-                      className="sr-only"
-                    />
-                    <div className={cn(
-                      "h-10 w-10 rounded-xl flex items-center justify-center shrink-0 transition-all",
-                      newUser.role === role.id
-                        ? [role.solidClass, "text-white shadow-sm"]
-                        : "bg-slate-100 text-slate-400 group-hover:scale-110"
-                    )}>
-                      <role.icon className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-bold text-sm text-slate-900">{role.label}</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{role.desc}</p>
-                    </div>
-                    {newUser.role === role.id && (
-                      <div className={cn("absolute top-2 right-2 h-5 w-5 rounded-full flex items-center justify-center", role.solidClass)}>
-                        <Check className="h-3 w-3 stroke-[4] text-white" />
-                      </div>
-                    )}
-                  </label>
-                ))}
-              </div>
-
-              {/* Must change password toggle */}
-              <label className="flex items-center gap-3 p-4 rounded-2xl border border-slate-100 bg-slate-50/50 cursor-pointer hover:bg-slate-100/50 transition-colors">
-                <input
-                  type="checkbox"
-                  checked={newUser.must_change_password}
-                  onChange={(e) => setNewUser({ ...newUser, must_change_password: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20 cursor-pointer"
-                />
-                <div>
-                  <p className="text-sm font-bold text-slate-700">Require password change on first login</p>
-                  <p className="text-[11px] text-slate-500">The user will be prompted to set a new password when they sign in.</p>
-                </div>
-              </label>
-            </div>
-
-            {/* Teacher Configuration (only visible when teacher role is selected) */}
-            {newUser.role === "teacher" && (
-              <div className="space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                <SectionHeader
-                  icon={<University className="h-5 w-5" />}
-                  iconWrapperClass="bg-emerald-50 text-emerald-600"
-                  title="Teacher Placement"
-                  description="Assign the teacher to a college and department."
-                />
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* College */}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="teacher-college" className="text-xs font-bold text-slate-700">College <span className="text-destructive">*</span></Label>
-                    <Select
-                      value={newUser.college_id > 0 ? String(newUser.college_id) : ""}
-                      onValueChange={(val) => {
-                        setNewUser({ ...newUser, college_id: parseInt(val), department_id: 0 });
-                        setDepartments([]);
-                      }}
-                    >
-                      <SelectTrigger id="teacher-college" className="h-11 rounded-xl border-emerald-200 focus-visible:ring-emerald-500/20">
-                        <SelectValue placeholder={loadingCollegeData ? "Loading..." : "Select college"} />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-slate-200">
-                        {colleges.map((college) => (
-                          <SelectItem key={college.id} value={String(college.id)}>
-                            <div className="flex items-center gap-2">
-                              <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                              {college.name}
-                            </div>
-                          </SelectItem>
-                        ))}
-                        {colleges.length === 0 && !loadingCollegeData && (
-                          <div className="px-2 py-4 text-center text-xs text-slate-400">No colleges available</div>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  {/* Department */}
-                  <div className="space-y-1.5">
-                    <Label htmlFor="teacher-dept" className="text-xs font-bold text-slate-700">Department <span className="text-destructive">*</span></Label>
-                    <Select
-                      value={newUser.department_id > 0 ? String(newUser.department_id) : ""}
-                      onValueChange={(val) => setNewUser({ ...newUser, department_id: parseInt(val) })}
-                      disabled={!newUser.college_id}
-                    >
-                      <SelectTrigger id="teacher-dept" className="h-11 rounded-xl border-emerald-200 focus-visible:ring-emerald-500/20">
-                        <SelectValue placeholder={!newUser.college_id ? "Select college first" : "Select department"} />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-xl border-slate-200">
-                        {departments.map((dept) => (
-                          <SelectItem key={dept.id} value={String(dept.id)}>
-                            <div className="flex items-center gap-2">
-                              <GitBranch className="h-3.5 w-3.5 text-slate-400" />
-                              {dept.name}
-                            </div>
-                          </SelectItem>
-                        ))}
-                        {departments.length === 0 && newUser.college_id > 0 && (
-                          <div className="px-2 py-4 text-center text-xs text-slate-400">No departments found for this college</div>
-                        )}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100">
-                  <div className="flex items-center gap-2 mb-2">
-                    <BookCheck className="h-4 w-4 text-emerald-600" />
-                    <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider">Course Scope</span>
-                  </div>
-                  <p className="text-xs text-slate-600">
-                    The teacher will have access to manage courses and students within the selected department.
-                    Additional course-level permissions can be configured after account creation.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Admin Permissions (only visible when admin role is selected) */}
-            {newUser.role === "admin" && (
-              <div className="space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                <SectionHeader
-                  icon={<UserCog className="h-5 w-5" />}
-                  iconWrapperClass="bg-red-50 text-red-600"
-                  title="Admin Permissions"
-                  description="Define the scope of administrative access."
-                />
-
-                <div className="grid grid-cols-1 gap-2">
-                  {[
-                    { id: "full_access", label: "Full System Access", desc: "Complete control over all admin features, settings, and user management.", icon: Shield, color: "text-red-600", bg: "bg-red-50", border: "border-red-200", checked: "bg-red-600" },
-                    { id: "manage_users", label: "User Management", desc: "Create, edit, suspend, and delete user accounts across all roles.", icon: UserCog, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200", checked: "bg-indigo-600" },
-                    { id: "manage_content", label: "Content Management", desc: "Manage questions, exams, courses, and curriculum content.", icon: BookCheck, color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-200", checked: "bg-emerald-600" },
-                    { id: "manage_promoters", label: "Promoter & Referrals", desc: "Manage promoter accounts, commissions, referral rewards, and payouts.", icon: Gift, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200", checked: "bg-amber-600" },
-                    { id: "view_analytics", label: "Analytics & Reports", desc: "View BI dashboards, revenue reports, user statistics, and exam analytics.", icon: Eye, color: "text-purple-600", bg: "bg-purple-50", border: "border-purple-200", checked: "bg-purple-600" },
-                    { id: "manage_settings", label: "System Settings", desc: "Configure system-wide settings, integrations, and platform preferences.", icon: Settings2, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200", checked: "bg-slate-600" },
-                  ].map((perm) => {
-                    const isChecked = newUser.permissions.includes(perm.id);
-                    const isFullAccess = perm.id === "full_access";
-                    return (
-                      <label
-                        key={perm.id}
-                        className={cn(
-                          "flex items-center gap-3 p-3 rounded-xl border transition-all cursor-pointer hover:shadow-sm group",
-                          isChecked ? [perm.border, perm.bg, "shadow-sm"] : "border-slate-100 hover:border-slate-200"
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={(e) => {
-                            if (isFullAccess && e.target.checked) {
-                              // Full access selects all permissions
-                              setNewUser({
-                                ...newUser,
-                                permissions: ["full_access", "manage_users", "manage_content", "manage_promoters", "view_analytics", "manage_settings"],
-                              });
-                            } else if (isFullAccess && !e.target.checked) {
-                              // Deselect all
-                              setNewUser({ ...newUser, permissions: [] });
-                            } else {
-                              const updated = e.target.checked
-                                ? [...newUser.permissions, perm.id]
-                                : newUser.permissions.filter((p) => p !== perm.id && p !== "full_access");
-                              // If all individual permissions are checked, also check full_access
-                              const allIndiv = ["manage_users", "manage_content", "manage_promoters", "view_analytics", "manage_settings"];
-                              const allChecked = allIndiv.every((p) => updated.includes(p));
-                              setNewUser({
-                                ...newUser,
-                                permissions: allChecked ? ["full_access", ...allIndiv] : updated,
-                              });
-                            }
-                          }}
-                          className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20 cursor-pointer shrink-0"
-                        />
-                        <div className={cn("p-1.5 rounded-lg shrink-0 transition-all", isChecked ? perm.bg : "bg-slate-50 group-hover:bg-slate-100")}>
-                          <perm.icon className={cn("h-4 w-4", isChecked ? perm.color : "text-slate-400")} />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-slate-700">{perm.label}</p>
-                          <p className="text-[10px] text-slate-500 mt-0.5">{perm.desc}</p>
-                        </div>
-                        {isChecked && (
-                          <div className="h-5 w-5 rounded-full flex items-center justify-center shrink-0">
-                            <Check className="h-3 w-3 stroke-[3] text-emerald-500" />
-                          </div>
-                        )}
-                      </label>
-                    );
-                  })}
-                </div>
-
-                <div className="p-3 rounded-2xl bg-gradient-to-r from-red-50 to-orange-50 border border-red-100">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-red-500" />
-                    <span className="text-xs font-bold text-red-700 uppercase tracking-wider">Permission Summary</span>
-                  </div>
-                  <p className="text-[10px] text-slate-600 mt-1">
-                    {newUser.permissions.length === 0
-                      ? "No permissions selected. The admin will have limited system access."
-                      : `${newUser.permissions.length} permission${newUser.permissions.length > 1 ? "s" : ""} granted: ${newUser.permissions.map((p) => p.replace(/_/g, " ")).join(", ")}.`}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Promoter Configuration (only visible when promoter role is selected) */}
-            {newUser.role === "promoter" && (
-              <div className="space-y-5 animate-in fade-in slide-in-from-top-2 duration-300">
-                <SectionHeader
-                  icon={<Gift className="h-5 w-5" />}
-                  iconWrapperClass="bg-amber-50 text-amber-600"
-                  title="Promoter Configuration"
-                  description="Commission rate for referral earnings."
-                />
-
-                {/* Role locked badge */}
-                <div className="flex items-center gap-3 p-3 rounded-2xl bg-amber-50/50 border border-amber-100">
-                  <div className="p-2 rounded-lg bg-amber-100 text-amber-600 shrink-0">
-                    <BadgePercent className="h-4 w-4" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-xs font-bold text-amber-700">Promoter role — locked</p>
-                    <p className="text-[10px] text-amber-600">Full referral management capabilities.</p>
-                  </div>
-                  <span className="px-2 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-700 rounded-full uppercase">locked</span>
-                </div>
-
-                {/* Commission Rate */}
-                <div className="grid gap-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-xs font-bold text-slate-700">Commission Rate</Label>
-                    <span className="text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-lg">
-                      {newUser.commission_rate}% rate
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.5"
-                      placeholder="10"
-                      value={newUser.commission_rate}
-                      onChange={(e) => setNewUser({ ...newUser, commission_rate: parseFloat(e.target.value) || 0 })}
-                      className="h-11 rounded-xl border-amber-200 bg-amber-50/30 focus-visible:ring-amber-500/20 focus-visible:border-amber-300 text-sm font-bold text-center tracking-wider"
-                    />
-                    <div className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">%</div>
-                  </div>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <Info className="h-3.5 w-3.5 shrink-0" />
-                    Percentage of referred user payments the promoter earns.
-                  </p>
-                </div>
-
-                {/* Referral Code Preview */}
-                <div className="grid gap-2">
-                  <Label className="text-xs font-bold text-slate-700">Promoter Code <span className="text-xs text-slate-400 font-normal">(auto-generated)</span></Label>
-                  <div className="h-11 rounded-xl bg-gradient-to-r from-purple-50 to-purple-100/50 border-2 border-purple-200 border-dashed flex items-center justify-center font-mono text-sm tracking-[0.3em] font-bold text-purple-500">
-                    <Lock className="h-3.5 w-3.5 text-purple-400 mr-2" />
-                    ••••••••
-                    <Lock className="h-3.5 w-3.5 text-purple-400 ml-2" />
-                  </div>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                    <Hash className="h-3.5 w-3.5 shrink-0" />
-                    A unique 8-character code will be generated server-side upon creation.
-                  </p>
-                </div>
-
-                {/* Revenue Preview */}
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-100">
-                  <div className="flex items-center gap-2 mb-2">
-                    <DollarSign className="h-4 w-4 text-amber-600" />
-                    <span className="text-xs font-bold text-amber-700 uppercase tracking-wider">Revenue Preview</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-3">
-                    {[100, 200, 500].map((amount) => (
-                      <div key={amount}>
-                        <p className="text-[10px] text-amber-600 font-medium">Per {amount} ETB</p>
-                        <p className="text-base font-extrabold text-slate-900">
-                          {((newUser.commission_rate * amount) / 100).toFixed(1)} ETB
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Security */}
-            <div className="space-y-5">
-              <SectionHeader
-                icon={<Lock className="h-5 w-5" />}
-                iconWrapperClass="bg-rose-50 text-rose-600"
-                title="Security"
-                description="Auto-generated access credentials."
-              />
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Password */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Label className="text-xs font-bold text-slate-700">Access Password</Label>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={generatePassword}
-                      className="h-7 text-[#594fb6] hover:bg-[#594fb6]/10 text-xs font-bold px-2"
-                    >
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-bold text-slate-700 ml-0.5">Auto-generated Password</Label>
+                  <div className="flex gap-1">
+                    <Button type="button" variant="ghost" size="sm" onClick={generatePassword} className="h-7 text-[#594fb6] hover:bg-[#594fb6]/10 text-xs font-bold px-2">
                       <RefreshCw className="h-3 w-3 mr-1" />Regenerate
                     </Button>
-                  </div>
-                  <div className="relative group">
-                    <Input
-                      type="text"
-                      value={newUser.password}
-                      readOnly
-                      className="h-11 rounded-xl bg-slate-50 border-slate-200 font-mono text-sm text-center tracking-wider pr-10"
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      onClick={() => { navigator.clipboard.writeText(newUser.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
-                      className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity h-8 w-8"
-                    >
-                      {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4 text-slate-400" />}
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { navigator.clipboard.writeText(newUser.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="h-7 text-slate-500 hover:bg-slate-100 text-xs font-bold px-2">
+                      {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                     </Button>
                   </div>
                 </div>
-
-                {/* Confirm Password */}
-                <div className="space-y-2">
-                  <Label className="text-xs font-bold text-slate-700">Confirm Password</Label>
+                <div className="relative">
                   <Input
                     type="text"
-                    value={newUser.password_confirmation}
+                    value={newUser.password}
                     readOnly
-                    className="h-11 rounded-xl bg-slate-50 border-slate-200 font-mono text-sm text-center tracking-wider opacity-70"
+                    className="h-10 rounded-lg bg-slate-50 border-slate-200 font-mono text-sm text-center tracking-wider"
                   />
                 </div>
               </div>
-
-              <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                <Info className="h-3.5 w-3.5 shrink-0" />
-                Passwords auto-sync and are generated with maximum security (14 chars).
-              </p>
             </div>
-
-            {/* Actions */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-2 border-t border-slate-100">
-              <Button
-                type="submit"
-                disabled={isCreating}
-                className="flex-1 h-12 rounded-xl bg-[#594fb6] hover:bg-[#4a41a0] text-white font-bold shadow-lg shadow-[#594fb6]/20 border-none"
-              >
-                {isCreating ? (
-                  <><Loader2 className="h-5 w-5 animate-spin mr-2" /> Creating…</>
-                ) : (
-                  <><UserPlus className="h-5 w-5 mr-2" /> Create Account</>
-                )}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  if (confirm("Reset the form?")) {
-                    setNewUser({ name: "", email: "", password: "", password_confirmation: "", role: "encoder", must_change_password: true, commission_rate: 10, college_id: 0, department_id: 0, permissions: [] });
-                    generatePassword();
-                  }
-                }}
-                disabled={isCreating}
-                className="h-12 px-6 rounded-xl border-slate-200 text-slate-500 font-bold hover:bg-slate-50"
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                Reset
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
+            
+            <DialogFooter className="pt-2">
+              <Button 
+                type="button" 
+                variant="ghost" 
                 onClick={() => setIsCreateDialogOpen(false)}
-                disabled={isCreating}
-                className="h-12 px-6 rounded-xl text-slate-400 font-bold hover:bg-slate-50"
+                className="rounded-lg h-10 px-6 font-bold text-slate-400 hover:bg-slate-50"
               >
                 Cancel
               </Button>
-            </div>
+              <Button 
+                type="submit" 
+                disabled={isCreating}
+                className="bg-[#594fb6] hover:bg-[#4a41a0] text-white rounded-lg h-10 px-8 font-bold border-none"
+              >
+                {isCreating ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                Create User
+              </Button>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

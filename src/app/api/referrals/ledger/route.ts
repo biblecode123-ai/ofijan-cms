@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse, mockPaginatedResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -60,7 +59,7 @@ async function proxyToBackend(
   authHeader: string | null,
   body?: string
 ) {
-  const url = `${LARAVEL_API_URL}/api${endpoint}`;
+  const url = `${LARAVEL_API_URL}/api/v1${endpoint}`;
   const headers: Record<string, string> = {
     Accept: "application/json",
     "Content-Type": "application/json",
@@ -83,7 +82,7 @@ export async function GET(request: NextRequest) {
     const auth = request.headers.get("authorization");
     const { searchParams } = new URL(request.url);
     const page = searchParams.get("page") || "1";
-    const limit = searchParams.get("limit") || "20";
+    const per_page = searchParams.get("per_page") || searchParams.get("limit") || "20";
     const user_id = searchParams.get("user_id");
     const source_type = searchParams.get("source_type");
     const date_from = searchParams.get("date_from");
@@ -91,7 +90,7 @@ export async function GET(request: NextRequest) {
 
     const queryParams = new URLSearchParams({
       page,
-      limit,
+      per_page,
       ...(user_id && { user_id }),
       ...(source_type && { source_type }),
       ...(date_from && { date_from }),
@@ -105,6 +104,19 @@ export async function GET(request: NextRequest) {
     );
     
     if (status >= 200 && status < 300) {
+      // Preserve pagination metadata from BaseController::paginatedResponse
+      if (data.meta?.pagination) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            data: data.data,
+            current_page: data.meta.pagination.current_page,
+            per_page: data.meta.pagination.per_page,
+            total: data.meta.pagination.total,
+            last_page: data.meta.pagination.total_pages,
+          }
+        }, { status });
+      }
       return NextResponse.json(
         { success: true, data: data.data ?? data },
         { status }
@@ -114,12 +126,19 @@ export async function GET(request: NextRequest) {
     console.log("Backend unreachable, using mock data");
   }
 
-  return mockPaginatedResponse(mockLedger, {
-    current_page: 1,
-    per_page: 20,
-    total: mockLedger.length,
-    last_page: 1,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: {
+        data: mockLedger,
+        current_page: 1,
+        per_page: 20,
+        total: mockLedger.length,
+        last_page: 1
+      }
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: NextRequest) {

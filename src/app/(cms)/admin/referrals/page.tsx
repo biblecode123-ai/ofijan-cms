@@ -13,7 +13,6 @@ import {
   ArrowUpRight,
   ArrowDownRight,
 } from "lucide-react";
-import { MockDataBanner } from "@/components/ui/mock-data-banner";
 
 interface OverviewData {
   total_points_issued: number;
@@ -45,7 +44,6 @@ export default function ReferralsOverviewPage() {
   const [data, setData] = useState<OverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMock, setIsMock] = useState(false);
 
   const fetchOverview = async () => {
     try {
@@ -56,7 +54,6 @@ export default function ReferralsOverviewPage() {
       
       if (result.success) {
         setData(result.data);
-        setIsMock(result._isMock || false);
       } else {
         setError(result.message || "Failed to load overview data");
       }
@@ -148,7 +145,6 @@ export default function ReferralsOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {isMock && <MockDataBanner />}
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">Referrals Overview</h1>

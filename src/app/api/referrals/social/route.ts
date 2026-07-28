@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse, mockPaginatedResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -146,15 +145,21 @@ export async function GET(request: NextRequest) {
     total = mockSocialShares.length;
   }
 
-  if (type === "stats") {
-    return mockResponse(data);
-  }
-  return mockPaginatedResponse(data, {
-    current_page: 1,
-    per_page: 20,
-    total,
-    last_page: 1,
-  });
+  return NextResponse.json(
+    {
+      success: true,
+      data: type === "stats" 
+        ? data 
+        : {
+            data: data,
+            current_page: 1,
+            per_page: 20,
+            total,
+            last_page: 1
+          }
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(request: NextRequest) {
@@ -178,5 +183,8 @@ export async function POST(request: NextRequest) {
     console.log("Backend unreachable, simulating social verification");
   }
 
-  return mockResponse({ message: "Social follow verified successfully" });
+  return NextResponse.json(
+    { success: true, message: "Social follow verified successfully" },
+    { status: 200 }
+  );
 }

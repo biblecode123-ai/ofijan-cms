@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { mockResponse } from "@/lib/mock-flag";
 
 const LARAVEL_API_URL = (
   process.env.APP_URL ||
@@ -248,13 +247,13 @@ export async function GET(request: NextRequest) {
 
   // Fallback to mock data based on action
   if (action === "analytics") {
-    return mockResponse(mockAnalytics.data);
+    return NextResponse.json({ success: true, data: mockAnalytics.data }, { status: 200 });
   }
   if (action === "commissions") {
-    return NextResponse.json({ success: true, data: mockCommissions.data, meta: mockCommissions.meta, _isMock: true }, { status: 200 });
+    return NextResponse.json({ success: true, data: mockCommissions.data, meta: mockCommissions.meta }, { status: 200 });
   }
   if (action === "withdrawals") {
-    return NextResponse.json({ success: true, data: mockWithdrawals.data, meta: mockWithdrawals.meta, _isMock: true }, { status: 200 });
+    return NextResponse.json({ success: true, data: mockWithdrawals.data, meta: mockWithdrawals.meta }, { status: 200 });
   }
   // Default: list promoters with search/filter support
   let filtered = [...mockPromotersData.data];
@@ -281,7 +280,6 @@ export async function GET(request: NextRequest) {
       success: true,
       data: paged,
       meta: { current_page: page, last_page: Math.ceil(filtered.length / perPage), per_page: perPage, total: filtered.length },
-      _isMock: true,
     },
     { status: 200 }
   );

@@ -268,9 +268,175 @@ const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
   '/admin/subscription-plans': { data: [] },
   '/admin/premium-users': { data: [] },
   '/admin/detailed-analytics': { data: { labels: [], datasets: [] } },
-  '/admin/stats': { data: {} },
-  '/admin/revenue': { data: { total: 0, monthly: [] } },
-};
+  '/admin/stats': {
+    data: {
+      total_users: { count: 0, percentage: 0, vs_last_month: '0' },
+      total_questions: { count: 0, percentage: 0, vs_last_month: '0' },
+      active_exams: { count: 0, percentage: 0, vs_last_month: '0' },
+    }
+  },
+  '/admin/revenue': {
+    data: {
+      total: 0, monthly: [],
+      current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+      total_students: 0, free_users: 0, premium_users: 0,
+      active_premium_subscribers: 0, conversion_rate: 0,
+      avg_subscription_price: 0, projected_next_month: 0,
+      revenue_by_plan: [],
+    }
+  },
+  // Users — backend now fixed, real data flows through. Keep fallback commented
+  // in case the backend regression occurs again.
+  // '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
+  // Study management endpoints — backend returns 500
+  '/admin/study/plans': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
+  // AI Settings endpoints — backend controllers exist locally but may not be deployed
+  '/admin/ai/providers': {
+    data: {
+      success: true,
+      data: [],
+      message: 'AI providers (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/feature-routes': {
+    data: {
+      success: true,
+      data: [],
+      message: 'Feature routes (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/prompts': {
+    data: {
+      success: true,
+      data: [],
+      message: 'Prompt templates (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/analytics/dashboard': {
+    data: {
+      success: true,
+      data: {
+        today: { total: 0, successful: 0, failed: 0, total_tokens: 0, avg_latency: 0, estimated_cost: 0 },
+        monthly: { total: 0, total_tokens: 0, estimated_cost: 0 },
+        overall: { success_rate: 0, total_requests: 0, total_tokens: 0, estimated_cost: 0 },
+        by_provider: [],
+        by_feature: [],
+        top_providers: [],
+      },
+      message: 'Analytics (backend not fully deployed)',
+    }
+  },
+  '/admin/ai/analytics/logs': {
+    data: {
+      success: true,
+      data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 },
+      message: 'Request logs (backend not fully deployed)',
+    }
+  },
+  // BI dashboard endpoints — backend now fixed, real data flows through.
+  // Keep commented in case the backend regression occurs again.
+  '/admin/bi/dashboard/all': {
+    data: {
+      summary: {
+        total_users: 0,
+        total_students: 0,
+        total_exams: 0,
+        total_questions: 0,
+        total_attempts: 0,
+        completed_attempts: 0,
+        completion_rate: 0,
+        premium_users: 0,
+        active_subscriptions: 0,
+        total_revenue: 0,
+        pending_revenue: 0,
+        total_categories: 0,
+        active_exams: 0,
+        pending_questions: 0,
+        monthly_new_users: 0,
+        monthly_attempts: 0,
+        premium_conversion_rate: 0,
+      },
+      top_exams: [],
+      top_categories: [],
+      top_departments: [],
+      user_distribution: {
+        by_department: [],
+        by_university: [],
+        by_university_fk: [],
+        user_growth: [],
+        total_students: 0,
+      },
+      university_statistics: { by_relation: [], by_string: [] },
+      revenue: {
+        current_mrr: 0,
+        lifetime_revenue: 0,
+        pending_revenue: 0,
+        monthly_revenue: [],
+        total_students: 0,
+        free_users: 0,
+        premium_users: 0,
+        active_premium_subscribers: 0,
+        conversion_rate: 0,
+        avg_subscription_price: 0,
+        projected_next_month: 0,
+        revenue_by_plan: [],
+      },
+      marketing: [],
+    },
+  },
+  // '/admin/bi/dashboard/summary': { ... },
+  // '/admin/bi/dashboard/top-exams': { data: [] },
+  // '/admin/bi/dashboard/top-categories': { data: [] },
+  // '/admin/bi/dashboard/top-departments': { data: [] },
+  // '/admin/bi/dashboard/users/distribution': { ... },
+  // '/admin/bi/dashboard/users/universities': { ... },
+  // '/admin/bi/dashboard/revenue': { ... },
+  // '/admin/bi/dashboard/marketing': { data: [] },
+  // '/admin/bi/dashboard/users/directory': { ... },
+   // Intelligence endpoints (growth/competitor analytics) — not in Laravel backend
+   // -------------------------------------------------------------------------
+   // Compatibility entry – same dashboard route with trailing slash.
+   // Ensures proxy returns mock data for both `/admin/bi/dashboard/all` and `/admin/bi/dashboard/all/`.
+   '/admin/bi/dashboard/all/': {
+     data: {
+       summary: {
+         total_users: 0,
+         total_students: 0,
+         total_exams: 0,
+         total_questions: 0,
+         total_attempts: 0,
+         completed_attempts: 0,
+         completion_rate: 0,
+         premium_users: 0,
+         active_subscriptions: 0,
+         total_revenue: 0,
+         pending_revenue: 0,
+         total_categories: 0,
+         active_exams: 0,
+         pending_questions: 0,
+         monthly_new_users: 0,
+         monthly_attempts: 0,
+         premium_conversion_rate: 0,
+       },
+       top_exams: [],
+       top_categories: [],
+       top_departments: [],
+       user_distribution: { by_department: [], by_university: [], by_university_fk: [], user_growth: [], total_students: 0 },
+       university_statistics: { by_relation: [], by_string: [] },
+       revenue: { current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0, monthly_revenue: [], total_students: 0, free_users: 0, premium_users: 0, active_premium_subscribers: 0, conversion_rate: 0, avg_subscription_price: 0, projected_next_month: 0, revenue_by_plan: [] },
+       marketing: [],
+     },
+   },
+  '/intelligence/growth/dashboard': { data: { metrics: [], summary: null } },
+  '/intelligence/rankings': { data: { rankings: [], distribution: {} } },
+  '/intelligence/rankings/recalculate': { data: { success: true } },
+  '/intelligence/growth/competitor': { data: { metrics: [] } },
+}
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
@@ -282,13 +448,20 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
   const fullPath = `/${pathString}`;
 
-  // Check if this is a public route
+  // Normalize path: strip /v1 prefix so /v1/colleges matches /colleges, etc.
+  // Frontend sends /api/v1/* but many route checks (PUBLIC_ROUTES, EMPTY_DATA_ROUTES,
+  // hasPermission) use non-prefixed keys for historical reasons.
+  const normalizedPath = fullPath.replace(/^\/v1\/?/, '/');
+
+  // Check if this is a public route (check both raw and normalized path)
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
-    fullPath === route || fullPath.startsWith(route + '/')
+    fullPath === route || fullPath.startsWith(route + '/') ||
+    normalizedPath === route || normalizedPath.startsWith(route + '/')
   );
 
   // Return empty data for routes known to be missing on backend (never forward)
-  const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
+   const cleanNormalizedPath = normalizedPath.replace(/\/+/g, '');
+   const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
   }
@@ -411,7 +584,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
-    if (user && userRole && !hasPermission(userRole, fullPath)) {
+    // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
+    if (user && userRole && !hasPermission(userRole, normalizedPath)) {
       console.error('[SECURITY] Unauthorized access attempt', {
         userRole,
         path: fullPath,

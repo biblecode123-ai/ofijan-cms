@@ -30,6 +30,12 @@ interface PointsSettings {
   max_referrals_per_user: number;
   points_expiry_days: number;
   premium_unlock_threshold: number;
+  premium_7_days_threshold: number;
+  premium_30_days_threshold: number;
+  premium_90_days_threshold: number;
+  premium_7_days_cost: number;
+  premium_30_days_cost: number;
+  premium_90_days_cost: number;
 }
 
 export default function PointsSettingsPage() {
@@ -289,21 +295,91 @@ export default function PointsSettingsPage() {
           </div>
         </SettingCard>
 
-        {/* Premium & Limits */}
+        {/* Premium Unlock Thresholds */}
         <SettingCard
-          title="Premium & Limits"
-          description="Configure premium unlock thresholds and point expiry"
+          title="Premium Auto-Unlock Thresholds"
+          description="Set point thresholds for automatic premium tier unlocks"
           icon={Crown}
         >
+          <div className="space-y-5">
+            {/* 7 Days */}
+            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+              <h4 className="text-sm font-bold text-slate-800 mb-3">7 Days Premium</h4>
+              <div className="grid grid-cols-2 gap-3">
+                <NumberInput
+                  label="Points Threshold"
+                  value={settings.premium_7_days_threshold ?? settings.premium_unlock_threshold}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_7_days_threshold: value })
+                  }
+                  suffix="pts"
+                />
+                <NumberInput
+                  label="Points Cost"
+                  value={settings.premium_7_days_cost}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_7_days_cost: value })
+                  }
+                  suffix="pts"
+                />
+              </div>
+            </div>
+
+            {/* 30 Days */}
+            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+              <h4 className="text-sm font-bold text-slate-800 mb-3">30 Days Premium</h4>
+              <div className="grid grid-cols-2 gap-3">
+                <NumberInput
+                  label="Points Threshold"
+                  value={settings.premium_30_days_threshold}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_30_days_threshold: value })
+                  }
+                  suffix="pts"
+                />
+                <NumberInput
+                  label="Points Cost"
+                  value={settings.premium_30_days_cost}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_30_days_cost: value })
+                  }
+                  suffix="pts"
+                />
+              </div>
+            </div>
+
+            {/* 90 Days */}
+            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/50">
+              <h4 className="text-sm font-bold text-slate-800 mb-3">90 Days Premium</h4>
+              <div className="grid grid-cols-2 gap-3">
+                <NumberInput
+                  label="Points Threshold"
+                  value={settings.premium_90_days_threshold}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_90_days_threshold: value })
+                  }
+                  suffix="pts"
+                />
+                <NumberInput
+                  label="Points Cost"
+                  value={settings.premium_90_days_cost}
+                  onChange={(value) =>
+                    setSettings({ ...settings, premium_90_days_cost: value })
+                  }
+                  suffix="pts"
+                />
+              </div>
+            </div>
+          </div>
+        </SettingCard>
+
+        {/* Points Expiry */}
+        <SettingCard
+          title="Points Expiry & Limits"
+          description="Configure point expiry duration"
+          icon={Clock}
+        >
           <div className="space-y-4">
-            <NumberInput
-              label="Premium Unlock Threshold"
-              value={settings.premium_unlock_threshold}
-              onChange={(value) =>
-                setSettings({ ...settings, premium_unlock_threshold: value })
-              }
-              suffix="pts"
-            />
             <NumberInput
               label="Points Expiry Days"
               value={settings.points_expiry_days}

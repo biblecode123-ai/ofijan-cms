@@ -73,12 +73,14 @@ export interface UniversityStat {
 }
 
 export interface RevenueAnalytics {
-  current_revenue: number;
+  current_mrr: number;
+  lifetime_revenue: number;
   pending_revenue: number;
   monthly_revenue: { month: string; label: string; revenue: number }[];
   total_students: number;
   free_users: number;
   premium_users: number;
+  active_premium_subscribers: number;
   conversion_rate: number;
   avg_subscription_price: number;
   projected_next_month: number;
@@ -98,16 +100,27 @@ export interface UserDirectoryItem {
   email: string;
   phone: string | null;
   department: string | null;
+  department_name?: string | null;
   university: string | null;
   university_name?: string;
   registration_date: string;
   subscription_status: "premium" | "free";
+  subscription_plan_name?: string | null;
+  subscription_start_date?: string | null;
+  subscription_expiry_date?: string | null;
+  subscription_days_left?: number | null;
   premium_expires_at: string | null;
   is_active: boolean;
   registration_source: string | null;
   last_activity_at: string | null;
   last_attempt_at: string | null;
   total_attempts: number;
+  exam_preferences?: {
+    category_id: number;
+    category_name: string;
+    preferred_difficulty?: string | null;
+    preferred_topics?: string[] | null;
+  }[];
 }
 
 export interface PaginatedUserDirectory {
@@ -146,6 +159,43 @@ export const biQueryKeys = {
   userDirectory: (filters?: string) => ["bi-dashboard", "user-directory", filters] as const,
 };
 
+// ─── Default / Empty values for every type ──────────────
+// These prevent crashes when the backend returns partial data.
+
+const EMPTY_SUMMARY: BiSummary = {
+  total_users: 0, total_students: 0, total_exams: 0, total_questions: 0,
+  total_attempts: 0, completed_attempts: 0, completion_rate: 0,
+  premium_users: 0, active_subscriptions: 0,
+  total_revenue: 0, pending_revenue: 0,
+  total_categories: 0, active_exams: 0, pending_questions: 0,
+  monthly_new_users: 0, monthly_attempts: 0, premium_conversion_rate: 0,
+};
+
+const EMPTY_USER_DISTRIBUTION: UserDistribution = {
+  by_department: [], by_university: [], by_university_fk: [],
+  user_growth: [], total_students: 0,
+};
+
+const EMPTY_REVENUE: RevenueAnalytics = {
+  current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+  monthly_revenue: [],
+  total_students: 0, free_users: 0, premium_users: 0,
+  active_premium_subscribers: 0, conversion_rate: 0,
+  avg_subscription_price: 0, projected_next_month: 0,
+  revenue_by_plan: [],
+};
+
+const EMPTY_ALL_METRICS: BiAllMetrics = {
+  summary: EMPTY_SUMMARY,
+  top_exams: [],
+  top_categories: [],
+  top_departments: [],
+  user_distribution: EMPTY_USER_DISTRIBUTION,
+  university_statistics: { by_relation: [], by_string: [] },
+  revenue: EMPTY_REVENUE,
+  marketing: [],
+};
+
 // ─── Fetcher Helper ─────────────────────────────────────
 
 async function fetchBi<T>(endpoint: string): Promise<T> {
@@ -160,6 +210,7 @@ export function useBiSummary() {
     queryFn: () => fetchBi<BiSummary>("/admin/bi/dashboard/summary"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -169,6 +220,7 @@ export function useBiTopExams() {
     queryFn: () => fetchBi<TopExam[]>("/admin/bi/dashboard/top-exams"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -178,6 +230,7 @@ export function useBiTopCategories() {
     queryFn: () => fetchBi<TopCategory[]>("/admin/bi/dashboard/top-categories"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -187,6 +240,7 @@ export function useBiTopDepartments() {
     queryFn: () => fetchBi<DepartmentStat[]>("/admin/bi/dashboard/top-departments"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -196,6 +250,7 @@ export function useBiUserDistribution() {
     queryFn: () => fetchBi<UserDistribution>("/admin/bi/dashboard/users/distribution"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -205,6 +260,7 @@ export function useBiUniversityStats() {
     queryFn: () => fetchBi<{ by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] }>("/admin/bi/dashboard/users/universities"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -214,6 +270,7 @@ export function useBiRevenue() {
     queryFn: () => fetchBi<RevenueAnalytics>("/admin/bi/dashboard/revenue"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -223,6 +280,7 @@ export function useBiMarketing() {
     queryFn: () => fetchBi<MarketingSource[]>("/admin/bi/dashboard/marketing"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    retry: 1,
   });
 }
 
@@ -240,6 +298,7 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
     queryFn: () => fetchBi<PaginatedUserDirectory>(`/admin/bi/dashboard/users/directory?${qs}`),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
+    retry: 1,
   });
 }
 
@@ -249,5 +308,31 @@ export function useBiAllMetrics() {
     queryFn: () => fetchBi<BiAllMetrics>("/admin/bi/dashboard/all"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
+    // Merge partial API response with full defaults so missing sub-objects
+    // (e.g. revenue, user_distribution) never leave destructured vars undefined.
+    select: (raw: any): BiAllMetrics => {
+      // Handle potential double-wrapping: { data: { summary: {...} } }
+      const data = raw?.data || raw;
+      if (process.env.NODE_ENV === "development" && data && !data.summary) {
+        console.warn("[BI Dashboard] select: response missing 'summary' field", {
+          rawKeys: raw ? Object.keys(raw) : null,
+          dataKeys: data ? Object.keys(data) : null,
+          raw,
+        });
+      }
+      return {
+        summary: { ...EMPTY_SUMMARY, ...data?.summary },
+        top_exams: data?.top_exams ?? [],
+        top_categories: data?.top_categories ?? [],
+        top_departments: data?.top_departments ?? [],
+        user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...data?.user_distribution },
+        university_statistics: {
+          by_relation: data?.university_statistics?.by_relation ?? [],
+          by_string: data?.university_statistics?.by_string ?? [],
+        },
+        revenue: { ...EMPTY_REVENUE, ...data?.revenue },
+        marketing: data?.marketing ?? [],
+      };
+    },
   });
 }

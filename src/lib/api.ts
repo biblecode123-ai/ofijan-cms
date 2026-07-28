@@ -1,9 +1,14 @@
 // API Service for Ofijan CMS Backend
 
-// Backend configuration - always point to the Laravel backend
+// Backend configuration
+// On the client side we route through the Next.js API proxy (/api/v1/...)
+// to avoid CORS errors. On the server side (SSR/SSG) we call the backend directly.
 const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
   .replace(/\/api\/?$/, '');
-const API_URL = `${LARAVEL_API_URL}/api/v1`;
+const isClient = typeof window !== 'undefined';
+const API_URL = isClient
+  ? '/api/v1'  // Next.js proxy — same-origin, no CORS
+  : `${LARAVEL_API_URL}/api/v1`; // Direct server-side call
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
@@ -189,38 +194,53 @@ export async function fetchApi<T>(
   let response: Response;
   let backendUsed: string;
 
-  // Always hit Laravel backend directly
-  {
-    const fullUrl = `${API_URL}${endpoint}`;
-    
-    try {
-      response = await fetch(fullUrl, {
-        ...options,
-        headers,
-        credentials: 'include',
-        next: cacheMode ? {
-          revalidate: cacheOptions.revalidate,
-        } : undefined,
-      });
-      backendUsed = 'primary';
-    } catch (networkError: any) {
-      console.error(`[API] Network error for ${endpoint}:`, networkError);
-
-      if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to API server. ` +
-        `Please check your internet connection and verify the server is accessible.`
+  try {
+    if (isClient) {
+      // Client-side: use proxy
+      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, 10000);
+      backendUsed = 'proxy';
+    } else {
+      // Server-side: use direct URL with fallback logic
+      const fallbackBase = process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL;
+      const result = await fetchWithFallback(
+        `${LARAVEL_API_URL}/api/v1${endpoint}`,
+        `${fallbackBase}/api/v1${endpoint}`,
+        { ...options, headers, ...cacheOptions },
+        endpoint
       );
+      response = result.response;
+      backendUsed = result.backend;
     }
+  } catch (networkError: any) {
+    console.error(`[API] Network error for ${endpoint}:`, networkError);
+
+    if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
+      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+      await delay(RETRY_DELAY * (retryCount + 1));
+      return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+    }
+
+    throw new Error(
+      `Network error: Unable to connect to API server. ` +
+      `Please check your internet connection and verify the server is accessible.`
+    );
   }
 
   // Handle HTTP errors
   if (!response.ok) {
+    // For proxy responses, the error body may contain the original backend error
+    if (isClient && response.status === 502) {
+      try {
+        const errorBody = await response.json();
+        throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
+      } catch (err: any) {
+        if (err instanceof SyntaxError) {
+          // Not JSON; fall through to default handling
+        } else {
+          throw err;
+        }
+      }
+    }
     // Parse error response
     let errorData: any = {};
     try {
@@ -315,7 +335,7 @@ export async function fetchApi<T>(
 
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
-  if (data && data.data !== undefined) {
+  if (data && data.data != null) {
     // If it's a paginated response (has current_page), return the full object
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
       return data as T;
@@ -344,7 +364,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
   const fetchRaw = async (pageNum: number): Promise<any> => {
     const sep = endpoint.includes('?') ? '&' : '?';
     const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
-    const response = await fetch(url, { headers, credentials: 'include' });
+    const response = await fetch(url, { headers });
     if (!response.ok) throw new Error(`Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`);
     return await response.json();
   };
@@ -383,7 +403,7 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
       try {
         const sep = endpoint.includes('?') ? '&' : '?';
         const url = `${API_URL}${endpoint}${sep}page=${page}`;
-        const resp = await fetch(url, { headers, credentials: 'include' });
+        const resp = await fetch(url, { headers });
         if (!resp.ok) throw new Error(`Page ${page} failed: ${resp.status}`);
         const pageData = await resp.json();
         const items = pageData.data || pageData;
@@ -423,60 +443,11 @@ export interface AuthResponse {
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    try {
-      const response = await fetch(`${API_URL}/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "X-Requested-With": "XMLHttpRequest"
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(credentials),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        // Handle specific error codes
-        if (response.status === 401) {
-          throw new Error(errorData.message || "Invalid email or password");
-        }
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        if (response.status >= 500) {
-          throw new Error("Server error. Please try again later.");
-        }
-        
-        throw new Error(errorData.message || "Login failed");
-      }
-
-      const data = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = data.data?.token || data.token;
-      const userData = data.data?.user || data.user;
-      
-      if (!token) {
-        throw new Error("No token received from server");
-      }
-      
-      setToken(token);
-      return { user: userData, token };
-    } catch (error: any) {
-      // Re-throw network errors with helpful message
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/login', {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
   },
 
   logout: async () => {
@@ -487,24 +458,13 @@ export const authApi = {
         return;
       }
 
-      const response = await fetch(`${API_URL}/logout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: 'include',
-        mode: 'cors',
-      });
-
-      // Handle 401 gracefully - token is already invalid/expired
-      if (response.status === 401) {
-        removeToken();
-        return;
+      try {
+        // Use fetchApi so it goes through the proxy on client side
+        await fetchApi<any>('/logout', { method: "POST" });
+      } catch {
+        // Network error - just clean up locally
+        console.warn('[Auth] Logout request failed, cleaning up locally');
       }
-    } catch (error) {
-      // Network error - just clean up locally
-      console.warn('[Auth] Logout request failed, cleaning up locally');
     } finally {
       removeToken();
     }
@@ -515,82 +475,24 @@ export const authApi = {
   },
 
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
-    try {
-      const response = await fetch(`${API_URL}/register`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        
-        throw new Error(errorData.message || "Registration failed");
-      }
-
-      const result = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = result.data?.token || result.token;
-      const userData = result.data?.user || result.user;
-      
-      if (token) {
-        setToken(token);
-      }
-      
-      return { user: userData, token };
-    } catch (error: any) {
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/register', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 
-  verifyEmail: async (token: string) => {
-    const response = await fetch(`${API_URL}/verify-email`, {
+  verifyEmail: async (verificationToken: string) => {
+    return fetchApi<any>('/verify-email', {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: verificationToken }),
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Email verification failed");
-    }
-
-    return response.json();
   },
 
   resendVerification: async () => {
-    const response = await fetch(`${API_URL}/resend-verification`, {
+    return fetchApi<any>('/resend-verification', {
       method: "POST",
-      headers: { 
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`
-      },
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to resend verification email");
-    }
-
-    return response.json();
   },
 };
 
@@ -777,12 +679,10 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    // Include role in the /register payload so the backend creates the right user type.
-    // Previously role was destructured out, causing every user to be created as 'student'.
-    const { must_change_password, ...allFields } = data;
+    const { role, must_change_password, ...registerPayload } = data;
     const payloads = [
-      { endpoint: "/register", body: { ...allFields, password_confirmation: data.password } },
-      { endpoint: "/register", body: allFields },
+      { endpoint: "/register", body: { ...registerPayload, password_confirmation: data.password } },
+      { endpoint: "/register", body: registerPayload },
       { endpoint: "/admin/users", body: data },
       { endpoint: "/users", body: data },
     ];
@@ -1071,200 +971,25 @@ export const subtopicApi = {
   delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
 };
 
-// ============ MILESTONE LOCAL STORAGE (fallback when backend is unavailable) ============
-
-// In-memory store for milestones when backend is unreachable
-let _localMilestones: Milestone[] = [];
-let _localMilestoneIdCounter = 100;
-let _usedLocalStorage = false;
-
-/**
- * Whether milestone data is currently sourced from local cache.
- * Components can read this to show a "using local data" banner.
- */
-export let milestoneUsingLocalCache = false;
-
-// Try to restore from sessionStorage so data persists across navigation
-function _restoreLocalMilestones() {
-  if (typeof window === 'undefined' || _usedLocalStorage) return;
-  try {
-    const stored = sessionStorage.getItem('_local_milestones');
-    if (stored) {
-      _localMilestones = JSON.parse(stored);
-      _localMilestoneIdCounter = Math.max(100, ..._localMilestones.map(m => m.id)) + 1;
-    }
-  } catch { /* ignore */ }
-  _usedLocalStorage = true;
-}
-
-function _persistLocalMilestones() {
-  if (typeof window === 'undefined') return;
-  try {
-    sessionStorage.setItem('_local_milestones', JSON.stringify(_localMilestones));
-  } catch { /* ignore */ }
-}
-
-// Try the backend first, fall back to local store
-async function _fetchOrLocal<T>(
-  fetchFn: () => Promise<T>,
-  onLocal: () => T
-): Promise<{ data: T; fromCache: boolean }> {
-  try {
-    const result = await fetchFn();
-    return { data: result, fromCache: false };
-  } catch {
-    _restoreLocalMilestones();
-    milestoneUsingLocalCache = true;
-    return { data: onLocal(), fromCache: true };
-  }
-}
-
 export const milestoneApi = {
-  getAll: async (): Promise<Milestone[]> => {
-    const result = await _fetchOrLocal<Milestone[]>(
-      () => fetchApi<Milestone[]>("/milestones"),
-      () => [..._localMilestones]
-    );
-    if (!result.fromCache && Array.isArray(result.data)) {
-      // Backend returned data — use it and clear local fallback
-      _localMilestones = result.data;
-      _persistLocalMilestones();
-      milestoneUsingLocalCache = false;
+  getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
+  getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
+  create: async (data: MilestoneCreatePayload) => {
+    const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Milestone>(ep, { method: "POST", body: JSON.stringify(data) });
+      } catch { /* try next */ }
     }
-    return Array.isArray(result.data) ? result.data : [];
+    return null as any;
   },
-
-  getById: async (id: number): Promise<Milestone | null> => {
-    const result = await _fetchOrLocal<Milestone | null>(
-      () => fetchApi<Milestone>(`/milestones/${id}`),
-      () => _localMilestones.find(m => m.id === id) || null
-    );
-    return result.data;
-  },
-
-  create: async (data: MilestoneCreatePayload): Promise<Milestone> => {
-    // Try backend first
-    try {
-      const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
-      for (const ep of endpoints) {
-        try {
-          const result = await fetchApi<Milestone>(ep, { method: "POST", body: JSON.stringify(data) });
-          if (result) return result;
-        } catch { /* try next */ }
-      }
-    } catch { /* fall through to local */ }
-
-    // Backend unavailable — store locally
-    _restoreLocalMilestones();
-    const now = new Date().toISOString();
-    const milestone: Milestone = {
-      id: _localMilestoneIdCounter++,
-      encoder_id: data.encoder_id,
-      encoder_name: (data as any).encoder_name || "Local User",
-      encoder_email: (data as any).encoder_email || "",
-      title: data.title,
-      description: data.description || "",
-      target_type: data.target_type,
-      target_count: data.target_count,
-      current_count: 0,
-      start_date: data.start_date,
-      end_date: data.end_date,
-      status: "active",
-      is_achieved: false,
-      created_at: now,
-      updated_at: now,
-    };
-    _localMilestones.unshift(milestone);
-    _persistLocalMilestones();
-    return milestone;
-  },
-
-  update: async (id: number, data: Partial<MilestoneCreatePayload>): Promise<Milestone | null> => {
-    try {
-      const result = await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) });
-      if (result) return result;
-    } catch { /* fall through to local */ }
-
-    _restoreLocalMilestones();
-    const idx = _localMilestones.findIndex(m => m.id === id);
-    if (idx === -1) return null;
-    _localMilestones[idx] = {
-      ..._localMilestones[idx],
-      ...data,
-      updated_at: new Date().toISOString(),
-    } as Milestone;
-    _persistLocalMilestones();
-    return _localMilestones[idx];
-  },
-
-  delete: async (id: number): Promise<void> => {
-    try {
-      await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" });
-      return;
-    } catch { /* fall through to local */ }
-
-    _restoreLocalMilestones();
-    _localMilestones = _localMilestones.filter(m => m.id !== id);
-    _persistLocalMilestones();
-  },
-
-  getByEncoder: async (encoderId: string): Promise<Milestone[]> => {
-    const result = await _fetchOrLocal<Milestone[]>(
-      () => fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`),
-      () => _localMilestones.filter(m => m.encoder_id === encoderId)
-    );
-    return result.data;
-  },
-
-  getActive: async (): Promise<Milestone[]> => {
-    const result = await _fetchOrLocal<Milestone[]>(
-      () => fetchApi<Milestone[]>("/milestones/active"),
-      () => _localMilestones.filter(m => m.status === "active")
-    );
-    return result.data;
-  },
-
-  getCompleted: async (): Promise<Milestone[]> => {
-    const result = await _fetchOrLocal<Milestone[]>(
-      () => fetchApi<Milestone[]>("/milestones/completed"),
-      () => _localMilestones.filter(m => m.status === "completed")
-    );
-    return result.data;
-  },
-
-  markAchieved: async (id: number): Promise<Milestone | null> => {
-    try {
-      const result = await fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" });
-      if (result) return result;
-    } catch { /* fall through */ }
-
-    _restoreLocalMilestones();
-    const idx = _localMilestones.findIndex(m => m.id === id);
-    if (idx === -1) return null;
-    _localMilestones[idx].status = "completed";
-    _localMilestones[idx].is_achieved = true;
-    _localMilestones[idx].current_count = _localMilestones[idx].target_count;
-    _localMilestones[idx].updated_at = new Date().toISOString();
-    _persistLocalMilestones();
-    return _localMilestones[idx];
-  },
-
-  resetProgress: async (id: number): Promise<Milestone | null> => {
-    try {
-      const result = await fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" });
-      if (result) return result;
-    } catch { /* fall through */ }
-
-    _restoreLocalMilestones();
-    const idx = _localMilestones.findIndex(m => m.id === id);
-    if (idx === -1) return null;
-    _localMilestones[idx].current_count = 0;
-    _localMilestones[idx].status = "active";
-    _localMilestones[idx].is_achieved = false;
-    _localMilestones[idx].updated_at = new Date().toISOString();
-    _persistLocalMilestones();
-    return _localMilestones[idx];
-  },
+  update: async (id: number, data: Partial<MilestoneCreatePayload>) => { try { return await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } },
+  delete: async (id: number) => { try { await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
+  getByEncoder: async (encoderId: string) => { try { return await fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`); } catch { return []; } },
+  getActive: async () => { try { return await fetchApi<Milestone[]>("/milestones/active"); } catch { return []; } },
+  getCompleted: async () => { try { return await fetchApi<Milestone[]>("/milestones/completed"); } catch { return []; } },
+  markAchieved: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" }); } catch { return null as any; } },
+  resetProgress: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" }); } catch { return null as any; } },
 };
 
 // ============ EXAM CATEGORIES ============
@@ -3600,7 +3325,49 @@ export const blueprintApi = {
     fetchApi<void>(`/blueprints/outcomes/${id}`, { method: "DELETE" }),
 };
 
+// ─── Local API fetcher (bypasses /api/v1 proxy for routes that live in Next.js) ───
+// AI import, visualization, and other internal routes are served by Next.js API
+// routes under /api/...  — they are NOT in the Laravel backend, so they must
+// bypass the catch-all proxy which forwards /api/v1/* to Laravel.
+async function fetchLocal<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const isFormData = options.body instanceof FormData;
+  const headers: HeadersInit = {
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+    "Accept": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`/api${endpoint}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch {
+      errorData = { message: response.statusText };
+    }
+    throw new Error(errorData.message || errorData.error || `Request failed (${response.status})`);
+  }
+
+  const data = await response.json();
+  // Unwrap Laravel-style { data: ... } wrapper for consistent consumption
+  if (data && data.data !== undefined) {
+    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
+      return data as T;
+    }
+    return data.data as T;
+  }
+  return data as T;
+}
+
 // AI Import API - document upload, processing, and question extraction
+// Uses fetchLocal() to hit Next.js API routes directly instead of the Laravel proxy
 export const aiImportApi = {
   getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
     const query = new URLSearchParams();
@@ -3609,12 +3376,12 @@ export const aiImportApi = {
     if (params?.status) query.append("status", params.status);
     if (params?.search) query.append("search", params.search);
     const qs = query.toString();
-    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+    return fetchLocal<any>(`/ai-import${qs ? `?${qs}` : ""}`);
   },
-  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
+  getById: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}`),
   upload: (formData: FormData) => {
     const token = getToken();
-    return fetchApi<SourceDocument>("/ai-import/upload", {
+    return fetchLocal<SourceDocument>("/ai-import/upload", {
       method: "POST",
       body: formData,
       headers: {
@@ -3623,16 +3390,19 @@ export const aiImportApi = {
       },
     });
   },
-  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
-  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
-  import: (id: number) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, { method: "POST" }),
-  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
+  process: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchLocal<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number, selectedIndices?: number[]) => fetchLocal<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
+    method: "POST",
+    body: JSON.stringify({ selectedIndices }),
+  }),
+  delete: (id: number) => fetchLocal<void>(`/ai-import/${id}`, { method: "DELETE" }),
   getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.per_page) query.append("per_page", String(params.per_page));
     if (params?.search) query.append("search", params.search);
-    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
+    return fetchLocal<any>(`/ai-import/history?${query.toString()}`);
   },
 };
 
@@ -3899,6 +3669,7 @@ export interface CompetitorSocialAccount {
   url?: string;
   followers_count?: number;
   followers?: number;
+  created_at?: string;
 }
 
 export interface CompetitorContent {
@@ -3922,6 +3693,14 @@ export interface CompetitorCampaign {
   end_date?: string;
   budget?: string;
   is_active: boolean;
+}
+
+export interface IntelligenceReport {
+  id: string;
+  title: string;
+  summary?: string;
+  generated_at?: string;
+  created_at?: string;
 }
 
 export interface CompetitorAlert {
@@ -3956,15 +3735,169 @@ export const competitorApi = {
   getFeatures: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features")),
   getPricingPlans: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing")),
   getProducts: (competitorId: string) => safeArray(() => fetchApi<any>(`/competitors/${competitorId}/products`)),
-  getAIInsights: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/insights` : "/competitors/insights")),
+  getAIInsights: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/insights`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/insights'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/insights?${qs.toString()}`);
+  },
   getReviews: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews")),
-  getSocialAccounts: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/social` : "/competitors/social")),
+  getSocialAccounts: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/social`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/social'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/social?${qs.toString()}`);
+  },
   getContentItems: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content")),
   getCampaigns: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns")),
-  getAlerts: () => safeArray(() => fetchApi<any>("/competitors/alerts")),
+  getReports: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/market-intelligence/reports'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/market-intelligence/reports?${qs.toString()}`);
+  },
+  getAlerts: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string; filter?: { severity?: string } }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/alerts'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    if (params.filter?.severity) qs.append('filter[severity]', params.filter.severity);
+    return fetchApi<any>(`/competitors/alerts?${qs.toString()}`);
+  },
 };
 
 // ============ CURRICULUM API ============
+// ============ INTELLIGENCE GROWTH API ============
+
+export interface GrowthMetricItem {
+  id: number;
+  competitor_id: number;
+  metric_type: string;
+  source: string;
+  current_value: number;
+  previous_value: number;
+  growth_percentage: number | null;
+  absolute_change: number | null;
+  period: string;
+  period_start: string;
+  period_end: string;
+  competitor?: { id: number; name: string; slug: string; logo?: string };
+}
+
+export interface RankingItem {
+  rank: number;
+  competitor_id: number;
+  name: string;
+  slug: string;
+  logo?: string | null;
+  country?: string | null;
+  overall_score: number;
+  tier: string;
+  category_breakdown?: Record<string, { score: number; weight: number }> | null;
+  calculated_at?: string;
+}
+
+export interface RevenueEstimateItem {
+  id: number;
+  competitor_id: number;
+  estimated_min: number;
+  estimated_max: number;
+  estimated_mid: number;
+  currency: string;
+  confidence_score: number;
+  signals: string[];
+  competitor?: { id: number; name: string; slug: string };
+}
+
+export const intelligenceApi = {
+  // Growth Dashboard
+  getGrowthDashboard: (filters?: { period?: string; metric_type?: string; source?: string }) => {
+    const qs = new URLSearchParams();
+    if (filters?.period) qs.append('period', filters.period);
+    if (filters?.metric_type) qs.append('metric_type', filters.metric_type);
+    if (filters?.source) qs.append('source', filters.source);
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/dashboard${query ? `?${query}` : ''}`);
+  },
+
+  // Competitor Growth
+  getCompetitorGrowth: (competitorId: number, metricType?: string, limit?: number) => {
+    const qs = new URLSearchParams();
+    if (metricType) qs.append('metric_type', metricType);
+    if (limit) qs.append('limit', String(limit));
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/competitor/${competitorId}${query ? `?${query}` : ''}`);
+  },
+
+  // Rankings
+  getRankings: () => fetchApi<any>('/intelligence/rankings'),
+  recalculateScores: () => fetchApi<any>('/intelligence/rankings/recalculate', { method: 'POST' }),
+
+  // Revenue Intelligence
+  getRevenueEstimates: () => fetchApi<any>('/intelligence/revenue/estimates'),
+  estimateCompetitorRevenue: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/revenue/estimate/${competitorId}`, { method: 'POST' }),
+
+  // AI Analysis
+  weeklySummary: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/weekly-summary', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  swotAnalysis: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/ai-analysis/swot/${competitorId}`),
+  growthAnalysis: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/growth-analysis', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  marketOpportunities: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/opportunities', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  threatDetection: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/threats', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  strategicRecommendations: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/recommendations', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  customerPainPoints: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/pain-points', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+};
+
 
 export interface Curriculum {
   id: number;
@@ -4148,6 +4081,223 @@ export interface StudyPlanNotification {
   user?: any;
   created_at: string;
 }
+
+// ============ PROMOTER MANAGEMENT ============
+
+export interface PromoterApplication {
+  id: string;
+  user_id: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  country: string;
+  city: string;
+  telegram?: string;
+  whatsapp?: string;
+  marketing_experience?: string;
+  reason: string;
+  payment_method: string;
+  payment_email?: string;
+  payment_phone?: string;
+  additional_notes?: string;
+  status: "pending" | "approved" | "rejected" | "suspended";
+  rejection_reason?: string;
+  reviewed_by?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromoterProfile {
+  id: string;
+  user_id: string;
+  referral_code: string;
+  referral_link: string;
+  status: "active" | "suspended";
+  total_referrals: number;
+  active_referrals: number;
+  premium_referrals: number;
+  lifetime_earnings: number;
+  wallet_balance: number;
+  pending_commission: number;
+  paid_commission: number;
+  created_at: string;
+}
+
+export interface WalletData {
+  balance: { pending: number; approved: number; paid: number };
+  lifetime_earned: number;
+  lifetime_withdrawn: number;
+}
+
+export interface CommissionRecord {
+  id: string;
+  promoter_id: string;
+  referral_id: string;
+  referral_name?: string;
+  commission_type: "ad_revenue" | "premium_purchase";
+  amount: number;
+  currency: string;
+  source: string;
+  status: "pending" | "approved" | "paid" | "cancelled";
+  calculation_details?: {
+    impressions?: number;
+    rpm?: number;
+    ad_revenue?: number;
+    commission_rate?: number;
+    premium_price?: number;
+  };
+  created_at: string;
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  promoter_id: string;
+  amount: number;
+  payment_method: string;
+  account_details: Record<string, string>;
+  status: "pending" | "approved" | "rejected" | "completed";
+  transaction_reference?: string;
+  admin_notes?: string;
+  processed_by?: string;
+  processed_at?: string;
+  created_at: string;
+}
+
+export interface PromoterSettings {
+  free_commission_percentage: number;
+  premium_commission_percentage: number;
+  min_withdrawal_amount: number;
+  max_withdrawal_amount: number;
+  payment_methods: string[];
+  auto_approve_withdrawals: boolean;
+  rpm_value: number | null;
+}
+
+export const promoterApi = {
+  // ── Application ──
+  getApplicationStatus: () => fetchApi<{ status: string; application?: PromoterApplication }>("/promoter/application-status"),
+  submitApplication: (data: Record<string, any>) =>
+    fetchApi<any>("/promoter/apply", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/promoter/dashboard"),
+
+  // ── Referral Links ──
+  getLinks: () => fetchApi<PromoterProfile["referral_code"][]>("/affiliate/links"),
+
+  // ── Wallet ──
+  getWallet: () => fetchApi<WalletData>("/promoter/wallet"),
+  getTransactions: (page: number = 1, perPage: number = 15) =>
+    fetchApi<any>(`/promoter/wallet/transactions?page=${page}&per_page=${perPage}`),
+
+  // ── Withdrawals ──
+  getWithdrawals: (page: number = 1) => fetchApi<any>(`/promoter/withdrawals?page=${page}`),
+  requestWithdrawal: (data: { amount: number; payment_method: string; account_details: Record<string, string>; notes?: string }) =>
+    fetchApi<any>("/promoter/withdrawals/request", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/promoter/commissions${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Referrals ──
+  getReferrals: () => fetchApi<any>("/promoter/referrals"),
+
+  // ── Users ──
+  getUsers: (page: number = 1) => fetchApi<any>(`/promoter/users?page=${page}`),
+};
+
+// ─── ADMIN PROMOTER API ───
+
+export const adminPromoterApi = {
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/admin/promoters/dashboard"),
+
+  // ── Applications ──
+  getApplications: (params?: { status?: string; search?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/applications${qs ? `?${qs}` : ""}`);
+  },
+  approveApplication: (id: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/approve`, { method: "POST" }),
+  rejectApplication: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Promoters ──
+  getPromoters: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters${qs ? `?${qs}` : ""}`);
+  },
+  getPromoterDetail: (id: string) => fetchApi<any>(`/admin/promoters/${id}`),
+  suspendPromoter: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/suspend`, { method: "POST", body: JSON.stringify({ reason }) }),
+  activatePromoter: (id: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/activate`, { method: "POST" }),
+
+  // ── Referrals ──
+  getReferrals: (promoterId: string, params?: { page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/${promoterId}/referrals${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Wallet ──
+  getWallet: (promoterId: string) => fetchApi<any>(`/admin/promoters/${promoterId}/wallet`),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/commissions${qs ? `?${qs}` : ""}`);
+  },
+  approveCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/approve`, { method: "POST" }),
+  payCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/pay`, { method: "POST" }),
+  cancelCommission: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Withdrawals ──
+  getWithdrawals: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/withdrawals${qs ? `?${qs}` : ""}`);
+  },
+  approveWithdrawal: (id: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/approve`, { method: "POST" }),
+  rejectWithdrawal: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+  markWithdrawalPaid: (id: string, transactionRef?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/pay`, { method: "POST", body: JSON.stringify({ transaction_reference: transactionRef }) }),
+
+  // ── Analytics ──
+  getAnalytics: () => fetchApi<any>("/admin/promoters/analytics"),
+
+  // ── Settings ──
+  getSettings: () => fetchApi<PromoterSettings>("/admin/promoters/settings"),
+  updateSettings: (settings: Partial<PromoterSettings>) =>
+    fetchApi<any>("/admin/promoters/settings", { method: "PUT", body: JSON.stringify(settings) }),
+};
 
 export const studyAdminApi = {
   getAtRiskStudents: (params?: any) => {
