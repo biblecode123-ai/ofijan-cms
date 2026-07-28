@@ -492,6 +492,22 @@ async function proxyRequest(request: NextRequest, path: string[]) {
    const emptyRoute = EMPTY_DATA_ROUTES[normalizedPath] || EMPTY_DATA_ROUTES[fullPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
+  } else if (process.env.NODE_ENV === 'development' && request.method === 'GET') {
+    // Only log EMPTY_DATA_ROUTES miss when the path starts with a known key prefix
+    // — avoids noise from exams, users, questions, topics, etc. that aren't expected
+    // to be in EMPTY_DATA_ROUTES at all.
+    const relevantPrefixes = ['/feedback', '/feedbacks', '/ads', '/admin', '/intelligence'];
+    const isRelevant = relevantPrefixes.some(p => normalizedPath.startsWith(p));
+    if (isRelevant) {
+      const sampleKeys = Object.keys(EMPTY_DATA_ROUTES);
+      console.warn('[API Proxy] EMPTY_DATA_ROUTES miss:', {
+        fullPath,
+        normalizedPath,
+        cleanNormalizedPath,
+        availableKeysStartingWith: sampleKeys.filter(k => k.startsWith('/' + normalizedPath.split('/')[1])),
+        query: request.nextUrl.search,
+      });
+    }
   }
 
   // Determine which backend to use - some routes exist only in Node.js backend
@@ -583,6 +599,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         { status: 502 }
       );
     }
+  }
+
+  // Log non-public route for debugging (request may be rejected below)
+  if (process.env.NODE_ENV === 'development' && !isPublicRoute) {
+    console.log('[API Proxy] Non-public route access:', { fullPath, normalizedPath, method: request.method });
   }
 
   // SECURITY: Validate token for non-public routes
@@ -987,6 +1008,17 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         if (fallbackKey) {
           console.log(`[API Proxy] Route ${normalizedPath} returned ${response.status} from backend, returning graceful fallback`);
           return NextResponse.json(GRACEFUL_FALLBACKS[fallbackKey], { status: 200 });
+        }
+
+        // GRACEFUL_FALLBACKS miss — log so missing fallback entries can be added
+        if (process.env.NODE_ENV === 'development') {
+          const fallbackKeys = Object.keys(GRACEFUL_FALLBACKS).slice(0, 10);
+          console.warn('[API Proxy] GRACEFUL_FALLBACKS miss:', {
+            fullPath,
+            normalizedPath,
+            backendStatus: response.status,
+            fallbackKeyPrefixes: fallbackKeys,
+          });
         }
       }
 
