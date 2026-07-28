@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
 import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
+import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
 
 // Use environment variables for backend configuration (using same variables as Laravel backend).
 // The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
@@ -477,7 +478,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Normalize path: strip /v1 prefix so /v1/colleges matches /colleges, etc.
   // Frontend sends /api/v1/* but many route checks (PUBLIC_ROUTES, EMPTY_DATA_ROUTES,
   // hasPermission) use non-prefixed keys for historical reasons.
-  const normalizedPath = fullPath.replace(/^\/v1\//, '/');
+  const normalizedPath = normalizeProxyPath(fullPath);
 
   // Check if this is a public route (check both raw and normalized path)
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
@@ -966,13 +967,20 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           '/admin/affiliate/withdrawals': {
             data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
           },
-          // Study management endpoints
+          // Study management endpoints (slash variants — backend route)
           '/admin/study/plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
           '/admin/study/tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
           '/admin/study/sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
           '/admin/study/quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
           '/admin/study/progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
           '/admin/study/at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          // Study management endpoints (hyphen variants — frontend calls /admin/study-plans)
+          '/admin/study-plans': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          '/admin/study-tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          '/admin/study-sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          '/admin/study-quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          '/admin/study-progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
+          '/admin/study-at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
         };
         // Match by prefix so query-string variants also match
         const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
