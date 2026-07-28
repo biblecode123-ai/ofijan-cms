@@ -679,12 +679,15 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    const { role, must_change_password, ...registerPayload } = data;
+    // Always include role in the payload for admin-created users.
+    // Admin endpoints are tried first so the role field is honoured.
+    // The public /register endpoint is only used as a last-resort fallback
+    // and would always default to "student", so it must not run before the
+    // admin routes succeed.
     const payloads = [
-      { endpoint: "/register", body: { ...registerPayload, password_confirmation: data.password } },
-      { endpoint: "/register", body: registerPayload },
       { endpoint: "/admin/users", body: data },
       { endpoint: "/users", body: data },
+      { endpoint: "/register", body: data },
     ];
     let lastErr: any;
     for (const p of payloads) {
@@ -846,6 +849,10 @@ export const collegeApi = {
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
   getAllSimple: () => fetchAllPages<Department>("/departments"),
+  getPaginated: (page: number = 1, perPage: number = 12, search?: string) =>
+    fetchApi<{ data: Department[]; current_page: number; last_page: number; total: number }>(
+      `/departments?page=${page}&per_page=${perPage}${search?.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""}`
+    ),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
