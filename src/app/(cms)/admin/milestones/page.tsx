@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { milestoneApi, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
+import { milestoneApi, milestoneUsingLocalCache, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import {
   SelectLabel,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
+import { Plus, Loader2, Target, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3, AlertTriangle } from "lucide-react";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -53,6 +53,7 @@ export default function AdminMilestonesPage() {
   const [teachers, setTeachers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isLocalData, setIsLocalData] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState<MilestoneStatus | "all">("active");
   const [pagination, setPagination] = useState({
@@ -140,6 +141,7 @@ export default function AdminMilestonesPage() {
       let safeData = Array.isArray(data) ? data : (data as any)?.data || [];
       if (!Array.isArray(safeData)) safeData = [];
       setMilestones(safeData);
+      setIsLocalData(safeData.length > 0 && milestoneUsingLocalCache);
       return safeData;
     } catch (err: any) {
       console.error("Failed to fetch milestones:", err);
@@ -432,6 +434,17 @@ export default function AdminMilestonesPage() {
 
   return (
     <>
+      {isLocalData && (
+        <div className="flex items-center gap-3 rounded-xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-sm mb-6">
+          <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-amber-800">LOCAL DATA — Not saved to server</p>
+            <p className="text-amber-700 text-xs mt-0.5">
+              The backend milestones API is unavailable. Changes are stored locally in your browser only.
+            </p>
+          </div>
+        </div>
+      )}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>

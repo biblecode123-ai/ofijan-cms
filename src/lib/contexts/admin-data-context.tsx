@@ -2,23 +2,19 @@
 "use client";
 
 import React, { createContext, useContext, ReactNode } from "react";
-import {
-  useAdminDashboard,
-  useAdminStats,
-  useDetailedAnalytics,
-  useRecentActivity,
-  useUsersNoPagination,
-  useExamsNoPagination,
-  useCategories,
-  useQuestions,
-  useTopics,
-  useRevenue,
-  usePremiumUsers,
-  useSubscriptionPlans,
-  useCategoryDistribution,
-} from "@/lib/hooks/use-admin-data";
+import { useQuery } from "@tanstack/react-query";
+import { adminApi, userApi, examApi, categoryApi, questionApi, userActivityLogApi, planApi, topicApi } from "@/lib/api";
 import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
 import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
+
+// ============== Stale / Cache Config ==============
+
+const STALE = 2 * 60 * 1000;   // 2 min
+const CACHE = 10 * 60 * 1000;  // 10 min
+const STALE_5 = 5 * 60 * 1000;
+const CACHE_30 = 30 * 60 * 1000;
+const STALE_30 = 30 * 60 * 1000;
+const CACHE_60 = 60 * 60 * 1000;
 
 // ============== Context Types ==============
 
@@ -27,6 +23,19 @@ interface AdminDataNode<T> {
   loading: LoadingState;
   error: ErrorState;
   refetch: () => void;
+}
+
+export type AdminLoadingPhase = "critical" | "entities" | "supplementary" | "complete";
+
+const PHASE_LABELS: Record<AdminLoadingPhase, string> = {
+  critical: "Loading overview data…",
+  entities: "Loading entities…",
+  supplementary: "Loading remaining data…",
+  complete: "All data loaded",
+};
+
+export function getPhaseLabel(phase: AdminLoadingPhase): string {
+  return PHASE_LABELS[phase];
 }
 
 interface AdminDataContextValue {
@@ -49,6 +58,9 @@ interface AdminDataContextValue {
   activity: AdminDataNode<any[]>;
   categoryDistribution: AdminDataNode<any[]>;
   
+  // Loading phase — consumers can show progressive status
+  loadingPhase: AdminLoadingPhase;
+  
   // Actions
   refetch: () => void;
   refetchAll: () => void;
@@ -61,7 +73,7 @@ function extractHookState<T>(result: { data: T | undefined; isLoading: boolean; 
     data: result?.data ?? null,
     loading: {
       isLoading: result?.isLoading ?? false,
-      isRetrying: false, // Not available on this type
+      isRetrying: false,
       retryCount: 0,
     },
     error: {
@@ -78,36 +90,136 @@ function extractHookState<T>(result: { data: T | undefined; isLoading: boolean; 
 const AdminDataContext = createContext<AdminDataContextValue | null>(null);
 
 export function AdminDataProvider({ children }: { children: ReactNode }) {
-  // Fetch all data using React Query hooks
-  const dashboardQuery = useAdminDashboard();
-  const statsQuery = useAdminStats();
-  const analyticsQuery = useDetailedAnalytics();
-  const usersQuery = useUsersNoPagination();
-  const examsQuery = useExamsNoPagination();
-  const categoriesQuery = useCategories();
-  const questionsQuery = useQuestions();
-  const topicsQuery = useTopics();
-  const revenueQuery = useRevenue();
-  const premiumUsersQuery = usePremiumUsers();
-  const subscriptionPlansQuery = useSubscriptionPlans();
-  const activityQuery = useRecentActivity(10);
-  const categoryDistributionQuery = useCategoryDistribution();
+  // ═══════════════════════════════════════════════════════════
+  // BATCH 1 — Critical: fires immediately (4 queries)
+  // ═══════════════════════════════════════════════════════════
+  const dashboardQuery = useQuery({
+    queryKey: ["admin", "dashboard"],
+    queryFn: () => adminApi.getDashboard(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    refetchOnWindowFocus: false,
+  });
+  const statsQuery = useQuery({
+    queryKey: ["admin", "stats"],
+    queryFn: () => adminApi.getStats(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    refetchOnWindowFocus: false,
+  });
+  const categoriesQuery = useQuery({
+    queryKey: ["categories", "all"],
+    queryFn: () => categoryApi.getAll(),
+    staleTime: STALE_5,
+    gcTime: CACHE_30,
+  });
+  const usersQuery = useQuery({
+    queryKey: ["users", "all", "no-pagination"],
+    queryFn: () => userApi.getAllNoPagination(),
+    staleTime: STALE,
+    gcTime: CACHE,
+  });
+
+  // All Batch-1 queries have attempted at least once (success or error)
+  const batch1Ready = dashboardQuery.isFetched && statsQuery.isFetched && categoriesQuery.isFetched && usersQuery.isFetched;
+
+  // ═══════════════════════════════════════════════════════════
+  // BATCH 2 — Entities: fires after Batch 1 (4 queries)
+  // ═══════════════════════════════════════════════════════════
+  const examsQuery = useQuery({
+    queryKey: ["exams", "all", "no-pagination"],
+    queryFn: () => examApi.getAllNoPagination(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    enabled: batch1Ready,
+  });
+  const questionsQuery = useQuery({
+    queryKey: ["questions", "all"],
+    queryFn: () => questionApi.getAll(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    enabled: batch1Ready,
+  });
+  const revenueQuery = useQuery({
+    queryKey: ["admin", "revenue"],
+    queryFn: () => adminApi.getRevenue(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    enabled: batch1Ready,
+  });
+  const activityQuery = useQuery({
+    queryKey: ["admin", "activity", 10],
+    queryFn: () => userActivityLogApi.getRecent(10),
+    staleTime: 60 * 1000,
+    gcTime: 5 * 60 * 1000,
+    enabled: batch1Ready,
+  });
+
+  const batch2Ready = batch1Ready && examsQuery.isFetched && questionsQuery.isFetched && revenueQuery.isFetched && activityQuery.isFetched;
+
+  // ═══════════════════════════════════════════════════════════
+  // BATCH 3 — Supplementary: fires after Batch 2 (5 queries)
+  // ═══════════════════════════════════════════════════════════
+  const analyticsQuery = useQuery({
+    queryKey: ["admin", "detailed-analytics"],
+    queryFn: () => adminApi.getDetailedAnalytics(),
+    staleTime: STALE,
+    gcTime: CACHE,
+    enabled: batch2Ready,
+  });
+  const topicsQuery = useQuery({
+    queryKey: ["topics", "all"],
+    queryFn: () => topicApi.getAll(),
+    staleTime: STALE_5,
+    gcTime: CACHE_30,
+    enabled: batch2Ready,
+  });
+  const premiumUsersQuery = useQuery({
+    queryKey: ["admin", "premium-users", 100],
+    queryFn: () => adminApi.getPremiumUsers({ limit: 100 }),
+    staleTime: STALE,
+    gcTime: CACHE,
+    enabled: batch2Ready,
+  });
+  const subscriptionPlansQuery = useQuery({
+    queryKey: ["admin", "subscription-plans"],
+    queryFn: () => planApi.getAdminAll(),
+    staleTime: STALE_30,
+    gcTime: CACHE_60,
+    enabled: batch2Ready,
+  });
+  const categoryDistributionQuery = useQuery({
+    queryKey: ["categories", "distribution"],
+    queryFn: () => categoryApi.getWithTopicsQuestions(),
+    staleTime: STALE_5,
+    gcTime: CACHE_30,
+    enabled: batch2Ready,
+  });
+
+  const batch3Ready = batch2Ready && analyticsQuery.isFetched && topicsQuery.isFetched && premiumUsersQuery.isFetched && subscriptionPlansQuery.isFetched && categoryDistributionQuery.isFetched;
+
+  // --- Loading phase --- for progressive UI ---
+  const loadingPhase: AdminLoadingPhase =
+    !batch1Ready ? "critical"
+    : !batch2Ready ? "entities"
+    : !batch3Ready ? "supplementary"
+    : "complete";
 
   // Combine all refetch functions
   const refetchAll = () => {
-    dashboardQuery?.refetch?.();
-    statsQuery?.refetch?.();
-    analyticsQuery?.refetch?.();
-    usersQuery?.refetch?.();
-    examsQuery?.refetch?.();
-    categoriesQuery?.refetch?.();
-    questionsQuery?.refetch?.();
-    topicsQuery?.refetch?.();
-    revenueQuery?.refetch?.();
-    premiumUsersQuery?.refetch?.();
-    subscriptionPlansQuery?.refetch?.();
-    activityQuery?.refetch?.();
-    categoryDistributionQuery?.refetch?.();
+    dashboardQuery.refetch();
+    statsQuery.refetch();
+    analyticsQuery.refetch();
+    usersQuery.refetch();
+    examsQuery.refetch();
+    categoriesQuery.refetch();
+    questionsQuery.refetch();
+    topicsQuery.refetch();
+    revenueQuery.refetch();
+    premiumUsersQuery.refetch();
+    subscriptionPlansQuery.refetch();
+    activityQuery.refetch();
+    categoryDistributionQuery.refetch();
   };
 
   const value: AdminDataContextValue = {
@@ -159,6 +271,7 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
       error: { hasError: !!categoryDistributionQuery.error, message: categoryDistributionQuery.error?.message || "", canRetry: true },
       refetch: categoryDistributionQuery.refetch,
     },
+    loadingPhase,
     refetch: refetchAll,
     refetchAll,
   };

@@ -777,10 +777,12 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    const { role, must_change_password, ...registerPayload } = data;
+    // Include role in the /register payload so the backend creates the right user type.
+    // Previously role was destructured out, causing every user to be created as 'student'.
+    const { must_change_password, ...allFields } = data;
     const payloads = [
-      { endpoint: "/register", body: { ...registerPayload, password_confirmation: data.password } },
-      { endpoint: "/register", body: registerPayload },
+      { endpoint: "/register", body: { ...allFields, password_confirmation: data.password } },
+      { endpoint: "/register", body: allFields },
       { endpoint: "/admin/users", body: data },
       { endpoint: "/users", body: data },
     ];
@@ -1069,25 +1071,200 @@ export const subtopicApi = {
   delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
 };
 
-export const milestoneApi = {
-  getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
-  getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
-  create: async (data: MilestoneCreatePayload) => {
-    const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
-    for (const ep of endpoints) {
-      try {
-        return await fetchApi<Milestone>(ep, { method: "POST", body: JSON.stringify(data) });
-      } catch { /* try next */ }
+// ============ MILESTONE LOCAL STORAGE (fallback when backend is unavailable) ============
+
+// In-memory store for milestones when backend is unreachable
+let _localMilestones: Milestone[] = [];
+let _localMilestoneIdCounter = 100;
+let _usedLocalStorage = false;
+
+/**
+ * Whether milestone data is currently sourced from local cache.
+ * Components can read this to show a "using local data" banner.
+ */
+export let milestoneUsingLocalCache = false;
+
+// Try to restore from sessionStorage so data persists across navigation
+function _restoreLocalMilestones() {
+  if (typeof window === 'undefined' || _usedLocalStorage) return;
+  try {
+    const stored = sessionStorage.getItem('_local_milestones');
+    if (stored) {
+      _localMilestones = JSON.parse(stored);
+      _localMilestoneIdCounter = Math.max(100, ..._localMilestones.map(m => m.id)) + 1;
     }
-    return null as any;
+  } catch { /* ignore */ }
+  _usedLocalStorage = true;
+}
+
+function _persistLocalMilestones() {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem('_local_milestones', JSON.stringify(_localMilestones));
+  } catch { /* ignore */ }
+}
+
+// Try the backend first, fall back to local store
+async function _fetchOrLocal<T>(
+  fetchFn: () => Promise<T>,
+  onLocal: () => T
+): Promise<{ data: T; fromCache: boolean }> {
+  try {
+    const result = await fetchFn();
+    return { data: result, fromCache: false };
+  } catch {
+    _restoreLocalMilestones();
+    milestoneUsingLocalCache = true;
+    return { data: onLocal(), fromCache: true };
+  }
+}
+
+export const milestoneApi = {
+  getAll: async (): Promise<Milestone[]> => {
+    const result = await _fetchOrLocal<Milestone[]>(
+      () => fetchApi<Milestone[]>("/milestones"),
+      () => [..._localMilestones]
+    );
+    if (!result.fromCache && Array.isArray(result.data)) {
+      // Backend returned data — use it and clear local fallback
+      _localMilestones = result.data;
+      _persistLocalMilestones();
+      milestoneUsingLocalCache = false;
+    }
+    return Array.isArray(result.data) ? result.data : [];
   },
-  update: async (id: number, data: Partial<MilestoneCreatePayload>) => { try { return await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }); } catch { return null as any; } },
-  delete: async (id: number) => { try { await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" }); } catch { /* noop */ } },
-  getByEncoder: async (encoderId: string) => { try { return await fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`); } catch { return []; } },
-  getActive: async () => { try { return await fetchApi<Milestone[]>("/milestones/active"); } catch { return []; } },
-  getCompleted: async () => { try { return await fetchApi<Milestone[]>("/milestones/completed"); } catch { return []; } },
-  markAchieved: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" }); } catch { return null as any; } },
-  resetProgress: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" }); } catch { return null as any; } },
+
+  getById: async (id: number): Promise<Milestone | null> => {
+    const result = await _fetchOrLocal<Milestone | null>(
+      () => fetchApi<Milestone>(`/milestones/${id}`),
+      () => _localMilestones.find(m => m.id === id) || null
+    );
+    return result.data;
+  },
+
+  create: async (data: MilestoneCreatePayload): Promise<Milestone> => {
+    // Try backend first
+    try {
+      const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
+      for (const ep of endpoints) {
+        try {
+          const result = await fetchApi<Milestone>(ep, { method: "POST", body: JSON.stringify(data) });
+          if (result) return result;
+        } catch { /* try next */ }
+      }
+    } catch { /* fall through to local */ }
+
+    // Backend unavailable — store locally
+    _restoreLocalMilestones();
+    const now = new Date().toISOString();
+    const milestone: Milestone = {
+      id: _localMilestoneIdCounter++,
+      encoder_id: data.encoder_id,
+      encoder_name: (data as any).encoder_name || "Local User",
+      encoder_email: (data as any).encoder_email || "",
+      title: data.title,
+      description: data.description || "",
+      target_type: data.target_type,
+      target_count: data.target_count,
+      current_count: 0,
+      start_date: data.start_date,
+      end_date: data.end_date,
+      status: "active",
+      is_achieved: false,
+      created_at: now,
+      updated_at: now,
+    };
+    _localMilestones.unshift(milestone);
+    _persistLocalMilestones();
+    return milestone;
+  },
+
+  update: async (id: number, data: Partial<MilestoneCreatePayload>): Promise<Milestone | null> => {
+    try {
+      const result = await fetchApi<Milestone>(`/milestones/${id}`, { method: "PUT", body: JSON.stringify(data) });
+      if (result) return result;
+    } catch { /* fall through to local */ }
+
+    _restoreLocalMilestones();
+    const idx = _localMilestones.findIndex(m => m.id === id);
+    if (idx === -1) return null;
+    _localMilestones[idx] = {
+      ..._localMilestones[idx],
+      ...data,
+      updated_at: new Date().toISOString(),
+    } as Milestone;
+    _persistLocalMilestones();
+    return _localMilestones[idx];
+  },
+
+  delete: async (id: number): Promise<void> => {
+    try {
+      await fetchApi<void>(`/milestones/${id}`, { method: "DELETE" });
+      return;
+    } catch { /* fall through to local */ }
+
+    _restoreLocalMilestones();
+    _localMilestones = _localMilestones.filter(m => m.id !== id);
+    _persistLocalMilestones();
+  },
+
+  getByEncoder: async (encoderId: string): Promise<Milestone[]> => {
+    const result = await _fetchOrLocal<Milestone[]>(
+      () => fetchApi<Milestone[]>(`/milestones/encoder/${encoderId}`),
+      () => _localMilestones.filter(m => m.encoder_id === encoderId)
+    );
+    return result.data;
+  },
+
+  getActive: async (): Promise<Milestone[]> => {
+    const result = await _fetchOrLocal<Milestone[]>(
+      () => fetchApi<Milestone[]>("/milestones/active"),
+      () => _localMilestones.filter(m => m.status === "active")
+    );
+    return result.data;
+  },
+
+  getCompleted: async (): Promise<Milestone[]> => {
+    const result = await _fetchOrLocal<Milestone[]>(
+      () => fetchApi<Milestone[]>("/milestones/completed"),
+      () => _localMilestones.filter(m => m.status === "completed")
+    );
+    return result.data;
+  },
+
+  markAchieved: async (id: number): Promise<Milestone | null> => {
+    try {
+      const result = await fetchApi<Milestone>(`/milestones/${id}/mark-achieved`, { method: "POST" });
+      if (result) return result;
+    } catch { /* fall through */ }
+
+    _restoreLocalMilestones();
+    const idx = _localMilestones.findIndex(m => m.id === id);
+    if (idx === -1) return null;
+    _localMilestones[idx].status = "completed";
+    _localMilestones[idx].is_achieved = true;
+    _localMilestones[idx].current_count = _localMilestones[idx].target_count;
+    _localMilestones[idx].updated_at = new Date().toISOString();
+    _persistLocalMilestones();
+    return _localMilestones[idx];
+  },
+
+  resetProgress: async (id: number): Promise<Milestone | null> => {
+    try {
+      const result = await fetchApi<Milestone>(`/milestones/${id}/reset-progress`, { method: "POST" });
+      if (result) return result;
+    } catch { /* fall through */ }
+
+    _restoreLocalMilestones();
+    const idx = _localMilestones.findIndex(m => m.id === id);
+    if (idx === -1) return null;
+    _localMilestones[idx].current_count = 0;
+    _localMilestones[idx].status = "active";
+    _localMilestones[idx].is_achieved = false;
+    _localMilestones[idx].updated_at = new Date().toISOString();
+    _persistLocalMilestones();
+    return _localMilestones[idx];
+  },
 };
 
 // ============ EXAM CATEGORIES ============
