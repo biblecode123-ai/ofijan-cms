@@ -129,25 +129,36 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         setLoadingDepartments(true);
         let departmentsData: Department[] = [];
 
-        // Try fetching all departments, then filter client-side by category_id
         try {
           const simpleData = await departmentApi.getAllSimple();
-          departmentsData = Array.isArray(simpleData) ? simpleData :
-                            (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data) ? (simpleData as any).data : []);
-        } catch {
+          if (Array.isArray(simpleData)) {
+            departmentsData = simpleData;
+          } else if (simpleData && (simpleData as any).data && Array.isArray((simpleData as any).data)) {
+            departmentsData = (simpleData as any).data;
+          }
+        } catch {}
+
+        if (departmentsData.length === 0) {
           try {
             const paginatedData = await departmentApi.getAll();
-            departmentsData = Array.isArray(paginatedData) ? paginatedData : [];
+            if (Array.isArray(paginatedData)) {
+              departmentsData = paginatedData;
+            } else if (paginatedData && (paginatedData as any).data && Array.isArray((paginatedData as any).data)) {
+              departmentsData = (paginatedData as any).data;
+            }
           } catch (err: any) {
             console.error("[Exam Editor] Department fetch failed:", err.message);
           }
         }
 
-        // Filter departments that belong to the selected category (or have no category)
-        const filtered = departmentsData.filter(
-          (d: Department) => d.category_id === formData.category_id || !d.category_id
-        );
-        setAllDepartments(filtered);
+        // Filter departments matching category_id (converting to number for loose equality)
+        const filtered = departmentsData.filter((d: Department) => {
+          if (!d.category_id) return true;
+          return Number(d.category_id) === Number(formData.category_id);
+        });
+
+        // Use filtered list if non-empty; fallback to all departments so dropdown is never stuck empty
+        setAllDepartments(filtered.length > 0 ? filtered : departmentsData);
       } catch (err: any) {
         console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
         setAllDepartments([]);
@@ -686,19 +697,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
               {/* Toggle switches */}
               <div className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-violet-500" />
-                    <Label htmlFor="is_premium" className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                      Premium Exam
-                    </Label>
-                  </div>
-                  <Switch
-                    id="is_premium"
-                    checked={!!formData.is_premium}
-                    onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
-                  />
-                </div>
 
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

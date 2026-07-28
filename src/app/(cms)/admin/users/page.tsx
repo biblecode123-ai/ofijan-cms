@@ -70,7 +70,7 @@ import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
 
-type UserRole = "admin" | "encoder" | "teacher" | "student";
+type UserRole = "admin" | "encoder" | "teacher" | "promoter";
 
 interface UserStats {
   total: number;
@@ -96,6 +96,7 @@ const UserRow = memo(({
       case "admin": return "bg-red-50 text-red-700 border-red-100";
       case "teacher": return "bg-purple-50 text-purple-700 border-purple-100";
       case "encoder": return "bg-blue-50 text-blue-700 border-blue-100";
+      case "promoter": return "bg-amber-50 text-amber-700 border-amber-100";
       default: return "bg-green-50 text-green-700 border-green-100";
     }
   };
@@ -498,6 +499,7 @@ export default function AdminUsersPage() {
                 <SelectItem value="admin">Admins</SelectItem>
                 <SelectItem value="teacher">Teachers</SelectItem>
                 <SelectItem value="encoder">Encoders</SelectItem>
+                <SelectItem value="promoter">Promoters</SelectItem>
                 <SelectItem value="student">Students</SelectItem>
               </SelectContent>
             </Select>
@@ -538,6 +540,7 @@ export default function AdminUsersPage() {
             { id: "student", label: "Students" },
             { id: "teacher", label: "Teachers" },
             { id: "encoder", label: "Encoders" },
+            { id: "promoter", label: "Promoters" },
             { id: "admin", label: "Admins" },
             { id: "premium", label: "Premium" },
           ].map((chip) => {
@@ -692,6 +695,7 @@ export default function AdminUsersPage() {
                     <SelectContent className="rounded-xl border-slate-200">
                       <SelectItem value="encoder">Encoder</SelectItem>
                       <SelectItem value="teacher">Teacher</SelectItem>
+                      <SelectItem value="promoter">Promoter</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
                     </SelectContent>
                   </Select>

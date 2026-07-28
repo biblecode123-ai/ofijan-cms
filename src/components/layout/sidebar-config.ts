@@ -68,7 +68,6 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: Users,
             children: [
               { title: "Browse Users", href: "/admin/users", icon: List },
-              { title: "Create User", href: "/admin/users/create", icon: PlusCircle },
               { title: "Leaderboard", href: "/admin/leaderboard", icon: Trophy },
               { title: "Users Activity", href: "/admin/activities", icon: Zap },
               { title: "Milestones", href: "/admin/milestones", icon: Target },
