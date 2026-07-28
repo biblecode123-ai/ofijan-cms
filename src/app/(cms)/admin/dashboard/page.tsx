@@ -658,9 +658,10 @@ export default function AdminDashboardPage() {
                   <Clock className="h-3.5 w-3.5 text-slate-400" /> Updated {formattedUpdatedAt}
                 </span>
               )}
-              {isUsingFallback && (
+              {isUsingFallback && sectionLoading && (
                 <span className="text-xs text-amber-600 flex items-center gap-1.5 bg-amber-50 px-3 py-1.5 rounded-lg border border-amber-200 font-medium">
-                  <Activity className="h-3.5 w-3.5 text-amber-500" /> Loading sections…
+                  <Activity className="h-3.5 w-3.5 text-amber-500" />
+                  {Object.values(sectionLoading).some(Boolean) ? "Loading sections…" : "Per-section endpoints"}
                 </span>
               )}
               <Button
