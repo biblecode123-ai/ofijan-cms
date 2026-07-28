@@ -760,7 +760,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Normalize path: strip /v1 prefix so /v1/colleges matches /colleges, etc.
   // Frontend sends /api/v1/* but many route checks (PUBLIC_ROUTES, EMPTY_DATA_ROUTES,
   // hasPermission) use non-prefixed keys for historical reasons.
-  const normalizedPath = fullPath.replace(/^\/v1\/?/, '/');
+  const normalizedPath = fullPath.replace(/^\/v1\//, '/');
 
   // Check if this is a public route (check both raw and normalized path)
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
