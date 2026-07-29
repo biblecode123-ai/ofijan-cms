@@ -327,6 +327,10 @@ export async function fetchApi<T>(
   let data: any;
   try {
     data = await response.json();
+    // Check for explicit API failure in success: false response
+    if (data && data.success === false) {
+        throw new Error(data.message || "Operation failed");
+    }
   } catch (e) {
     // If JSON parsing fails, return empty object
     console.warn(`[API] Non-JSON response from ${endpoint}`);
