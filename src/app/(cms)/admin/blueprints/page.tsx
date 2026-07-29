@@ -44,15 +44,21 @@ import {
   Sigma,
   LayoutDashboard,
   Search,
+  Building2,
+  Filter,
+  X,
 } from "lucide-react";
 import {
   blueprintApi,
   departmentApi,
   courseApi,
+  collegeApi,
+  type Department,
   type Blueprint,
   type BlueprintTheme,
   type BlueprintCourse,
   type BlueprintCoverage,
+  type College,
 } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { cn } from "@/lib/utils";
@@ -61,7 +67,7 @@ import { StatPill } from "@/components/admin/stat-pill";
 import { WeightBar } from "@/components/admin/weight-bar";
 import { DomainBadge } from "@/components/admin/domain-badge";
 
-interface Department { id: number; name: string; }
+
 
 // ─── Colors ──────────────────────────────────────────────
 const CHART_COLORS = ["#6366F1", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16", "#F97316"];
@@ -285,13 +291,10 @@ export default function AdminBlueprintsPage() {
   const [departments, setDepartments] = useState<Department[]>([]);
   const [selectedDeptId, setSelectedDeptId] = useState<number | null>(null);
   const [deptLoading, setDeptLoading] = useState(false);
-  const [deptPage, setDeptPage] = useState(1);
-  const [deptLastPage, setDeptLastPage] = useState(1);
   const [deptTotal, setDeptTotal] = useState(0);
   const [deptSearch, setDeptSearch] = useState("");
-  const deptSearchRef = useRef(deptSearch);
-  deptSearchRef.current = deptSearch;
-  const PER_PAGE = 12;
+  const [colleges, setColleges] = useState<College[]>([]);
+  const [collegeFilter, setCollegeFilter] = useState<number | null>(null);
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedBlueprint, setExpandedBlueprint] = useState<number | null>(null);
@@ -328,31 +331,53 @@ export default function AdminBlueprintsPage() {
   const bpRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const themeRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
-  // ── Paginated Department Loading ─────────────────────────
-  const loadDepartments = useCallback((page: number, search?: string) => {
+  // ── Load All Departments & Colleges ─────────────────────
+  const loadDepartments = useCallback(async () => {
     setDeptLoading(true);
-    const query = search?.trim();
-    departmentApi.getPaginated(page, PER_PAGE, query).then((res: any) => {
-      const resData = res?.data ?? res;
-      const items = Array.isArray(resData?.data) ? resData.data : Array.isArray(resData) ? resData : [];
-      setDepartments(items);
-      setDeptPage(resData?.current_page ?? page);
-      setDeptLastPage(resData?.last_page ?? 1);
-      setDeptTotal(resData?.total ?? items.length);
-    }).catch(() => toast.error("Failed to load departments"))
-      .finally(() => setDeptLoading(false));
+    try {
+      const items = await departmentApi.getAll();
+      setDepartments(Array.isArray(items) ? items : []);
+      setDeptTotal(Array.isArray(items) ? items.length : 0);
+    } catch {
+      toast.error("Failed to load departments");
+    } finally {
+      setDeptLoading(false);
+    }
   }, []);
 
-  useEffect(() => { loadDepartments(1); }, []);
+  useEffect(() => { loadDepartments(); }, []);
 
-  // Debounced search — re-fetch page 1 when search changes
   useEffect(() => {
-    const timer = setTimeout(() => {
-      if (deptSearchRef.current !== deptSearch) return;
-      loadDepartments(1, deptSearch);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [deptSearch, loadDepartments]);
+    collegeApi.getAll().then((items) => {
+      setColleges(Array.isArray(items) ? items : []);
+    }).catch(() => {});
+  }, []);
+
+  // Client-side search + college filter
+  const filteredDeps = useMemo(() => {
+    let result = departments;
+    const q = deptSearch.trim().toLowerCase();
+    if (q) {
+      result = result.filter((d) => d.name.toLowerCase().includes(q));
+    }
+    if (collegeFilter !== null) {
+      result = result.filter((d) => Number(d.college_id) === collegeFilter);
+    }
+    return result;
+  }, [departments, deptSearch, collegeFilter]);
+
+  // Helper to get college name
+  const getCollegeName = (dept: Department): string => {
+    if (dept.college?.name) return dept.college.name;
+    const coll = colleges.find((c) => c.id === Number(dept.college_id));
+    return coll?.name ?? `College #${dept.college_id}`;
+  };
+
+  // Clear filters
+  const clearFilters = () => {
+    setDeptSearch("");
+    setCollegeFilter(null);
+  };
 
   const loadBlueprints = useCallback(() => {
     if (!selectedDeptId) return;
@@ -721,12 +746,8 @@ export default function AdminBlueprintsPage() {
     setSubmitting(false);
   };
 
-  // ── Paginated Department Selector View ────────────────────
+  // ── Department Selector View (Tabular) ───────────────────
   if (!selectedDeptId) {
-    const filteredDeps = deptSearch.trim()
-      ? departments.filter((d) => d.name.toLowerCase().includes(deptSearch.toLowerCase()))
-      : departments;
-
     return (
       <div className="space-y-6 max-w-5xl mx-auto">
         <SectionHeader
@@ -735,8 +756,8 @@ export default function AdminBlueprintsPage() {
           description="Select a department to manage its exam blueprint structure and item distribution."
         />
 
-        {/* Search Bar */}
-        <div className="flex items-center gap-3">
+        {/* Search + College Filter + Count bar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="relative flex-1">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
             <Input
@@ -754,23 +775,78 @@ export default function AdminBlueprintsPage() {
               </button>
             )}
           </div>
-          <div className="text-sm text-slate-400 font-medium whitespace-nowrap">
-            {deptTotal > 0 ? `${deptTotal} department${deptTotal !== 1 ? "s" : ""}` : ""}
+
+          {/* College Filter Dropdown */}
+          <div className="relative w-full sm:w-56">
+            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            <Select
+              value={collegeFilter !== null ? String(collegeFilter) : "all"}
+              onValueChange={(val) => setCollegeFilter(val === "all" ? null : Number(val))}
+            >
+              <SelectTrigger className="h-11 text-sm rounded-xl border-2 border-slate-200 focus:border-indigo-400 focus:ring-indigo-200 pl-10">
+                <SelectValue placeholder="All Colleges" />
+              </SelectTrigger>
+              <SelectContent className="rounded-xl border-slate-200">
+                <SelectItem value="all" className="text-sm font-medium">All Colleges</SelectItem>
+                {colleges.map((col) => (
+                  <SelectItem key={col.id} value={String(col.id)} className="text-sm">
+                    {col.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {collegeFilter !== null && (
+              <button
+                onClick={() => setCollegeFilter(null)}
+                className="absolute right-9 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
+            <div className="text-sm text-slate-400 font-medium">
+              {deptTotal > 0
+                ? deptSearch.trim() || collegeFilter !== null
+                  ? `${filteredDeps.length} of ${deptTotal}`
+                  : `${deptTotal} department${deptTotal !== 1 ? "s" : ""}`
+                : ""}
+            </div>
+            {(deptSearch.trim() || collegeFilter !== null) && (
+              <button
+                onClick={clearFilters}
+                className="text-xs text-indigo-500 hover:text-indigo-700 font-medium hover:underline"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Department Grid */}
+        {/* Table or empty state */}
         {deptLoading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Card key={i}>
-                <CardContent className="p-6">
-                  <Skeleton className="h-12 w-12 rounded-2xl mb-4" />
-                  <Skeleton className="h-5 w-3/4 mb-2" />
-                  <Skeleton className="h-3 w-1/2" />
-                </CardContent>
-              </Card>
-            ))}
+          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-100">
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48">College</th>
+                  <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <tr key={i} className="border-b border-slate-100">
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-6 rounded" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-40 rounded" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-32 rounded" /></td>
+                    <td className="px-5 py-4 text-right"><Skeleton className="h-7 w-20 rounded-lg ml-auto" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : filteredDeps.length === 0 ? (
           <Card>
@@ -780,101 +856,87 @@ export default function AdminBlueprintsPage() {
               </div>
               <div className="text-center max-w-sm">
                 <p className="text-slate-900 font-bold text-lg">
-                  {deptSearch ? "No departments match your search" : "No departments found"}
+                  {deptSearch || collegeFilter !== null ? "No departments match your filters" : "No departments found"}
                 </p>
                 <p className="text-slate-500 text-sm mt-1">
-                  {deptSearch ? "Try a different search term." : "Departments will appear here once added."}
+                  {deptSearch || collegeFilter !== null ? "Try adjusting your search or filter criteria." : "Departments will appear here once added."}
                 </p>
+                {(deptSearch || collegeFilter !== null) && (
+                  <Button variant="outline" size="sm" onClick={clearFilters} className="mt-2">
+                    <X className="h-4 w-4 mr-1.5" />
+                    Clear Filters
+                  </Button>
+                )}
               </div>
             </CardContent>
           </Card>
         ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredDeps.map((dept) => (
-                <Card
-                  key={dept.id}
-                  className="cursor-pointer overflow-hidden border-2 border-slate-100 hover:border-indigo-300 hover:shadow-md transition-all duration-200 group"
-                  onClick={() => setSelectedDeptId(dept.id)}
-                >
-                  <CardContent className="p-6">
-                    <div className="flex items-start gap-4">
-                      <div className="p-3 rounded-2xl bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 group-hover:rotate-3 duration-200">
-                        <GraduationCap className="h-6 w-6 text-white" />
+          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-100">
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                      <div className="flex items-center gap-2">
+                        <GraduationCap className="h-3.5 w-3.5 text-indigo-400" />
+                        Department
                       </div>
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-bold text-slate-900 text-base truncate">
-                          {safeRender(dept.name)}
-                        </h3>
-                        <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
-                          <ChevronRight className="h-3 w-3 text-indigo-400 group-hover:translate-x-1 transition-transform" />
-                          <span>View blueprints</span>
-                        </p>
+                    </th>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48">
+                      <div className="flex items-center gap-2">
+                        <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                        College
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </th>
+                    <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredDeps.map((dept, idx) => (
+                    <tr
+                      key={dept.id}
+                      className="group hover:bg-indigo-50/40 transition-colors cursor-pointer"
+                      onClick={() => setSelectedDeptId(dept.id)}
+                    >
+                      <td className="px-5 py-4 text-slate-400 text-xs font-mono">
+                        {idx + 1}
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="p-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 duration-200">
+                            <GraduationCap className="h-4 w-4 text-white" />
+                          </div>
+                          <span className="font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                            {safeRender(dept.name)}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2">
+                          <Building2 className="h-3.5 w-3.5 text-slate-300 shrink-0" />
+                          <span className="text-sm text-slate-500">
+                            {safeRender(getCollegeName(dept))}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="rounded-lg text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-indigo-100 hover:text-indigo-700"
+                          onClick={(e) => { e.stopPropagation(); setSelectedDeptId(dept.id); }}
+                        >
+                          View Blueprints
+                          <ChevronRight className="h-3.5 w-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            {/* Pagination Controls */}
-            {deptLastPage > 1 && (
-              <div className="flex items-center justify-between pt-2">
-                <p className="text-sm text-slate-500">
-                  Page {deptPage} of {deptLastPage}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={deptPage <= 1}
-                    onClick={() => {
-                      const prev = Math.max(1, deptPage - 1);
-                      setDeptPage(prev);
-                      loadDepartments(prev, deptSearchRef.current);
-                    }}
-                    className="rounded-xl h-9"
-                  >
-                    <ArrowLeft className="h-4 w-4 mr-1" />
-                    Previous
-                  </Button>
-                  {Array.from({ length: Math.min(5, deptLastPage) }, (_, i) => {
-                    const start = Math.max(1, Math.min(deptPage - 2, deptLastPage - 4));
-                    const pageNum = start + i;
-                    if (pageNum < 1 || pageNum > deptLastPage) return null;
-                    return (
-                      <Button
-                        key={pageNum}
-                        variant={pageNum === deptPage ? "default" : "outline"}
-                        size="sm"
-                        onClick={() => {
-                          setDeptPage(pageNum);
-                          loadDepartments(pageNum, deptSearchRef.current);
-                        }}
-                        className={`rounded-xl h-9 w-9 ${pageNum === deptPage ? "bg-indigo-600" : ""}`}
-                      >
-                        {pageNum}
-                      </Button>
-                    );
-                  })}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={deptPage >= deptLastPage}
-                    onClick={() => {
-                      const next = Math.min(deptLastPage, deptPage + 1);
-                      setDeptPage(next);
-                      loadDepartments(next, deptSearchRef.current);
-                    }}
-                    className="rounded-xl h-9"
-                  >
-                    Next
-                    <ArrowLeft className="h-4 w-4 ml-1 rotate-180" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </>
+          </div>
         )}
       </div>
     );
