@@ -316,27 +316,37 @@ class BiDashboardController extends Controller
 
     protected function buildTopDepartments(): array
     {
-        return Department::select([
-                'departments.name as department',
-                DB::raw('COUNT(DISTINCT users.id) as total_students'),
-                DB::raw('COUNT(exam_attempts.id) as total_attempts'),
-                DB::raw('COUNT(DISTINCT CASE WHEN users.last_activity_at >= NOW() - INTERVAL 30 DAY THEN users.id END) as active_users'),
-                DB::raw('COUNT(DISTINCT CASE WHEN users.is_premium = 1 THEN users.id END) as premium_users'),
-            ])
-            ->leftJoin('users', 'departments.id', '=', 'users.department_id')
-            ->leftJoin('exam_attempts', 'users.id', '=', 'exam_attempts.student_id')
-            ->groupBy('departments.id', 'departments.name')
-            ->orderByDesc('total_students')
-            ->limit(10)
-            ->get()
-            ->map(fn ($dept) => [
-                'department'     => $dept->department,
-                'total_students' => (int) $dept->total_students,
-                'total_attempts' => (int) $dept->total_attempts,
-                'active_users'   => (int) $dept->active_users,
-                'premium_users'  => (int) $dept->premium_users,
-            ])
-            ->toArray();
+        try {
+            return Department::select([
+                    'departments.name as department',
+                    DB::raw('COUNT(DISTINCT users.id) as total_students'),
+                    // Count attempts only from student users to avoid
+                    // inflating numbers with admin/encoder activity.
+                    DB::raw('COUNT(DISTINCT exam_attempts.id) as total_attempts'),
+                    DB::raw('COUNT(DISTINCT CASE WHEN users.last_activity_at >= NOW() - INTERVAL 30 DAY THEN users.id END) as active_users'),
+                    DB::raw('COUNT(DISTINCT CASE WHEN users.is_premium = 1 THEN users.id END) as premium_users'),
+                ])
+                ->leftJoin('users', function ($join) {
+                    $join->on('departments.id', '=', 'users.department_id')
+                         ->where('users.role', 'student');
+                })
+                ->leftJoin('exam_attempts', 'users.id', '=', 'exam_attempts.student_id')
+                ->groupBy('departments.id', 'departments.name')
+                ->orderByDesc('total_students')
+                ->limit(10)
+                ->get()
+                ->map(fn ($dept) => [
+                    'department'     => $dept->department,
+                    'total_students' => (int) $dept->total_students,
+                    'total_attempts' => (int) $dept->total_attempts,
+                    'active_users'   => (int) $dept->active_users,
+                    'premium_users'  => (int) $dept->premium_users,
+                ])
+                ->toArray();
+        } catch (\Throwable $e) {
+            // Fallback: return empty list so the dashboard doesn't 500
+            return [];
+        }
     }
 
     // ──────────────────────────────────────────────
@@ -358,31 +368,73 @@ class BiDashboardController extends Controller
 
     protected function buildUserDistribution(): array
     {
-        $byDepartment = Department::select([
-                'departments.name as department',
-                DB::raw('COUNT(users.id) as total_students'),
-            ])
-            ->leftJoin('users', 'departments.id', '=', 'users.department_id')
-            ->where('users.role', 'student')
-            ->groupBy('departments.id', 'departments.name')
-            ->orderByDesc('total_students')
-            ->limit(10)
-            ->get()
-            ->toArray();
+        // ── By department ────────────────────────────────────────────
+        // FIX: Use join closure so `role = 'student'` is part of the
+        // LEFT JOIN condition, not a WHERE clause. A WHERE on the right
+        // table of a LEFT JOIN silently converts it to an INNER JOIN,
+        // dropping departments with zero students from the list.
+        try {
+            $byDepartment = Department::select([
+                    'departments.name as department',
+                    DB::raw('COUNT(users.id) as total_students'),
+                ])
+                ->leftJoin('users', function ($join) {
+                    $join->on('departments.id', '=', 'users.department_id')
+                         ->where('users.role', 'student');
+                })
+                ->groupBy('departments.id', 'departments.name')
+                ->orderByDesc('total_students')
+                ->limit(10)
+                ->get()
+                ->toArray();
+        } catch (\Throwable $e) {
+            $byDepartment = [];
+        }
 
-        $byUniversity = DB::table('universities')
-            ->select([
-                'universities.name_en as university',
-                DB::raw('COUNT(users.id) as total_students'),
-            ])
-            ->leftJoin('users', 'universities.id', '=', 'users.university_id')
-            ->where('users.role', 'student')
-            ->groupBy('universities.id', 'universities.name_en')
-            ->orderByDesc('total_students')
-            ->limit(10)
-            ->get()
-            ->toArray();
+        // ── By university ────────────────────────────────────────────
+        // Same fix: move role filter into JOIN condition.
+        // The deployed schema may have `name_en` or just `name` on the
+        // universities table. Try `name_en` first; if the column is
+        // missing, retry with `name`. The try/catch ensures neither
+        // failure crashes the whole endpoint.
+        try {
+            $byUniversity = DB::table('universities')
+                ->select([
+                    'universities.name_en as university',
+                    DB::raw('COUNT(users.id) as total_students'),
+                ])
+                ->leftJoin('users', function ($join) {
+                    $join->on('universities.id', '=', 'users.university_id')
+                         ->where('users.role', 'student');
+                })
+                ->groupBy('universities.id', 'universities.name_en')
+                ->orderByDesc('total_students')
+                ->limit(10)
+                ->get()
+                ->toArray();
+        } catch (\Throwable $e) {
+            // Fallback: try `name` instead of `name_en`
+            try {
+                $byUniversity = DB::table('universities')
+                    ->select([
+                        'universities.name as university',
+                        DB::raw('COUNT(users.id) as total_students'),
+                    ])
+                    ->leftJoin('users', function ($join) {
+                        $join->on('universities.id', '=', 'users.university_id')
+                             ->where('users.role', 'student');
+                    })
+                    ->groupBy('universities.id', 'universities.name')
+                    ->orderByDesc('total_students')
+                    ->limit(10)
+                    ->get()
+                    ->toArray();
+            } catch (\Throwable $e2) {
+                $byUniversity = [];
+            }
+        }
 
+        // ── User growth (last 6 months) ──────────────────────────────
         $userGrowth = collect(range(5, 0))->map(function ($monthsAgo) {
             $date = now()->subMonths($monthsAgo);
             $count = User::whereYear('created_at', $date->year)
