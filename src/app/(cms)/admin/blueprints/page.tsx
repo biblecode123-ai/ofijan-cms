@@ -47,6 +47,9 @@ import {
   Building2,
   Filter,
   X,
+  CalendarDays,
+  AlignLeft,
+  Tags,
 } from "lucide-react";
 import {
   blueprintApi,
@@ -295,6 +298,9 @@ export default function AdminBlueprintsPage() {
   const [deptSearch, setDeptSearch] = useState("");
   const [colleges, setColleges] = useState<College[]>([]);
   const [collegeFilter, setCollegeFilter] = useState<number | null>(null);
+  const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
+  const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
+  const [deptCountsLoading, setDeptCountsLoading] = useState<Record<number, boolean>>({});
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedBlueprint, setExpandedBlueprint] = useState<number | null>(null);
@@ -372,6 +378,23 @@ export default function AdminBlueprintsPage() {
     const coll = colleges.find((c) => c.id === Number(dept.college_id));
     return coll?.name ?? `College #${dept.college_id}`;
   };
+
+  // Track which departments have had course count fetched
+  const loadedCourseDeptsRef = useRef<Set<number>>(new Set());
+
+  // When a department is expanded, load its course count
+  useEffect(() => {
+    if (expandedDeptId === null || loadedCourseDeptsRef.current.has(expandedDeptId)) return;
+    loadedCourseDeptsRef.current.add(expandedDeptId);
+    setDeptCountsLoading((prev) => ({ ...prev, [expandedDeptId]: true }));
+    courseApi.getByDepartment(expandedDeptId)
+      .then((res: any) => {
+        const data = res?.data ?? res;
+        setDeptCourseCounts((prev) => ({ ...prev, [expandedDeptId]: Array.isArray(data) ? data.length : 0 }));
+      })
+      .catch(() => setDeptCourseCounts((prev) => ({ ...prev, [expandedDeptId]: 0 })))
+      .finally(() => setDeptCountsLoading((prev) => ({ ...prev, [expandedDeptId]: false })));
+  }, [expandedDeptId]);
 
   // Clear filters
   const clearFilters = () => {
@@ -893,46 +916,189 @@ export default function AdminBlueprintsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredDeps.map((dept, idx) => (
-                    <tr
-                      key={dept.id}
-                      className="group hover:bg-indigo-50/40 transition-colors cursor-pointer"
-                      onClick={() => setSelectedDeptId(dept.id)}
-                    >
-                      <td className="px-5 py-4 text-slate-400 text-xs font-mono">
-                        {idx + 1}
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="p-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 duration-200">
-                            <GraduationCap className="h-4 w-4 text-white" />
-                          </div>
-                          <span className="font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors">
-                            {safeRender(dept.name)}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-2">
-                          <Building2 className="h-3.5 w-3.5 text-slate-300 shrink-0" />
-                          <span className="text-sm text-slate-500">
-                            {safeRender(getCollegeName(dept))}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="rounded-lg text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-indigo-100 hover:text-indigo-700"
-                          onClick={(e) => { e.stopPropagation(); setSelectedDeptId(dept.id); }}
+                  {filteredDeps.map((dept, idx) => {
+                    const isExpanded = expandedDeptId === dept.id;
+                    return (
+                      <React.Fragment key={dept.id}>
+                        <tr
+                          className={cn(
+                            "group hover:bg-indigo-50/40 transition-colors cursor-pointer",
+                            isExpanded && "bg-indigo-50/60"
+                          )}
+                          onClick={() => setExpandedDeptId(isExpanded ? null : dept.id)}
                         >
-                          View Blueprints
-                          <ChevronRight className="h-3.5 w-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                          <td className="px-5 py-4 text-slate-400 text-xs font-mono">
+                            <div className="flex items-center gap-2">
+                              <ChevronRight
+                                className={cn(
+                                  "h-3 w-3 text-slate-300 transition-transform duration-200",
+                                  isExpanded && "rotate-90 text-indigo-400"
+                                )}
+                              />
+                              <span>{idx + 1}</span>
+                            </div>
+                          </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className="p-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 duration-200">
+                                <GraduationCap className="h-4 w-4 text-white" />
+                              </div>
+                              <span className="font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                                {safeRender(dept.name)}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-5 py-4">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setExpandedDeptId(null);
+                                setCollegeFilter(dept.college_id);
+                              }}
+                              className="flex items-center gap-2 group/col"
+                            >
+                              <Building2 className="h-3.5 w-3.5 text-slate-300 shrink-0 group-hover/col:text-indigo-500 transition-colors" />
+                              <span className="text-sm text-slate-500 group-hover/col:text-indigo-600 group-hover/col:font-medium transition-all">
+                                {safeRender(getCollegeName(dept))}
+                              </span>
+                            </button>
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="rounded-lg text-xs opacity-0 group-hover:opacity-100 transition-opacity hover:bg-indigo-100 hover:text-indigo-700"
+                              onClick={(e) => { e.stopPropagation(); setSelectedDeptId(dept.id); }}
+                            >
+                              View Blueprints
+                              <ChevronRight className="h-3.5 w-3.5 ml-1 group-hover:translate-x-0.5 transition-transform" />
+                            </Button>
+                          </td>
+                        </tr>
+
+                        {/* Expanded Detail Row */}
+                        {isExpanded && (
+                          <tr className="bg-slate-50/60">
+                            <td colSpan={4} className="px-5 py-0">
+                              <div className="animate-in slide-in-from-top-1 duration-200 overflow-hidden">
+                                <div className="py-4 border-t border-indigo-100">
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    {/* College — clickable to filter */}
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setExpandedDeptId(null);
+                                        setCollegeFilter(dept.college_id);
+                                      }}
+                                      className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm hover:border-indigo-300 hover:shadow-md transition-all text-left w-full group/col"
+                                    >
+                                      <div className="p-2 rounded-lg bg-indigo-100/60 shrink-0 group-hover/col:bg-indigo-200 transition-colors">
+                                        <Building2 className="h-4 w-4 text-indigo-600" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">College</p>
+                                        <p className="text-sm font-semibold text-slate-800 truncate group-hover/col:text-indigo-700 transition-colors">
+                                          {safeRender(getCollegeName(dept))}
+                                        </p>
+                                        {dept.college?.abbreviation && (
+                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                            {dept.college.abbreviation}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </button>
+
+                                    {/* Created Date */}
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                      <div className="p-2 rounded-lg bg-emerald-100/60 shrink-0">
+                                        <CalendarDays className="h-4 w-4 text-emerald-600" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Created</p>
+                                        <p className="text-sm font-semibold text-slate-800">
+                                          {dept.created_at
+                                            ? new Date(dept.created_at).toLocaleDateString("en-US", {
+                                                year: "numeric",
+                                                month: "short",
+                                                day: "numeric",
+                                              })
+                                            : "N/A"}
+                                        </p>
+                                        {dept.created_at && (
+                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                            {new Date(dept.created_at).toLocaleTimeString("en-US", {
+                                              hour: "2-digit",
+                                              minute: "2-digit",
+                                            })}
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Category */}
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                      <div className="p-2 rounded-lg bg-violet-100/60 shrink-0">
+                                        <Tags className="h-4 w-4 text-violet-600" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Category</p>
+                                        {dept.category?.name || dept.category?.category_name ? (
+                                          <>
+                                            <p className="text-sm font-semibold text-slate-800 truncate">
+                                              {safeRender(dept.category?.name ?? dept.category?.category_name ?? "")}
+                                            </p>
+                                          </>
+                                        ) : (
+                                          <p className="text-sm text-slate-400 italic">No category</p>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    {/* Total Courses */}
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                      <div className="p-2 rounded-lg bg-amber-100/60 shrink-0">
+                                        <BookOpen className="h-4 w-4 text-amber-600" />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Courses</p>
+                                        {deptCountsLoading[dept.id] ? (
+                                          <Skeleton className="h-5 w-12 rounded" />
+                                        ) : (
+                                          <>
+                                            <p className="text-sm font-semibold text-slate-800">
+                                              {deptCourseCounts[dept.id] ?? 0} course{deptCourseCounts[dept.id] !== 1 ? "s" : ""}
+                                            </p>
+                                            <p className="text-[10px] text-slate-400 mt-0.5">
+                                              ID: #{dept.id}
+                                            </p>
+                                          </>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Description (if any) */}
+                                  {dept.description && (
+                                    <div className="flex items-start gap-3 p-3 mt-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                      <div className="p-2 rounded-lg bg-slate-100 shrink-0">
+                                        <AlignLeft className="h-4 w-4 text-slate-500" />
+                                      </div>
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Description</p>
+                                        <p className="text-sm text-slate-700 leading-relaxed">
+                                          {safeRender(dept.description)}
+                                        </p>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
