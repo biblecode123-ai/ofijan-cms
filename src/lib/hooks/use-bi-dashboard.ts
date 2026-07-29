@@ -346,21 +346,19 @@ export function useBiTopCategories() {
 export function useBiTopDepartments() {
   return useQuery<DepartmentStat[]>({
     queryKey: biQueryKeys.topDepartments,
-    queryFn: () => fetchBiOrFallback<DepartmentStat[]>(
-      "/admin/bi/dashboard/top-departments",
-      async () => {
-        // Fetch real departments
-        const res = await fetchApi<any>("/departments?per_page=20");
-        const depts = res?.data || (Array.isArray(res) ? res : []);
-        return depts.map((d: any, i: number) => ({
-          department: d.name,
-          total_students: d.students_count || d.total_users || 0,
-          total_attempts: d.total_attempts || 0,
-          active_users: d.active_users || 0,
-          premium_users: d.premium_users || 0,
-        }));
-      }
-    ),
+    queryFn: async () => {
+      // ⚠️ BI endpoint /admin/bi/dashboard/top-departments has SQL errors
+      // on the backend. Go directly to fallback to avoid 500 errors.
+      const res = await fetchApi<any>("/departments?per_page=20");
+      const depts = res?.data || (Array.isArray(res) ? res : []);
+      return depts.map((d: any, i: number) => ({
+        department: d.name,
+        total_students: d.students_count || d.total_users || 0,
+        total_attempts: d.total_attempts || 0,
+        active_users: d.active_users || 0,
+        premium_users: d.premium_users || 0,
+      }));
+    },
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
@@ -370,29 +368,27 @@ export function useBiTopDepartments() {
 export function useBiUserDistribution() {
   return useQuery<UserDistribution>({
     queryKey: biQueryKeys.userDistribution,
-    queryFn: () => fetchBiOrFallback<UserDistribution>(
-      "/admin/bi/dashboard/users/distribution",
-      async () => {
-        // Build user distribution from real endpoints
-        const [deptsRes] = await Promise.allSettled([
-          fetchApi<any>("/departments?per_page=10"),
-        ]);
-        const depts = deptsRes.status === 'fulfilled'
-          ? (deptsRes.value?.data || (Array.isArray(deptsRes.value) ? deptsRes.value : []))
-          : [];
+    queryFn: async () => {
+      // ⚠️ BI endpoint /admin/bi/dashboard/users/distribution has SQL errors
+      // on the backend. Go directly to fallback to avoid 500 errors.
+      const [deptsRes] = await Promise.allSettled([
+        fetchApi<any>("/departments?per_page=10"),
+      ]);
+      const depts = deptsRes.status === 'fulfilled'
+        ? (deptsRes.value?.data || (Array.isArray(deptsRes.value) ? deptsRes.value : []))
+        : [];
 
-        return {
-          by_department: depts.map((d: any) => ({
-            department: d.name,
-            total_students: d.students_count || 0,
-          })),
-          by_university: [],
-          by_university_fk: [],
-          user_growth: [],
-          total_students: 0,
-        };
-      }
-    ),
+      return {
+        by_department: depts.map((d: any) => ({
+          department: d.name,
+          total_students: d.students_count || 0,
+        })),
+        by_university: [],
+        by_university_fk: [],
+        user_growth: [],
+        total_students: 0,
+      };
+    },
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,

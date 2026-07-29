@@ -35,6 +35,7 @@ import {
   BookOpen,
   Target,
   ArrowLeft,
+  ArrowUpDown,
   FileText,
   FolderTree,
   GraduationCap,
@@ -50,6 +51,7 @@ import {
   CalendarDays,
   AlignLeft,
   Tags,
+  Archive,
 } from "lucide-react";
 import {
   blueprintApi,
@@ -299,6 +301,24 @@ export default function AdminBlueprintsPage() {
   const [colleges, setColleges] = useState<College[]>([]);
   const [collegeFilter, setCollegeFilter] = useState<number | null>(null);
   const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
+  const [deptPage, setDeptPage] = useState(1);
+  const [showDeleted, setShowDeleted] = useState(false);
+  const [sortField, setSortField] = useState<'name' | 'college' | 'created_at' | null>(null);
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  const PER_PAGE = 15;
+
+  // Toggle sort on a column — reset to asc if clicking a new column, toggle direction if same
+  const toggleSort = useCallback((field: 'name' | 'college' | 'created_at') => {
+    setSortField((prev) => {
+      if (prev === field) {
+        setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+        return field;
+      }
+      setSortDir('asc');
+      return field;
+    });
+    setDeptPage(1);
+  }, []);
   const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
   const [deptCountsLoading, setDeptCountsLoading] = useState<Record<number, boolean>>({});
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
@@ -359,18 +379,70 @@ export default function AdminBlueprintsPage() {
     }).catch(() => {});
   }, []);
 
-  // Client-side search + college filter
+  // Check if a department is soft-deleted (Laravel soft-delete)
+  const isDeleted = (dept: any): boolean => {
+    return !!dept.deleted_at;
+  };
+
+  // Count deleted departments
+  const deletedCount = useMemo(() => {
+    return departments.filter((d) => isDeleted(d)).length;
+  }, [departments]);
+
+  // Client-side search + college filter + soft-delete toggle
   const filteredDeps = useMemo(() => {
     let result = departments;
+    // Filter out soft-deleted unless showDeleted is true
+    if (!showDeleted) {
+      result = result.filter((d) => !isDeleted(d));
+    }
     const q = deptSearch.trim().toLowerCase();
     if (q) {
-      result = result.filter((d) => d.name.toLowerCase().includes(q));
+      result = result.filter((d: any) => d.name.toLowerCase().includes(q));
     }
     if (collegeFilter !== null) {
-      result = result.filter((d) => Number(d.college_id) === collegeFilter);
+      result = result.filter((d: any) => Number(d.college_id) === collegeFilter);
     }
     return result;
-  }, [departments, deptSearch, collegeFilter]);
+  }, [departments, deptSearch, collegeFilter, showDeleted]);
+
+  // Reset to page 1 when filters change
+  useEffect(() => {
+    setDeptPage(1);
+  }, [deptSearch, collegeFilter, showDeleted]);
+
+  // Sort filtered results by the active sort field
+  const sortedDeps = useMemo(() => {
+    if (!sortField) return filteredDeps;
+    const sorted = [...filteredDeps];
+    sorted.sort((a, b) => {
+      let cmp = 0;
+      switch (sortField) {
+        case 'name':
+          cmp = (a.name || '').localeCompare(b.name || '');
+          break;
+        case 'college':
+          cmp = getCollegeName(a as Department).localeCompare(getCollegeName(b as Department));
+          break;
+        case 'created_at': {
+          const da = a.created_at ? new Date(a.created_at).getTime() : 0;
+          const db = b.created_at ? new Date(b.created_at).getTime() : 0;
+          cmp = da - db;
+          break;
+        }
+      }
+      return sortDir === 'asc' ? cmp : -cmp;
+    });
+    return sorted;
+  }, [filteredDeps, sortField, sortDir, colleges]);
+
+  // Paginate sorted results
+  const totalPages = Math.max(1, Math.ceil(sortedDeps.length / PER_PAGE));
+  const safePage = Math.min(deptPage, totalPages);
+  const paginatedDeps = useMemo(() => {
+    const start = (safePage - 1) * PER_PAGE;
+    return sortedDeps.slice(start, start + PER_PAGE);
+  }, [sortedDeps, safePage]);
 
   // Helper to get college name
   const getCollegeName = (dept: Department): string => {
@@ -400,6 +472,8 @@ export default function AdminBlueprintsPage() {
   const clearFilters = () => {
     setDeptSearch("");
     setCollegeFilter(null);
+    setShowDeleted(false);
+    setDeptPage(1);
   };
 
   const loadBlueprints = useCallback(() => {
@@ -772,7 +846,7 @@ export default function AdminBlueprintsPage() {
   // ── Department Selector View (Tabular) ───────────────────
   if (!selectedDeptId) {
     return (
-      <div className="space-y-6 max-w-5xl mx-auto">
+      <div className="space-y-6 max-w-7xl mx-auto">
         <SectionHeader
           icon={FolderTree}
           title="Exam Blueprints"
@@ -828,15 +902,39 @@ export default function AdminBlueprintsPage() {
             )}
           </div>
 
+          {/* Archived Toggle */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              onClick={() => { setShowDeleted((p) => !p); setDeptPage(1); }}
+              className={cn(
+                "flex items-center gap-1.5 px-3 h-9 rounded-xl border-2 text-xs font-semibold transition-all duration-200",
+                showDeleted
+                  ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                  : "border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600"
+              )}
+            >
+              <Archive className="h-3.5 w-3.5" />
+              <span>Archived</span>
+              {deletedCount > 0 && (
+                <span className={cn(
+                  "ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold",
+                  showDeleted ? "bg-amber-200/70 text-amber-800" : "bg-slate-200 text-slate-500"
+                )}>
+                  {deletedCount}
+                </span>
+              )}
+            </button>
+          </div>
+
           <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
             <div className="text-sm text-slate-400 font-medium">
               {deptTotal > 0
-                ? deptSearch.trim() || collegeFilter !== null
+                ? deptSearch.trim() || collegeFilter !== null || showDeleted
                   ? `${filteredDeps.length} of ${deptTotal}`
                   : `${deptTotal} department${deptTotal !== 1 ? "s" : ""}`
                 : ""}
             </div>
-            {(deptSearch.trim() || collegeFilter !== null) && (
+            {(deptSearch.trim() || collegeFilter !== null || showDeleted) && (
               <button
                 onClick={clearFilters}
                 className="text-xs text-indigo-500 hover:text-indigo-700 font-medium hover:underline"
@@ -856,6 +954,7 @@ export default function AdminBlueprintsPage() {
                   <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
                   <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department</th>
                   <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48">College</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Created</th>
                   <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
                 </tr>
               </thead>
@@ -865,6 +964,7 @@ export default function AdminBlueprintsPage() {
                     <td className="px-5 py-4"><Skeleton className="h-4 w-6 rounded" /></td>
                     <td className="px-5 py-4"><Skeleton className="h-4 w-40 rounded" /></td>
                     <td className="px-5 py-4"><Skeleton className="h-4 w-32 rounded" /></td>
+                    <td className="px-5 py-4"><Skeleton className="h-4 w-24 rounded" /></td>
                     <td className="px-5 py-4 text-right"><Skeleton className="h-7 w-20 rounded-lg ml-auto" /></td>
                   </tr>
                 ))}
@@ -879,12 +979,12 @@ export default function AdminBlueprintsPage() {
               </div>
               <div className="text-center max-w-sm">
                 <p className="text-slate-900 font-bold text-lg">
-                  {deptSearch || collegeFilter !== null ? "No departments match your filters" : "No departments found"}
+                  {deptSearch || collegeFilter !== null || showDeleted ? "No departments match your filters" : "No departments found"}
                 </p>
                 <p className="text-slate-500 text-sm mt-1">
-                  {deptSearch || collegeFilter !== null ? "Try adjusting your search or filter criteria." : "Departments will appear here once added."}
+                  {deptSearch || collegeFilter !== null || showDeleted ? "Try adjusting your search or filter criteria." : "Departments will appear here once added."}
                 </p>
-                {(deptSearch || collegeFilter !== null) && (
+                {(deptSearch || collegeFilter !== null || showDeleted) && (
                   <Button variant="outline" size="sm" onClick={clearFilters} className="mt-2">
                     <X className="h-4 w-4 mr-1.5" />
                     Clear Filters
@@ -894,29 +994,69 @@ export default function AdminBlueprintsPage() {
             </CardContent>
           </Card>
         ) : (
+          <>
           <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-100">
                     <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                      <div className="flex items-center gap-2">
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-56 cursor-pointer select-none" onClick={() => toggleSort('name')}>
+                      <div className="flex items-center gap-2 group">
                         <GraduationCap className="h-3.5 w-3.5 text-indigo-400" />
-                        Department
+                        <span className={cn(sortField === 'name' && 'text-indigo-600')}>Department</span>
+                        <ArrowUpDown className={cn(
+                          "h-3 w-3 transition-all",
+                          sortField === 'name'
+                            ? "text-indigo-500"
+                            : "text-slate-300 group-hover:text-slate-500"
+                        )} />
+                        {sortField === 'name' && (
+                          <span className="text-[9px] font-mono text-indigo-400">
+                            {sortDir === 'asc' ? '▲' : '▼'}
+                          </span>
+                        )}
                       </div>
                     </th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48">
-                      <div className="flex items-center gap-2">
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48 cursor-pointer select-none" onClick={() => toggleSort('college')}>
+                      <div className="flex items-center gap-2 group">
                         <Building2 className="h-3.5 w-3.5 text-slate-400" />
-                        College
+                        <span className={cn(sortField === 'college' && 'text-indigo-600')}>College</span>
+                        <ArrowUpDown className={cn(
+                          "h-3 w-3 transition-all",
+                          sortField === 'college'
+                            ? "text-indigo-500"
+                            : "text-slate-300 group-hover:text-slate-500"
+                        )} />
+                        {sortField === 'college' && (
+                          <span className="text-[9px] font-mono text-indigo-400">
+                            {sortDir === 'asc' ? '▲' : '▼'}
+                          </span>
+                        )}
+                      </div>
+                    </th>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36 cursor-pointer select-none" onClick={() => toggleSort('created_at')}>
+                      <div className="flex items-center gap-2 group">
+                        <CalendarDays className="h-3 w-3 text-slate-400" />
+                        <span className={cn(sortField === 'created_at' && 'text-indigo-600')}>Created</span>
+                        <ArrowUpDown className={cn(
+                          "h-3 w-3 transition-all",
+                          sortField === 'created_at'
+                            ? "text-indigo-500"
+                            : "text-slate-300 group-hover:text-slate-500"
+                        )} />
+                        {sortField === 'created_at' && (
+                          <span className="text-[9px] font-mono text-indigo-400">
+                            {sortDir === 'asc' ? '▲' : '▼'}
+                          </span>
+                        )}
                       </div>
                     </th>
                     <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredDeps.map((dept, idx) => {
+                  {paginatedDeps.map((dept, idx) => {
                     const isExpanded = expandedDeptId === dept.id;
                     return (
                       <React.Fragment key={dept.id}>
@@ -935,17 +1075,31 @@ export default function AdminBlueprintsPage() {
                                   isExpanded && "rotate-90 text-indigo-400"
                                 )}
                               />
-                              <span>{idx + 1}</span>
+                              <span>{idx + 1 + (safePage - 1) * PER_PAGE}</span>
                             </div>
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-3">
-                              <div className="p-1.5 rounded-lg bg-gradient-to-br from-indigo-500 to-indigo-600 shrink-0 transition-transform group-hover:scale-110 duration-200">
-                                <GraduationCap className="h-4 w-4 text-white" />
+                              <div className={cn(
+                                "p-1.5 rounded-lg shrink-0 transition-transform group-hover:scale-110 duration-200",
+                                isDeleted(dept) ? "bg-slate-300" : "bg-gradient-to-br from-indigo-500 to-indigo-600"
+                              )}>
+                                <GraduationCap className={cn(
+                                  "h-4 w-4",
+                                  isDeleted(dept) ? "text-slate-500" : "text-white"
+                                )} />
                               </div>
-                              <span className="font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                              <span className={cn(
+                                "font-semibold transition-colors",
+                                isDeleted(dept) ? "text-slate-400 line-through" : "text-slate-800 group-hover:text-indigo-700"
+                              )}>
                                 {safeRender(dept.name)}
                               </span>
+                              {isDeleted(dept) && (
+                                <Badge className="text-[9px] px-1.5 py-0 bg-red-100 text-red-600 border-0 font-bold uppercase tracking-wider">
+                                  Deleted
+                                </Badge>
+                              )}
                             </div>
                           </td>
                           <td className="px-5 py-4">
@@ -963,6 +1117,20 @@ export default function AdminBlueprintsPage() {
                               </span>
                             </button>
                           </td>
+                          <td className="px-5 py-4">
+                            <div className="flex items-center gap-2">
+                              <CalendarDays className="h-3 w-3 text-slate-300 shrink-0" />
+                              <span className="text-sm text-slate-500">
+                                {dept.created_at
+                                  ? new Date(dept.created_at).toLocaleDateString("en-US", {
+                                      month: "short",
+                                      day: "numeric",
+                                      year: "numeric",
+                                    })
+                                  : "—"}
+                              </span>
+                            </div>
+                          </td>
                           <td className="px-5 py-4 text-right">
                             <Button
                               size="sm"
@@ -979,7 +1147,7 @@ export default function AdminBlueprintsPage() {
                         {/* Expanded Detail Row */}
                         {isExpanded && (
                           <tr className="bg-slate-50/60">
-                            <td colSpan={4} className="px-5 py-0">
+                            <td colSpan={5} className="px-5 py-0">
                               <div className="animate-in slide-in-from-top-1 duration-200 overflow-hidden">
                                 <div className="py-4 border-t border-indigo-100">
                                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1103,6 +1271,60 @@ export default function AdminBlueprintsPage() {
               </table>
             </div>
           </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-4">
+              <p className="text-sm text-slate-500">
+                Showing {(safePage - 1) * PER_PAGE + 1}&ndash;{Math.min(safePage * PER_PAGE, sortedDeps.length)} of {sortedDeps.length} departments
+              </p>
+              <div className="flex items-center gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage <= 1}
+                  onClick={() => { setDeptPage((p) => Math.max(1, p - 1)); setExpandedDeptId(null); }}
+                  className="rounded-lg h-8 border-slate-200 text-xs"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                  Previous
+                </Button>
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
+                    const start = Math.max(1, Math.min(safePage - 3, totalPages - 6));
+                    const pageNum = start + i;
+                    if (pageNum < 1 || pageNum > totalPages) return null;
+                    const isActive = pageNum === safePage;
+                    return (
+                      <Button
+                        key={pageNum}
+                        variant={isActive ? "default" : "outline"}
+                        size="sm"
+                        onClick={() => { setDeptPage(pageNum); setExpandedDeptId(null); }}
+                        className={cn(
+                          "rounded-lg h-8 w-8 text-xs",
+                          isActive ? "bg-indigo-600 hover:bg-indigo-700" : "border-slate-200"
+                        )}
+                      >
+                        {pageNum}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={safePage >= totalPages}
+                  onClick={() => { setDeptPage((p) => Math.min(totalPages, p + 1)); setExpandedDeptId(null); }}
+                  className="rounded-lg h-8 border-slate-200 text-xs"
+                >
+                  Next
+                  <ArrowLeft className="h-3.5 w-3.5 ml-1 rotate-180" />
+                </Button>
+              </div>
+            </div>
+          )}
+          </>
         )}
       </div>
     );
