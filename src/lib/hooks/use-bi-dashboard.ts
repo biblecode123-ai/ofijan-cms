@@ -144,6 +144,18 @@ export interface BiAllMetrics {
   marketing: MarketingSource[];
 }
 
+/**
+ * Tracks which revenue fields were recalculated by the frontend
+ * because the backend returned inconsistent/zero values.
+ * A `true` value means the displayed number is an estimated
+ * replacement, not the raw backend value.
+ */
+export interface RevenueReconciledFields {
+  current_mrr: boolean;
+  pending_revenue: boolean;
+  projected_next_month: boolean;
+}
+
 // ─── Query Keys ─────────────────────────────────────────
 
 export const biQueryKeys = {
@@ -465,6 +477,117 @@ export function useBiRevenue() {
         };
       }
 
+      // ── 3. Reconcile: fix backend calculation gaps ──────────────
+      // Save original backend values so we can flag which fields
+      // were recalculated on the dashboard cards.
+      const origMrr = revData.current_mrr;
+      const origPending = revData.pending_revenue;
+      const origProjection = revData.projected_next_month;
+
+      let calculatedMrr = revData.current_mrr;
+
+      if (calculatedMrr === 0 && revData.active_premium_subscribers > 0) {
+        // If monthly_revenue has data, use the last completed month
+        if (revData.monthly_revenue?.length) {
+          const nonZeroMonths = revData.monthly_revenue.filter(
+            (m) => m.revenue > 0
+          );
+          if (nonZeroMonths.length) {
+            calculatedMrr =
+              nonZeroMonths[nonZeroMonths.length - 1].revenue;
+          }
+        }
+
+        // If still 0, estimate from revenue_by_plan
+        // Note: p.total / p.count gives average *lifetime* price per
+        // subscriber per plan. If billing is annual this overestimates
+        // MRR, but it's still better than 0 — and this is a secondary
+        // fallback only when monthly_revenue is empty.
+        if (
+          calculatedMrr === 0 &&
+          revData.revenue_by_plan?.length
+        ) {
+          const totalPlanMrr = revData.revenue_by_plan.reduce(
+            (sum, p) => sum + (p.count > 0 ? p.total / p.count : 0),
+            0
+          );
+          calculatedMrr = totalPlanMrr > 0 ? totalPlanMrr : 0;
+        }
+
+        // Last resort: estimate from lifetime_revenue
+        // Assume the average active subscription span is ~6 months
+        if (
+          calculatedMrr === 0 &&
+          revData.lifetime_revenue > 0 &&
+          revData.active_premium_subscribers > 0
+        ) {
+          const avgPrice =
+            revData.lifetime_revenue /
+            Math.max(revData.active_premium_subscribers, 1);
+          // If avg price per subscriber < ETB 50, use lifetime / 6
+          calculatedMrr =
+            avgPrice > 50
+              ? avgPrice * revData.active_premium_subscribers
+              : revData.lifetime_revenue / 6;
+        }
+      }
+
+      // Fix projected_next_month: if we calculated MRR but backend
+      // projection was 0 or unrealistic, derive it from MRR
+      let calculatedProjection = revData.projected_next_month;
+      if (
+        calculatedMrr > 0 &&
+        (calculatedProjection === 0 ||
+          calculatedProjection < calculatedMrr * 0.5)
+      ) {
+        // Simple projection: current MRR plus 10% growth
+        calculatedProjection = Math.round(calculatedMrr * 1.1);
+      }
+
+      // Sync pending_revenue: if it equals lifetime_revenue it means
+      // all revenue is pending (backend bug). Estimate pending as
+      // future MRR * 1 month for context, keep actual pending from backend.
+      let calculatedPendingRev = revData.pending_revenue;
+      if (
+        calculatedPendingRev > 0 &&
+        revData.lifetime_revenue > 0 &&
+        calculatedPendingRev >= revData.lifetime_revenue &&
+        calculatedMrr > 0
+      ) {
+        // When all revenue is pending, it's likely not reflecting
+        // cleared payments. Use a reasonable estimate:
+        // pending = MRR * (premium_users - active_subscribers)
+        const uncollected =
+          calculatedMrr *
+          Math.max(
+            revData.premium_users - revData.active_premium_subscribers,
+            0
+          );
+        calculatedPendingRev = Math.min(
+          uncollected > 0 ? uncollected : calculatedPendingRev,
+          revData.lifetime_revenue
+        );
+      }
+
+      // Determine which fields were recalculated vs backend original
+      const mrrReconciled = origMrr !== calculatedMrr;
+      const pendingReconciled = origPending !== calculatedPendingRev;
+      const projectionReconciled = origProjection !== calculatedProjection;
+
+      revData = {
+        ...revData,
+        current_mrr: calculatedMrr,
+        projected_next_month: calculatedProjection,
+        pending_revenue: calculatedPendingRev,
+      };
+
+      // Attach reconciliation metadata so the dashboard can show badges
+      (revData as any).__reconciled = {
+        current_mrr: mrrReconciled,
+        pending_revenue: pendingReconciled,
+        projected_next_month: projectionReconciled,
+      };
+
       return revData;
     },
     staleTime: STALE_TIME,
@@ -605,6 +728,12 @@ export interface BiDashboardResult {
   isUsingFallback: boolean;
   /** Per-section loading states — undefined when combined endpoint succeeds */
   sectionLoading: BiDashboardSectionLoading | undefined;
+  /**
+   * Tracks which revenue fields were recalculated by the frontend
+   * because the backend returned inconsistent values. The dashboard
+   * uses this to show a small badge on affected KPI cards.
+   */
+  reconciledFields: RevenueReconciledFields;
 }
 
 function assembleFromIndividual(parts: {
@@ -617,8 +746,29 @@ function assembleFromIndividual(parts: {
   revenue: RevenueAnalytics | undefined;
   marketing: MarketingSource[] | undefined;
 }): BiAllMetrics {
+  const revenue = { ...EMPTY_REVENUE, ...parts.revenue };
+  const summary = { ...EMPTY_SUMMARY, ...parts.summary };
+
+  // Sync summary revenue fields from detailed revenue analytics so KPI
+  // cards (which read from summary) stay consistent with the Revenue tab.
+  // Note: we always use `||` (never `??`) so that when the revenue hook
+  // falls back to empty data (returning 0 for all fields), we gracefully
+  // fall through to summary's value from the working BI summary endpoint.
+  const syncedSummary: BiSummary = {
+    ...summary,
+    // Use revenue analytics as source of truth for all monetary fields
+    total_revenue: revenue.lifetime_revenue || summary.total_revenue,
+    pending_revenue: revenue.pending_revenue || summary.pending_revenue,
+    // Keep premium counts aligned between summary and revenue
+    premium_users: revenue.premium_users || summary.premium_users,
+    active_subscriptions:
+      revenue.active_premium_subscribers || summary.active_subscriptions,
+    premium_conversion_rate:
+      revenue.conversion_rate || summary.premium_conversion_rate,
+  };
+
   return {
-    summary: { ...EMPTY_SUMMARY, ...parts.summary },
+    summary: syncedSummary,
     top_exams: parts.topExams ?? [],
     top_categories: parts.topCategories ?? [],
     top_departments: parts.topDepartments ?? [],
@@ -627,7 +777,7 @@ function assembleFromIndividual(parts: {
       by_relation: parts.universityStats?.by_relation ?? [],
       by_string: parts.universityStats?.by_string ?? [],
     },
-    revenue: { ...EMPTY_REVENUE, ...parts.revenue },
+    revenue,
     marketing: parts.marketing ?? [],
   };
 }
@@ -735,6 +885,14 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
       )
     : combined.dataUpdatedAt;
 
+  // Extract reconciliation metadata from the revenue query result
+  const revenueRaw = revenueQ.data as any;
+  const reconciledFields: RevenueReconciledFields = revenueRaw?.__reconciled ?? {
+    current_mrr: false,
+    pending_revenue: false,
+    projected_next_month: false,
+  };
+
   return {
     data: combined.data ?? fallbackData,
     isLoading,
@@ -755,5 +913,6 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     dataUpdatedAt,
     isUsingFallback,
     sectionLoading: isUsingFallback ? sectionLoading : undefined,
+    reconciledFields,
   };
 }

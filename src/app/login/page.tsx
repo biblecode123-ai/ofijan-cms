@@ -33,28 +33,15 @@ export default function LoginPage() {
     setMounted(true);
   }, []);
 
-  // Use a separate effect for redirects that only runs on the client
-  useEffect(() => {
-    if (mounted && !authLoading && isAuthenticated) {
-      const user = useAuthStore.getState()?.user;
-      
-      // If user must change password, redirect them there first
-      if (user?.must_change_password) {
-        console.log("[Login] User must change password, redirecting to /change-password");
-        router.replace("/change-password");
-        return;
-      }
-
-      const userRole = user?.role;
-      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
-        userRole === "encoder" ? "/encoder/dashboard" :
-        userRole === "teacher" ? "/teacher/dashboard" :
-        userRole === "student" ? "/student/dashboard" :
-        userRole === "promoter" ? "/promoter/dashboard" : "/admin/dashboard";
-      console.log("[Login] Redirecting to:", redirectPath);
-      window.location.href = redirectPath;
-    }
-  }, [mounted, authLoading, isAuthenticated, router]);
+  // Previously there was a redirect effect here that auto-bounced
+  // authenticated users to the dashboard. This caused a rapid loop:
+  //   login → dashboard (stale token 401) → login → dashboard → ...
+  // Users with expired tokens could never see the login form.
+  // Redirects are now handled solely by the CMS layout's guard and
+  // the auth store's `auth:token-expired` listener — both of which
+  // run on every protected page, not just login.
+  //
+  // The login page itself: just shows the form. Always.
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -12,7 +12,7 @@ import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
 import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
 import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
-import { isAuthPage, shouldRedirectToLogin, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
+import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 
 // Supported AI roles — promoter uses encoder-level AI features
 type AIRole = "admin" | "encoder" | "teacher" | "student";
@@ -59,20 +59,13 @@ export default function CMSLayout({
 
   // Handle redirects after auth is initialized
   useEffect(() => {
-    // Only proceed if initialized and not loading
     if (!initialized || isLoading) return;
 
     const isAuthPath = isAuthPage(pathname);
-    
-    // If not authenticated, redirect to login (only if not already on auth page)
-    if (!isAuthenticated && !isAuthPath) {
-      // Use replace instead of push to avoid history clutter during loops
-      console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
-      router.replace("/login");
-      return;
-    }
 
-    // If authenticated and on auth page, redirect to appropriate dashboard
+    // If authenticated and on auth page (login/register), redirect to dashboard.
+    // This is the ONLY place we redirect FROM auth pages — the login page itself
+    // no longer auto-bounces authenticated users (see login/page.tsx).
     if (isAuthenticated && isAuthPath) {
       const redirectPath = getRedirectPath(userRole);
       console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
@@ -80,8 +73,22 @@ export default function CMSLayout({
       return;
     }
 
+    // If not authenticated and not on an auth page, redirect to login.
+    // We use window.location.href (same mechanism as the auth store's
+    // `auth:token-expired` listener) rather than router.replace — having
+    // two different navigation mechanisms (soft + hard) competing caused
+    // the rapid page-refresh loop. Both now use hard navigation.
+    if (!isAuthenticated && !isAuthPath) {
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+        console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
+        window.location.href = '/login';
+      }
+      return;
+    }
+
     // Check if user must change password
     if (user?.must_change_password && pathname !== "/change-password") {
+      console.log(`[Auth] User must change password, redirecting from ${pathname}`);
       router.push("/change-password");
       return;
     }
@@ -90,7 +97,7 @@ export default function CMSLayout({
     if (isAuthenticated && userRole && !hasAccessToRoute(userRole, pathname)) {
       const redirectPath = getRedirectPath(userRole);
       console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
-      router.push(redirectPath);
+      router.replace(redirectPath);
       return;
     }
   }, [initialized, isLoading, isAuthenticated, user, pathname, router, userRole]);

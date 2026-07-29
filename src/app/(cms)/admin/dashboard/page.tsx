@@ -184,6 +184,46 @@ function exportStudentCsv(data: UserDirectoryItem[], filename = "students-direct
 // Sub-Components
 // ============================================================================
 
+const ReconciledBadge = memo(function ReconciledBadge({
+  field,
+}: {
+  field: string;
+}) {
+  const [showTooltip, setShowTooltip] = useState(false);
+
+  return (
+    <div
+      className="relative inline-flex"
+      onMouseEnter={() => setShowTooltip(true)}
+      onMouseLeave={() => setShowTooltip(false)}
+    >
+      <span className="inline-flex items-center gap-1 text-[9px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5 cursor-help transition-colors hover:bg-amber-100">
+        <Sparkles className="h-2.5 w-2.5 text-amber-500" />
+        Estimated
+      </span>
+      {showTooltip && (
+        <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 pointer-events-none">
+          <div className="bg-slate-900 text-white rounded-xl shadow-xl p-3 text-[11px] leading-relaxed">
+            <p className="font-bold text-amber-400 mb-1">
+              Frontend Estimate
+            </p>
+            <p className="text-slate-300">
+              The backend returned an inconsistent value for{' '}
+              <span className="text-white font-medium">{field}</span>.
+              This number was calculated from available subscription
+              and payment data as a best-effort replacement.
+            </p>
+            <p className="text-slate-400 mt-1.5 text-[10px]">
+              Fix the backend BI controller to remove this badge.
+            </p>
+            <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
+
 const StatMetricCard = memo(
   ({
     title,
@@ -192,6 +232,7 @@ const StatMetricCard = memo(
     change,
     subtitle,
     color = "blue",
+    reconciled,
   }: {
     title: string;
     value: string | number;
@@ -199,14 +240,20 @@ const StatMetricCard = memo(
     change?: number;
     subtitle?: string;
     color?: string;
+    reconciled?: string | false;
   }) => {
     const theme = CARD_THEMES[color] || CARD_THEMES.blue;
     const isPositive = change !== undefined && change > 0;
     const isNegative = change !== undefined && change < 0;
 
     return (
-      <Card className="group hover:shadow-md transition-all duration-200 border-slate-200/80 bg-white">
+      <Card className="group hover:shadow-md transition-all duration-200 border-slate-200/80 bg-white relative">
         <CardContent className="p-5">
+          {reconciled && (
+            <div className="absolute top-2 right-2">
+              <ReconciledBadge field={reconciled} />
+            </div>
+          )}
           <div className="flex items-start justify-between">
             <div className="space-y-1.5 min-w-0">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">
@@ -553,7 +600,7 @@ function DashboardLoadingSkeleton() {
 // ============================================================================
 
 export default function AdminDashboardPage() {
-  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading } = useBiDashboardWithFallback();
+  const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading, reconciledFields } = useBiDashboardWithFallback();
   const [activeTab, setActiveTab] = useState("overview");
 
   // Student Directory State
@@ -741,6 +788,7 @@ export default function AdminDashboardPage() {
             icon={DollarSign}
             subtitle={summary?.pending_revenue > 0 ? `${formatCurrency(summary.pending_revenue)} pending` : "100% cleared"}
             color="green"
+            reconciled={reconciledFields?.pending_revenue ? "Pending Revenue" : false}
           />
           </>
           )}
@@ -1031,6 +1079,7 @@ export default function AdminDashboardPage() {
               icon={DollarSign}
               subtitle={`Lifetime: ${formatCurrency(revenue?.lifetime_revenue)}`}
               color="green"
+              reconciled={reconciledFields?.current_mrr ? "MRR" : false}
             />
             <StatMetricCard
               title="Active Subscribers"
@@ -1051,12 +1100,14 @@ export default function AdminDashboardPage() {
               value={formatCurrency(revenue?.pending_revenue)}
               icon={Clock}
               color="orange"
+              reconciled={reconciledFields?.pending_revenue ? "Pending Revenue" : false}
             />
             <StatMetricCard
               title="Next Month Projection"
               value={formatCurrency(revenue?.projected_next_month)}
               icon={TrendingUp}
               color="blue"
+              reconciled={reconciledFields?.projected_next_month ? "Next Month Projection" : false}
             />
           </div>
 

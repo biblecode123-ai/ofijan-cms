@@ -149,18 +149,85 @@ const sanitizeErrorMessage = (msg: any): string => {
 };
 
 /**
- * Handle authentication errors (401) - clear token and signal redirect to login.
- * Debounced so multiple parallel 401s only trigger one redirect.
+ * Handle authentication errors (401) — debounced so multiple parallel
+ * 401s only trigger one redirect.
+ *
+ * IMPORTANT: we only clear the auth state when we can be reasonably
+ * sure the token is truly invalid. A single 401 from a non-critical
+ * endpoint (e.g. admin stats) should not destroy the session.
+ *
+ * Strategy: track 401s per endpoint. Only dispatch auth:token-expired
+ * when enough 401s accumulate or a critical endpoint (login/user/etc.)
+ * returns 401. Debounce dispatches to at most once per 2 seconds.
  */
+let _authErrorCount = 0;
+let _authErrorEndpoints = new Set<string>();
 let _lastAuthErrorTime = 0;
-const handleAuthError = () => {
+let _lastDispatchTime = 0;
+let _authErrorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleAuthError = (endpoint?: string) => {
   if (typeof window !== "undefined") {
-    localStorage.removeItem("token");
-    // Debounce: only dispatch event once per 2 seconds to avoid redirect storms
     const now = Date.now();
-    if (now - _lastAuthErrorTime > 2000) {
-      _lastAuthErrorTime = now;
-      window.dispatchEvent(new CustomEvent('auth:token-expired'));
+
+    // Reset counters if 10 seconds of silence since the last 401
+    if (now - _lastAuthErrorTime > 10000) {
+      _authErrorCount = 0;
+      _authErrorEndpoints = new Set();
+    }
+
+    // Save time BEFORE updating _lastAuthErrorTime for debounce checks
+    const msSinceLast401 = now - _lastAuthErrorTime;
+    const msSinceLastDispatch = now - _lastDispatchTime;
+    _lastAuthErrorTime = now;
+
+    // Critical endpoints: login, user, logout — any 401 here means
+    // the token is definitely invalid. Act immediately.
+    const isCritical =
+      endpoint &&
+      (endpoint.includes('/login') ||
+       endpoint.includes('/user') ||
+       endpoint.includes('/logout'));
+
+    if (isCritical) {
+      _authErrorCount = 3; // Force immediate dispatch below
+    } else {
+      // Non-critical endpoint — increment counter
+      _authErrorCount++;
+      if (endpoint) _authErrorEndpoints.add(endpoint);
+    }
+
+    // Clear any pending timer
+    if (_authErrorTimer) {
+      clearTimeout(_authErrorTimer);
+      _authErrorTimer = null;
+    }
+
+    // Only dispatch auth:token-expired when:
+    // - A critical endpoint 401'd, OR
+    // - 3+ total 401s accumulated, OR
+    // - 2+ different endpoints returned 401
+    const uniqueEndpoints = _authErrorEndpoints.size;
+    const shouldDispatch =
+      _authErrorCount >= 3 || isCritical || uniqueEndpoints >= 2;
+
+    if (shouldDispatch) {
+      localStorage.removeItem("token");
+      // Debounce: only dispatch event once per 2 seconds
+      if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
+        _lastDispatchTime = now;
+        window.dispatchEvent(new CustomEvent('auth:token-expired'));
+      }
+    } else {
+      // Schedule a delayed check: if we accumulate more 401s within
+      // the next 8 seconds without a successful request, escalate.
+      _authErrorTimer = setTimeout(() => {
+        if (_authErrorCount >= 2) {
+          localStorage.removeItem("token");
+          window.dispatchEvent(new CustomEvent('auth:token-expired'));
+        }
+        _authErrorTimer = null;
+      }, 8000);
     }
   }
 };
@@ -253,7 +320,7 @@ export async function fetchApi<T>(
     switch (response.status) {
 
       case 401:
-        handleAuthError();
+        handleAuthError(endpoint);
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
       case 403:
