@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { fetchApi, userApi } from "../api";
+import { extractString } from "@/lib/utils/safe-render";
 
 const STALE_TIME = 5 * 60 * 1000; // 5 min
 const CACHE_TIME = 10 * 60 * 1000; // 10 min
@@ -94,15 +95,92 @@ export interface MarketingSource {
   conversion_rate: number;
 }
 
+// ─── Department / University object shapes (returned by backend) ───
+
+/**
+ * The backend may return a full Department model object instead of a
+ * plain string for fields like `department`, `department_name`, etc.
+ * This happens when Eloquent resolves the belongsTo relationship and
+ * serializes the entire model into JSON.
+ *
+ * Shape matches: { id, name, abbreviation, college_id, exam_category_id,
+ *                  created_at, updated_at, deleted_at }
+ */
+export interface DepartmentObject {
+  id: number;
+  name: string;
+  abbreviation?: string | null;
+  college_id?: number;
+  exam_category_id?: number;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}
+
+/**
+ * The backend may return a full University model object instead of a
+ * plain string for fields like `university`, `university_name`, etc.
+ */
+export interface UniversityObject {
+  id: number;
+  name?: string;
+  name_en?: string;
+  name_am?: string;
+  institution_type?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * Type guard: checks if a value is a DepartmentObject (has `.name` and `.id`).
+ * Useful when consuming raw API responses in custom mappers.
+ */
+export function isDepartmentObject(val: unknown): val is DepartmentObject {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    'id' in val &&
+    typeof (val as any).id === 'number' &&
+    'name' in val
+  );
+}
+
+/**
+ * Type guard: checks if a value is a UniversityObject (has `.name_en` or `.name`).
+ * Useful when consuming raw API responses in custom mappers.
+ */
+export function isUniversityObject(val: unknown): val is UniversityObject {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    ('name_en' in val || 'name' in val) &&
+    'id' in val
+  );
+}
+
+// ─── Canonical UserDirectoryItem (always normalized) ───
+
+/**
+ * A single student record from the Student Directory.
+ *
+ * After normalization via `normalizeDirectoryItem()`, all string fields
+ * (`department`, `university`, etc.) are guaranteed to be plain strings
+ * or null — never objects. This prevents React error #31 in every page
+ * that renders directory data.
+ *
+ * The raw API response may contain DepartmentObject / UniversityObject
+ * values. Always run `normalizeDirectoryItem()` at the API boundary
+ * before storing in React state.
+ */
 export interface UserDirectoryItem {
   id: number;
   name: string;
   email: string;
   phone: string | null;
   department: string | null;
-  department_name?: string | null;
+  department_name: string | null;
   university: string | null;
-  university_name?: string;
+  university_name: string | null;
   registration_date: string;
   subscription_status: "premium" | "free";
   subscription_plan_name?: string | null;
@@ -121,6 +199,50 @@ export interface UserDirectoryItem {
     preferred_difficulty?: string | null;
     preferred_topics?: string[] | null;
   }[];
+}
+
+/**
+ * Normalizes a raw API response item (may contain DepartmentObject or
+ * UniversityObject values) into a clean `UserDirectoryItem` where every
+ * string field is guaranteed to be a plain string or null.
+ *
+ * Use this at every API boundary where directory data enters the app:
+ *   fetchApi → normalizeDirectoryItem(raw) → setState
+ *
+ * It handles:
+ *   - `{ name: "Civil Engineering" }` → `"Civil Engineering"`
+ *   `{ name_en: "AAU", name: "AAU" }` → `"AAU"`
+ *   - `"Afaan Oromo"` (already a string) → `"Afaan Oromo"`
+ *   - `null` / `undefined` → `null`
+ */
+export function normalizeDirectoryItem(raw: any): UserDirectoryItem {
+  return {
+    id: raw.id,
+    name: raw.name || raw.full_name || "",
+    email: raw.email || "",
+    phone: raw.phone || null,
+    department: extractString(raw.department) || extractString(raw.department_name) || null,
+    department_name: extractString(raw.department_name) || extractString(raw.department) || null,
+    university: extractString(raw.university) || extractString(raw.university_name) || null,
+    university_name: extractString(raw.university_name) || extractString(raw.university) || null,
+    registration_date: raw.registration_date || raw.created_at || "",
+    subscription_status:
+      raw.is_premium || raw.subscription_status === "premium"
+        ? "premium"
+        : "free",
+    subscription_plan_name: raw.subscription_plan_name || raw.plan?.name || null,
+    subscription_start_date: raw.subscription_start_date || null,
+    subscription_expiry_date:
+      raw.subscription_expiry_date || raw.premium_expires_at || null,
+    subscription_days_left: raw.subscription_days_left ?? null,
+    premium_expires_at: raw.premium_expires_at || null,
+    is_active: raw.is_active !== false,
+    registration_source: raw.registration_source || null,
+    last_activity_at: raw.last_activity_at || null,
+    last_attempt_at: raw.last_attempt_at || null,
+    total_attempts: raw.total_attempts || raw.attempts_count || 0,
+    exam_preferences: raw.exam_preferences,
+  };
 }
 
 export interface PaginatedUserDirectory {
@@ -654,54 +776,9 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
         const data = res?.data || (Array.isArray(res) ? res : []);
         const meta = res?.meta || res?.pagination || {};
         return {
-          data: Array.isArray(data) ? data.map((u: any) => ({
-            id: u.id,
-            name: u.name || u.full_name || "",
-            email: u.email || "",
-            phone: u.phone || null,
-            // Backend may return department/university as objects with .name,
-            // or as strings, or null. Extract the string name defensively.
-            department: typeof u.department === 'object' && u.department?.name
-              ? u.department.name
-              : typeof u.department_name === 'object' && u.department_name?.name
-                ? u.department_name.name
-                : u.department_name || u.department || null,
-            department_name: typeof u.department_name === 'object' && u.department_name?.name
-              ? u.department_name.name
-              : typeof u.department === 'object' && u.department?.name
-                ? u.department.name
-                : u.department_name || u.department || null,
-            university: typeof u.university === 'object' && u.university?.name_en
-              ? u.university.name_en
-              : typeof u.university === 'object' && u.university?.name
-                ? u.university.name
-                : typeof u.university_name === 'object' && u.university_name?.name_en
-                  ? u.university_name.name_en
-                  : typeof u.university_name === 'object' && u.university_name?.name
-                    ? u.university_name.name
-                    : u.university_name || u.university || null,
-            university_name: typeof u.university_name === 'object' && u.university_name?.name_en
-              ? u.university_name.name_en
-              : typeof u.university_name === 'object' && u.university_name?.name
-                ? u.university_name.name
-                : typeof u.university === 'object' && u.university?.name_en
-                  ? u.university.name_en
-                  : typeof u.university === 'object' && u.university?.name
-                    ? u.university.name
-                    : u.university_name || u.university || null,
-            registration_date: u.created_at || u.registration_date || "",
-            subscription_status: u.is_premium || u.subscription_status === "premium" ? "premium" : "free",
-            subscription_plan_name: u.subscription_plan_name || u.plan?.name || null,
-            subscription_start_date: u.subscription_start_date || null,
-            subscription_expiry_date: u.subscription_expiry_date || u.premium_expires_at || null,
-            subscription_days_left: u.subscription_days_left ?? null,
-            premium_expires_at: u.premium_expires_at || null,
-            is_active: u.is_active !== false,
-            registration_source: u.registration_source || null,
-            last_activity_at: u.last_activity_at || null,
-            last_attempt_at: u.last_attempt_at || null,
-            total_attempts: u.total_attempts || u.attempts_count || 0,
-          })) : [],
+          data: Array.isArray(data)
+            ? data.map((u: any) => normalizeDirectoryItem(u))
+            : [],
           meta: {
             current_page: meta.current_page || page,
             per_page: meta.per_page || perPage,
@@ -711,6 +788,14 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
         };
       }
     ),
+    // Normalize data from BOTH the BI endpoint and the fallback path.
+    // The backend BI endpoint may return DepartmentObject values when
+    // Eloquent resolves the belongsTo relationship — without this select,
+    // those objects would bypass normalization and reach React as-is.
+    select: (raw: PaginatedUserDirectory): PaginatedUserDirectory => ({
+      data: raw.data.map((u) => normalizeDirectoryItem(u)),
+      meta: raw.meta,
+    }),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
     retry: 1,
