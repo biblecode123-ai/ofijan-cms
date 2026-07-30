@@ -235,28 +235,27 @@ export default function AdminUsersPage() {
     password_confirmation: "",
     role: "encoder" as UserRole,
     must_change_password: true,
-  });
-
-  const generatePassword = () => {
-    const length = 14;
-    const charset = {
-      upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-      lower: "abcdefghijklmnopqrstuvwxyz",
-      number: "0123456789",
-      symbol: "@$!%*?&"
+  });    const generatePassword = (): string => {
+      const length = 14;
+      const charset = {
+        upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        lower: "abcdefghijklmnopqrstuvwxyz",
+        number: "0123456789",
+        symbol: "@$!%*?&"
+      };
+      let password = "";
+      password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
+      password += charset.lower.charAt(Math.floor(Math.random() * charset.lower.length));
+      password += charset.number.charAt(Math.floor(Math.random() * charset.number.length));
+      password += charset.symbol.charAt(Math.floor(Math.random() * charset.symbol.length));
+      const allChars = Object.values(charset).join("");
+      for (let i = 0; i < length - 4; i++) {
+        password += allChars.charAt(Math.floor(Math.random() * allChars.length));
+      }
+      password = password.split('').sort(() => 0.5 - Math.random()).join('');
+      setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
+      return password;
     };
-    let password = "";
-    password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
-    password += charset.lower.charAt(Math.floor(Math.random() * charset.lower.length));
-    password += charset.number.charAt(Math.floor(Math.random() * charset.number.length));
-    password += charset.symbol.charAt(Math.floor(Math.random() * charset.symbol.length));
-    const allChars = Object.values(charset).join("");
-    for (let i = 0; i < length - 4; i++) {
-      password += allChars.charAt(Math.floor(Math.random() * allChars.length));
-    }
-    password = password.split('').sort(() => 0.5 - Math.random()).join('');
-    setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
-  };
 
   // Debounced search
   const debouncedSetSearch = useMemo(
@@ -379,18 +378,29 @@ export default function AdminUsersPage() {
     } catch (err) {
       toast.error("Failed to delete user");
     }
-  };
-
-  const handleCreateUser = async (e: React.FormEvent) => {
+  };    const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUser.name || !newUser.email) {
       toast.error("Please fill in all required fields");
       return;
     }
-    if (!newUser.password) generatePassword();
+    
+    // Build payload — generate password synchronously if empty to avoid the
+    // stale-closure bug where setNewUser hasn't propagated by the API call.
+    let payload = { ...newUser };
+    if (!payload.password) {
+      const generated = generatePassword();
+      payload = { ...payload, password: generated, password_confirmation: generated };
+    }
+    
     try {
       setIsCreating(true);
-      await userApi.create({ ...newUser });
+      console.log("[CreateUser] Sending payload:", { 
+        ...payload, 
+        password: payload.password ? "***" : "(empty)",
+        password_confirmation: payload.password_confirmation ? "***" : "(empty)",
+      });
+      await userApi.create(payload);
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);
       setNewUser({
@@ -400,6 +410,7 @@ export default function AdminUsersPage() {
       fetchUsers();
       fetchStats();
     } catch (err: any) {
+      console.error("[CreateUser] Failed:", err);
       toast.error(err.message || "Failed to create user");
     } finally {
       setIsCreating(false);

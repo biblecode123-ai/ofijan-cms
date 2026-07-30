@@ -762,19 +762,29 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    // Only try /admin/users — this is the admin creation endpoint that honours
-    // the role field. Never fall back to /register, which always creates a
-    // "student" regardless of the role sent.
+    // Priority order:
+    //   1. /admin/users — the dedicated admin creation endpoint that honours the role field
+    //   2. /users — generic users endpoint (may not support POST, returns 405)
+    //   3. Never fall back to /register, which always creates a "student" regardless
+    //      of the role sent.
+    //
+    // Each attempt logs the endpoint tried and the status so we can diagnose
+    // silently failing backends.
     const endpoints = ["/admin/users", "/users"];
     let lastErr: any;
     for (const ep of endpoints) {
       try {
-        return await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
+        const result = await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
+        console.log(`[userApi.create] Succeeded on ${ep}`);
+        return result;
       } catch (err: any) {
+        console.warn(`[userApi.create] ${ep} failed:`, err.message || err);
         lastErr = err;
       }
     }
-    throw lastErr || new Error("Failed to create user. The admin user creation endpoint may not be available.");
+    const msg = lastErr?.message || "Unknown error";
+    console.error("[userApi.create] All endpoints failed:", msg);
+    throw new Error(`Failed to create user: ${msg}`);
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
