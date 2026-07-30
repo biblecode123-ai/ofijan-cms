@@ -421,7 +421,7 @@ export async function fetchApi<T>(
  * The backend ignores per_page param, so we must fetch each page sequentially.
  * Returns a flat array of all items across all pages.
  */
-async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
+export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
   const token = getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",

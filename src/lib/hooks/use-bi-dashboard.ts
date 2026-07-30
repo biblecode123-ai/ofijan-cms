@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { fetchApi, userApi } from "../api";
+import { fetchApi, userApi, fetchAllPages } from "../api";
 import { extractString } from "@/lib/utils/safe-render";
 
 const STALE_TIME = 5 * 60 * 1000; // 5 min
@@ -86,6 +86,12 @@ export interface RevenueAnalytics {
   avg_subscription_price: number;
   projected_next_month: number;
   revenue_by_plan: { plan_name: string; count: number; total: number }[];
+}
+
+export interface UserGrowthRecord {
+  month: string;
+  label: string;
+  count: number;
 }
 
 export interface MarketingSource {
@@ -294,6 +300,7 @@ export const biQueryKeys = {
   universityStats: ["bi-dashboard", "university-stats"] as const,
   revenue: ["bi-dashboard", "revenue"] as const,
   marketing: ["bi-dashboard", "marketing"] as const,
+  userGrowth: ["bi-dashboard", "user-growth"] as const,
   userDirectory: (filters?: string) => ["bi-dashboard", "user-directory", filters] as const,
 };
 
@@ -313,6 +320,8 @@ const EMPTY_USER_DISTRIBUTION: UserDistribution = {
   by_department: [], by_university: [], by_university_fk: [],
   user_growth: [], total_students: 0,
 };
+
+const EMPTY_USER_GROWTH: UserGrowthRecord[] = [];
 
 const EMPTY_REVENUE: RevenueAnalytics = {
   current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
@@ -708,6 +717,49 @@ export function useBiUniversityStats(options?: { enabled?: boolean }) {
   });
 }
 
+export function useBiUserGrowth(options?: { enabled?: boolean }) {
+  return useQuery<UserGrowthRecord[]>({
+    queryKey: biQueryKeys.userGrowth,
+    enabled: options?.enabled,
+    queryFn: async () => {
+      // Backend returns { month, users } but chart expects { month, label, count }
+      const now = new Date();
+      const labelForMonth = (monthStr: string) =>
+        new Date(monthStr + "-01").toLocaleString("default", { month: "short" });
+
+      try {
+        const raw = await fetchBi<{ month: string; users: number }[]>(
+          "/admin/bi/dashboard/users/growth"
+        );
+        return raw.map((r) => ({
+          month: r.month,
+          label: labelForMonth(r.month),
+          count: r.users,
+        }));
+      } catch {
+        // Fallback: paginate through ALL users for accurate monthly counts
+        const allUsers = await fetchAllPages<any>("/users");
+        const growth: UserGrowthRecord[] = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          const label = labelForMonth(monthStr);
+          const count = allUsers.filter((u: any) => {
+            const created = u.created_at || u.registration_date;
+            if (!created) return false;
+            return created.substring(0, 7) === monthStr;
+          }).length;
+          growth.push({ month: monthStr, label, count });
+        }
+        return growth;
+      }
+    },
+    staleTime: STALE_TIME,
+    gcTime: CACHE_TIME,
+    retry: 1,
+  });
+}
+
 export function useBiRevenue(options?: { enabled?: boolean }) {
   return useQuery<RevenueAnalytics>({
     queryKey: biQueryKeys.revenue,
@@ -1005,6 +1057,7 @@ export interface BiDashboardSectionLoading {
   topCategories: boolean;
   topDepartments: boolean;
   userDistribution: boolean;
+  userGrowth: boolean;
   universityStats: boolean;
   revenue: boolean;
   marketing: boolean;
@@ -1036,6 +1089,7 @@ function assembleFromIndividual(parts: {
   topCategories: TopCategory[] | undefined;
   topDepartments: DepartmentStat[] | undefined;
   userDistribution: UserDistribution | undefined;
+  userGrowth: UserGrowthRecord[] | undefined;
   universityStats: { by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] } | undefined;
   revenue: RevenueAnalytics | undefined;
   marketing: MarketingSource[] | undefined;
@@ -1066,7 +1120,11 @@ function assembleFromIndividual(parts: {
     top_exams: parts.topExams ?? [],
     top_categories: parts.topCategories ?? [],
     top_departments: parts.topDepartments ?? [],
-    user_distribution: { ...EMPTY_USER_DISTRIBUTION, ...parts.userDistribution },
+    user_distribution: {
+      ...EMPTY_USER_DISTRIBUTION,
+      ...parts.userDistribution,
+      user_growth: parts.userGrowth ?? parts.userDistribution?.user_growth ?? EMPTY_USER_GROWTH,
+    },
     university_statistics: {
       by_relation: parts.universityStats?.by_relation ?? [],
       by_string: parts.universityStats?.by_string ?? [],
@@ -1125,6 +1183,7 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
   const topCategoriesQ = useBiTopCategories({ enabled: isUsingFallback });
   const topDepartmentsQ = useBiTopDepartments({ enabled: isUsingFallback });
   const userDistQ = useBiUserDistribution({ enabled: isUsingFallback });
+  const userGrowthQ = useBiUserGrowth({ enabled: isUsingFallback });
   const uniStatsQ = useBiUniversityStats({ enabled: isUsingFallback });
   const revenueQ = useBiRevenue({ enabled: isUsingFallback });
   const marketingQ = useBiMarketing({ enabled: isUsingFallback });
@@ -1135,6 +1194,7 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     topCategories: topCategoriesQ.isLoading,
     topDepartments: topDepartmentsQ.isLoading,
     userDistribution: userDistQ.isLoading,
+    userGrowth: userGrowthQ.isLoading,
     universityStats: uniStatsQ.isLoading,
     revenue: revenueQ.isLoading,
     marketing: marketingQ.isLoading,
@@ -1143,9 +1203,18 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
   // Loading: combined is loading, OR (combined failed AND fallbacks are loading)
   const isLoading = combined.isLoading || (isUsingFallback && (
     summaryQ.isLoading || topExamsQ.isLoading || topCategoriesQ.isLoading ||
-    topDepartmentsQ.isLoading || userDistQ.isLoading || uniStatsQ.isLoading ||
-    revenueQ.isLoading || marketingQ.isLoading
+    topDepartmentsQ.isLoading || userDistQ.isLoading || userGrowthQ.isLoading ||
+    uniStatsQ.isLoading || revenueQ.isLoading || marketingQ.isLoading
   ));
+
+  // Merge dedicated growth data into user_distribution
+  const userDistWithGrowth: UserDistribution | undefined = userDistQ.data || userGrowthQ.data
+    ? {
+        ...EMPTY_USER_DISTRIBUTION,
+        ...userDistQ.data,
+        user_growth: userGrowthQ.data ?? userDistQ.data?.user_growth ?? EMPTY_USER_GROWTH,
+      }
+    : undefined;
 
   // Assemble fallback data from individual query results
   const fallbackData = isUsingFallback
@@ -1154,7 +1223,8 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
         topExams: topExamsQ.data,
         topCategories: topCategoriesQ.data,
         topDepartments: topDepartmentsQ.data,
-        userDistribution: userDistQ.data,
+        userDistribution: userDistWithGrowth,
+        userGrowth: userGrowthQ.data,
         universityStats: uniStatsQ.data,
         revenue: revenueQ.data,
         marketing: marketingQ.data,
@@ -1172,6 +1242,7 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
       topCategoriesQ.refetch();
       topDepartmentsQ.refetch();
       userDistQ.refetch();
+      userGrowthQ.refetch();
       uniStatsQ.refetch();
       revenueQ.refetch();
       marketingQ.refetch();
@@ -1182,8 +1253,8 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
   const dataUpdatedAt = isUsingFallback
     ? Math.max(
         summaryQ.dataUpdatedAt, topExamsQ.dataUpdatedAt, topCategoriesQ.dataUpdatedAt,
-        topDepartmentsQ.dataUpdatedAt, userDistQ.dataUpdatedAt, uniStatsQ.dataUpdatedAt,
-        revenueQ.dataUpdatedAt, marketingQ.dataUpdatedAt,
+        topDepartmentsQ.dataUpdatedAt, userDistQ.dataUpdatedAt, userGrowthQ.dataUpdatedAt,
+        uniStatsQ.dataUpdatedAt, revenueQ.dataUpdatedAt, marketingQ.dataUpdatedAt,
       )
     : combined.dataUpdatedAt;
 
@@ -1200,21 +1271,21 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     isLoading,
     isFetching: combined.isFetching || (isUsingFallback && (
       summaryQ.isFetching || topExamsQ.isFetching || topCategoriesQ.isFetching ||
-      topDepartmentsQ.isFetching || userDistQ.isFetching || uniStatsQ.isFetching ||
-      revenueQ.isFetching || marketingQ.isFetching
+      topDepartmentsQ.isFetching || userDistQ.isFetching || userGrowthQ.isFetching ||
+      uniStatsQ.isFetching || revenueQ.isFetching || marketingQ.isFetching
     )),
     error: combined.isError && !isUsingFallback
       ? combined.error
       : isUsingFallback
         ? (summaryQ.error ?? topExamsQ.error ?? topCategoriesQ.error ??
-           topDepartmentsQ.error ?? userDistQ.error ?? uniStatsQ.error ??
-           revenueQ.error ?? marketingQ.error)
+           topDepartmentsQ.error ?? userDistQ.error ?? userGrowthQ.error ??
+           uniStatsQ.error ?? revenueQ.error ?? marketingQ.error)
         : null,
     refetch: refetchAll,
     isRefetching: combined.isRefetching || (isUsingFallback && (
       summaryQ.isFetching || topExamsQ.isFetching || topCategoriesQ.isFetching ||
-      topDepartmentsQ.isFetching || userDistQ.isFetching || uniStatsQ.isFetching ||
-      revenueQ.isFetching || marketingQ.isFetching
+      topDepartmentsQ.isFetching || userDistQ.isFetching || userGrowthQ.isFetching ||
+      uniStatsQ.isFetching || revenueQ.isFetching || marketingQ.isFetching
     )),
     dataUpdatedAt,
     isUsingFallback,
