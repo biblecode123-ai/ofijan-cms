@@ -5,23 +5,11 @@
 //                     V1\Payment\PaymentAccountController (payment accounts)
 
 import { fetchApi } from "./api";
+import type { Plan } from "./api";
 
 // ─── Types (aligned with backend V1 response shape) ──────
 
-export interface Plan {
-  id: number;
-  name: string;
-  slug?: string;
-  price: string | number;
-  duration_days: number;
-  description?: string | null;
-  feature_limits?: Record<string, any> | null;
-  has_unlimited_access?: boolean;
-  trial_type?: string | null;
-  is_active: boolean;
-  created_at?: string;
-  updated_at?: string;
-}
+export type { Plan };
 
 export interface PaymentAccount {
   id: number;

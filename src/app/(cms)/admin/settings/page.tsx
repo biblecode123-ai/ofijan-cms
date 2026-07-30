@@ -272,12 +272,22 @@ function AdminSettingsContent() {
     e.preventDefault();
     if (!editingPlan) return;
 
+    // Map features array → feature_limits (backend stores features as JSON in feature_limits column)
+    const payload = {
+      ...editingPlan,
+      // The backend Plan model uses feature_limits (JSON column) not features
+      feature_limits: Array.isArray(editingPlan.features) && editingPlan.features.length > 0
+        ? editingPlan.features
+        : null,
+    };
+    delete (payload as any).features;
+
     try {
       if (editingPlan.id) {
-        await planApi.update(editingPlan.id, editingPlan);
+        await planApi.update(editingPlan.id, payload);
         toast.success("Plan updated successfully");
       } else {
-        await planApi.create(editingPlan);
+        await planApi.create(payload);
         toast.success("Plan created successfully");
       }
       setIsPlanDialogOpen(false);
@@ -1030,7 +1040,7 @@ function AdminSettingsContent() {
               </div>
               <Button 
                 onClick={() => {
-                  setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
+                  setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true, features: [] });
                   setIsPlanDialogOpen(true);
                 }}
                 className="bg-primary hover:bg-primary/90 text-white font-black px-6 py-4 h-auto rounded-2xl transition-all duration-300 flex items-center gap-3 shadow-lg shadow-primary/20 hover:scale-105 active:scale-95"
@@ -1054,7 +1064,10 @@ function AdminSettingsContent() {
                       </Badge>
                       <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                         <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-2xl transition-all" onClick={() => {
-                          setEditingPlan(plan);
+                          setEditingPlan({
+                            ...plan,
+                            features: Array.isArray((plan as any).features) ? (plan as any).features : Array.isArray((plan as any).feature_limits) ? (plan as any).feature_limits : [],
+                          });
                           setIsPlanDialogOpen(true);
                         }}>
                           <Pencil className="h-4 w-4" />
@@ -1096,7 +1109,7 @@ function AdminSettingsContent() {
                   <p className="text-slate-500 max-w-sm mx-auto mb-10 font-inter font-medium leading-relaxed">Start monetizing your educational content by creating professional subscription tiers.</p>
                   <Button 
                     onClick={() => {
-                      setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
+                      setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true, features: [] });
                       setIsPlanDialogOpen(true);
                     }}
                     className="bg-primary hover:bg-primary/90 text-white font-black px-10 py-7 h-auto rounded-2xl transition-all shadow-xl shadow-primary/20 flex items-center gap-3"
@@ -1175,6 +1188,17 @@ function AdminSettingsContent() {
                           rows={3}
                           placeholder="What makes this plan unique for students?"
                           className="border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] resize-none font-inter p-6 min-h-[140px] leading-relaxed text-slate-600 bg-slate-50/30"
+                        />
+                      </div>
+                      <div className="space-y-3">
+                        <Label htmlFor="plan_features" className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] font-inter ml-1">Plan Features</Label>
+                        <Textarea 
+                          id="plan_features" 
+                          value={(editingPlan.features || []).join('\n')}
+                          onChange={(e) => setEditingPlan({...editingPlan, features: e.target.value.split('\n').map(f => f.trim()).filter(Boolean)})}
+                          rows={4}
+                          placeholder={'One feature per line, e.g.:\nUnlimited Questions\nAI-Powered Features\nPremium Mock Exams\nDetailed Analytics'}
+                          className="border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] resize-none font-inter p-6 min-h-[160px] leading-relaxed text-slate-600 bg-slate-50/30"
                         />
                       </div>
                       <div className="flex items-center justify-between p-7 bg-primary/[0.03] rounded-[1.5rem] border border-primary/10">

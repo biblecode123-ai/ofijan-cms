@@ -2787,13 +2787,17 @@ export const leaderboardApi = {
 export interface Plan {
   id: number;
   name: string;
-  description?: string;
-  price: number;
+  slug?: string;
+  description?: string | null;
+  price: number | string;
   duration_days: number;
-  features: string[];
+  features?: string[];
+  feature_limits?: Record<string, any> | null;
+  has_unlimited_access?: boolean;
+  trial_type?: string | null;
   is_active: boolean;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export const planApi = {
