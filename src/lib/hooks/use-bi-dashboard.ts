@@ -488,19 +488,45 @@ export function useBiTopDepartments(options?: { enabled?: boolean }) {
   return useQuery<DepartmentStat[]>({
     queryKey: biQueryKeys.topDepartments,
     enabled: options?.enabled,
-    queryFn: async () => {
-      // ⚠️ BI endpoint /admin/bi/dashboard/top-departments has SQL errors
-      // on the backend. Go directly to fallback to avoid 500 errors.
-      const res = await fetchApi<any>("/departments?per_page=20");
-      const depts = res?.data || (Array.isArray(res) ? res : []);
-      return depts.map((d: any, i: number) => ({
-        department: d.name,
-        total_students: d.students_count || d.total_users || 0,
-        total_attempts: d.total_attempts || 0,
-        active_users: d.active_users || 0,
-        premium_users: d.premium_users || 0,
-      }));
-    },
+    queryFn: () => fetchBiOrFallback<DepartmentStat[]>(
+      "/admin/bi/dashboard/top-departments",
+      async () => {
+        // Fallback: fetch departments and users, then count students
+        // by department_id for real numbers instead of returning zeros.
+        const [deptsRes, usersRes] = await Promise.allSettled([
+          fetchApi<any>("/departments?per_page=20"),
+          fetchApi<any>("/users?per_page=500"),
+        ]);
+        const depts = deptsRes.status === 'fulfilled'
+          ? (deptsRes.value?.data || (Array.isArray(deptsRes.value) ? deptsRes.value : []))
+          : [];
+        const users = usersRes.status === 'fulfilled'
+          ? (usersRes.value?.data || (Array.isArray(usersRes.value) ? usersRes.value : []))
+          : [];
+        
+        // Count students per department from real user data
+        const deptCounts: Record<string, number> = {};
+        const deptPremium: Record<string, number> = {};
+        for (const u of users) {
+          const deptName = u.department?.name || u.department_name || u.department || "";
+          if (deptName) {
+            deptCounts[deptName] = (deptCounts[deptName] || 0) + 1;
+            if (u.is_premium) {
+              deptPremium[deptName] = (deptPremium[deptName] || 0) + 1;
+            }
+          }
+        }
+        
+        // Match department names to their user counts
+        return depts.map((d: any) => ({
+          department: d.name,
+          total_students: deptCounts[d.name] || d.students_count || 0,
+          total_attempts: 0,
+          active_users: 0,
+          premium_users: deptPremium[d.name] || 0,
+        }));
+      }
+    ),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
@@ -511,27 +537,65 @@ export function useBiUserDistribution(options?: { enabled?: boolean }) {
   return useQuery<UserDistribution>({
     queryKey: biQueryKeys.userDistribution,
     enabled: options?.enabled,
-    queryFn: async () => {
-      // ⚠️ BI endpoint /admin/bi/dashboard/users/distribution has SQL errors
-      // on the backend. Go directly to fallback to avoid 500 errors.
-      const [deptsRes] = await Promise.allSettled([
-        fetchApi<any>("/departments?per_page=10"),
-      ]);
-      const depts = deptsRes.status === 'fulfilled'
-        ? (deptsRes.value?.data || (Array.isArray(deptsRes.value) ? deptsRes.value : []))
-        : [];
+    queryFn: () => fetchBiOrFallback<UserDistribution>(
+      "/admin/bi/dashboard/users/distribution",
+      async () => {
+        // Fallback: compute user growth from real user data and
+        // count students per department.
+        const [deptsRes, usersRes] = await Promise.allSettled([
+          fetchApi<any>("/departments?per_page=10"),
+          fetchApi<any>("/users?per_page=500"),
+        ]);
+        const depts = deptsRes.status === 'fulfilled'
+          ? (deptsRes.value?.data || (Array.isArray(deptsRes.value) ? deptsRes.value : []))
+          : [];
+        const users = usersRes.status === 'fulfilled'
+          ? (usersRes.value?.data || (Array.isArray(usersRes.value) ? usersRes.value : []))
+          : [];
 
-      return {
-        by_department: depts.map((d: any) => ({
-          department: d.name,
-          total_students: d.students_count || 0,
-        })),
-        by_university: [],
-        by_university_fk: [],
-        user_growth: [],
-        total_students: 0,
-      };
-    },
+        // Count students per department
+        const deptCounts: Record<string, number> = {};
+        for (const u of users) {
+          const deptName = u.department?.name || u.department_name || u.department || "";
+          if (deptName) deptCounts[deptName] = (deptCounts[deptName] || 0) + 1;
+        }
+
+        // Compute user_growth for the last 6 months from actual user data
+        const now = new Date();
+        const userGrowth: { month: string; label: string; count: number }[] = [];
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          const monthStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+          const label = d.toLocaleString("default", { month: "short" });
+          
+          // Count users who registered in this month
+          const count = users.filter((u: any) => {
+            const created = u.created_at || u.registration_date;
+            if (!created) return false;
+            const createdMonth = created.substring(0, 7); // "YYYY-MM"
+            return createdMonth === monthStr;
+          }).length;
+          
+          userGrowth.push({ month: monthStr, label, count });
+        }
+
+        // Get total students from the users meta if available
+        const totalStudents = (usersRes.status === 'fulfilled'
+          ? usersRes.value?.meta?.total || usersRes.value?.total || 0
+          : 0) || users.length;
+
+        return {
+          by_department: depts.map((d: any) => ({
+            department: d.name,
+            total_students: deptCounts[d.name] || 0,
+          })),
+          by_university: [],
+          by_university_fk: [],
+          user_growth: userGrowth,
+          total_students: totalStudents,
+        };
+      }
+    ),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     retry: 1,
