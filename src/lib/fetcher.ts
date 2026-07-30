@@ -32,11 +32,12 @@ const getToken = () => {
  */
 let _lastDispatchTime = 0;
 
-const isCriticalEndpoint = (endpoint?: string): boolean =>
-  !!(endpoint &&
-    (endpoint.includes('/login') ||
-     endpoint.includes('/user') ||
-     endpoint.includes('/logout')));
+const isCriticalEndpoint = (endpoint?: string): boolean => {
+  if (!endpoint) return false;
+  if (endpoint.includes('/login') || endpoint.includes('/logout')) return true;
+  // Match /user ONLY as a complete path segment — NOT /users or /users/*
+  return /(^|\/)user(\/|$)/i.test(endpoint);
+};
 
 const handleAuthError = (endpoint?: string) => {
   if (typeof window === "undefined") return;

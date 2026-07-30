@@ -102,6 +102,9 @@ export default function CMSLayout({
         if (backup && storedUser) {
           console.log('[Auth] Token missing but backup+user exist — restoring session');
           localStorage.setItem('token', backup);
+          // Refresh the cooldown timestamp so the listener can protect this
+          // restored session from immediate follow-up 401s.
+          localStorage.setItem('login_timestamp', String(Date.now()));
           try {
             const parsedUser = JSON.parse(storedUser);
             useAuthStore.getState().setUser(parsedUser);

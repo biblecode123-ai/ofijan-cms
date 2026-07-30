@@ -53,6 +53,10 @@ describe("isCriticalEndpoint", () => {
     expect(isCriticalEndpoint("/admin/users/stats")).toBe(false);
   });
 
+  it("returns false for exact /users path (plural)", () => {
+    expect(isCriticalEndpoint("/users")).toBe(false);
+  });
+
   it("returns false for dashboard BI endpoints", () => {
     expect(isCriticalEndpoint("/admin/bi/dashboard/top-departments")).toBe(false);
     expect(isCriticalEndpoint("/admin/bi/dashboard/users/distribution")).toBe(false);
