@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
@@ -57,9 +57,18 @@ export default function CMSLayout({
 
   const aiRole = toAIRole(userRole || "student");
 
+  // Redirect rate limiter: prevents rapid redirects that cause page vibration
+  const redirectRef = useRef<{ lastTime: number; target: string }>({ lastTime: 0, target: '' });
+
   // Handle redirects after auth is initialized
   useEffect(() => {
     if (!initialized || isLoading) return;
+
+    const now = Date.now();
+
+    // Rate-limit redirects: ignore if we redirected to the same target within 3 seconds
+    const isRedirectRecent = (target: string) =>
+      now - redirectRef.current.lastTime < 3_000 && redirectRef.current.target === target;
 
     const isAuthPath = isAuthPage(pathname);
 
@@ -68,8 +77,11 @@ export default function CMSLayout({
     // no longer auto-bounces authenticated users (see login/page.tsx).
     if (isAuthenticated && isAuthPath) {
       const redirectPath = getRedirectPath(userRole);
-      console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
-      router.replace(redirectPath);
+      if (!isRedirectRecent(redirectPath)) {
+        console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
+        redirectRef.current = { lastTime: now, target: redirectPath };
+        router.replace(redirectPath);
+      }
       return;
     }
 
@@ -79,25 +91,33 @@ export default function CMSLayout({
     // two different navigation mechanisms (soft + hard) competing caused
     // the rapid page-refresh loop. Both now use hard navigation.
     if (!isAuthenticated && !isAuthPath) {
-      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login')) {
+      const loginTarget = '/login';
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login') && !isRedirectRecent(loginTarget)) {
         console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
-        window.location.href = '/login';
+        redirectRef.current = { lastTime: now, target: loginTarget };
+        window.location.href = loginTarget;
       }
       return;
     }
 
     // Check if user must change password
     if (user?.must_change_password && pathname !== "/change-password") {
-      console.log(`[Auth] User must change password, redirecting from ${pathname}`);
-      router.push("/change-password");
+      if (!isRedirectRecent("/change-password")) {
+        console.log(`[Auth] User must change password, redirecting from ${pathname}`);
+        redirectRef.current = { lastTime: now, target: "/change-password" };
+        router.push("/change-password");
+      }
       return;
     }
 
     // Check route access permissions
     if (isAuthenticated && userRole && !hasAccessToRoute(userRole, pathname)) {
       const redirectPath = getRedirectPath(userRole);
-      console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
-      router.replace(redirectPath);
+      if (!isRedirectRecent(redirectPath)) {
+        console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
+        redirectRef.current = { lastTime: now, target: redirectPath };
+        router.replace(redirectPath);
+      }
       return;
     }
   }, [initialized, isLoading, isAuthenticated, user, pathname, router, userRole]);

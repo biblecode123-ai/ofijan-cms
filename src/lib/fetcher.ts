@@ -25,17 +25,64 @@ const getToken = () => {
 };
 
 /**
- * Handle 401 responses - clear token and signal auth expiry.
- * Debounced so parallel 401s only trigger one redirect.
+ * Handle 401 responses with accumulation (matching api.ts behavior).
+ * Accumulates errors across multiple endpoints before dispatching
+ * auth:token-expired, preventing a single 401 from destroying the session.
  */
+let _authErrorCount = 0;
+let _authErrorEndpoints = new Set<string>();
 let _lastAuthErrorTime = 0;
-const handleAuthError = () => {
+let _lastDispatchTime = 0;
+let _authErrorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const handleAuthError = (endpoint?: string) => {
   if (typeof window !== "undefined") {
-    localStorage.removeItem("token");
     const now = Date.now();
-    if (now - _lastAuthErrorTime > 2000) {
-      _lastAuthErrorTime = now;
-      window.dispatchEvent(new CustomEvent('auth:token-expired'));
+
+    if (now - _lastAuthErrorTime > 10000) {
+      _authErrorCount = 0;
+      _authErrorEndpoints = new Set();
+    }
+
+    const msSinceLastDispatch = now - _lastDispatchTime;
+    _lastAuthErrorTime = now;
+
+    const isCritical =
+      endpoint &&
+      (endpoint.includes('/login') ||
+       endpoint.includes('/user') ||
+       endpoint.includes('/logout'));
+
+    if (isCritical) {
+      _authErrorCount = 3;
+    } else {
+      _authErrorCount++;
+      if (endpoint) _authErrorEndpoints.add(endpoint);
+    }
+
+    if (_authErrorTimer) {
+      clearTimeout(_authErrorTimer);
+      _authErrorTimer = null;
+    }
+
+    const uniqueEndpoints = _authErrorEndpoints.size;
+    const shouldDispatch =
+      _authErrorCount >= 3 || isCritical || uniqueEndpoints >= 2;
+
+    if (shouldDispatch) {
+      localStorage.removeItem("token");
+      if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
+        _lastDispatchTime = now;
+        window.dispatchEvent(new CustomEvent('auth:token-expired'));
+      }
+    } else {
+      _authErrorTimer = setTimeout(() => {
+        if (_authErrorCount >= 2) {
+          localStorage.removeItem("token");
+          window.dispatchEvent(new CustomEvent('auth:token-expired'));
+        }
+        _authErrorTimer = null;
+      }, 8000);
     }
   }
 };
@@ -92,14 +139,13 @@ export async function fetcher<T>(key: any[]): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) {
-      handleAuthError();
+      handleAuthError(endpoint);
     }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
   const data = await response.json();
   
-  // Handle Laravel API responses that wrap data in a 'data' property
   if (data && data.data) {
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
       return data;
@@ -110,12 +156,6 @@ export async function fetcher<T>(key: any[]): Promise<T> {
   return data;
 }
 
-/**
- * Fetcher for POST requests
- * @param key - Array of strings representing the query key
- * @param data - Data to send in the request body
- * @returns Promise with the fetched data
- */
 export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -138,7 +178,7 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) {
-      handleAuthError();
+      handleAuthError(endpoint);
     }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
@@ -152,12 +192,6 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   return responseData;
 }
 
-/**
- * Fetcher for PUT requests
- * @param key - Array of strings representing the query key
- * @param data - Data to send in the request body
- * @returns Promise with the fetched data
- */
 export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -180,7 +214,7 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) {
-      handleAuthError();
+      handleAuthError(endpoint);
     }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
@@ -194,11 +228,6 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   return responseData;
 }
 
-/**
- * Fetcher for DELETE requests
- * @param key - Array of strings representing the query key
- * @returns Promise with the fetched data
- */
 export async function deleteFetcher<T>(key: any[]): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -220,7 +249,7 @@ export async function deleteFetcher<T>(key: any[]): Promise<T> {
 
   if (!response.ok) {
     if (response.status === 401) {
-      handleAuthError();
+      handleAuthError(endpoint);
     }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }

@@ -151,6 +151,10 @@ export default function LoginPage() {
         
         if (token && user) {
           localStorage.setItem("token", token);
+          // Save a backup so the auth store can restore the token if
+          // handleAuthError prematurely removes it during the dashboard's
+          // post-login parallel API calls (see auth-store cooldown).
+          localStorage.setItem("token_last_successful", token);
           localStorage.setItem("user", JSON.stringify(user));
           // Reset rate limit on successful login
           rateLimiters.login.reset(clientIdentifier);
