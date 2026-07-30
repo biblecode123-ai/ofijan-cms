@@ -32,6 +32,8 @@ use Illuminate\Support\Facades\DB;
  *           'top-departments', 'users/distribution', 'users/universities',
  *           'revenue', 'marketing', 'users/directory'
  *       ]);
+ *
+ *   Route::get('/admin/users/stats', [App\Http\Controllers\Api\V1\Admin\UserStatsController::class, 'index']);
  */
 class BiDashboardController extends Controller
 {

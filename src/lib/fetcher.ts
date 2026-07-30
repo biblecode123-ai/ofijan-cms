@@ -25,65 +25,30 @@ const getToken = () => {
 };
 
 /**
- * Handle 401 responses with accumulation (matching api.ts behavior).
- * Accumulates errors across multiple endpoints before dispatching
- * auth:token-expired, preventing a single 401 from destroying the session.
+ * Handle 401 responses — only dispatches auth:token-expired for
+ * CRITICAL endpoints (/user, /login, /logout). Non-critical endpoints
+ * (dashboard stats, BI data, etc.) NEVER trigger session termination
+ * (matching api.ts behavior). Debounced to at most once per 2 seconds.
  */
-let _authErrorCount = 0;
-let _authErrorEndpoints = new Set<string>();
-let _lastAuthErrorTime = 0;
 let _lastDispatchTime = 0;
-let _authErrorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const isCriticalEndpoint = (endpoint?: string): boolean =>
+  !!(endpoint &&
+    (endpoint.includes('/login') ||
+     endpoint.includes('/user') ||
+     endpoint.includes('/logout')));
 
 const handleAuthError = (endpoint?: string) => {
-  if (typeof window !== "undefined") {
-    const now = Date.now();
+  if (typeof window === "undefined") return;
+  if (!isCriticalEndpoint(endpoint)) return;
 
-    if (now - _lastAuthErrorTime > 10000) {
-      _authErrorCount = 0;
-      _authErrorEndpoints = new Set();
-    }
+  const now = Date.now();
+  const msSinceLastDispatch = now - _lastDispatchTime;
 
-    const msSinceLastDispatch = now - _lastDispatchTime;
-    _lastAuthErrorTime = now;
-
-    const isCritical =
-      endpoint &&
-      (endpoint.includes('/login') ||
-       endpoint.includes('/user') ||
-       endpoint.includes('/logout'));
-
-    if (isCritical) {
-      _authErrorCount = 3;
-    } else {
-      _authErrorCount++;
-      if (endpoint) _authErrorEndpoints.add(endpoint);
-    }
-
-    if (_authErrorTimer) {
-      clearTimeout(_authErrorTimer);
-      _authErrorTimer = null;
-    }
-
-    const uniqueEndpoints = _authErrorEndpoints.size;
-    const shouldDispatch =
-      _authErrorCount >= 3 || isCritical || uniqueEndpoints >= 2;
-
-    if (shouldDispatch) {
-      localStorage.removeItem("token");
-      if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
-        _lastDispatchTime = now;
-        window.dispatchEvent(new CustomEvent('auth:token-expired'));
-      }
-    } else {
-      _authErrorTimer = setTimeout(() => {
-        if (_authErrorCount >= 2) {
-          localStorage.removeItem("token");
-          window.dispatchEvent(new CustomEvent('auth:token-expired'));
-        }
-        _authErrorTimer = null;
-      }, 8000);
-    }
+  localStorage.removeItem("token");
+  if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
+    _lastDispatchTime = now;
+    window.dispatchEvent(new CustomEvent('auth:token-expired'));
   }
 };
 
