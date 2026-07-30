@@ -400,8 +400,13 @@ export async function fetchApi<T>(
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
   if (data && data.data != null) {
-    // If it's a paginated response (has current_page), return the full object
-    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
+    // Paginated responses have either:
+    //   - Legacy: { success, data, current_page, last_page, total }  (flat)
+    //   - V1:     { success, data, meta: { pagination: { current_page, total_pages, total } } }  (nested)
+    // In both cases we must preserve the wrapper so the caller gets pagination meta.
+    const hasFlatPagination = typeof data.current_page !== 'undefined';
+    const hasNestedPagination = !!(data.meta?.pagination?.current_page);
+    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination)) {
       return data as T;
     }
     // Otherwise return just the data property

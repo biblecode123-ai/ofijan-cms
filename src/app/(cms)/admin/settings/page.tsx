@@ -56,15 +56,15 @@ import {
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
 import {
-  getAdminPaymentRequests,
-  getAdminPaymentStats,
-  approvePaymentRequest,
-  rejectPaymentRequest,
+  getAdminPayments,
+  getPaymentReports,
+  approvePayment,
+  rejectPayment,
   requestReUpload as requestPaymentReUpload,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_COLORS,
   REJECTION_REASONS,
-  type PaymentRequestStats,
+  type PaymentStats,
 } from "@/lib/payment-api";
 import { toast } from "sonner";
 import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
@@ -153,7 +153,7 @@ function AdminSettingsContent() {
 
   // Payment requests state
   const [payments, setPayments] = useState<any[]>([]);
-  const [paymentsStats, setPaymentsStats] = useState<PaymentRequestStats | null>(null);
+  const [paymentsStats, setPaymentsStats] = useState<PaymentStats | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<any | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
@@ -193,8 +193,8 @@ function AdminSettingsContent() {
     try {
       setPaymentsLoading(true);
       const [reqResult, statsData] = await Promise.all([
-        getAdminPaymentRequests({ page, per_page: 10, status: status as any }).catch(() => null),
-        getAdminPaymentStats().catch(() => null),
+        getAdminPayments({ page, status: status as any }).catch(() => null),
+        getPaymentReports().catch(() => null),
       ]);
       if (reqResult) {
         const list = Array.isArray(reqResult) ? reqResult : (reqResult as any).data || [];
@@ -222,7 +222,7 @@ function AdminSettingsContent() {
   const handleApprovePayment = async () => {
     if (!selectedPayment) return;
     try {
-      await approvePaymentRequest(selectedPayment.id, adminNotes);
+      await approvePayment(selectedPayment.id);
       toast.success("Payment approved! Premium activated.");
       setIsPreviewOpen(false);
       setShowApproveConfirm(false);
@@ -236,7 +236,7 @@ function AdminSettingsContent() {
   const handleRejectPayment = async () => {
     if (!selectedPayment) return;
     try {
-      await rejectPaymentRequest(selectedPayment.id, rejectionReason, adminNotes);
+      await rejectPayment(selectedPayment.id, { admin_note: adminNotes, rejection_reason: rejectionReason });
       toast.warning("Payment request rejected.");
       setIsPreviewOpen(false);
       setShowRejectForm(false);
@@ -672,24 +672,24 @@ function AdminSettingsContent() {
               <CardContent className="p-8 space-y-6">
                   {(() => {
                     const base = paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || 0) > 0) : payments;
-                    const stats = paymentsStats || { pending: 0, approved_today: 0, rejected: 0, approved_total: 0, premium_activated: 0, total_revenue: 0 };
+                    const s = paymentsStats?.summary || { pending_payments: 0, approved_payments: 0, rejected_payments: 0, total_revenue: 0, monthly_revenue: 0, yearly_revenue: 0, approval_rate: 0, re_upload_requested: 0, currency: 'ETB' };
                     return (
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
                           <p className="text-sm font-medium text-amber-800">Pending Approval</p>
-                          <p className="text-2xl font-bold text-amber-900 mt-1">{stats.pending}</p>
+                          <p className="text-2xl font-bold text-amber-900 mt-1">{s.pending_payments}</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
-                          <p className="text-sm font-medium text-green-800">Approved Today</p>
-                          <p className="text-2xl font-bold text-green-900 mt-1">{stats.approved_today}</p>
+                          <p className="text-sm font-medium text-green-800">Total Approved</p>
+                          <p className="text-2xl font-bold text-green-900 mt-1">{s.approved_payments}</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-red-50 border border-red-200">
                           <p className="text-sm font-medium text-red-800">Total Rejected</p>
-                          <p className="text-2xl font-bold text-red-900 mt-1">{stats.rejected}</p>
+                          <p className="text-2xl font-bold text-red-900 mt-1">{s.rejected_payments}</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
                           <p className="text-sm font-medium text-blue-800">Revenue (Approved)</p>
-                          <p className="text-2xl font-bold text-blue-900 mt-1">ETB {stats.total_revenue.toLocaleString()}</p>
+                          <p className="text-2xl font-bold text-blue-900 mt-1">ETB {s.total_revenue.toLocaleString()}</p>
                         </div>
                       </div>
                     );
