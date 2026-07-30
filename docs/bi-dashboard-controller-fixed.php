@@ -759,18 +759,27 @@ class BiDashboardController extends Controller
     ): JsonResponse {
         $query = User::where('users.role', 'student')
             ->leftJoin('departments', 'users.department_id', '=', 'departments.id')
+            ->leftJoin('colleges', 'departments.college_id', '=', 'colleges.id')
             ->leftJoin('universities', 'users.university_id', '=', 'universities.id')
             ->select([
                 'users.id',
                 'users.name',
                 'users.email',
                 'users.phone',
+                'users.telegram_id',
+                'users.telegram_username',
                 // Must NOT select 'department' — it conflicts with the
                 // belongsTo relationship on the User model and Eloquent
                 // serializes the full Department object into JSON.
                 // Use a raw join instead for a plain string.
                 DB::raw('departments.name as department_name'),
-                DB::raw("COALESCE(NULLIF(universities.name_en, ''), universities.name, users.university_name) as university_name"),
+                // University name: try direct FK first, then the
+                // department's college name, then the denormalized
+                // university_name column on the users table.
+                // Many students don't have university_id set, but
+                // their department.college_id often corresponds
+                // to a university.
+                DB::raw("COALESCE(NULLIF(universities.name_en, ''), NULLIF(universities.name, ''), NULLIF(colleges.name, ''), users.university_name) as university_name"),
                 'users.registration_date',
                 'users.subscription_status',
                 'users.subscription_plan_name',
@@ -869,11 +878,13 @@ class BiDashboardController extends Controller
                 'users.name',
                 'users.email',
                 'users.phone',
+                'users.telegram_id',
+                'users.telegram_username',
                 // Same fix as denormalized path: join departments and
                 // universities for plain string names, bypassing Eloquent's
                 // relationship resolution that returns full model objects.
                 DB::raw('departments.name as department_name'),
-                DB::raw("COALESCE(NULLIF(universities.name_en, ''), universities.name) as university_name"),
+                DB::raw("COALESCE(NULLIF(universities.name_en, ''), NULLIF(universities.name, ''), NULLIF(colleges.name, '')) as university_name"),
                 'users.created_at as registration_date',
                 DB::raw("CASE WHEN users.is_premium = 1 AND latest_sub.sub_status = 'active' THEN 'premium' ELSE 'free' END as subscription_status"),
                 DB::raw('subscription_plans.name as subscription_plan_name'),
@@ -888,6 +899,7 @@ class BiDashboardController extends Controller
                 'users.total_attempts',
             ])
             ->leftJoin('departments', 'users.department_id', '=', 'departments.id')
+            ->leftJoin('colleges', 'departments.college_id', '=', 'colleges.id')
             ->leftJoin('universities', 'users.university_id', '=', 'universities.id')
             ->leftJoinSub($subQuery, 'latest_sub', 'users.id', '=', 'latest_sub.user_id')
             ->leftJoin('subscription_plans', 'latest_sub.plan_id', '=', 'subscription_plans.id')

@@ -144,6 +144,7 @@ function exportStudentCsv(data: UserDirectoryItem[], filename = "students-direct
     "Name",
     "Email",
     "Phone",
+    "Telegram",
     "Department",
     "University",
     "Subscription Status",
@@ -159,6 +160,7 @@ function exportStudentCsv(data: UserDirectoryItem[], filename = "students-direct
     `"${s.name}"`,
     `"${s.email}"`,
     `"${s.phone || ""}"`,
+    `"${s.telegram_username ? "@" + s.telegram_username : s.telegram_id || ""}"`,
     `"${safeRender(s.department_name || s.department) || ""}"`,
     `"${safeRender(s.university_name || s.university) || ""}"`,
     s.subscription_status,
@@ -1319,6 +1321,9 @@ export default function AdminDashboardPage() {
                       Contact
                     </TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                      Telegram
+                    </TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
                       Department
                     </TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
@@ -1348,7 +1353,7 @@ export default function AdminDashboardPage() {
                     ))
                   ) : !directoryData?.data?.length ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="h-48 text-center">
+                      <TableCell colSpan={8} className="h-48 text-center">
                         <div className="flex flex-col items-center gap-2">
                           <Users className="h-8 w-8 text-slate-300" />
                           <p className="text-slate-900 font-bold text-sm">No students match your query</p>
@@ -1381,6 +1386,20 @@ export default function AdminDashboardPage() {
                             <span className="flex items-center gap-1.5 text-xs text-slate-600">
                               <Phone className="h-3 w-3 text-slate-400 shrink-0" />
                               {student.phone}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="py-3.5 px-4">
+                          {student.telegram_username ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1">
+                              <Send className="h-3 w-3 text-sky-500 shrink-0" />
+                              @{student.telegram_username}
+                            </span>
+                          ) : student.telegram_id ? (
+                            <span className="text-xs text-slate-500">
+                              ID: {student.telegram_id}
                             </span>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>

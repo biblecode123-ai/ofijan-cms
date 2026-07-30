@@ -570,18 +570,24 @@ class BiDashboardController extends Controller
 
         $query = User::where('users.role', 'student')
             ->leftJoin('departments', 'users.department_id', '=', 'departments.id')
+            ->leftJoin('colleges', 'departments.college_id', '=', 'colleges.id')
             ->leftJoin('universities', 'users.university_id', '=', 'universities.id')
             ->select([
                 'users.id',
                 'users.name',
                 'users.email',
                 'users.phone',
+                'users.telegram_id',
+                'users.telegram_username',
                 // Must NOT select 'department' — it conflicts with the
                 // belongsTo relationship on the User model and Eloquent
                 // serializes the full Department object into JSON.
                 // Use a raw join instead for a plain string.
                 DB::raw('departments.name as department_name'),
-                DB::raw("COALESCE(NULLIF(universities.name_en, ''), universities.name, users.university_name) as university_name"),
+                // University name: try direct FK first, then the
+                // department's college name, then the denormalized
+                // university_name column on the users table.
+                DB::raw("COALESCE(NULLIF(universities.name_en, ''), NULLIF(universities.name, ''), NULLIF(colleges.name, ''), users.university_name) as university_name"),
                 'users.registration_date',
                 'users.subscription_status',
                 'users.subscription_plan_name',

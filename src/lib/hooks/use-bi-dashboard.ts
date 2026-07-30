@@ -177,6 +177,8 @@ export interface UserDirectoryItem {
   name: string;
   email: string;
   phone: string | null;
+  telegram_id?: string | null;
+  telegram_username?: string | null;
   department: string | null;
   department_name: string | null;
   university: string | null;
@@ -221,6 +223,8 @@ export function normalizeDirectoryItem(raw: any): UserDirectoryItem {
     name: raw.name || raw.full_name || "",
     email: raw.email || "",
     phone: raw.phone || null,
+    telegram_id: raw.telegram_id || raw.telegram_chat_id || null,
+    telegram_username: raw.telegram_username || null,
     department: extractString(raw.department) || extractString(raw.department_name) || null,
     department_name: extractString(raw.department_name) || extractString(raw.department) || null,
     university: extractString(raw.university) || extractString(raw.university_name) || null,
