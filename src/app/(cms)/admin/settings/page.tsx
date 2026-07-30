@@ -55,6 +55,17 @@ import {
   BarChart3,
 } from "lucide-react";
 import { planApi, Plan } from "@/lib/api";
+import {
+  getAdminPaymentRequests,
+  getAdminPaymentStats,
+  approvePaymentRequest,
+  rejectPaymentRequest,
+  requestReUpload as requestPaymentReUpload,
+  PAYMENT_STATUS_LABELS,
+  PAYMENT_STATUS_COLORS,
+  REJECTION_REASONS,
+  type PaymentRequestStats,
+} from "@/lib/payment-api";
 import { toast } from "sonner";
 import { AdminDataTable, Column } from "@/components/admin/admin-data-table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -142,6 +153,7 @@ function AdminSettingsContent() {
 
   // Payment requests state
   const [payments, setPayments] = useState<any[]>([]);
+  const [paymentsStats, setPaymentsStats] = useState<PaymentRequestStats | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<any | null>(null);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [paymentsLoading, setPaymentsLoading] = useState(false);
@@ -149,6 +161,12 @@ function AdminSettingsContent() {
   const [paidOnlyFilter, setPaidOnlyFilter] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pagination, setPagination] = useState<any>(undefined);
+  const [adminNotes, setAdminNotes] = useState("");
+  const [rejectionReason, setRejectionReason] = useState("fake_receipt");
+  const [reUploadReason, setReUploadReason] = useState("");
+  const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  const [showRejectForm, setShowRejectForm] = useState(false);
+  const [showReUploadForm, setShowReUploadForm] = useState(false);
 
   // Fetch initial data
   useEffect(() => {
@@ -174,25 +192,25 @@ function AdminSettingsContent() {
   const fetchPayments = async (page = 1, status = "all") => {
     try {
       setPaymentsLoading(true);
-      const data = await adminApi.getAllPayments({ page, limit: 10, status });
-      if (data && (data as any).data && (data as any).data.data) {
-        setPayments((data as any).data.data);
+      const [reqResult, statsData] = await Promise.all([
+        getAdminPaymentRequests({ page, per_page: 10, status: status as any }).catch(() => null),
+        getAdminPaymentStats().catch(() => null),
+      ]);
+      if (reqResult) {
+        const list = Array.isArray(reqResult) ? reqResult : (reqResult as any).data || [];
+        const meta = (reqResult as any)?.meta || reqResult || {};
+        setPayments(list);
         setPagination({
-          page: (data as any).data.current_page,
-          limit: (data as any).data.per_page,
-          total: (data as any).data.total,
-          totalPages: (data as any).data.last_page,
+          page: meta.current_page || page,
+          limit: meta.per_page || 10,
+          total: meta.total || list.length,
+          totalPages: meta.last_page || Math.ceil((meta.total || list.length) / 10) || 1,
         });
-      } else if (data && (data as any).payments) {
-        setPayments((data as any).payments);
-        setPagination(undefined);
-      } else if (Array.isArray(data)) {
-        setPayments(data);
-        setPagination(undefined);
       } else {
         setPayments([]);
         setPagination(undefined);
       }
+      if (statsData) setPaymentsStats(statsData);
     } catch (error) {
       console.error("Failed to fetch payments:", error);
       setPayments([]);
@@ -204,24 +222,42 @@ function AdminSettingsContent() {
   const handleApprovePayment = async () => {
     if (!selectedPayment) return;
     try {
-      await adminApi.approvePayment(selectedPayment.id);
-      toast.success("Payment approved! User is now Premium.");
+      await approvePaymentRequest(selectedPayment.id, adminNotes);
+      toast.success("Payment approved! Premium activated.");
       setIsPreviewOpen(false);
+      setShowApproveConfirm(false);
+      setAdminNotes("");
       fetchPayments(currentPage, statusFilter);
-    } catch (error) {
-      toast.error("Failed to approve payment request.");
+    } catch (error: any) {
+      toast.error(error.message || "Failed to approve payment request.");
     }
   };
 
   const handleRejectPayment = async () => {
     if (!selectedPayment) return;
     try {
-      await adminApi.rejectPayment(selectedPayment.id);
+      await rejectPaymentRequest(selectedPayment.id, rejectionReason, adminNotes);
       toast.warning("Payment request rejected.");
       setIsPreviewOpen(false);
+      setShowRejectForm(false);
+      setAdminNotes("");
       fetchPayments(currentPage, statusFilter);
-    } catch (error) {
-      toast.error("Failed to reject payment request.");
+    } catch (error: any) {
+      toast.error(error.message || "Failed to reject payment request.");
+    }
+  };
+
+  const handleReUploadRequest = async () => {
+    if (!selectedPayment) return;
+    try {
+      await requestPaymentReUpload(selectedPayment.id, reUploadReason);
+      toast.info("Re-upload requested. Student notified.");
+      setIsPreviewOpen(false);
+      setShowReUploadForm(false);
+      setReUploadReason("");
+      fetchPayments(currentPage, statusFilter);
+    } catch (error: any) {
+      toast.error(error.message || "Failed to request re-upload.");
     }
   };
 
@@ -633,21 +669,27 @@ function AdminSettingsContent() {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-8 space-y-6">                  {(() => {
+              <CardContent className="p-8 space-y-6">
+                  {(() => {
                     const base = paidOnlyFilter ? payments.filter((p: any) => parseFloat(p.amount || 0) > 0) : payments;
+                    const stats = paymentsStats || { pending: 0, approved_today: 0, rejected: 0, approved_total: 0, premium_activated: 0, total_revenue: 0 };
                     return (
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200">
                           <p className="text-sm font-medium text-amber-800">Pending Approval</p>
-                          <p className="text-2xl font-bold text-amber-900 mt-1">{base.filter((p: any) => p.status === "pending").length}</p>
+                          <p className="text-2xl font-bold text-amber-900 mt-1">{stats.pending}</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-green-50 border border-green-200">
-                          <p className="text-sm font-medium text-green-800">Total Approved</p>
-                          <p className="text-2xl font-bold text-green-900 mt-1">{base.filter((p: any) => p.status === "approved").length}</p>
+                          <p className="text-sm font-medium text-green-800">Approved Today</p>
+                          <p className="text-2xl font-bold text-green-900 mt-1">{stats.approved_today}</p>
+                        </div>
+                        <div className="p-4 rounded-2xl bg-red-50 border border-red-200">
+                          <p className="text-sm font-medium text-red-800">Total Rejected</p>
+                          <p className="text-2xl font-bold text-red-900 mt-1">{stats.rejected}</p>
                         </div>
                         <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200">
-                          <p className="text-sm font-medium text-blue-800">Total Processed</p>
-                          <p className="text-2xl font-bold text-blue-900 mt-1">{base.length}</p>
+                          <p className="text-sm font-medium text-blue-800">Revenue (Approved)</p>
+                          <p className="text-2xl font-bold text-blue-900 mt-1">ETB {stats.total_revenue.toLocaleString()}</p>
                         </div>
                       </div>
                     );
@@ -663,6 +705,7 @@ function AdminSettingsContent() {
                       <SelectItem value="pending">Pending</SelectItem>
                       <SelectItem value="approved">Approved</SelectItem>
                       <SelectItem value="rejected">Rejected</SelectItem>
+                      <SelectItem value="re_upload_requested">Re-upload Requested</SelectItem>
                     </SelectContent>
                   </Select>
                   <div className="flex items-center gap-2">
@@ -700,8 +743,8 @@ function AdminSettingsContent() {
                       return <span className="font-bold text-slate-900">ETB {displayAmount.toLocaleString()}</span>;
                     } },
                     { key: "status", header: "Status", render: (item: any) => {
-                      const variants: Record<string, string> = { pending: "warning", approved: "success", rejected: "destructive" };
-                      return <Badge variant={variants[item.status] as any} className="capitalize">{item.status}</Badge>;
+                      const variants: Record<string, string> = { pending: "warning", approved: "success", rejected: "destructive", re_upload_requested: "secondary" };
+                      return <Badge variant={variants[item.status] as any} className="capitalize">{item.status.replace(/_/g, ' ')}</Badge>;
                     }},
                     { key: "created_at", header: "Date", render: (item: any) => (
                       <div className="flex items-center gap-1.5 text-slate-500 text-sm">
@@ -720,71 +763,226 @@ function AdminSettingsContent() {
             </Card>
 
             {/* Review Payment Dialog */}
-            <div className="fixed inset-0 z-[100] hidden items-center justify-center bg-slate-900/80 backdrop-blur-xl p-4"
-              style={{ display: isPreviewOpen ? "flex" : "none" }}>
-              <Card className="w-full max-w-lg shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)] border-none overflow-hidden bg-white rounded-[2.5rem]">
-                <CardHeader className="bg-slate-50 border-b border-slate-100 px-10 py-8">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <CardTitle className="text-2xl font-black text-slate-900 font-outfit">Review Payment Proof</CardTitle>
-                      <p className="text-sm text-slate-400 font-bold font-inter mt-1">Verify screenshot before approving</p>
+            {/* Review Payment Dialog */}
+            {isPreviewOpen && selectedPayment && (
+              <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-xl p-4">
+                <Card className="w-full max-w-2xl shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)] border-none overflow-hidden bg-white rounded-[2.5rem] max-h-[90vh] overflow-y-auto">
+                  <CardHeader className="bg-slate-50 border-b border-slate-100 px-10 py-8">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-2xl font-black text-slate-900 font-outfit">Review Payment Proof</CardTitle>
+                        <p className="text-sm text-slate-400 font-bold font-inter mt-1">Verify screenshot before approving</p>
+                      </div>
+                      <Button variant="ghost" size="icon" className="rounded-2xl hover:bg-slate-200" onClick={() => { setIsPreviewOpen(false); setShowApproveConfirm(false); setShowRejectForm(false); setShowReUploadForm(false); }}>
+                        <X className="h-6 w-6" />
+                      </Button>
                     </div>
-                    <Button variant="ghost" size="icon" className="rounded-2xl hover:bg-slate-200" onClick={() => setIsPreviewOpen(false)}>
-                      <X className="h-6 w-6" />
-                    </Button>
-                  </div>
-                </CardHeader>
-                {selectedPayment && (
-                  <CardContent className="p-8 space-y-4">
-                    <div className="grid grid-cols-2 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100 text-sm">
+                  </CardHeader>
+                  <CardContent className="p-8 space-y-6">
+                    {/* Student & Payment Info */}
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-4 rounded-2xl border border-slate-100 text-sm">
                       <div>
                         <p className="text-slate-500 text-[10px] uppercase font-bold">Student</p>
-                        <p className="font-semibold">{selectedPayment.user?.name}</p>
+                        <p className="font-semibold">{selectedPayment.user?.name || selectedPayment.student_name || "—"}</p>
+                        <p className="text-xs text-slate-400">{selectedPayment.user?.email || ""}</p>
                       </div>
                       <div>
                         <p className="text-slate-500 text-[10px] uppercase font-bold">Plan</p>
-                        <p className="font-semibold text-primary">{selectedPayment.plan?.name}</p>
+                        <p className="font-semibold text-primary">{selectedPayment.subscriptionPlan?.name || selectedPayment.plan_name || selectedPayment.plan?.name || "—"}</p>
                       </div>
                       <div>
-                        <p className="text-slate-500 text-[10px] uppercase font-bold">Amount Paid</p>
-                        <p className="font-bold">ETB {(selectedPayment.amount || 0).toLocaleString()}</p>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Amount</p>
+                        <p className="font-bold text-lg">ETB {(selectedPayment.amount || selectedPayment.plan_price || 0).toLocaleString()}</p>
                       </div>
                       <div>
-                        <p className="text-slate-500 text-[10px] uppercase font-bold">Date</p>
-                        <p className="font-semibold">{selectedPayment.created_at ? new Date(selectedPayment.created_at).toLocaleString() : "N/A"}</p>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Status</p>
+                        <Badge variant="outline" className={cn("mt-1 text-xs", (PAYMENT_STATUS_COLORS as any)[selectedPayment.status] || "bg-slate-100")}>
+                          {(PAYMENT_STATUS_LABELS as any)[selectedPayment.status] || selectedPayment.status}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Method</p>
+                        <p className="font-semibold">{selectedPayment.payment_method || "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Transaction ID</p>
+                        <p className="font-mono font-bold text-xs">{selectedPayment.transaction_id || "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Payment Date</p>
+                        <p className="font-semibold">{selectedPayment.payment_date ? new Date(selectedPayment.payment_date).toLocaleDateString() : "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-slate-500 text-[10px] uppercase font-bold">Submitted</p>
+                        <p className="font-semibold">{selectedPayment.created_at ? new Date(selectedPayment.created_at).toLocaleDateString() : "—"}</p>
                       </div>
                     </div>
-                    <div className="relative min-h-[300px] w-full bg-slate-200 rounded-2xl overflow-hidden flex items-center justify-center border-2 border-dashed border-slate-300">
-                      {selectedPayment.screenshot ? (
-                        <img src={getFullImageUrl(selectedPayment.screenshot)} alt="Payment Proof" className="max-h-[400px] w-full object-contain" />
-                      ) : (
-                        <div className="text-center p-6 text-slate-500">
-                          <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-20" />
-                          <p>No screenshot provided</p>
-                        </div>
-                      )}
+
+                    {/* Student Notes */}
+                    {selectedPayment.student_notes && (
+                      <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 text-sm">
+                        <p className="font-bold text-slate-600 text-[10px] uppercase">Student Note</p>
+                        <p className="text-slate-700 mt-1">{selectedPayment.student_notes}</p>
+                      </div>
+                    )}
+
+                    {/* Admin Notes */}
+                    {selectedPayment.admin_notes && (
+                      <div className="bg-amber-50 p-4 rounded-2xl border border-amber-200 text-sm text-amber-800">
+                        <p className="font-bold">Admin Note:</p>
+                        <p>{selectedPayment.admin_notes}</p>
+                      </div>
+                    )}
+
+                    {/* Receipt Image */}
+                    <div>
+                      <p className="text-xs font-bold text-slate-400 uppercase mb-2">Payment Receipt</p>
+                      <div className="relative min-h-[250px] w-full bg-slate-100 rounded-2xl overflow-hidden flex items-center justify-center border-2 border-dashed border-slate-200">
+                        {selectedPayment.receipt_url || selectedPayment.screenshot ? (
+                          <img
+                            src={selectedPayment.receipt_url || getFullImageUrl(selectedPayment.screenshot)}
+                            alt="Payment Receipt"
+                            className="max-h-[350px] w-full object-contain"
+                          />
+                        ) : (
+                          <div className="text-center p-6 text-slate-400">
+                            <ImageIcon className="h-10 w-10 mx-auto mb-2 opacity-20" />
+                            <p className="text-sm">No receipt uploaded</p>
+                          </div>
+                        )}
+                      </div>
                     </div>
+
+                    {/* Premium Info */}
                     <div className="bg-blue-50 p-4 rounded-2xl flex gap-3 items-start border border-blue-100">
                       <ShieldCheck className="h-5 w-5 text-blue-600 shrink-0 mt-0.5" />
                       <p className="text-xs text-blue-800 leading-relaxed">
-                        <span className="font-bold">Premium Upgrade:</span> Approving will immediately grant <strong>Premium</strong> status based on plan duration.
+                        <span className="font-bold">Premium Upgrade:</span> Approving will immediately activate <strong>Premium</strong> status.
                       </p>
                     </div>
-                    <div className="flex justify-between items-center pt-4 border-t border-slate-100">
-                      <Button variant="destructive" className="gap-2" onClick={handleRejectPayment} disabled={selectedPayment?.status !== "pending"}>
-                        <XCircle className="h-4 w-4" /> Reject
-                      </Button>
-                      <div className="flex gap-2">
-                        <Button variant="outline" onClick={() => setIsPreviewOpen(false)}>Cancel</Button>
-                        <Button className="gap-2 bg-green-600 hover:bg-green-700" onClick={handleApprovePayment} disabled={selectedPayment?.status !== "pending"}>
-                          <CheckCircle className="h-4 w-4" /> Approve & Upgrade
-                        </Button>
+
+                    {/* Action Forms */}
+                    {selectedPayment?.status === "pending" && (
+                      <div className="pt-4 border-t border-slate-100 space-y-4">
+                        {/* Default Action Buttons */}
+                        {!showApproveConfirm && !showRejectForm && !showReUploadForm && (
+                          <div className="grid grid-cols-3 gap-3">
+                            <Button
+                              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-12 rounded-xl"
+                              onClick={() => setShowApproveConfirm(true)}
+                            >
+                              <CheckCircle className="h-4 w-4 mr-2" /> Approve
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className="border-red-200 text-red-700 hover:bg-red-50 font-bold h-12 rounded-xl"
+                              onClick={() => setShowRejectForm(true)}
+                            >
+                              <XCircle className="h-4 w-4 mr-2" /> Reject
+                            </Button>
+                            <Button
+                              variant="outline"
+                              className="border-orange-200 text-orange-700 hover:bg-orange-50 font-bold h-12 rounded-xl"
+                              onClick={() => setShowReUploadForm(true)}
+                            >
+                              <Repeat className="h-4 w-4 mr-2" /> Re-upload
+                            </Button>
+                          </div>
+                        )}
+
+                        {/* Approve Confirmation */}
+                        {showApproveConfirm && (
+                          <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 space-y-3">
+                            <p className="text-sm font-bold text-emerald-900">Confirm Approval</p>
+                            <p className="text-xs text-emerald-700">
+                              This will activate premium for {selectedPayment.subscriptionPlan?.duration_days || 30} days.
+                            </p>
+                            <Textarea
+                              value={adminNotes}
+                              onChange={(e) => setAdminNotes(e.target.value)}
+                              placeholder="Admin notes (optional)..."
+                              className="h-20 text-sm rounded-xl border-slate-200"
+                            />
+                            <div className="flex gap-2">
+                              <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-11 rounded-xl" onClick={handleApprovePayment}>
+                                <CheckCircle className="h-4 w-4 mr-2" /> Confirm Approve
+                              </Button>
+                              <Button variant="ghost" className="h-11 rounded-xl" onClick={() => setShowApproveConfirm(false)}>Cancel</Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Reject Form */}
+                        {showRejectForm && (
+                          <div className="p-4 bg-red-50 rounded-2xl border border-red-200 space-y-3">
+                            <p className="text-sm font-bold text-red-900">Reject Payment</p>
+                            <select
+                              value={rejectionReason}
+                              onChange={(e) => setRejectionReason(e.target.value)}
+                              className="w-full h-11 rounded-xl border border-slate-200 text-sm px-3 bg-white"
+                            >
+                              {REJECTION_REASONS.map((r) => (
+                                <option key={r.value} value={r.value}>{r.label}</option>
+                              ))}
+                            </select>
+                            <Textarea
+                              value={adminNotes}
+                              onChange={(e) => setAdminNotes(e.target.value)}
+                              placeholder="Admin comment..."
+                              className="h-20 text-sm rounded-xl border-slate-200"
+                            />
+                            <div className="flex gap-2">
+                              <Button className="flex-1 bg-red-600 hover:bg-red-700 text-white font-bold h-11 rounded-xl" onClick={handleRejectPayment}>
+                                <XCircle className="h-4 w-4 mr-2" /> Confirm Reject
+                              </Button>
+                              <Button variant="ghost" className="h-11 rounded-xl" onClick={() => setShowRejectForm(false)}>Cancel</Button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Re-upload Request Form */}
+                        {showReUploadForm && (
+                          <div className="p-4 bg-orange-50 rounded-2xl border border-orange-200 space-y-3">
+                            <p className="text-sm font-bold text-orange-900">Request Re-upload</p>
+                            <p className="text-xs text-orange-700">Ask the student to upload a clearer receipt.</p>
+                            <Textarea
+                              value={reUploadReason}
+                              onChange={(e) => setReUploadReason(e.target.value)}
+                              placeholder="e.g. Receipt is blurry, please upload a clearer image..."
+                              className="h-24 text-sm rounded-xl border-slate-200"
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                className="flex-1 bg-orange-600 hover:bg-orange-700 text-white font-bold h-11 rounded-xl"
+                                onClick={handleReUploadRequest}
+                                disabled={!reUploadReason.trim()}
+                              >
+                                <Repeat className="h-4 w-4 mr-2" /> Request Re-upload
+                              </Button>
+                              <Button variant="ghost" className="h-11 rounded-xl" onClick={() => setShowReUploadForm(false)}>Cancel</Button>
+                            </div>
+                          </div>
+                        )}
                       </div>
+                    )}
+
+                    {/* Already Reviewed Message */}
+                    {selectedPayment?.status !== "pending" && (
+                      <div className="p-4 bg-slate-50 rounded-2xl text-center">
+                        <p className="text-sm text-slate-500">This request has already been reviewed.</p>
+                      </div>
+                    )}
+
+                    {/* Close Button */}
+                    <div className="text-center pt-2">
+                      <Button variant="outline" className="rounded-xl" onClick={() => { setIsPreviewOpen(false); setShowApproveConfirm(false); setShowRejectForm(false); setShowReUploadForm(false); }}>
+                        Close
+                      </Button>
                     </div>
                   </CardContent>
-                )}
-              </Card>
-            </div>
+                </Card>
+              </div>
+            )}
           </div>
         )}
 
