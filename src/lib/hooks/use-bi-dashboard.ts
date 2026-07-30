@@ -608,10 +608,99 @@ export function useBiUniversityStats(options?: { enabled?: boolean }) {
     enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback(
       "/admin/bi/dashboard/users/universities",
-      async () => ({
-        by_relation: [],
-        by_string: [],
-      })
+      async () => {
+        // Fallback: fetch universities and users, then count
+        // students per university for real numbers.
+        const [unisRes, usersRes] = await Promise.allSettled([
+          fetchApi<any>("/universities?per_page=20"),
+          fetchApi<any>("/users?per_page=500"),
+        ]);
+        const unis = unisRes.status === 'fulfilled'
+          ? (unisRes.value?.data || (Array.isArray(unisRes.value) ? unisRes.value : []))
+          : [];
+        const users = usersRes.status === 'fulfilled'
+          ? (usersRes.value?.data || (Array.isArray(usersRes.value) ? usersRes.value : []))
+          : [];
+
+        // Count users per university by university_id (FK) or name
+        const uniCounts: Record<number, {
+          total: number; active: number; premium: number; phone: number;
+        }> = {};
+        const uniNameMap: Record<number, { name: string; type?: string }> = {};
+
+        // Build name lookup from universities response
+        for (const u of unis) {
+          const id = u.id || u.university_id;
+          if (id) {
+            uniNameMap[id] = {
+              name: u.name_en || u.name || `University #${id}`,
+              type: u.institution_type || undefined,
+            };
+          }
+        }
+
+        // Count users by university
+        for (const u of users) {
+          // Try direct FK first, then denormalized name
+          const uniId = u.university_id || u.university?.id;
+          const key = uniId || 0;
+          
+          if (!uniCounts[key]) {
+            uniCounts[key] = { total: 0, active: 0, premium: 0, phone: 0 };
+          }
+          
+          // If no FK match, build name from user's university field
+          if (!uniId && !uniNameMap[key]?.name) {
+            const rawName = u.university?.name_en || u.university?.name || u.university_name || u.university || "";
+            if (rawName && typeof rawName === 'string') {
+              uniNameMap[key] = { name: rawName };
+            }
+          }
+          
+          uniCounts[key].total++;
+          
+          // Active: last_activity_at within last 30 days
+          if (u.last_activity_at) {
+            const daysSince = (Date.now() - new Date(u.last_activity_at).getTime()) / 86400000;
+            if (daysSince <= 30) uniCounts[key].active++;
+          }
+          
+          if (u.is_premium) uniCounts[key].premium++;
+          if (u.phone) uniCounts[key].phone++;
+        }
+
+        // Build by_relation with real data
+        const byRelation: UniversityStat[] = Object.entries(uniCounts)
+          .filter(([_, counts]) => counts.total > 0)
+          .sort(([, a], [, b]) => b.total - a.total)
+          .slice(0, 20)
+          .map(([id, counts]) => ({
+            university_id: Number(id),
+            name: uniNameMap[Number(id)]?.name || (id === "0" ? "Unknown" : `ID: ${id}`),
+            type: uniNameMap[Number(id)]?.type,
+            total_users: counts.total,
+            active_users: counts.active,
+            premium_users: counts.premium,
+            phone_available: counts.phone,
+            total_attempts: 0,
+          }));
+
+        // Build by_string: group by institution_type
+        const typeGroups: Record<string, number> = {};
+        for (const u of unis) {
+          const type = u.institution_type || "Other";
+          typeGroups[type] = (typeGroups[type] || 0) + (byRelation.find(s => s.university_id === (u.id || u.university_id))?.total_users || 0);
+        }
+        const byString = Object.entries(typeGroups).map(([name, total]) => ({
+          name: name === "Public" ? "Public Universities" : name === "Private" ? "Private Colleges" : name,
+          total_users: total,
+        }));
+
+        return {
+          by_relation: byRelation,
+          by_string: byString,
+        };
+      }
     ),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
