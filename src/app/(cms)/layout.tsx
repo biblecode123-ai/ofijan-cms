@@ -50,10 +50,11 @@ export default function CMSLayout({
     setInitialized(true);
   }, [initializeAuth]);
 
-  // Extract role slug safely (handles both string and object formats)
-  const userRole = typeof user?.role === 'string' 
+  // Extract role slug safely and normalize to lowercase
+  // (UserResource returns role name like "Admin", not slug)
+  const userRole = (typeof user?.role === 'string' 
     ? user.role 
-    : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+    : (user?.role as any)?.slug || (user?.role as any)?.name || '').toLowerCase();
 
   const aiRole = toAIRole(userRole || "student");
 

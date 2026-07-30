@@ -229,9 +229,10 @@ async function fetchBiOrFallback<T>(biEndpoint: string, fallback: () => Promise<
   }
 }
 
-export function useBiSummary() {
+export function useBiSummary(options?: { enabled?: boolean }) {
   return useQuery<BiSummary>({
     queryKey: biQueryKeys.summary,
+    enabled: options?.enabled,
     queryFn: async () => {
       // 1. Fetch user stats from real working /admin/users/stats endpoint
       let userStats: any = null;
@@ -306,9 +307,10 @@ export function useBiSummary() {
   });
 }
 
-export function useBiTopExams() {
+export function useBiTopExams(options?: { enabled?: boolean }) {
   return useQuery<TopExam[]>({
     queryKey: biQueryKeys.topExams,
+    enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback<TopExam[]>(
       "/admin/bi/dashboard/top-exams",
       async () => {
@@ -330,9 +332,10 @@ export function useBiTopExams() {
   });
 }
 
-export function useBiTopCategories() {
+export function useBiTopCategories(options?: { enabled?: boolean }) {
   return useQuery<TopCategory[]>({
     queryKey: biQueryKeys.topCategories,
+    enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback<TopCategory[]>(
       "/admin/bi/dashboard/top-categories",
       async () => {
@@ -355,9 +358,10 @@ export function useBiTopCategories() {
   });
 }
 
-export function useBiTopDepartments() {
+export function useBiTopDepartments(options?: { enabled?: boolean }) {
   return useQuery<DepartmentStat[]>({
     queryKey: biQueryKeys.topDepartments,
+    enabled: options?.enabled,
     queryFn: async () => {
       // ⚠️ BI endpoint /admin/bi/dashboard/top-departments has SQL errors
       // on the backend. Go directly to fallback to avoid 500 errors.
@@ -377,9 +381,10 @@ export function useBiTopDepartments() {
   });
 }
 
-export function useBiUserDistribution() {
+export function useBiUserDistribution(options?: { enabled?: boolean }) {
   return useQuery<UserDistribution>({
     queryKey: biQueryKeys.userDistribution,
+    enabled: options?.enabled,
     queryFn: async () => {
       // ⚠️ BI endpoint /admin/bi/dashboard/users/distribution has SQL errors
       // on the backend. Go directly to fallback to avoid 500 errors.
@@ -407,9 +412,10 @@ export function useBiUserDistribution() {
   });
 }
 
-export function useBiUniversityStats() {
+export function useBiUniversityStats(options?: { enabled?: boolean }) {
   return useQuery<{ by_relation: UniversityStat[]; by_string: { name: string; total_users: number }[] }>({
     queryKey: biQueryKeys.universityStats,
+    enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback(
       "/admin/bi/dashboard/users/universities",
       async () => ({
@@ -423,9 +429,10 @@ export function useBiUniversityStats() {
   });
 }
 
-export function useBiRevenue() {
+export function useBiRevenue(options?: { enabled?: boolean }) {
   return useQuery<RevenueAnalytics>({
     queryKey: biQueryKeys.revenue,
+    enabled: options?.enabled,
     queryFn: async () => {
       // 1. Fetch user stats to get accurate premium users
       let livePremiumUsers = 0;
@@ -596,9 +603,10 @@ export function useBiRevenue() {
   });
 }
 
-export function useBiMarketing() {
+export function useBiMarketing(options?: { enabled?: boolean }) {
   return useQuery<MarketingSource[]>({
     queryKey: biQueryKeys.marketing,
+    enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback<MarketingSource[]>(
       "/admin/bi/dashboard/marketing",
       async () => []
@@ -783,18 +791,23 @@ function assembleFromIndividual(parts: {
 }
 
 export function useBiDashboardWithFallback(): BiDashboardResult {
-  // ── Primary: combined /all endpoint ────────────────────────
-  // Skipped (enabled: false) — the /admin/bi/dashboard/all endpoint is
-  // intercepted by the proxy's GRACEFUL_FALLBACKS with mock data.
-  // Instead, individual per-section queries (below) fire immediately
-  // with fallback-to-real-API logic via fetchBiOrFallback.
+  // ── Strategy: try the combined /all endpoint first ────────────
+  // If it succeeds: 1 request total, no individual queries needed.
+  // If it fails: fall back to 8 individual section queries in
+  // parallel (which themselves have internal fallback logic via
+  // fetchBiOrFallback). This reduces the common-case request count
+  // from always-8 to just-1.
+  //
+  // The combined endpoint is enabled by default. The individual
+  // section hooks receive `enabled: false` until the combined
+  // endpoint actually fails, preventing them from firing at all
+  // during the fast path.
   const combined = useQuery<BiAllMetrics>({
     queryKey: biQueryKeys.all,
     queryFn: () => fetchBi<BiAllMetrics>("/admin/bi/dashboard/all"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
-    retry: 0,
-    enabled: false, // Skip — individual queries provide real data
+    retry: 1,
     select: (raw: any): BiAllMetrics => {
       const data = raw?.data || raw;
       return {
@@ -813,20 +826,22 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     },
   });
 
-  // Always use individual queries (combined is skipped)
-  const isUsingFallback = true;
+  // Only fire individual queries if the combined endpoint failed
+  const combinedFailed = combined.isError && !combined.isLoading && !combined.isFetching;
+  const isUsingFallback = combined.isSuccess ? false : combinedFailed;
 
   // ── Fallback: individual endpoints (8 parallel queries) ──
-  // Uses standalone hooks with fetchBiOrFallback:
-  // tries the BI endpoint first, falls back to real working API endpoints.
-  const summaryQ = useBiSummary();
-  const topExamsQ = useBiTopExams();
-  const topCategoriesQ = useBiTopCategories();
-  const topDepartmentsQ = useBiTopDepartments();
-  const userDistQ = useBiUserDistribution();
-  const uniStatsQ = useBiUniversityStats();
-  const revenueQ = useBiRevenue();
-  const marketingQ = useBiMarketing();
+  // These are ENABLED only when the combined endpoint has failed.
+  // While combined is loading, they stay disabled.
+  // Each hook has its own internal fallback (fetchBiOrFallback).
+  const summaryQ = useBiSummary({ enabled: isUsingFallback });
+  const topExamsQ = useBiTopExams({ enabled: isUsingFallback });
+  const topCategoriesQ = useBiTopCategories({ enabled: isUsingFallback });
+  const topDepartmentsQ = useBiTopDepartments({ enabled: isUsingFallback });
+  const userDistQ = useBiUserDistribution({ enabled: isUsingFallback });
+  const uniStatsQ = useBiUniversityStats({ enabled: isUsingFallback });
+  const revenueQ = useBiRevenue({ enabled: isUsingFallback });
+  const marketingQ = useBiMarketing({ enabled: isUsingFallback });
 
   const sectionLoading: BiDashboardSectionLoading = {
     summary: summaryQ.isLoading,
@@ -839,7 +854,7 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     marketing: marketingQ.isLoading,
   };
 
-  // Combined loading: primary OR (fallback active AND any individual still loading)
+  // Loading: combined is loading, OR (combined failed AND fallbacks are loading)
   const isLoading = combined.isLoading || (isUsingFallback && (
     summaryQ.isLoading || topExamsQ.isLoading || topCategoriesQ.isLoading ||
     topDepartmentsQ.isLoading || userDistQ.isLoading || uniStatsQ.isLoading ||
@@ -860,11 +875,12 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
       })
     : undefined;
 
-  // Refetch: if using combined, refetch combined; otherwise refetch all individuals
+  // Refetch: retry combined endpoint. If fallback is active, also
+  // refresh individual fallback queries so they don't serve stale data
+  // while the combined endpoint is being re-attempted.
   const refetchAll = () => {
-    if (!isUsingFallback) {
-      combined.refetch();
-    } else {
+    combined.refetch();
+    if (isUsingFallback) {
       summaryQ.refetch();
       topExamsQ.refetch();
       topCategoriesQ.refetch();
@@ -901,9 +917,13 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
       topDepartmentsQ.isFetching || userDistQ.isFetching || uniStatsQ.isFetching ||
       revenueQ.isFetching || marketingQ.isFetching
     )),
-    error: combined.error || (isUsingFallback
-      ? (summaryQ.error ?? topExamsQ.error ?? topCategoriesQ.error ?? topDepartmentsQ.error ?? userDistQ.error ?? uniStatsQ.error ?? revenueQ.error ?? marketingQ.error)
-      : null),
+    error: combined.isError && !isUsingFallback
+      ? combined.error
+      : isUsingFallback
+        ? (summaryQ.error ?? topExamsQ.error ?? topCategoriesQ.error ??
+           topDepartmentsQ.error ?? userDistQ.error ?? uniStatsQ.error ??
+           revenueQ.error ?? marketingQ.error)
+        : null,
     refetch: refetchAll,
     isRefetching: combined.isRefetching || (isUsingFallback && (
       summaryQ.isFetching || topExamsQ.isFetching || topCategoriesQ.isFetching ||

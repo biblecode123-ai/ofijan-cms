@@ -173,8 +173,9 @@ export default function LoginPage() {
         return;
       }
       
-      // Extract role slug safely
-      const userRole = typeof user.role === 'string' ? user.role : user.role?.slug || user.role?.name?.toLowerCase();
+      // Extract role slug safely and normalize to lowercase
+      // (UserResource returns role name like "Admin", not slug)
+      const userRole = (typeof user.role === 'string' ? user.role : (user.role?.slug || user.role?.name || '')).toLowerCase();
       
       // Redirect based on role (use hard redirect to break any loops)
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 

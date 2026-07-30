@@ -685,6 +685,17 @@ class BiDashboardController extends Controller
     // ──────────────────────────────────────────────
     // 10. Student Directory — GET /admin/bi/dashboard/users/directory
     // ──────────────────────────────────────────────
+    //
+    // FIX: Two-attempt strategy to handle two possible schema layouts:
+    //
+    //   Attempt 1 (denormalized schema): Columns like subscription_status,
+    //     subscription_plan_name, subscription_start_date are stored directly
+    //     on the `users` table. Try this first; it's the fastest query.
+    //
+    //   Attempt 2 (normalized schema): Those columns don't exist on `users`.
+    //     LEFT JOIN `subscriptions` + `subscription_plans` and derive the
+    //     status from the active subscription record. This also handles the
+    //     case where premium status is only tracked via `is_premium` on users.
 
     protected function userDirectory(Request $request): JsonResponse
     {
@@ -692,6 +703,50 @@ class BiDashboardController extends Controller
         $search       = $request->input('q', '');
         $subscription = $request->input('subscription', '');
 
+        try {
+            // ── Attempt 1: Denormalized schema (subscription_* on users table) ──
+            $result = $this->buildUserDirectoryDenormalized(
+                $perPage, $search, $subscription, $request
+            );
+            return $result;
+        } catch (\Throwable $e) {
+            // Column not found on users table — fall through to normalized schema
+        }
+
+        try {
+            // ── Attempt 2: Normalized schema (LEFT JOIN subscriptions) ──
+            $result = $this->buildUserDirectoryNormalized(
+                $perPage, $search, $subscription, $request
+            );
+            return $result;
+        } catch (\Throwable $e) {
+            // Both attempts failed — return empty result set so the dashboard
+            // doesn't 500. The frontend's useBiUserDirectory fallback will
+            // fill in with data from the /users API endpoint.
+            return response()->json([
+                'success' => true,
+                'message' => 'Success (fallback)',
+                'data'    => [],
+                'meta'    => [
+                    'current_page' => 1,
+                    'per_page'     => $perPage,
+                    'total'        => 0,
+                    'last_page'    => 1,
+                ],
+            ]);
+        }
+    }
+
+    /**
+     * Attempt 1: subscription_* columns exist directly on the users table.
+     * This is the fastest path when the schema has been denormalized.
+     */
+    protected function buildUserDirectoryDenormalized(
+        int $perPage,
+        string $search,
+        string $subscription,
+        Request $request
+    ): JsonResponse {
         $query = User::where('role', 'student')
             ->select([
                 'id',
@@ -729,6 +784,116 @@ class BiDashboardController extends Controller
                 $q->where('subscription_status', 'free');
             })
             ->orderBy('last_activity_at', 'desc');
+
+        $total       = $query->count();
+        $currentPage = (int) $request->input('page', 1);
+        $lastPage    = max(1, (int) ceil($total / $perPage));
+
+        $students = $query
+            ->skip(($currentPage - 1) * $perPage)
+            ->take($perPage)
+            ->get()
+            ->toArray();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Success',
+            'data'    => $students,
+            'meta'    => [
+                'current_page' => $currentPage,
+                'per_page'     => $perPage,
+                'total'        => $total,
+                'last_page'    => $lastPage,
+            ],
+        ]);
+    }
+
+    /**
+     * Attempt 2: subscription_* columns do NOT exist on users table.
+     * Derive subscription status by LEFT JOINing the subscriptions table.
+     *
+     * subscription_status:
+     *   'premium' if user.is_premium = 1 AND there's an active subscription
+     *   'free' otherwise
+     *
+     * subscription_plan_name: from subscription_plans.name
+     * subscription_start_date: from subscriptions.start_date
+     * subscription_expiry_date: from subscriptions.end_date (or expires_at)
+     * subscription_days_left: DATEDIFF of end_date vs NOW()
+     *
+     * NOTE: The subscription join uses subscriptions.end_date by default.
+     * If your schema uses expires_at instead of end_date, run:
+     *   sed -i 's/s1\.end_date/s1.expires_at/g' app/Http/Controllers/Api/BiDashboardController.php
+     * No change needed for start_date.
+     */
+    protected function buildUserDirectoryNormalized(
+        int $perPage,
+        string $search,
+        string $subscription,
+        Request $request
+    ): JsonResponse {
+        // Sub-query: get the LATEST active subscription per user
+        // (one student may have multiple subscription records)
+        $subQuery = DB::table('subscriptions as s1')
+            ->select([
+                's1.user_id',
+                's1.plan_id',
+                DB::raw('s1.status as sub_status'),
+                DB::raw('s1.start_date as sub_start'),
+                DB::raw('s1.end_date as sub_end'),
+            ])
+            ->join(DB::raw('(
+                SELECT user_id, MAX(id) as max_id
+                FROM subscriptions
+                WHERE status = \'active\'
+                GROUP BY user_id
+            ) as s2'), 's1.id', '=', 's2.max_id');
+
+        $query = User::where('users.role', 'student')
+            ->select([
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.phone',
+                'users.department',
+                'users.department_name',
+                'users.university',
+                'users.university_name',
+                'users.created_at as registration_date',
+                // Derive subscription_status from is_premium + active subscription
+                DB::raw("CASE WHEN users.is_premium = 1 AND latest_sub.sub_status = 'active' THEN 'premium' ELSE 'free' END as subscription_status"),
+                DB::raw('subscription_plans.name as subscription_plan_name'),
+                DB::raw('latest_sub.sub_start as subscription_start_date'),
+                DB::raw('latest_sub.sub_end as subscription_expiry_date'),
+                DB::raw('DATEDIFF(COALESCE(latest_sub.sub_end, users.premium_expires_at), NOW()) as subscription_days_left'),
+                'users.premium_expires_at',
+                'users.is_active',
+                'users.registration_source',
+                'users.last_activity_at',
+                'users.last_attempt_at',
+                'users.total_attempts',
+            ])
+            ->leftJoinSub($subQuery, 'latest_sub', 'users.id', '=', 'latest_sub.user_id')
+            ->leftJoin('subscription_plans', 'latest_sub.plan_id', '=', 'subscription_plans.id')
+            ->when($search, function ($q) use ($search) {
+                $q->where(function ($q) use ($search) {
+                    $q->where('users.name', 'like', "%{$search}%")
+                      ->orWhere('users.email', 'like', "%{$search}%")
+                      ->orWhere('users.phone', 'like', "%{$search}%");
+                });
+            })
+            ->when($subscription === 'premium', function ($q) {
+                $q->where('users.is_premium', 1)
+                  ->where('latest_sub.sub_status', 'active');
+            })
+            ->when($subscription === 'free', function ($q) {
+                $q->where(function ($q) {
+                    $q->where('users.is_premium', 0)
+                      ->orWhereNull('latest_sub.sub_status')
+                      ->orWhere('latest_sub.sub_status', '!=', 'active');
+                });
+            })
+            ->orderBy('users.last_activity_at', 'desc');
 
         $total       = $query->count();
         $currentPage = (int) $request->input('page', 1);

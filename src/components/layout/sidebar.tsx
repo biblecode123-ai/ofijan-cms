@@ -47,9 +47,9 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const userRole = typeof user?.role === 'string' 
+  const userRole = (typeof user?.role === 'string' 
     ? user.role 
-    : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+    : (user?.role as any)?.slug || (user?.role as any)?.name || '').toLowerCase();
 
   const menuConfig = userRole === "admin"
     ? adminSidebarConfig

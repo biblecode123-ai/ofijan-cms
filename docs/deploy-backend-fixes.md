@@ -56,17 +56,18 @@ cp docs/bi-dashboard-controller-fixed.php app/Http/Controllers/Api/BiDashboardCo
 The controller references `subscriptions.end_date`. Your deployed schema may use `expires_at` instead. To check:
 
 ```bash
-php artisan inspect:users-table --related
-# Or directly:
-php artisan db:show --table=subscriptions
+# Use the command we already deployed
+php artisan inspect:users-table --table=subscriptions
 ```
 
 If the column is `expires_at`, search-and-replace in the controller:
+
 ```bash
-# On the copied file
+# On the copied file — replaces both SQL and PHP references
 sed -i 's/subscriptions\.end_date/subscriptions.expires_at/g' app/Http/Controllers/Api/BiDashboardController.php
-sed -i 's/\->end_date/\->expires_at/g' app/Http/Controllers/Api/BiDashboardController.php
 ```
+
+> Only `subscriptions.end_date` (table-qualified) is used in the controller. If you also have bare `end_date` references, add: `sed -i "s/'end_date'/'expires_at'/g" app/Http/Controllers/Api/BiDashboardController.php`
 
 ---
 
@@ -149,22 +150,43 @@ TOKEN="your-sanctum-token-here"
 
 # Summary
 curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-backend.com/api/v1/admin/bi/dashboard/summary" | jq .
+  "https://your-backend.com/api/v1/admin/bi/dashboard/summary"
 
 # Top departments (was returning 500)
 curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-backend.com/api/v1/admin/bi/dashboard/top-departments" | jq .
+  "https://your-backend.com/api/v1/admin/bi/dashboard/top-departments"
 
 # User distribution (was returning 500)
 curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-backend.com/api/v1/admin/bi/dashboard/users/distribution" | jq .
+  "https://your-backend.com/api/v1/admin/bi/dashboard/users/distribution"
 
 # User stats (was returning 401 — NEW endpoint)
 curl -H "Authorization: Bearer $TOKEN" \
-  "https://your-backend.com/api/v1/admin/users/stats" | jq .
+  "https://your-backend.com/api/v1/admin/users/stats"
 ```
 
 Each should return `{ success: true, data: { ... } }` with a 200 status.
+
+> Append `| jq .` to any command if `jq` is installed on the server — it pretty-prints the JSON output. The commands work without it.
+
+---
+
+## Troubleshooting
+
+### Endpoint returns 401
+- Verify the Sanctum token is valid: `php artisan auth:check`
+- Ensure the route is inside the `auth:sanctum` middleware group
+- Check that the frontend is sending `Authorization: Bearer <token>` in the request headers
+
+### Endpoint returns 500
+- Run `php artisan inspect:users-table --check` to verify critical columns exist
+- If the error is in `buildTopDepartments()` or `buildUserDistribution()`, check that the `department_id` column exists on the `users` table
+- Check Laravel logs: `tail -f storage/logs/laravel.log`
+
+### Data looks wrong (MRR = 0)
+- Verify the `subscriptions` table has `end_date` (or `expires_at`) column
+- Verify active subscriptions exist: `SELECT COUNT(*) FROM subscriptions WHERE status = 'active'`
+- If the column is `expires_at`, run the sed command from Step 2
 
 ---
 
