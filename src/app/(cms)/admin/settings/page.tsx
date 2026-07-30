@@ -1052,15 +1052,23 @@ function AdminSettingsContent() {
 
             <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
               {plans.map((plan) => (
-                <Card key={plan.id} className={`group border-slate-200 hover:border-primary/50 hover:shadow-2xl transition-all duration-500 rounded-3xl overflow-hidden ${!plan.is_active ? 'opacity-70 bg-slate-50/50' : 'bg-white shadow-xl shadow-slate-200/50'}`}>
+                <Card key={plan.id} className={`group border-2 transition-all duration-500 rounded-3xl overflow-hidden relative ${
+                  plan.is_active 
+                    ? 'bg-white shadow-xl shadow-slate-200/50 border-slate-200 hover:border-primary/50 hover:shadow-2xl' 
+                    : 'bg-red-50/30 border-red-200/60'
+                }`}>
+                  {/* Left accent stripe for deactivated plans */}
+                  {!plan.is_active && (
+                    <div className="absolute left-0 top-0 bottom-0 w-1.5 bg-gradient-to-b from-red-500 to-red-400" />
+                  )}
                   <CardHeader className="pb-4 px-8 pt-8 relative">
                     <div className="flex items-center justify-between mb-6">
                        <Badge className={`px-4 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase border-2 shadow-sm ${
                          plan.is_active 
                            ? "bg-emerald-50 text-emerald-700 border-emerald-100" 
-                           : "bg-slate-100 text-slate-500 border-slate-200"
+                           : "bg-red-100 text-red-700 border-red-200"
                        }`}>
-                        {plan.is_active ? "Live" : "Archived"}
+                        {plan.is_active ? "● Live" : "● Archived"}
                       </Badge>
                       <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                         <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-2xl transition-all" onClick={() => {
