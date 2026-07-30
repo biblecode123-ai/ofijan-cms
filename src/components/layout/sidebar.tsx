@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { memo, useState, useEffect, useRef } from "react";
-import { cn } from "@/lib/utils";
+import { cn, getRobustRoleSlug } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
@@ -47,9 +47,7 @@ export const Sidebar = memo(function Sidebar({ className }: SidebarProps) {
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const userRole = (typeof user?.role === 'string' 
-    ? user.role 
-    : (user?.role as any)?.slug || (user?.role as any)?.name || '').toLowerCase();
+  const userRole = getRobustRoleSlug(user);
 
   const menuConfig = userRole === "admin"
     ? adminSidebarConfig

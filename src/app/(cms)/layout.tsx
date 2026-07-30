@@ -13,6 +13,7 @@ import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar
 import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
+import { getRobustRoleSlug } from "@/lib/utils";
 
 // Supported AI roles — promoter uses encoder-level AI features
 type AIRole = "admin" | "encoder" | "teacher" | "student";
@@ -50,11 +51,8 @@ export default function CMSLayout({
     setInitialized(true);
   }, [initializeAuth]);
 
-  // Extract role slug safely and normalize to lowercase
-  // (UserResource returns role name like "Admin", not slug)
-  const userRole = (typeof user?.role === 'string' 
-    ? user.role 
-    : (user?.role as any)?.slug || (user?.role as any)?.name || '').toLowerCase();
+  // Extract role slug safely and robustly
+  const userRole = getRobustRoleSlug(user);
 
   const aiRole = toAIRole(userRole || "student");
 

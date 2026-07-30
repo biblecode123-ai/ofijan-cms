@@ -9,6 +9,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { toast } from "sonner";
 import { GraduationCap, Loader2, Eye, EyeOff } from "lucide-react";
 import { validate, rateLimiters, sanitize } from "@/lib/security";
+import { getRobustRoleSlug } from "@/lib/utils";
+import { getRedirectPath } from "@/lib/auth-check";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -173,17 +175,11 @@ export default function LoginPage() {
         return;
       }
       
-      // DEBUG: log the redirect values
-      const userRole = (typeof user.role === 'string' ? user.role : (user.role?.slug || user.role?.name || '')).toLowerCase();
-      console.log('[Login] user:', user, 'userRole:', userRole, 'token in localStorage:', !!localStorage.getItem('token'));
+      // Extract robust role slug and redirect path
+      const userRole = getRobustRoleSlug(user);
+      const redirectPath = getRedirectPath(userRole);
       
-      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
-                         userRole === "encoder" ? "/encoder/dashboard" : 
-                         userRole === "teacher" ? "/teacher/dashboard" : 
-                         userRole === "student" ? "/student/dashboard" : 
-                         userRole === "promoter" ? "/promoter/dashboard" : "/";
-      
-      console.log('[Login] redirectPath:', redirectPath);
+      console.log('[Login] user:', user, 'userRole:', userRole, 'redirectPath:', redirectPath, 'token in localStorage:', !!localStorage.getItem('token'));
       window.location.href = redirectPath;
     } catch (error: any) {
       console.error("Login error:", error);

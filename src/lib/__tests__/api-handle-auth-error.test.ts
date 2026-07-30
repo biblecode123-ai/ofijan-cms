@@ -204,29 +204,49 @@ describe("handleAuthError — debouncing", () => {
   });
 
   it("second call within 2 seconds is debounced — does NOT dispatch", () => {
-    // Fire once (sets _lastDispatchTime)
+    localStorage.setItem("token", "live-token-abc");
+
+    // Fire once (sets _lastDispatchTime, token is removed)
     handleAuthError("/user");
     expect(listener!.handler).toHaveBeenCalledTimes(1);
+
+    // Simulate listener restoring the token from backup:
+    localStorage.setItem("token", "live-token-abc");
 
     // Fire again within the 2s debounce window (no time advanced)
     handleAuthError("/user");
     expect(listener!.handler).toHaveBeenCalledTimes(1); // still 1 — debounced
+
+    // CRITICAL: Token must NOT be removed during debounce.
+    // If it were removed, the listener can't restore it because
+    // the event is suppressed — the token stays missing forever,
+    // causing the auto-logout bug.
+    expect(localStorage.getItem("token")).toBe("live-token-abc");
   });
 
-  it("after 3 seconds, a second call dispatches again", () => {
+  it("after 3 seconds, a second call dispatches again and removes the token", () => {
+    localStorage.setItem("token", "live-token-abc");
+
     // Fire once
     handleAuthError("/user");
     expect(listener!.handler).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("token")).toBeNull();
+
+    // Simulate listener restoring the token from backup:
+    localStorage.setItem("token", "live-token-abc");
 
     // Advance time past the 2s debounce window
     vi.advanceTimersByTime(3_000);
 
-    // Fire again — should dispatch
+    // Fire again — should dispatch AND remove token
     handleAuthError("/user");
     expect(listener!.handler).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem("token")).toBeNull();
   });
 
-  it("rapid calls only dispatch once within the debounce window", () => {
+  it("rapid calls only dispatch once and only remove token once within debounce window", () => {
+    localStorage.setItem("token", "live-token-abc");
+
     // Fire 5 calls in quick succession
     handleAuthError("/user");
     handleAuthError("/user");
@@ -234,6 +254,18 @@ describe("handleAuthError — debouncing", () => {
     handleAuthError("/user");
     handleAuthError("/user");
 
+    // Only the first call dispatched
     expect(listener!.handler).toHaveBeenCalledTimes(1);
+
+    // Token IS null (first call removed it)
+    expect(localStorage.getItem("token")).toBeNull();
+
+    // Now simulate the listener restoring the token from backup:
+    localStorage.setItem("token", "restored-from-backup");
+
+    // A new call within debounce window should NOT remove it
+    handleAuthError("/user");
+    expect(listener!.handler).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("token")).toBe("restored-from-backup");
   });
 });

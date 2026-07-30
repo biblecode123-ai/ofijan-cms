@@ -29,6 +29,11 @@ const getToken = () => {
  * CRITICAL endpoints (/user, /login, /logout). Non-critical endpoints
  * (dashboard stats, BI data, etc.) NEVER trigger session termination
  * (matching api.ts behavior). Debounced to at most once per 2 seconds.
+ *
+ * CRITICAL: The token is ONLY removed when the event is dispatched.
+ * During the debounce window, the token is NOT removed — it was already
+ * removed by the first dispatch and restored from backup by the listener.
+ * Removing without dispatching causes the token to stay missing forever.
  */
 let _lastDispatchTime = 0;
 
@@ -46,8 +51,14 @@ const handleAuthError = (endpoint?: string) => {
   const now = Date.now();
   const msSinceLastDispatch = now - _lastDispatchTime;
 
-  localStorage.removeItem("token");
+  // Only remove the token when dispatching the event. During the 2-second
+  // debounce window, the token is NOT removed — it was already removed by
+  // the first dispatch, and the auth-store listener restored it from backup.
+  // Removing the token WITHOUT dispatching the event is the root cause of
+  // the auto-logout: the listener never fires, so the backup restore never
+  // executes, and the token stays missing.
   if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
+    localStorage.removeItem("token");
     _lastDispatchTime = now;
     window.dispatchEvent(new CustomEvent('auth:token-expired'));
   }

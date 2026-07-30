@@ -46,6 +46,7 @@ export function getUserRoleSlug(user: any): string {
       2: "teacher",
       3: "encoder",
       4: "student",
+      5: "promoter",
     };
     return idMap[num] || "";
   };

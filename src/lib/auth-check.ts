@@ -17,46 +17,53 @@ export const shouldRedirectToLogin = (isAuthenticated: boolean, pathname: string
 };
 
 export const getRedirectPath = (userRole?: string): string => {
-  switch (userRole) {
-    case 'admin':
-      return '/admin/dashboard';
-    case 'encoder':
-      return '/encoder/dashboard';
-    case 'teacher':
-      return '/teacher/dashboard';
-    case 'student':
-      return '/student/dashboard';
-    case 'promoter':
-      return '/promoter/dashboard';
+  const role = (userRole || "").toLowerCase();
+  switch (role) {
+    case "admin":
+    case "administrator":
+    case "superadmin":
+      return "/admin/dashboard";
+    case "encoder":
+    case "staff":
+      return "/encoder/dashboard";
+    case "teacher":
+    case "faculty":
+      return "/teacher/dashboard";
+    case "student":
+      return "/student/dashboard";
+    case "promoter":
+      return "/promoter/dashboard";
     default:
-      return '/login';
+      return "/student/dashboard";
   }
 };
 
 export const hasAccessToRoute = (userRole: string, pathname: string): boolean => {
+  const role = (userRole || "").toLowerCase();
+
   // Admin can access everything
-  if (userRole === 'admin') {
+  if (["admin", "administrator", "superadmin"].includes(role)) {
     return true;
   }
   
   // Check role-based access
-  if (pathname.startsWith('/admin') && userRole !== 'admin') {
+  if (pathname.startsWith('/admin') && !["admin", "administrator", "superadmin"].includes(role)) {
     return false;
   }
   
-  if (pathname.startsWith('/encoder') && !['admin', 'encoder'].includes(userRole)) {
+  if (pathname.startsWith('/encoder') && !['admin', 'administrator', 'superadmin', 'encoder', 'staff'].includes(role)) {
     return false;
   }
   
-  if (pathname.startsWith('/teacher') && !['admin', 'teacher'].includes(userRole)) {
+  if (pathname.startsWith('/teacher') && !['admin', 'administrator', 'superadmin', 'teacher', 'faculty'].includes(role)) {
     return false;
   }
   
-  if (pathname.startsWith('/student') && !['admin', 'student'].includes(userRole)) {
+  if (pathname.startsWith('/student') && !['admin', 'administrator', 'superadmin', 'student'].includes(role)) {
     return false;
   }
   
-  if (pathname.startsWith('/promoter') && !['admin', 'promoter'].includes(userRole)) {
+  if (pathname.startsWith('/promoter') && !['admin', 'administrator', 'superadmin', 'promoter'].includes(role)) {
     return false;
   }
   
