@@ -1320,13 +1320,13 @@ export default function AdminDashboardPage() {
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
                       Contact
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 hidden md:table-cell">
                       Telegram
                     </TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
                       Department
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 hidden md:table-cell">
                       University
                     </TableHead>
                     <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
@@ -1344,11 +1344,14 @@ export default function AdminDashboardPage() {
                   {dirLoading ? (
                     Array.from({ length: 6 }).map((_, i) => (
                       <TableRow key={i}>
-                        {Array.from({ length: 7 }).map((_, j) => (
-                          <TableCell key={j} className="py-3 px-4">
-                            <Skeleton className="h-5 w-full rounded-md" />
-                          </TableCell>
-                        ))}
+                        {Array.from({ length: 8 }).map((_, j) => {
+                          const isHiddenMobile = j === 2 || j === 4;
+                          return (
+                            <TableCell key={j} className={cn("py-3 px-4", isHiddenMobile && "hidden md:table-cell")}>
+                              <Skeleton className="h-5 w-full rounded-md" />
+                            </TableCell>
+                          );
+                        })}
                       </TableRow>
                     ))
                   ) : !directoryData?.data?.length ? (
@@ -1391,7 +1394,7 @@ export default function AdminDashboardPage() {
                             <span className="text-xs text-slate-400">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="py-3.5 px-4">
+                        <TableCell className="py-3.5 px-4 hidden md:table-cell">
                           {student.telegram_username ? (
                             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 bg-sky-50 border border-sky-100 rounded-lg px-2.5 py-1">
                               <Send className="h-3 w-3 text-sky-500 shrink-0" />
@@ -1410,7 +1413,7 @@ export default function AdminDashboardPage() {
                             <span className="text-slate-400">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700 truncate max-w-[140px]">
+                        <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700 truncate max-w-[140px] hidden md:table-cell">
                           {safeRender(student.university_name || student.university) || (
                             <span className="text-slate-400">—</span>
                           )}
