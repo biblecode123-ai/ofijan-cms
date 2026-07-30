@@ -14,6 +14,7 @@ import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 import { getRobustRoleSlug } from "@/lib/utils";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 // Supported AI roles — promoter uses encoder-level AI features
 type AIRole = "admin" | "encoder" | "teacher" | "student";
@@ -174,7 +175,9 @@ export default function CMSLayout({
               <Header />
               <main className="flex-1 p-3 sm:p-4 lg:p-6 2xl:p-8 min-w-0 overflow-x-auto">
                 <div className="w-full max-w-[1800px] mx-auto">
-                  {children}
+                  <ErrorBoundary>
+                    {children}
+                  </ErrorBoundary>
                 </div>
               </main>
               <Footer />

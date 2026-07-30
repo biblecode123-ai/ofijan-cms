@@ -568,43 +568,47 @@ class BiDashboardController extends Controller
         $search      = $request->input('q', '');
         $subscription = $request->input('subscription', '');
 
-        $query = User::where('role', 'student')
+        $query = User::where('users.role', 'student')
+            ->leftJoin('departments', 'users.department_id', '=', 'departments.id')
+            ->leftJoin('universities', 'users.university_id', '=', 'universities.id')
             ->select([
-                'id',
-                'name',
-                'email',
-                'phone',
-                'department',
-                'department_name',
-                'university',
-                'university_name',
-                'registration_date',
-                'subscription_status',
-                'subscription_plan_name',
-                'subscription_start_date',
-                'subscription_expiry_date',
-                DB::raw('DATEDIFF(subscription_expiry_date, NOW()) as subscription_days_left'),
-                'premium_expires_at',
-                'is_active',
-                'registration_source',
-                'last_activity_at',
-                'last_attempt_at',
-                'total_attempts',
+                'users.id',
+                'users.name',
+                'users.email',
+                'users.phone',
+                // Must NOT select 'department' — it conflicts with the
+                // belongsTo relationship on the User model and Eloquent
+                // serializes the full Department object into JSON.
+                // Use a raw join instead for a plain string.
+                DB::raw('departments.name as department_name'),
+                DB::raw("COALESCE(NULLIF(universities.name_en, ''), universities.name, users.university_name) as university_name"),
+                'users.registration_date',
+                'users.subscription_status',
+                'users.subscription_plan_name',
+                'users.subscription_start_date',
+                'users.subscription_expiry_date',
+                DB::raw('DATEDIFF(users.subscription_expiry_date, NOW()) as subscription_days_left'),
+                'users.premium_expires_at',
+                'users.is_active',
+                'users.registration_source',
+                'users.last_activity_at',
+                'users.last_attempt_at',
+                'users.total_attempts',
             ])
             ->when($search, function ($q) use ($search) {
                 $q->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                      ->orWhere('email', 'like', "%{$search}%")
-                      ->orWhere('phone', 'like', "%{$search}%");
+                    $q->where('users.name', 'like', "%{$search}%")
+                      ->orWhere('users.email', 'like', "%{$search}%")
+                      ->orWhere('users.phone', 'like', "%{$search}%");
                 });
             })
             ->when($subscription === 'premium', function ($q) {
-                $q->where('subscription_status', 'premium');
+                $q->where('users.subscription_status', 'premium');
             })
             ->when($subscription === 'free', function ($q) {
-                $q->where('subscription_status', 'free');
+                $q->where('users.subscription_status', 'free');
             })
-            ->orderBy('last_activity_at', 'desc');
+            ->orderBy('users.last_activity_at', 'desc');
 
         // Total count before pagination
         $total = $query->count();
