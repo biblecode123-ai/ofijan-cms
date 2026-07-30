@@ -1075,8 +1075,7 @@ export default function AdminDashboardPage() {
         </TabsContent>
 
         {/* ─────── TAB 3: REVENUE & SUBSCRIPTIONS ─────── */}
-        <TabsContent value="revenue" className="space-y-6 mt-0">
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <TabsContent value="revenue" className="space-y-6 mt-0">            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <StatMetricCard
               title="MRR"
               value={formatCurrency(revenue?.current_mrr)}
@@ -1105,13 +1104,6 @@ export default function AdminDashboardPage() {
               icon={Clock}
               color="orange"
               reconciled={reconciledFields?.pending_revenue ? "Pending Revenue" : false}
-            />
-            <StatMetricCard
-              title="Next Month Projection"
-              value={formatCurrency(revenue?.projected_next_month)}
-              icon={TrendingUp}
-              color="blue"
-              reconciled={reconciledFields?.projected_next_month ? "Next Month Projection" : false}
             />
           </div>
 
