@@ -127,7 +127,7 @@ export function useChangePassword() {
 export function useSubscriptionPlans() {
   return useQuery({
     queryKey: ["subscription-plans"],
-    queryFn: () => planApi.getAdminAll(),
+    queryFn: () => planApi.getSubscriptionPlans(),
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
   });

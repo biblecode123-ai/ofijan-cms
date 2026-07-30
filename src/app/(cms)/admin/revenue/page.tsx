@@ -54,10 +54,7 @@ export default function RevenuePage() {
       const [revenueResponse, premiumUsersResponse, plansResponse] = await Promise.all([
         adminApi.getRevenue().catch(() => null),
         adminApi.getPremiumUsers({ limit: 1000 }).catch(() => null),
-        Promise.all([
-          adminApi.getSubscriptionPlans().catch(() => null),
-          planApi.getAdminAll().catch(() => null)
-        ]).then(([adminPlans, apiPlans]) => adminPlans || apiPlans || null),
+        planApi.getSubscriptionPlans().catch(() => null),
       ]);
 
       console.log('[Revenue] API Response - Revenue:', revenueResponse);

@@ -2488,8 +2488,7 @@ export const adminApi = {
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
-  getSubscriptionPlans: () => fetchApi<any>("/admin/subscription-plans"),
-  
+
   // Admin Analytics APIs (New)
   getAnalyticsDashboard: () => fetchApi<any>("/admin/analytics/dashboard"),
   getAnalyticsExams: (params?: { start_date?: string; end_date?: string }) => {
@@ -2801,7 +2800,7 @@ export interface Plan {
 }
 
 export const planApi = {
-  getAdminAll: () => fetchApi<Plan[]>("/admin/subscription-plans"),
+  getSubscriptionPlans: () => fetchApi<Plan[]>("/admin/subscription-plans"),
   create: (data: Partial<Plan>) =>
     fetchApi<Plan>("/admin/subscription-plans", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Plan>) =>

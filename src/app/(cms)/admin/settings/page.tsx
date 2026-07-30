@@ -178,7 +178,7 @@ function AdminSettingsContent() {
   const fetchPlans = async () => {
     try {
       setIsLoadingPlans(true);
-      const response = await planApi.getAdminAll();
+      const response = await planApi.getSubscriptionPlans();
       if (response) {
         setPlans(Array.isArray(response) ? response : (response as any).plans || []);
       }
