@@ -173,17 +173,17 @@ export default function LoginPage() {
         return;
       }
       
-      // Extract role slug safely and normalize to lowercase
-      // (UserResource returns role name like "Admin", not slug)
+      // DEBUG: log the redirect values
       const userRole = (typeof user.role === 'string' ? user.role : (user.role?.slug || user.role?.name || '')).toLowerCase();
+      console.log('[Login] user:', user, 'userRole:', userRole, 'token in localStorage:', !!localStorage.getItem('token'));
       
-      // Redirect based on role (use hard redirect to break any loops)
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
                          userRole === "encoder" ? "/encoder/dashboard" : 
                          userRole === "teacher" ? "/teacher/dashboard" : 
                          userRole === "student" ? "/student/dashboard" : 
                          userRole === "promoter" ? "/promoter/dashboard" : "/";
       
+      console.log('[Login] redirectPath:', redirectPath);
       window.location.href = redirectPath;
     } catch (error: any) {
       console.error("Login error:", error);

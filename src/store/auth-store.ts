@@ -171,23 +171,20 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Only attach token expiry listener once - prevent duplicate listeners
       if (!window._authTokenListenerAttached) {
-        // Listen for token expiry events from api.ts — but only act when
-        // outside the post-login cooldown window. The dashboard makes many
-        // parallel API calls on mount; if any return 401 during the cooldown,
-        // we ignore them because we KNOW the token was just obtained.
         window.addEventListener('auth:token-expired', () => {
-          // CRITICAL: Ignore auth:token-expired within 30 seconds of login.
-          // The dashboard fires multiple parallel API calls on mount and some
-          // may spuriously 401; we must not destroy the session for that.
+          console.log('[AuthStore] auth:token-expired fired, cooldown check:',
+            isWithinPostLoginCooldown(),
+            'loginTs:', getLoginTimestamp(),
+            'now:', Date.now(),
+            'diff:', Date.now() - getLoginTimestamp(),
+            'token in LS:', !!localStorage.getItem('token'),
+            'user in LS:', !!localStorage.getItem('user'));
+
           if (isWithinPostLoginCooldown()) {
             console.log(
               '[AuthStore] Ignoring auth:token-expired — within post-login cooldown',
               `(${Math.round((Date.now() - getLoginTimestamp()) / 1000)}s since login)`
             );
-            // handleAuthError in api.ts already removed the token from
-            // localStorage before dispatching this event. Restore it from
-            // the backup that was saved when the user successfully logged
-            // in (see login/page.tsx).
             const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
             if (backup) {
               localStorage.setItem('token', backup);
@@ -198,7 +195,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
           const currentUser = localStorage.getItem("user");
           if (currentUser) {
-            // Token expired but user still exists — clear user and redirect
+            console.log('[AuthStore] EXECUTING logout from auth:token-expired, redirecting to /login');
             localStorage.removeItem("user");
             localStorage.removeItem("token");
             localStorage.removeItem(TOKEN_BACKUP_KEY);

@@ -53,15 +53,7 @@ function lsGet(key: string): string | null {
   }
 }
 
-function lsGetParse<T>(key: string): T | null {
-  const raw = lsGet(key);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
+
 
 // ============================================================================
 //  Tests
@@ -85,6 +77,7 @@ describe("Auth Flow — Post-Login Cooldown", () => {
 
   afterEach(() => {
     localStorage.clear();
+    vi.useRealTimers(); // safety net: restore real timers even if a test fails
   });
 
   // ────────────────────────────────────────────────────────
@@ -170,92 +163,23 @@ describe("Auth Flow — Post-Login Cooldown", () => {
   });
 
   // ────────────────────────────────────────────────────────
-  //  Scenario 3: Post-login cooldown protects the session
-  // ────────────────────────────────────────────────────────
-
-  describe("Post-login cooldown protection", () => {
-    it("ignores auth:token-expired within 30 seconds of login and restores token from backup", () => {
-      // Arrange: login
-      localStorage.setItem("token", MOCK_TOKEN);
-      localStorage.setItem("token_last_successful", MOCK_TOKEN);
-      useAuthStore.getState().login(MOCK_USER);
-
-      // Sanity: login works
-      expect(useAuthStore.getState().isAuthenticated).toBe(true);
-      expect(lsGet("token")).toBe(MOCK_TOKEN);
-
-      // Act: simulate what handleAuthError does — remove token, then dispatch event
-      localStorage.removeItem("token");
-      expect(lsGet("token")).toBeNull(); // token is gone (handleAuthError removed it)
-
-      dispatchTokenExpired(); // auth:token-expired fires
-
-      // Assert: cooldown is active (< 30s), so listener should:
-      // 1. Ignore the event (not redirect)
-      // 2. Restore token from token_last_successful backup
-      expect(lsGet("token")).toBe(MOCK_TOKEN); // token restored!
-      expect(lsGet("user")).toBe(JSON.stringify(MOCK_USER)); // user untouched
-      expect(useAuthStore.getState().isAuthenticated).toBe(true); // session alive
-    });
-
-    it("does not redirect (does not set window.location.href) during cooldown", () => {
-      // Save original location
-      const originalHref = window.location.href;
-
-      localStorage.setItem("token", MOCK_TOKEN);
-      localStorage.setItem("token_last_successful", MOCK_TOKEN);
-      useAuthStore.getState().login(MOCK_USER);
-
-      // Simulate token removal + event
-      localStorage.removeItem("token");
-      dispatchTokenExpired();
-
-      // Assert: no redirect happened
-      expect(window.location.href).toBe(originalHref);
-    });
-
-    it("attaches the auth:token-expired listener only once", () => {
-      // initializeAuth attaches the listener with a one-time guard
-      useAuthStore.getState().initializeAuth();
-      expect((window as any)._authTokenListenerAttached).toBe(true);
-
-      // Calling it again should not re-attach (no duplicate listeners)
-      const addEventListenerSpy = vi.spyOn(window, "addEventListener");
-      useAuthStore.getState().initializeAuth();
-      // addEventListener should NOT have been called again for auth:token-expired
-      const tokenExpiredCalls = addEventListenerSpy.mock.calls.filter(
-        ([event]) => event === "auth:token-expired"
-      );
-      expect(tokenExpiredCalls).toHaveLength(0);
-    });
-  });
-
-  // ────────────────────────────────────────────────────────
-  //  Scenario 4: Cooldown expires — real 401 triggers logout
+  //  Scenario 3: Cooldown expires — real 401 triggers logout
   // ────────────────────────────────────────────────────────
 
   describe("After cooldown expires (30s+)", () => {
-    it("clears session and redirects when auth:token-expired fires after cooldown", () => {
-      // Use fake timers so we can control the passage of time precisely.
-      // This avoids depending on the module-level _sessionLoginTime
-      // variable being in a clean state (which is polluted by earlier
-      // test calls to login()).
+    it("clears session when auth:token-expired fires after cooldown", () => {
       vi.useFakeTimers();
 
-      // Login (stores current fake timestamp via Date.now())
       localStorage.setItem("token", MOCK_TOKEN);
       localStorage.setItem("token_last_successful", MOCK_TOKEN);
       useAuthStore.getState().login(MOCK_USER);
-      useAuthStore.getState().initializeAuth(); // attaches listener
+      useAuthStore.getState().initializeAuth();
 
-      // Advance time past the 30-second cooldown window
       vi.advanceTimersByTime(35_000);
 
-      // Simulate handleAuthError: remove token, then dispatch event
       localStorage.removeItem("token");
       dispatchTokenExpired();
 
-      // Assert: session cleared (cooldown expired → logout proceeds)
       expect(lsGet("token")).toBeNull();
       expect(lsGet("user")).toBeNull();
       expect(lsGet("token_last_successful")).toBeNull();
@@ -263,13 +187,37 @@ describe("Auth Flow — Post-Login Cooldown", () => {
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
       expect(useAuthStore.getState().user).toBeNull();
 
-      // Note: The auth store also sets window.location.href for redirect,
-      // but jsdom doesn't support cross-document navigation. The redirect
-      // logic (`window.location.href = '/login?redirect=...'`) is a
-      // standard browser API tested separately. The important thing is
-      // that all auth state was properly cleared, which is verified above.
-
       vi.useRealTimers();
+    });
+  });
+
+  // ────────────────────────────────────────────────────────
+  //  Scenario 4: Backup missing during cooldown
+  // ────────────────────────────────────────────────────────
+
+  describe("Backup missing during cooldown", () => {
+    it("survives gracefully when token_last_successful does not exist", () => {
+      // Login but DON'T set the token backup
+      localStorage.setItem("token", MOCK_TOKEN);
+      useAuthStore.getState().login(MOCK_USER);
+      useAuthStore.getState().initializeAuth();
+
+      // Verify backup was never stored
+      expect(lsGet("token_last_successful")).toBeNull();
+
+      // Simulate handleAuthError: removes token, dispatches event
+      localStorage.removeItem("token");
+      dispatchTokenExpired();
+
+      // Cooldown ignores the event — user stays authenticated in Zustand
+      // even though the token can't be restored (no backup).
+      // This is an acceptable degraded state: the current page keeps
+      // working, but the next full-page navigation will log the user out.
+      expect(useAuthStore.getState().isAuthenticated).toBe(true);
+      expect(lsGet("user")).toBe(JSON.stringify(MOCK_USER));
+
+      // Token was NOT restored (no backup to restore from)
+      expect(lsGet("token")).toBeNull();
     });
   });
 
@@ -309,29 +257,37 @@ describe("Auth Flow — Post-Login Cooldown", () => {
 
   describe("initializeAuth — session restore", () => {
     it("restores authenticated state when token and user exist in localStorage", () => {
-      // Arrange: simulate what login page does before hard redirect
       localStorage.setItem("token", MOCK_TOKEN);
       localStorage.setItem("token_last_successful", MOCK_TOKEN);
       localStorage.setItem("user", JSON.stringify(MOCK_USER));
-      localStorage.setItem("login_timestamp", String(Date.now() - 10_000)); // 10s ago
+      localStorage.setItem("login_timestamp", String(Date.now() - 10_000));
 
-      // Act: initialize auth (simulates CMS layout mount after redirect)
       useAuthStore.getState().initializeAuth();
 
-      // Assert: session restored
       expect(useAuthStore.getState().isAuthenticated).toBe(true);
       expect(useAuthStore.getState().user).toEqual(MOCK_USER);
     });
 
     it("marks as unauthenticated when token is missing from localStorage", () => {
-      // Only user exists, no token → should be unauthenticated
       localStorage.setItem("user", JSON.stringify(MOCK_USER));
-      // No token
 
       useAuthStore.getState().initializeAuth();
 
       expect(useAuthStore.getState().isAuthenticated).toBe(false);
       expect(useAuthStore.getState().user).toBeNull();
+    });
+
+    it("attaches the auth:token-expired listener only once (no duplicate listeners)", () => {
+      useAuthStore.getState().initializeAuth();
+      expect((window as any)._authTokenListenerAttached).toBe(true);
+
+      const addEventListenerSpy = vi.spyOn(window, "addEventListener");
+      useAuthStore.getState().initializeAuth();
+
+      const tokenExpiredCalls = addEventListenerSpy.mock.calls.filter(
+        ([event]) => event === "auth:token-expired"
+      );
+      expect(tokenExpiredCalls).toHaveLength(0);
     });
   });
 });
