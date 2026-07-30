@@ -20,13 +20,12 @@ import {
 import { cn } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import {
-  getAdminPaymentRequests,
-  getAdminPaymentStats,
+  getAdminPayments,
+  getPaymentReports,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_COLORS,
-  type PaymentRequest,
-  type PaymentRequestStats,
-  type PaymentRequestStatus,
+  type StudentPayment,
+  type PaymentStats,
 } from "@/lib/payment-api";
 
 const formatCurrency = (val: number | undefined | null): string =>
@@ -46,13 +45,13 @@ const formatCompactNumber = (n: number | undefined | null): string => {
 
 export default function AdminPaymentsPage() {
   const router = useRouter();
-  const [requests, setRequests] = useState<PaymentRequest[]>([]);
-  const [stats, setStats] = useState<PaymentRequestStats | null>(null);
+  const [payments, setPayments] = useState<StudentPayment[]>([]);
+  const [stats, setStats] = useState<PaymentStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefetching, setIsRefetching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<PaymentRequestStatus | "all">("pending");
+  const [statusFilter, setStatusFilter] = useState<string>("pending");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
@@ -60,30 +59,26 @@ export default function AdminPaymentsPage() {
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setIsRefetching(true);
-    else if (requests.length === 0) setIsLoading(true);
+    else if (payments.length === 0) setIsLoading(true);
 
     try {
-      const [reqResult, statsData] = await Promise.all([
-        getAdminPaymentRequests({
+      const [reqResult, reports] = await Promise.all([
+        getAdminPayments({
           page: currentPage,
-          per_page: pageSize,
           status: statusFilter,
-          q: debouncedSearch || undefined,
-          sort_by: "created_at",
-          sort_order: "desc",
         }),
-        getAdminPaymentStats(),
+        getPaymentReports().catch(() => null),
       ]);
 
       const list = Array.isArray(reqResult)
         ? reqResult
         : reqResult?.data || [];
-      const meta = (reqResult as any)?.meta || reqResult || {};
+      const meta = (reqResult as any)?.meta?.pagination || reqResult || {};
 
-      setRequests(list);
+      setPayments(list);
       setTotalItems(meta.total || list.length);
-      setTotalPages(meta.last_page || Math.ceil((meta.total || list.length) / pageSize) || 1);
-      setStats(statsData);
+      setTotalPages(meta.total_pages || meta.last_page || Math.ceil((meta.total || list.length) / pageSize) || 1);
+      if (reports) setStats(reports);
     } catch (err: any) {
       console.error("[Payments] Fetch error:", err);
       toast.error(err.message || "Failed to load payment requests");
@@ -105,6 +100,8 @@ export default function AdminPaymentsPage() {
   }, [searchQuery]);
 
   const handleRefresh = () => fetchData(true);
+
+  const summary = stats?.summary;
 
   return (
     <div className="flex flex-col space-y-6 max-w-[1600px] mx-auto">
@@ -134,7 +131,7 @@ export default function AdminPaymentsPage() {
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {stats ? (
+        {summary ? (
           <>
             <Card className="bg-amber-50/50 border-amber-200">
               <CardContent className="p-4 flex items-center gap-3">
@@ -143,7 +140,7 @@ export default function AdminPaymentsPage() {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-amber-600 uppercase tracking-widest">Pending</p>
-                  <p className="text-2xl font-extrabold text-amber-900">{stats.pending}</p>
+                  <p className="text-2xl font-extrabold text-amber-900">{summary.pending_payments}</p>
                 </div>
               </CardContent>
             </Card>
@@ -153,8 +150,8 @@ export default function AdminPaymentsPage() {
                   <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Approved Today</p>
-                  <p className="text-2xl font-extrabold text-emerald-900">{stats.approved_today}</p>
+                  <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">Approved</p>
+                  <p className="text-2xl font-extrabold text-emerald-900">{summary.approved_payments}</p>
                 </div>
               </CardContent>
             </Card>
@@ -165,7 +162,7 @@ export default function AdminPaymentsPage() {
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-red-600 uppercase tracking-widest">Rejected</p>
-                  <p className="text-2xl font-extrabold text-red-900">{stats.rejected}</p>
+                  <p className="text-2xl font-extrabold text-red-900">{summary.rejected_payments}</p>
                 </div>
               </CardContent>
             </Card>
@@ -175,8 +172,8 @@ export default function AdminPaymentsPage() {
                   <Wallet className="h-5 w-5 text-blue-600" />
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Revenue (Approved)</p>
-                  <p className="text-2xl font-extrabold text-blue-900">{formatCompactNumber(stats.total_revenue)}</p>
+                  <p className="text-[10px] font-bold text-blue-600 uppercase tracking-widest">Revenue</p>
+                  <p className="text-2xl font-extrabold text-blue-900">{formatCompactNumber(summary.total_revenue)}</p>
                 </div>
               </CardContent>
             </Card>
@@ -228,8 +225,7 @@ export default function AdminPaymentsPage() {
             <thead className="bg-slate-50/60">
               <tr className="border-b border-slate-100">
                 <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">ID</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Student</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Plan</th>
+                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Plan</th>
                 <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Amount</th>
                 <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Method</th>
                 <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Status</th>
@@ -241,16 +237,16 @@ export default function AdminPaymentsPage() {
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-b border-slate-50">
-                    {Array.from({ length: 8 }).map((_, j) => (
+                    {Array.from({ length: 7 }).map((_, j) => (
                       <td key={j} className="py-3 px-4">
                         <Skeleton className="h-5 w-full rounded" />
                       </td>
                     ))}
                   </tr>
                 ))
-              ) : requests.length === 0 ? (
+              ) : payments.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="h-48 text-center">
+                  <td colSpan={7} className="h-48 text-center">
                     <div className="flex flex-col items-center justify-center gap-3">
                       <Wallet className="h-10 w-10 text-slate-300" />
                       <p className="text-slate-900 font-bold text-sm">No payment requests found</p>
@@ -259,49 +255,37 @@ export default function AdminPaymentsPage() {
                   </td>
                 </tr>
               ) : (
-                requests.map((req) => (
+                payments.map((p) => (
                   <tr
-                    key={req.id}
+                    key={p.id}
                     className="border-b border-slate-50 hover:bg-slate-50/50 transition-colors cursor-pointer"
-                    onClick={() => router.push(`/admin/payments/${req.id}`)}
+                    onClick={() => router.push(`/admin/payments/${p.id}`)}
                   >
                     <td className="py-3 px-4">
-                      <span className="text-xs font-mono font-bold text-slate-500">#{req.id}</span>
+                      <span className="text-xs font-mono font-bold text-slate-500">#{p.id}</span>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate max-w-[180px]">
-                          {req.user?.name || "—"}
-                        </p>
-                        <p className="text-[11px] text-slate-400 truncate max-w-[180px]">
-                          {req.user?.email || ""}
-                        </p>
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 hidden md:table-cell">
-                      <span className="text-xs font-medium text-slate-700">
-                        {req.subscriptionPlan?.name || "—"}
-                      </span>
+                      <span className="text-xs font-medium text-slate-700">{p.plan_name || "—"}</span>
                     </td>
                     <td className="py-3 px-4 font-extrabold text-sm text-slate-900">
-                      {formatCurrency(req.amount)}
+                      {formatCurrency(p.amount)}
                     </td>
                     <td className="py-3 px-4 hidden md:table-cell text-xs text-slate-600">
-                      {req.payment_method}
+                      {p.payment_method || "—"}
                     </td>
                     <td className="py-3 px-4">
                       <Badge
                         variant="outline"
                         className={cn(
                           "font-medium text-[10px] px-2 py-0.5",
-                          PAYMENT_STATUS_COLORS[req.status]
+                          PAYMENT_STATUS_COLORS[p.status]
                         )}
                       >
-                        {PAYMENT_STATUS_LABELS[req.status]}
+                        {PAYMENT_STATUS_LABELS[p.status]}
                       </Badge>
                     </td>
                     <td className="py-3 px-4 hidden md:table-cell text-xs text-slate-500">
-                      {new Date(req.created_at).toLocaleDateString()}
+                      {p.submitted_at ? new Date(p.submitted_at).toLocaleDateString() : "—"}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <Button
@@ -310,7 +294,7 @@ export default function AdminPaymentsPage() {
                         className="h-8 w-8 p-0"
                         onClick={(e) => {
                           e.stopPropagation();
-                          router.push(`/admin/payments/${req.id}`);
+                          router.push(`/admin/payments/${p.id}`);
                         }}
                       >
                         <Eye className="h-4 w-4 text-slate-400" />

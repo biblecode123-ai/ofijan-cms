@@ -17,9 +17,7 @@ import {
   User,
   CreditCard,
   Receipt,
-  Clock,
   Crown,
-  Download,
   ExternalLink,
   Loader2,
   AlertTriangle,
@@ -28,21 +26,21 @@ import {
 import { cn } from "@/lib/utils";
 import { safeRender } from "@/lib/utils/safe-render";
 import {
-  getAdminPaymentRequest,
-  approvePaymentRequest,
-  rejectPaymentRequest,
+  getAdminPaymentDetail,
+  approvePayment,
+  rejectPayment,
   requestReUpload,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_COLORS,
   REJECTION_REASONS,
-  type PaymentRequest,
+  type AdminPaymentDetail,
 } from "@/lib/payment-api";
 
 export default function AdminPaymentDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = Number(params.id);
-  const [req, setReq] = useState<PaymentRequest | null>(null);
+  const [detail, setDetail] = useState<AdminPaymentDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [adminNotes, setAdminNotes] = useState("");
@@ -55,9 +53,9 @@ export default function AdminPaymentDetailPage() {
   useEffect(() => {
     if (!id) return;
     setIsLoading(true);
-    getAdminPaymentRequest(id)
+    getAdminPaymentDetail(id)
       .then((data) => {
-        setReq(data);
+        setDetail(data);
       })
       .catch((err) => {
         toast.error(err.message || "Failed to load payment request");
@@ -68,11 +66,13 @@ export default function AdminPaymentDetailPage() {
   const handleApprove = async () => {
     setActionLoading("approve");
     try {
-      const result = await approvePaymentRequest(id, adminNotes);
-      setReq(result);
+      await approvePayment(id);
       toast.success("Payment approved! Premium activated.");
       setShowApproveConfirm(false);
       setAdminNotes("");
+      // Reload detail
+      const updated = await getAdminPaymentDetail(id);
+      setDetail(updated);
     } catch (err: any) {
       toast.error(err.message || "Failed to approve payment");
     } finally {
@@ -83,10 +83,12 @@ export default function AdminPaymentDetailPage() {
   const handleReject = async () => {
     setActionLoading("reject");
     try {
-      const result = await rejectPaymentRequest(id, rejectionReason, adminNotes);
-      setReq(result);
+      await rejectPayment(id, { admin_note: adminNotes, rejection_reason: rejectionReason });
       toast.success("Payment request rejected.");
       setShowRejectForm(false);
+      setAdminNotes("");
+      const updated = await getAdminPaymentDetail(id);
+      setDetail(updated);
     } catch (err: any) {
       toast.error(err.message || "Failed to reject payment");
     } finally {
@@ -97,11 +99,12 @@ export default function AdminPaymentDetailPage() {
   const handleReUpload = async () => {
     setActionLoading("re_upload");
     try {
-      const result = await requestReUpload(id, reUploadReason);
-      setReq(result);
+      await requestReUpload(id, reUploadReason);
       toast.success("Student notified to re-upload receipt.");
       setShowReUploadForm(false);
       setReUploadReason("");
+      const updated = await getAdminPaymentDetail(id);
+      setDetail(updated);
     } catch (err: any) {
       toast.error(err.message || "Failed to request re-upload");
     } finally {
@@ -119,7 +122,7 @@ export default function AdminPaymentDetailPage() {
     );
   }
 
-  if (!req) {
+  if (!detail) {
     return (
       <div className="max-w-4xl mx-auto flex flex-col items-center justify-center h-96 gap-4">
         <AlertTriangle className="h-12 w-12 text-slate-300" />
@@ -131,7 +134,8 @@ export default function AdminPaymentDetailPage() {
     );
   }
 
-  const canAct = req.status === "pending";
+  const { student, plan, payment, receipt, admin_action, audit_log, rejection_reasons } = detail;
+  const canAct = payment.status === "pending" || payment.status === "re_upload_requested";
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-10">
@@ -145,13 +149,13 @@ export default function AdminPaymentDetailPage() {
         >
           <ArrowLeft className="h-4 w-4 mr-1.5" /> Back to Payments
         </Button>
-        <Badge variant="outline" className={cn("text-xs font-bold px-3 py-1", PAYMENT_STATUS_COLORS[req.status])}>
-          {PAYMENT_STATUS_LABELS[req.status]}
+        <Badge variant="outline" className={cn("text-xs font-bold px-3 py-1", PAYMENT_STATUS_COLORS[payment.status])}>
+          {PAYMENT_STATUS_LABELS[payment.status]}
         </Badge>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column — Student & Subscription Info */}
+        {/* Left Column — Student & Payment Info */}
         <div className="lg:col-span-2 space-y-6">
           {/* Student Information */}
           <Card className="border-slate-200 shadow-sm">
@@ -164,27 +168,15 @@ export default function AdminPaymentDetailPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Name</p>
-                  <p className="text-sm font-semibold text-slate-900">{req.user?.name || "—"}</p>
+                  <p className="text-sm font-semibold text-slate-900">{student?.name || "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Email</p>
-                  <p className="text-sm text-slate-700">{req.user?.email || "—"}</p>
+                  <p className="text-sm text-slate-700">{student?.email || "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Department</p>
-                  <p className="text-sm text-slate-700">{safeRender(req.user?.department?.name) || "—"}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Premium Status</p>
-                  <p className="text-sm">
-                    {req.user?.is_premium ? (
-                      <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200">
-                        <Crown className="h-3 w-3 mr-1" /> Active
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-slate-500">Free</Badge>
-                    )}
-                  </p>
+                  <p className="text-sm text-slate-700">{safeRender(student?.department) || "—"}</p>
                 </div>
               </div>
             </CardContent>
@@ -201,37 +193,35 @@ export default function AdminPaymentDetailPage() {
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Plan</p>
-                  <p className="text-sm font-semibold text-slate-900">{req.subscriptionPlan?.name || "—"}</p>
+                  <p className="text-sm font-semibold text-slate-900">{plan?.name || "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Amount</p>
                   <p className="text-lg font-extrabold text-slate-900">
-                    {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(req.amount)}
+                    {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(payment.amount)}
                   </p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Duration</p>
-                  <p className="text-sm text-slate-700">{req.subscriptionPlan?.duration_days || "—"} days</p>
+                  <p className="text-sm text-slate-700">{plan?.duration_days || "—"} days</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment Method</p>
-                  <p className="text-sm font-medium text-slate-700">{req.payment_method}</p>
+                  <p className="text-sm font-medium text-slate-700">{payment.payment_method || "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Transaction ID</p>
-                  <p className="text-sm font-mono font-bold text-slate-900">{req.transaction_id}</p>
+                  <p className="text-sm font-mono font-bold text-slate-900">{payment.transaction_id || "—"}</p>
                 </div>
                 <div>
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment Date</p>
-                  <p className="text-sm text-slate-700">
-                    {req.payment_date ? new Date(req.payment_date).toLocaleDateString() : "—"}
-                  </p>
+                  <p className="text-sm text-slate-700">{payment.payment_date || "—"}</p>
                 </div>
               </div>
-              {req.student_notes && (
+              {payment.notes && (
                 <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Student Notes</p>
-                  <p className="text-sm text-slate-700">{req.student_notes}</p>
+                  <p className="text-sm text-slate-700">{payment.notes}</p>
                 </div>
               )}
             </CardContent>
@@ -245,44 +235,26 @@ export default function AdminPaymentDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
-              {req.receipt_url ? (
+              {receipt?.screenshot_url ? (
                 <div className="space-y-2">
                   <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden max-w-lg mx-auto">
                     <img
-                      src={req.receipt_url}
+                      src={receipt.screenshot_url}
                       alt="Payment Receipt"
                       className="w-full h-auto object-contain"
                       onError={(e) => {
                         (e.target as HTMLImageElement).style.display = "none";
-                        (e.target as HTMLImageElement).nextElementSibling?.classList.remove("hidden");
                       }}
                     />
-                    <div className="hidden p-8 text-center text-slate-400">
-                      <Receipt className="h-12 w-12 mx-auto mb-2 opacity-30" />
-                      <p className="text-sm">Receipt image could not be loaded</p>
-                    </div>
                   </div>
                   <div className="flex justify-center gap-2">
                     <Button
                       variant="outline"
                       size="sm"
                       className="text-xs"
-                      onClick={() => window.open(req.receipt_url!, "_blank")}
+                      onClick={() => window.open(receipt.screenshot_url!, "_blank")}
                     >
                       <ExternalLink className="h-3.5 w-3.5 mr-1.5" /> View Full Image
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs"
-                      onClick={() => {
-                        const link = document.createElement("a");
-                        link.href = req.receipt_url!;
-                        link.download = `receipt-${req.id}.jpg`;
-                        link.click();
-                      }}
-                    >
-                      <Download className="h-3.5 w-3.5 mr-1.5" /> Download
                     </Button>
                   </div>
                 </div>
@@ -296,7 +268,7 @@ export default function AdminPaymentDetailPage() {
           </Card>
 
           {/* Audit Log */}
-          {req.auditLogs && req.auditLogs.length > 0 && (
+          {audit_log && audit_log.length > 0 && (
             <Card className="border-slate-200 shadow-sm">
               <CardHeader className="pb-3 border-b border-slate-100">
                 <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
@@ -305,15 +277,13 @@ export default function AdminPaymentDetailPage() {
               </CardHeader>
               <CardContent className="pt-4">
                 <div className="space-y-3">
-                  {req.auditLogs.map((log) => (
-                    <div key={log.id} className="flex items-start gap-3 text-sm">
+                  {audit_log.map((log, idx) => (
+                    <div key={idx} className="flex items-start gap-3 text-sm">
                       <div className="h-2 w-2 rounded-full bg-[#594fb6]/30 mt-1.5 shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-900">
-                          {log.event.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
-                        </p>
+                        <p className="font-medium text-slate-900">{log.event_label}</p>
                         <p className="text-xs text-slate-500">
-                          by {log.actor?.name || "System"} · {new Date(log.created_at).toLocaleString()}
+                          by {log.actor_name} · {log.timestamp || ""}
                         </p>
                       </div>
                     </div>
@@ -338,16 +308,16 @@ export default function AdminPaymentDetailPage() {
                   <p className="text-sm text-slate-500">
                     This request was already reviewed.
                   </p>
-                  {req.admin_notes && (
+                  {payment.admin_note && (
                     <div className="mt-2 p-2 bg-white rounded-lg border border-slate-200 text-xs text-left">
                       <p className="font-bold text-slate-700 mb-1">Admin Notes:</p>
-                      <p className="text-slate-500">{req.admin_notes}</p>
+                      <p className="text-slate-500">{payment.admin_note}</p>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Approve */}
+              {/* Action Buttons */}
               {canAct && !showApproveConfirm && !showRejectForm && !showReUploadForm && (
                 <div className="space-y-3">
                   <Button
@@ -359,14 +329,14 @@ export default function AdminPaymentDetailPage() {
                   <Button
                     variant="outline"
                     className="w-full border-red-200 text-red-700 hover:bg-red-50 font-bold h-11 rounded-xl"
-                    onClick={() => { setShowRejectForm(true); setShowApproveConfirm(false); }}
+                    onClick={() => { setShowRejectForm(true); }}
                   >
                     <XCircle className="h-4 w-4 mr-2" /> Reject Payment
                   </Button>
                   <Button
                     variant="outline"
                     className="w-full border-orange-200 text-orange-700 hover:bg-orange-50 font-bold h-11 rounded-xl"
-                    onClick={() => { setShowReUploadForm(true); setShowApproveConfirm(false); }}
+                    onClick={() => { setShowReUploadForm(true); }}
                   >
                     <RotateCcw className="h-4 w-4 mr-2" /> Request Re-upload
                   </Button>
@@ -378,7 +348,8 @@ export default function AdminPaymentDetailPage() {
                 <div className="space-y-3 p-4 bg-emerald-50 rounded-xl border border-emerald-200">
                   <p className="text-sm font-bold text-emerald-900">Confirm Approval</p>
                   <p className="text-xs text-emerald-700">
-                    This will activate premium for {req.subscriptionPlan?.duration_days || 30} days.
+                    This will activate premium for {plan?.duration_days || 30} days (until{" "}
+                    {new Date(Date.now() + (plan?.duration_days || 30) * 86400000).toLocaleDateString()}).
                   </p>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-bold text-slate-700">Admin Notes (optional)</Label>
@@ -506,23 +477,23 @@ export default function AdminPaymentDetailPage() {
               <div className="pt-2 border-t border-slate-100 space-y-2">
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-400">Request ID</span>
-                  <span className="font-mono font-bold text-slate-900">#{req.id}</span>
+                  <span className="font-mono font-bold text-slate-900">#{payment.id}</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-slate-400">Submitted</span>
-                  <span className="text-slate-700">{new Date(req.created_at).toLocaleString()}</span>
+                  <span className="text-slate-700">{payment.submitted_at || ""}</span>
                 </div>
-                {req.reviewed_at && (
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400">Reviewed</span>
-                    <span className="text-slate-700">{new Date(req.reviewed_at).toLocaleString()}</span>
-                  </div>
-                )}
-                {req.reviewer && (
-                  <div className="flex justify-between text-xs">
-                    <span className="text-slate-400">Reviewer</span>
-                    <span className="text-slate-700">{req.reviewer.name}</span>
-                  </div>
+                {admin_action && (
+                  <>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-400">Reviewed</span>
+                      <span className="text-slate-700">{admin_action.approved_at || ""}</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-slate-400">Reviewer</span>
+                      <span className="text-slate-700">{admin_action.admin_name}</span>
+                    </div>
+                  </>
                 )}
               </div>
             </CardContent>

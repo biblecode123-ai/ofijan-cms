@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,13 +28,15 @@ import { cn } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth-store";
 import {
   getSubscriptionPlans,
-  createPaymentRequest,
-  getMyPaymentRequests,
+  submitPaymentProof,
+  getMyPayments,
+  getPaymentInstructions,
   PAYMENT_METHODS,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_COLORS,
-  type SubscriptionPlan,
-  type PaymentRequest,
+  type Plan,
+  type StudentPayment,
+  type PaymentInstruction,
 } from "@/lib/payment-api";
 import type { User } from "@/lib/api";
 
@@ -46,9 +48,10 @@ export default function StudentSubscriptionPage() {
 
   // Steps
   const [step, setStep] = useState<Step>("select_plan");
-  const [plans, setPlans] = useState<SubscriptionPlan[]>([]);
-  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
-  const [myRequests, setMyRequests] = useState<PaymentRequest[]>([]);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
+  const [paymentInstructions, setPaymentInstructions] = useState<PaymentInstruction | null>(null);
+  const [myRequests, setMyRequests] = useState<StudentPayment[]>([]);
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -56,9 +59,10 @@ export default function StudentSubscriptionPage() {
   const [paymentMethod, setPaymentMethod] = useState("Telebirr");
   const [transactionId, setTransactionId] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split("T")[0]);
-  const [receipt, setReceipt] = useState<File | null>(null);
+  const [screenshot, setScreenshot] = useState<File | null>(null);
   const [studentNotes, setStudentNotes] = useState("");
   const [copied, setCopied] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -73,25 +77,20 @@ export default function StudentSubscriptionPage() {
     try {
       const [plansData, myReqs] = await Promise.all([
         getSubscriptionPlans().catch(() => {
-          // Fallback if API doesn't exist yet
           return [{
             id: 1,
             name: "Premium Monthly",
-            slug: "premium-monthly",
             price: 200,
-            currency: "ETB",
             duration_days: 30,
             description: "Unlock unlimited questions, AI-powered features, and premium mock exams.",
-            features: ["Unlimited Questions", "AI-Powered Features", "Premium Mock Exams", "Detailed Analytics", "Priority Support"],
             is_active: true,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          }] as SubscriptionPlan[];
+          }] as Plan[];
         }),
-        getMyPaymentRequests({ per_page: 5 }).catch(() => ({ data: [] })),
+        getMyPayments().catch(() => ({ data: [] as StudentPayment[] })),
       ]);
       setPlans(Array.isArray(plansData) ? plansData : []);
-      setMyRequests(Array.isArray(myReqs) ? myReqs : (myReqs as any)?.data || []);
+      const my = myReqs as any;
+      setMyRequests(Array.isArray(my) ? my : my?.data || []);
     } catch (err) {
       console.error("[Subscription] Load error:", err);
     } finally {
@@ -99,14 +98,21 @@ export default function StudentSubscriptionPage() {
     }
   };
 
-  const handleSelectPlan = (plan: SubscriptionPlan) => {
+  const handleSelectPlan = async (plan: Plan) => {
     setSelectedPlan(plan);
+    // Try to fetch payment instructions (Phase 2)
+    try {
+      const instructions = await getPaymentInstructions(plan.id);
+      setPaymentInstructions(instructions);
+    } catch {
+      setPaymentInstructions(null);
+    }
     setStep("payment_instructions");
   };
 
   const handleSubmitPayment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPlan || !transactionId || !receipt) {
+    if (!selectedPlan || !transactionId || !screenshot) {
       toast.error("Please fill in all required fields");
       return;
     }
@@ -114,23 +120,36 @@ export default function StudentSubscriptionPage() {
     setIsSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append("subscription_plan_id", String(selectedPlan.id));
+      formData.append("plan_id", String(selectedPlan.id));
+      formData.append("amount", String(selectedPlan.price));
       formData.append("payment_method", paymentMethod);
       formData.append("transaction_id", transactionId);
       formData.append("payment_date", paymentDate);
-      formData.append("receipt", receipt);
-      if (studentNotes) formData.append("student_notes", studentNotes);
+      formData.append("screenshot", screenshot);
+      if (studentNotes) formData.append("notes", studentNotes);
 
-      await createPaymentRequest(formData);
+      await submitPaymentProof(formData);
       setStep("submitted");
       // Reload my requests
-      const myReqs = await getMyPaymentRequests({ per_page: 5 }).catch(() => ({ data: [] }));
-      setMyRequests(Array.isArray(myReqs) ? myReqs : (myReqs as any)?.data || []);
-      toast.success("Payment request submitted successfully!");
+      const myReqs = await getMyPayments().catch(() => ({ data: [] as StudentPayment[] }));
+      const my = myReqs as any;
+      setMyRequests(Array.isArray(my) ? my : my?.data || []);
+      toast.success("Payment proof submitted successfully!");
     } catch (err: any) {
-      toast.error(err.message || "Failed to submit payment request");
+      toast.error(err.message || "Failed to submit payment proof");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const copyToClipboard = (text: string, index?: number) => {
+    navigator.clipboard.writeText(text);
+    if (index !== undefined) {
+      setCopiedIndex(index);
+      setTimeout(() => setCopiedIndex(null), 2000);
+    } else {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
@@ -197,8 +216,10 @@ export default function StudentSubscriptionPage() {
                 </CardContent>
               </Card>
 
-              {/* Premium Plan */}
-              {plans.map((plan) => (
+              {/* Premium Plans */}
+              {plans
+                .filter((p) => Number(p.price) > 0)
+                .map((plan) => (
                 <Card
                   key={plan.id}
                   className="border-2 border-[#594fb6]/20 hover:border-[#594fb6]/50 transition-all cursor-pointer relative overflow-hidden shadow-md"
@@ -212,17 +233,10 @@ export default function StudentSubscriptionPage() {
                     </div>
                     <h3 className="text-xl font-bold text-slate-900">{plan.name}</h3>
                     <p className="text-3xl font-extrabold text-[#594fb6]">
-                      {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(plan.price)}
+                      {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(Number(plan.price))}
                       <span className="text-base font-medium text-slate-400">/{plan.duration_days}d</span>
                     </p>
                     <p className="text-xs text-slate-500">{plan.description}</p>
-                    <div className="space-y-2 text-sm text-left px-4">
-                      {plan.features?.map((f, i) => (
-                        <p key={i} className="flex items-center gap-2 text-slate-700">
-                          <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0" /> {f}
-                        </p>
-                      ))}
-                    </div>
                     <Button
                       className="w-full bg-[#594fb6] hover:bg-[#4a41a0] text-white font-bold rounded-xl h-12"
                       onClick={() => handleSelectPlan(plan)}
@@ -251,7 +265,7 @@ export default function StudentSubscriptionPage() {
                   </div>
                   <h2 className="text-xl font-bold text-slate-900">{selectedPlan.name}</h2>
                   <p className="text-2xl font-extrabold text-[#594fb6]">
-                    {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(selectedPlan.price)}
+                    {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(Number(selectedPlan.price))}
                   </p>
                 </div>
 
@@ -261,27 +275,45 @@ export default function StudentSubscriptionPage() {
                   </h3>
                   <div className="space-y-2 text-sm text-amber-800">
                     <p>1. Open your <strong>Telebirr</strong> or <strong>CBE Birr</strong> app.</p>
-                    <p>2. Send <strong>ETB {selectedPlan.price}</strong> to:</p>
-                    <div className="bg-white rounded-lg p-3 border border-amber-100 flex items-center justify-between">
-                      <div>
-                        <p className="text-xs text-slate-500">Merchant</p>
-                        <p className="font-bold text-slate-900">Ofijan</p>
+                    <p>2. Send <strong>ETB {selectedPlan.price}</strong> to one of the following accounts:</p>
+
+                    {/* Payment Accounts from backend */}
+                    {paymentInstructions?.payment_accounts && paymentInstructions.payment_accounts.length > 0 ? (
+                      <div className="space-y-2 mt-2">
+                        {paymentInstructions.payment_accounts.map((acc, idx) => (
+                          <div key={acc.id} className="bg-white rounded-lg p-3 border border-amber-100">
+                            <div className="flex items-center justify-between mb-1">
+                              <p className="font-bold text-slate-900 text-xs">{acc.name}</p>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 text-[10px]"
+                                onClick={() => copyToClipboard(acc.account_number, idx)}
+                              >
+                                {copiedIndex === idx ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
+                                {copiedIndex === idx ? " Copied!" : " Copy"}
+                              </Button>
+                            </div>
+                            <p className="text-xs">
+                              <span className="text-slate-500">Account:</span>{" "}
+                              <span className="font-mono font-bold text-slate-900">{acc.account_number}</span>
+                            </p>
+                            {acc.account_holder_name && (
+                              <p className="text-xs">
+                                <span className="text-slate-500">Holder:</span>{" "}
+                                <span className="font-medium">{acc.account_holder_name}</span>
+                              </p>
+                            )}
+                          </div>
+                        ))}
                       </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 text-xs"
-                        onClick={() => {
-                          navigator.clipboard.writeText("09XXXXXXXX");
-                          setCopied(true);
-                          setTimeout(() => setCopied(false), 2000);
-                        }}
-                      >
-                        {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                        {copied ? " Copied!" : " Copy"}
-                      </Button>
-                    </div>
-                    <p className="text-xs text-amber-600">Merchant Number: <strong>09XXXXXXXX</strong></p>
+                    ) : (
+                      <div className="bg-white rounded-lg p-3 border border-amber-100">
+                        <p className="font-bold text-slate-900 text-xs">Telebirr / CBE Birr</p>
+                        <p className="text-[10px] text-slate-500">Merchant Number: <strong>09XXXXXXXX</strong></p>
+                      </div>
+                    )}
+
                     <p>3. Save the transaction receipt/screenshot.</p>
                     <p>4. Upload it below for verification.</p>
                   </div>
@@ -359,29 +391,29 @@ export default function StudentSubscriptionPage() {
                     <div
                       className={cn(
                         "border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors",
-                        receipt ? "border-emerald-300 bg-emerald-50" : "border-slate-200 hover:border-[#594fb6]/30 bg-slate-50"
+                        screenshot ? "border-emerald-300 bg-emerald-50" : "border-slate-200 hover:border-[#594fb6]/30 bg-slate-50"
                       )}
-                      onClick={() => document.getElementById("receipt-upload")?.click()}
+                      onClick={() => document.getElementById("screenshot-upload")?.click()}
                     >
-                      {receipt ? (
+                      {screenshot ? (
                         <div className="space-y-2">
                           <CheckCircle className="h-8 w-8 text-emerald-500 mx-auto" />
-                          <p className="text-sm font-medium text-emerald-700">{receipt.name}</p>
-                          <p className="text-xs text-emerald-500">{(receipt.size / 1024).toFixed(0)} KB</p>
+                          <p className="text-sm font-medium text-emerald-700">{screenshot.name}</p>
+                          <p className="text-xs text-emerald-500">{(screenshot.size / 1024).toFixed(0)} KB</p>
                         </div>
                       ) : (
                         <div className="space-y-2">
                           <Upload className="h-8 w-8 text-slate-300 mx-auto" />
                           <p className="text-sm text-slate-500">Click to upload receipt screenshot</p>
-                          <p className="text-xs text-slate-400">PNG, JPG, or JPEG (max 5MB)</p>
+                          <p className="text-xs text-slate-400">PNG, JPG, or JPEG (max 10MB)</p>
                         </div>
                       )}
                       <input
-                        id="receipt-upload"
+                        id="screenshot-upload"
                         type="file"
                         accept="image/*"
                         className="hidden"
-                        onChange={(e) => setReceipt(e.target.files?.[0] || null)}
+                        onChange={(e) => setScreenshot(e.target.files?.[0] || null)}
                         required
                       />
                     </div>
@@ -391,11 +423,11 @@ export default function StudentSubscriptionPage() {
                       className="text-xs text-slate-400 h-7"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setReceipt(null);
+                        setScreenshot(null);
                       }}
                     >
-                      {receipt ? <X className="h-3 w-3 mr-1" /> : null}
-                      {receipt ? "Remove" : ""}
+                      {screenshot ? <X className="h-3 w-3 mr-1" /> : null}
+                      {screenshot ? "Remove" : ""}
                     </Button>
                   </div>
 
@@ -419,7 +451,7 @@ export default function StudentSubscriptionPage() {
                     ) : (
                       <Upload className="h-4 w-4 mr-2" />
                     )}
-                    Submit Payment Request
+                    Submit Payment Proof
                   </Button>
                 </form>
               </CardContent>
@@ -435,17 +467,16 @@ export default function StudentSubscriptionPage() {
                 <div className="w-16 h-16 rounded-full bg-emerald-100 flex items-center justify-center mx-auto">
                   <CheckCircle className="h-8 w-8 text-emerald-600" />
                 </div>
-                <h2 className="text-xl font-bold text-slate-900">Payment Submitted Successfully!</h2>
+                <h2 className="text-xl font-bold text-slate-900">Payment Proof Submitted!</h2>
                 <div className="p-4 bg-amber-50 rounded-xl border border-amber-200">
                   <div className="flex items-center gap-2 justify-center mb-2">
                     <Clock className="h-5 w-5 text-amber-600" />
                     <span className="font-bold text-amber-800">Pending Verification</span>
                   </div>
-                  <p className="text-sm text-amber-700">Estimated review time: Within 24 hours</p>
+                  <p className="text-sm text-amber-700">Our finance team will verify within 24 hours.</p>
                 </div>
                 <p className="text-sm text-slate-500">
                   You will be notified once an admin reviews your payment.
-                  You can check the status below.
                 </p>
                 <Button
                   className="bg-[#594fb6] hover:bg-[#4a41a0] text-white font-bold rounded-xl"
@@ -462,32 +493,4 @@ export default function StudentSubscriptionPage() {
         {myRequests.length > 0 && (
           <Card className="border-slate-200 shadow-sm">
             <CardHeader>
-              <CardTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <Clock className="h-5 w-5 text-[#594fb6]" /> My Payment Requests
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {myRequests.map((req) => (
-                  <div key={req.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
-                    <div>
-                      <p className="text-sm font-semibold text-slate-900">
-                        {req.subscriptionPlan?.name || "Premium"} — {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(req.amount)}
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        {new Date(req.created_at).toLocaleDateString()} · {req.payment_method}
-                      </p>
-                    </div>
-                    <Badge variant="outline" className={cn("font-medium text-[10px]", PAYMENT_STATUS_COLORS[req.status])}>
-                      {PAYMENT_STATUS_LABELS[req.status]}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
-  );
-}
+              <CardTitle className="text-base font-bold te
