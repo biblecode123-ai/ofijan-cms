@@ -272,8 +272,8 @@ export default function AdminUniversitiesPage() {
         <div className="flex items-center gap-2">
           <Star className={`h-4 w-4 ${item.reviews_avg_rating ? "text-amber-400" : "text-slate-300"}`} />
           <span className="font-semibold text-slate-900">{item.reviews_count ?? 0}</span>
-          {item.reviews_avg_rating && (
-            <span className="text-xs text-slate-400">({item.reviews_avg_rating.toFixed(1)})</span>
+          {item.reviews_avg_rating != null && Number(item.reviews_avg_rating) > 0 && (
+            <span className="text-xs text-slate-400">({Number(item.reviews_avg_rating).toFixed(1)})</span>
           )}
         </div>
       ),
