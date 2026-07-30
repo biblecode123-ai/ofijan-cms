@@ -158,11 +158,26 @@ const sanitizeErrorMessage = (msg: any): string => {
  */
 let _lastDispatchTime = 0;
 
-const isCriticalEndpoint = (endpoint?: string): boolean =>
-  !!(endpoint &&
-    (endpoint.includes('/login') ||
-     endpoint.includes('/user') ||
-     endpoint.includes('/logout')));
+/**
+ * Returns true ONLY for endpoints whose 401 indicates a genuinely invalid
+ * token: /login, /logout, and paths where `/user` appears as a whole path
+ * segment (singular /user/…, NOT plural /users/… or /users).
+ *
+ * Non-critical endpoints such as /admin/users/stats,
+ * /admin/bi/dashboard/users/distribution, /users, /users/123, etc.
+ * NEVER trigger session termination — their 401s happen when a backend
+ * route doesn't exist or requires a different auth scope, not because
+ * the token is actually invalid.
+ */
+const isCriticalEndpoint = (endpoint?: string): boolean => {
+  if (!endpoint) return false;
+  // Match /login or /logout anywhere in the path
+  if (endpoint.includes('/login') || endpoint.includes('/logout')) return true;
+  // Match /user ONLY as a complete path segment — NOT /users or /users/*
+  // This regex matches `/user`, `/user/…`, `…/user`, `…/user/…`
+  // but rejects `…/users…` (plural), `…/userS…` (any casing that adds chars).
+  return /(^|\/)user(\/|$)/i.test(endpoint);
+};
 
 const handleAuthError = (endpoint?: string) => {
   if (typeof window === "undefined") return;
@@ -177,6 +192,13 @@ const handleAuthError = (endpoint?: string) => {
     window.dispatchEvent(new CustomEvent('auth:token-expired'));
   }
 };
+
+// Exported for testing — allows tests to verify endpoint classification and
+// debounce logic directly without making real HTTP requests.
+export { isCriticalEndpoint, handleAuthError };
+
+/** Reset the internal debounce timer so the next dispatch fires immediately. */
+export const resetAuthErrorDispatch = () => { _lastDispatchTime = 0; };
 
 /**
  * Delay function for retries

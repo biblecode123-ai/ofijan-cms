@@ -92,6 +92,29 @@ export default function CMSLayout({
     // two different navigation mechanisms (soft + hard) competing caused
     // the rapid page-refresh loop. Both now use hard navigation.
     if (!isAuthenticated && !isAuthPath) {
+      // SAFETY NET: If the token was removed from localStorage (e.g., by
+      // handleAuthError firing before the cooldown listener had a chance to
+      // restore it), but a backup token still exists, restore it and
+      // re-authenticate instead of immediately redirecting to login.
+      if (typeof window !== 'undefined') {
+        const backup = localStorage.getItem('token_last_successful');
+        const storedUser = localStorage.getItem('user');
+        if (backup && storedUser) {
+          console.log('[Auth] Token missing but backup+user exist — restoring session');
+          localStorage.setItem('token', backup);
+          try {
+            const parsedUser = JSON.parse(storedUser);
+            useAuthStore.getState().setUser(parsedUser);
+            // After restoring, re-check auth state on next render cycle
+            return;
+          } catch {
+            // Parsing failed — clear and redirect
+            localStorage.removeItem('user');
+            localStorage.removeItem('token_last_successful');
+          }
+        }
+      }
+
       const loginTarget = '/login';
       if (typeof window !== 'undefined' && !window.location.pathname.includes('/login') && !isRedirectRecent(loginTarget)) {
         console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);

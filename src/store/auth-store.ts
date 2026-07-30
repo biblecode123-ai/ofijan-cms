@@ -158,8 +158,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           if (token) {
             set({ user, isAuthenticated: true, isLoading: false });
           } else {
-            // No token - user must log in again, but don't trigger a redirect loop
-            set({ user: null, isAuthenticated: false, isLoading: false });
+            // No token — try to restore from backup before giving up.
+            // handleAuthError may have removed the token due to a spurious 401
+            // on a critical endpoint, but the backup still holds the valid token.
+            const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
+            if (backup) {
+              console.log('[AuthStore] Token missing, restoring from backup');
+              localStorage.setItem('token', backup);
+              // Refresh the cooldown timestamp so the listener can protect
+              // this restored session from immediate follow-up 401s.
+              setLoginTimestamp();
+              set({ user, isAuthenticated: true, isLoading: false });
+            } else {
+              // No token and no backup — user must log in again
+              set({ user: null, isAuthenticated: false, isLoading: false });
+            }
           }
         } catch {
           localStorage.removeItem("user");
