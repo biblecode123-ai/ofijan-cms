@@ -493,8 +493,21 @@ export function useBiRevenue(options?: { enabled?: boolean }) {
 
       let calculatedMrr = revData.current_mrr;
 
-      if (calculatedMrr === 0 && revData.active_premium_subscribers > 0) {
-        // If monthly_revenue has data, use the last completed month
+      // Only estimate MRR when backend returned 0 but we KNOW there
+      // are premium users (active_premium_subscribers is often 0 due
+      // to a backend column mismatch — the deployed controller may
+      // reference a column that doesn't exist in the schema, causing
+      // the WHERE clause to filter out all rows silently).
+      // Fall back to premium_users and revenue_by_plan as signals.
+      const hasPayers =
+        revData.active_premium_subscribers > 0 ||
+        revData.premium_users > 0 ||
+        (revData.revenue_by_plan?.length ?? 0) > 0;
+
+      if (calculatedMrr === 0 && hasPayers) {
+        // Strategy 1: Use the most recent non-zero month from monthly_revenue
+        // (backend returns this from approved payments — if any month has
+        // revenue, that's our best real data point).
         if (revData.monthly_revenue?.length) {
           const nonZeroMonths = revData.monthly_revenue.filter(
             (m) => m.revenue > 0
@@ -505,42 +518,36 @@ export function useBiRevenue(options?: { enabled?: boolean }) {
           }
         }
 
-        // If still 0, estimate from revenue_by_plan
-        // Note: p.total / p.count gives average *lifetime* price per
-        // subscriber per plan. If billing is annual this overestimates
-        // MRR, but it's still better than 0 — and this is a secondary
-        // fallback only when monthly_revenue is empty.
+        // Strategy 2: Sum plan totals for non-Free plans from
+        // revenue_by_plan. This equals `SUM(subscription_plans.price)`
+        // for active subscriptions — the same query the backend uses
+        // for current_mrr, but without the `expires_at > now()` filter
+        // that breaks when the column name doesn't match the schema.
+        // For Premium plan: total=600, count=3 → derived MRR = 600.
         if (
           calculatedMrr === 0 &&
           revData.revenue_by_plan?.length
         ) {
-          const totalPlanMrr = revData.revenue_by_plan.reduce(
-            (sum, p) => sum + (p.count > 0 ? p.total / p.count : 0),
-            0
-          );
-          calculatedMrr = totalPlanMrr > 0 ? totalPlanMrr : 0;
+          const nonFreeTotal = revData.revenue_by_plan
+            .filter((p) => p.plan_name !== 'Free')
+            .reduce((sum, p) => sum + (p.total || 0), 0);
+          if (nonFreeTotal > 0) {
+            calculatedMrr = nonFreeTotal;
+          }
         }
 
-        // Last resort: estimate from lifetime_revenue
-        // Assume the average active subscription span is ~6 months
+        // Strategy 3: Estimate from lifetime_revenue / 6 (assume average
+        // subscription lifespan of 6 months for users with payments).
         if (
           calculatedMrr === 0 &&
-          revData.lifetime_revenue > 0 &&
-          revData.active_premium_subscribers > 0
+          revData.lifetime_revenue > 0
         ) {
-          const avgPrice =
-            revData.lifetime_revenue /
-            Math.max(revData.active_premium_subscribers, 1);
-          // If avg price per subscriber < ETB 50, use lifetime / 6
-          calculatedMrr =
-            avgPrice > 50
-              ? avgPrice * revData.active_premium_subscribers
-              : revData.lifetime_revenue / 6;
+          calculatedMrr = Math.round(revData.lifetime_revenue / 6);
         }
       }
 
-      // Fix projected_next_month: if we calculated MRR but backend
-      // projection was 0 or unrealistic, derive it from MRR
+      // Fix projected_next_month: if backend returned 0 or
+      // unrealistically low compared to estimated MRR, derive from MRR.
       let calculatedProjection = revData.projected_next_month;
       if (
         calculatedMrr > 0 &&
@@ -551,28 +558,39 @@ export function useBiRevenue(options?: { enabled?: boolean }) {
         calculatedProjection = Math.round(calculatedMrr * 1.1);
       }
 
-      // Sync pending_revenue: if it equals lifetime_revenue it means
-      // all revenue is pending (backend bug). Estimate pending as
-      // future MRR * 1 month for context, keep actual pending from backend.
+      // Sync pending_revenue: if pending >= lifetime, it means ALL
+      // payments are pending (backend query may be catching approved
+      // payments too due to a column-name mismatch).
+      // Estimate pending from revenue_by_plan: pending = (premium_subs
+      // - active_subs) * avg_price. Use revenue_by_plan counts rather
+      // than premium_users (which counts user records with is_premium,
+      // many of whom may have expired subscriptions).
       let calculatedPendingRev = revData.pending_revenue;
       if (
         calculatedPendingRev > 0 &&
         revData.lifetime_revenue > 0 &&
-        calculatedPendingRev >= revData.lifetime_revenue &&
-        calculatedMrr > 0
+        calculatedPendingRev >= revData.lifetime_revenue
       ) {
-        // When all revenue is pending, it's likely not reflecting
-        // cleared payments. Use a reasonable estimate:
-        // pending = MRR * (premium_users - active_subscribers)
-        const uncollected =
-          calculatedMrr *
-          Math.max(
-            revData.premium_users - revData.active_premium_subscribers,
-            0
-          );
+        const premiumSubCount = (revData.revenue_by_plan || [])
+          .filter((p: any) => p.plan_name !== 'Free')
+          .reduce((sum: number, p: any) => sum + (p.count || 0), 0);
+        const subscriberBase = Math.max(
+          premiumSubCount - (revData.active_premium_subscribers || 0),
+          0
+        );
+        const avgPrice =
+          revData.avg_subscription_price > 0
+            ? revData.avg_subscription_price
+            : 200; // fallback ETB 200/plan
+        const uncollectedEstimate =
+          subscriberBase > 0
+            ? subscriberBase * avgPrice
+            : calculatedPendingRev;
+
+        // Cap at lifetime + pending so we don't overestimate
         calculatedPendingRev = Math.min(
-          uncollected > 0 ? uncollected : calculatedPendingRev,
-          revData.lifetime_revenue
+          uncollectedEstimate,
+          revData.lifetime_revenue + revData.pending_revenue
         );
       }
 
@@ -641,10 +659,36 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
             name: u.name || u.full_name || "",
             email: u.email || "",
             phone: u.phone || null,
-            department: u.department?.name || u.department_name || u.department || null,
-            department_name: u.department?.name || u.department_name || u.department || null,
-            university: u.university?.name || u.university_name || u.university || null,
-            university_name: u.university?.name || u.university_name || null,
+            // Backend may return department/university as objects with .name,
+            // or as strings, or null. Extract the string name defensively.
+            department: typeof u.department === 'object' && u.department?.name
+              ? u.department.name
+              : typeof u.department_name === 'object' && u.department_name?.name
+                ? u.department_name.name
+                : u.department_name || u.department || null,
+            department_name: typeof u.department_name === 'object' && u.department_name?.name
+              ? u.department_name.name
+              : typeof u.department === 'object' && u.department?.name
+                ? u.department.name
+                : u.department_name || u.department || null,
+            university: typeof u.university === 'object' && u.university?.name_en
+              ? u.university.name_en
+              : typeof u.university === 'object' && u.university?.name
+                ? u.university.name
+                : typeof u.university_name === 'object' && u.university_name?.name_en
+                  ? u.university_name.name_en
+                  : typeof u.university_name === 'object' && u.university_name?.name
+                    ? u.university_name.name
+                    : u.university_name || u.university || null,
+            university_name: typeof u.university_name === 'object' && u.university_name?.name_en
+              ? u.university_name.name_en
+              : typeof u.university_name === 'object' && u.university_name?.name
+                ? u.university_name.name
+                : typeof u.university === 'object' && u.university?.name_en
+                  ? u.university.name_en
+                  : typeof u.university === 'object' && u.university?.name
+                    ? u.university.name
+                    : u.university_name || u.university || null,
             registration_date: u.created_at || u.registration_date || "",
             subscription_status: u.is_premium || u.subscription_status === "premium" ? "premium" : "free",
             subscription_plan_name: u.subscription_plan_name || u.plan?.name || null,

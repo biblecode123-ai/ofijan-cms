@@ -159,8 +159,8 @@ function exportStudentCsv(data: UserDirectoryItem[], filename = "students-direct
     `"${s.name}"`,
     `"${s.email}"`,
     `"${s.phone || ""}"`,
-    `"${s.department_name || s.department || ""}"`,
-    `"${s.university_name || s.university || ""}"`,
+    `"${safeRender(s.department_name || s.department) || ""}"`,
+    `"${safeRender(s.university_name || s.university) || ""}"`,
     s.subscription_status,
     `"${s.subscription_plan_name || ""}"`,
     s.subscription_start_date ? new Date(s.subscription_start_date).toLocaleDateString() : "",
@@ -784,9 +784,11 @@ export default function AdminDashboardPage() {
           />
           <StatMetricCard
             title="Total Revenue"
-            value={formatCurrency(summary?.total_revenue)}
+            value={formatCurrency((summary?.total_revenue || 0) + (summary?.pending_revenue || 0))}
             icon={DollarSign}
-            subtitle={summary?.pending_revenue > 0 ? `${formatCurrency(summary.pending_revenue)} pending` : "100% cleared"}
+            subtitle={summary?.pending_revenue > 0
+              ? `${formatCurrency(summary.total_revenue)} cleared, ${formatCurrency(summary.pending_revenue)} pending`
+              : "100% cleared"}
             color="green"
             reconciled={reconciledFields?.pending_revenue ? "Pending Revenue" : false}
           />
@@ -1385,12 +1387,12 @@ export default function AdminDashboardPage() {
                           )}
                         </TableCell>
                         <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700">
-                          {student.department_name || student.department || (
+                          {safeRender(student.department_name || student.department) || (
                             <span className="text-slate-400">—</span>
                           )}
                         </TableCell>
                         <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700 truncate max-w-[140px]">
-                          {student.university_name || student.university || (
+                          {safeRender(student.university_name || student.university) || (
                             <span className="text-slate-400">—</span>
                           )}
                         </TableCell>

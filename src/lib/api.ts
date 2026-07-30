@@ -331,6 +331,20 @@ export async function fetchApi<T>(
         }
         throw new Error(errorData.message || "Validation failed");
 
+      case 429:
+        // Rate limited — retry with exponential backoff + jitter
+        if (retryCount < MAX_RETRIES) {
+          const baseDelay = RETRY_DELAY * Math.pow(2, retryCount); // 1s, 2s
+          const jitter = Math.random() * 1000; // up to 1s jitter
+          const waitMs = baseDelay + jitter;
+          console.log(`[API] Rate limited (429) on ${endpoint}, retrying in ${Math.round(waitMs)}ms (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
+          await delay(waitMs);
+          return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+        }
+        throw new Error(
+          `Rate limited: Too many requests. The server is overloaded or the request rate exceeds the allowed limit.`
+        );
+
       case 502:
       case 503:
       case 504:
@@ -447,14 +461,27 @@ async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promis
       maxPages
     );
     
-    // Fetch remaining pages sequentially to avoid flooding the backend
-    // The backend closes connections when hit with too many parallel requests
+    // Fetch remaining pages sequentially with a 1000ms delay between
+    // each page to avoid overwhelming the backend and hitting rate limits.
+    // Laravel's default rate limiter is 60 req/min (1 req/sec). At 300ms
+    // between pages (3.3 req/sec) the crawl immediately triggers 429.
     for (let page = 2; page <= lastPage; page++) {
       try {
+        // Throttle — at least 1000ms between pages
+        await delay(1000);
+
         const sep = endpoint.includes('?') ? '&' : '?';
         const url = `${API_URL}${endpoint}${sep}page=${page}`;
         const resp = await fetch(url, { headers });
-        if (!resp.ok) throw new Error(`Page ${page} failed: ${resp.status}`);
+        if (!resp.ok) {
+          // On 429, abort the page crawl entirely — the rate limit will
+          // only get worse if we keep paging.
+          if (resp.status === 429) {
+            console.warn(`[API] Rate limited on page ${page}, stopping page crawl (got ${allItems.length} items)`);
+            break;
+          }
+          throw new Error(`Page ${page} failed: ${resp.status}`);
+        }
         const pageData = await resp.json();
         const items = pageData.data || pageData;
         if (Array.isArray(items)) {
