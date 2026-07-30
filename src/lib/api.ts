@@ -2452,6 +2452,7 @@ export const adminApi = {
   getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
   approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
   rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),
+  requestReUpload: (id: number, data: { notes?: string }) => fetchApi<any>(`/admin/payments/${id}/re-upload-request`, { method: "POST", body: JSON.stringify(data) }),
 
   // Revenue & Premium Users
   getRevenue: () => fetchApi<any>("/admin/revenue"),

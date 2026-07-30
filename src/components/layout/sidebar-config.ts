@@ -43,6 +43,7 @@ import {
   HeartPulse,
   Beaker,
 } from "lucide-react";
+
 import { SidebarConfig } from "./sidebar-types";
 
 // Admin Sidebar Configuration - With nested sub-menus
@@ -221,6 +222,25 @@ export const adminSidebarConfig: SidebarConfig = [
             icon: Brain,
             children: [
               { title: "Import Dashboard", href: "/admin/ai-import", icon: Upload },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Payments & Revenue",
+        items: [
+          {
+            title: "Payments",
+            href: "/admin/payments",
+            icon: Wallet,
+            badge: "pending",
+            children: [
+              { title: "All Requests", href: "/admin/payments", icon: List },
+              { title: "Revenue Overview", href: "/admin/revenue", icon: BarChart },
             ],
           },
         ],
