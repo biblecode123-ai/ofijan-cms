@@ -77,11 +77,14 @@ export interface RevenueAnalytics {
   current_mrr: number;
   lifetime_revenue: number;
   pending_revenue: number;
+  daily_revenue: { date: string; label: string; revenue: number }[];
+  weekly_revenue: { week_start: string; week_end: string; label: string; revenue: number }[];
   monthly_revenue: { month: string; label: string; revenue: number }[];
   total_students: number;
   free_users: number;
   premium_users: number;
   active_premium_subscribers: number;
+  paying_subscribers: number;
   conversion_rate: number;
   avg_subscription_price: number;
   projected_next_month: number;
@@ -325,9 +328,12 @@ const EMPTY_USER_GROWTH: UserGrowthRecord[] = [];
 
 const EMPTY_REVENUE: RevenueAnalytics = {
   current_mrr: 0, lifetime_revenue: 0, pending_revenue: 0,
+  daily_revenue: [],
+  weekly_revenue: [],
   monthly_revenue: [],
   total_students: 0, free_users: 0, premium_users: 0,
-  active_premium_subscribers: 0, conversion_rate: 0,
+  active_premium_subscribers: 0, paying_subscribers: 0,
+  conversion_rate: 0,
   avg_subscription_price: 0, projected_next_month: 0,
   revenue_by_plan: [],
 };
@@ -788,11 +794,14 @@ export function useBiRevenue(options?: { enabled?: boolean }) {
           current_mrr: 0,
           lifetime_revenue: 0,
           pending_revenue: 0,
+          daily_revenue: [],
+          weekly_revenue: [],
           monthly_revenue: [],
           total_students: 0,
           free_users: 0,
           premium_users: 0,
           active_premium_subscribers: 0,
+          paying_subscribers: 0,
           conversion_rate: 0,
           avg_subscription_price: 0,
           projected_next_month: 0,

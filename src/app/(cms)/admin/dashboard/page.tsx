@@ -604,6 +604,7 @@ function DashboardLoadingSkeleton() {
 export default function AdminDashboardPage() {
   const { data: metrics, isLoading, error, refetch, isRefetching, dataUpdatedAt, isUsingFallback, sectionLoading, reconciledFields } = useBiDashboardWithFallback();
   const [activeTab, setActiveTab] = useState("overview");
+  const [revenueBreakdownPeriod, setRevenueBreakdownPeriod] = useState<"daily" | "weekly" | "monthly">("monthly");
 
   // Student Directory State
   const [directorySearch, setDirectorySearch] = useState("");
@@ -738,9 +739,9 @@ export default function AdminDashboardPage() {
             </h2>
           </div>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-4">
           {isUsingFallback && sectionLoading?.summary ? (
-            Array.from({ length: 6 }).map((_, i) => (
+            Array.from({ length: 7 }).map((_, i) => (
               <Card key={i} className="p-5 border-slate-200/80">
                 <Skeleton className="h-3 w-20 mb-3" />
                 <Skeleton className="h-8 w-16 mb-2" />
@@ -776,6 +777,13 @@ export default function AdminDashboardPage() {
             icon={Crown}
             subtitle={`${summary?.premium_conversion_rate ?? 0}% conversion`}
             color="amber"
+          />
+          <StatMetricCard
+            title="Approved Payments"
+            value={formatCompactNumber(revenue?.paying_subscribers)}
+            icon={CheckCircle2}
+            subtitle={`${formatCurrency(revenue?.lifetime_revenue)} total`}
+            color="cyan"
           />
           <StatMetricCard
             title="Total Questions"
@@ -1075,7 +1083,7 @@ export default function AdminDashboardPage() {
         </TabsContent>
 
         {/* ─────── TAB 3: REVENUE & SUBSCRIPTIONS ─────── */}
-        <TabsContent value="revenue" className="space-y-6 mt-0">            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <TabsContent value="revenue" className="space-y-6 mt-0">            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
             <StatMetricCard
               title="MRR"
               value={formatCurrency(revenue?.current_mrr)}
@@ -1088,7 +1096,7 @@ export default function AdminDashboardPage() {
               title="Active Subscribers"
               value={formatCompactNumber(revenue?.active_premium_subscribers)}
               icon={CheckCircle2}
-              subtitle={`of ${formatCompactNumber(revenue?.premium_users)} total`}
+              subtitle="Currently active subscriptions"
               color="emerald"
             />
             <StatMetricCard
@@ -1097,6 +1105,13 @@ export default function AdminDashboardPage() {
               icon={Crown}
               subtitle="All enrolled students"
               color="amber"
+            />
+            <StatMetricCard
+              title="Approved Payments"
+              value={formatCompactNumber(revenue?.paying_subscribers)}
+              icon={CheckCircle2}
+              subtitle={`${formatCurrency(revenue?.lifetime_revenue)} total`}
+              color="cyan"
             />
             <StatMetricCard
               title="Pending Revenue"
@@ -1111,19 +1126,64 @@ export default function AdminDashboardPage() {
             <Card className="border-slate-200/80 shadow-xs">
               <CardHeader className="pb-3 border-b border-slate-100">
                 <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
-                  <BarChart3 className="h-5 w-5 text-[#594fb6]" /> Monthly Revenue History (MRR)
+                  <BarChart3 className="h-5 w-5 text-[#594fb6]" /> Revenue Breakdown
                 </CardTitle>
                 <CardDescription className="text-xs">
-                  Monthly cleared subscription payment volume
+                  Approved payment revenue over selected time period
                 </CardDescription>
               </CardHeader>
               <CardContent className="pt-4">
+                {/* Period Toggle */}
+                <div className="flex items-center gap-1 mb-4 bg-slate-100/80 rounded-lg p-0.5 w-fit">
+                  {(["daily", "weekly", "monthly"] as const).map((period) => (
+                    <button
+                      key={period}
+                      onClick={() => setRevenueBreakdownPeriod(period)}
+                      className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all duration-150 ${
+                        revenueBreakdownPeriod === period
+                          ? "bg-white text-slate-900 shadow-xs"
+                          : "text-slate-500 hover:text-slate-700"
+                      }`}
+                    >
+                      {period === "daily" ? "Daily" : period === "weekly" ? "Weekly" : "Monthly"}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Dynamic Chart */}
                 <VerticalBarChart
-                  data={revenue?.monthly_revenue || []}
+                  data={
+                    revenueBreakdownPeriod === "daily"
+                      ? (revenue?.daily_revenue || []).slice(-30)
+                      : revenueBreakdownPeriod === "weekly"
+                        ? (revenue?.weekly_revenue || []).slice(-12)
+                        : (revenue?.monthly_revenue || []).slice(-12)
+                  }
                   xKey="label"
                   yKey="revenue"
                   height={250}
                 />
+
+                {/* Legend / Summary */}
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100">
+                  <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                    {revenueBreakdownPeriod === "daily"
+                      ? "Last 30 days"
+                      : revenueBreakdownPeriod === "weekly"
+                        ? "Last 12 weeks"
+                        : "Last 12 months"}
+                  </span>
+                  <span className="text-xs font-bold text-slate-700">
+                    Total: {formatCurrency(
+                      (revenueBreakdownPeriod === "daily"
+                        ? (revenue?.daily_revenue || []).reduce((s: number, d: { revenue: number }) => s + d.revenue, 0)
+                        : revenueBreakdownPeriod === "weekly"
+                          ? (revenue?.weekly_revenue || []).reduce((s: number, w: { revenue: number }) => s + w.revenue, 0)
+                          : (revenue?.monthly_revenue || []).reduce((s: number, m: { revenue: number }) => s + m.revenue, 0)
+                      )
+                    )}
+                  </span>
+                </div>
               </CardContent>
             </Card>
 
