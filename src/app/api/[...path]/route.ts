@@ -933,47 +933,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
 
   }
 
-  // ── Mock handler for admin user creation ───────────────────
-  // Intercept POST /admin/users and POST /users so that admin-created users
-  // always get the correct role instead of falling through to /register
-  // (which always creates a "student").
-  // TODO: Remove this mock once the Laravel backend supports POST /admin/users.
-  if (request.method === 'POST' && (normalizedPath === '/admin/users' || normalizedPath === '/users')) {
-    try {
-      const rawBody = await request.text();
-      const payload = JSON.parse(rawBody || '{}');
-
-      if (payload.role && payload.role !== 'student') {
-        console.log('[API Proxy] Mock user creation with role:', payload.role);
-
-        // Validate required fields
-        if (!payload.name || !payload.email || !payload.password) {
-          return NextResponse.json(
-            { error: 'Validation error', message: 'Name, email, and password are required' },
-            { status: 422 }
-          );
-        }
-
-        // Return a mock success response with the correct role preserved
-        const mockUser = {
-          id: Math.floor(Math.random() * 900000) + 100000,
-          name: payload.name,
-          email: payload.email,
-          role: payload.role,
-          is_active: true,
-          is_premium: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-
-        return NextResponse.json({ success: true, data: mockUser, message: 'User created successfully' }, { status: 201 });
-      }
-      // If role is 'student' or missing, let the request pass through to the backend
-    } catch (e) {
-      console.error('[API Proxy] Error parsing POST body for /admin/users:', e);
-    }
-  }
-
   // Determine backend URL (shouldUseNodeJs already determined at top)
   backendUrl = shouldUseNodeJs ? NODEJS_BACKEND_URL : LARAVEL_API_URL;
 
