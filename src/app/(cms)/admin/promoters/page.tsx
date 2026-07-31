@@ -89,7 +89,7 @@ import { fetchApi } from "@/lib/api";
 
 interface Promoter {
   id: number;
-  user: {
+  user?: {
     id: number;
     name: string;
     email: string;
@@ -101,7 +101,7 @@ interface Promoter {
   total_earned: number;
   total_referrals: number;
   premium_referrals?: number;
-  commission_balance: {
+  commission_balance?: {
     pending: number;
     approved: number;
     paid: number;
@@ -175,13 +175,18 @@ interface PromoterAnalytics {
 // Helper Functions
 // ============================================================================
 
-const formatCurrency = (amount: number): string => {
-  return new Intl.NumberFormat("en-ET", {
-    style: "currency",
-    currency: "ETB",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount);
+const formatCurrency = (amount: number | null | undefined): string => {
+  const val = Number(amount) || 0;
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "ETB",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(val);
+  } catch {
+    return `ETB ${val.toLocaleString()}`;
+  }
 };
 
 const getStatusColor = (status: string) => {
@@ -394,15 +399,15 @@ const PromoterRow = memo(({
         <div className="flex items-center gap-3">
           <Avatar className="h-9 w-9 border border-slate-100">
             <AvatarFallback className="bg-[#594fb6]/10 text-[#594fb6] font-semibold text-xs">
-              {promoter.user.name?.charAt(0).toUpperCase() || "?"}
+              {promoter.user?.name?.charAt(0).toUpperCase() || "?"}
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col min-w-0">
             <span className="font-semibold text-slate-900 leading-none mb-0.5 truncate">
-              {safeRender(promoter.user.name)}
+              {safeRender(promoter.user?.name)}
             </span>
             <span className="text-xs text-slate-500 leading-none truncate">
-              {promoter.user.email}
+              {promoter.user?.email || "—"}
             </span>
           </div>
         </div>
@@ -418,14 +423,13 @@ const PromoterRow = memo(({
           {status}
         </Badge>
       </TableCell>
-      <TableCell className="py-3 px-4">
-        <span className="font-semibold text-slate-900 text-sm">
-          {formatCurrency(promoter.total_earned)}
-        </span>
-      </TableCell>
-      <TableCell className="py-3 px-4">
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-slate-700">{promoter.total_referrals}</span>
+      <TableCell className="py-3 px-4">          <span className="font-semibold text-slate-900 text-sm">
+            {formatCurrency(promoter.total_earned)}
+          </span>
+        </TableCell>
+        <TableCell className="py-3 px-4">
+          <div className="flex flex-col">
+            <span className="text-sm font-medium text-slate-700">{promoter.total_referrals ?? 0}</span>
           {promoter.premium_referrals && promoter.premium_referrals > 0 && (
             <span className="text-[10px] text-amber-600 font-medium flex items-center gap-0.5">
               <Crown className="h-2.5 w-2.5" /> {promoter.premium_referrals} premium
@@ -436,9 +440,9 @@ const PromoterRow = memo(({
       <TableCell className="py-3 px-4">
         <div className="flex flex-col gap-0.5">
           <span className="text-xs">
-            <span className="text-amber-600 font-medium">{formatCurrency(promoter.commission_balance.pending)}</span>
+            <span className="text-amber-600 font-medium">{formatCurrency(promoter.commission_balance?.pending)}</span>
             <span className="text-slate-400 mx-1">·</span>
-            <span className="text-emerald-600 font-medium">{formatCurrency(promoter.commission_balance.approved)}</span>
+            <span className="text-emerald-600 font-medium">{formatCurrency(promoter.commission_balance?.approved)}</span>
           </span>
           <span className="text-[10px] text-slate-400">pending · approved</span>
         </div>
@@ -533,12 +537,12 @@ function PromoterDetailModal({
             <div className="flex items-center gap-4">
               <Avatar className="h-14 w-14 border-2 border-white/30 shadow-lg">
                 <AvatarFallback className="bg-white/20 text-white font-bold text-lg">
-                  {promoter.user.name?.charAt(0).toUpperCase() || "?"}
+                  {promoter.user?.name?.charAt(0).toUpperCase() || "?"}
                 </AvatarFallback>
               </Avatar>
               <div>
-                <h2 className="text-xl font-bold">{safeRender(promoter.user.name)}</h2>
-                <p className="text-white/70 text-sm">{promoter.user.email}</p>
+                <h2 className="text-xl font-bold">{safeRender(promoter.user?.name)}</h2>
+                <p className="text-white/70 text-sm">{promoter.user?.email || "—"}</p>
                 <div className="flex items-center gap-2 mt-1">
                   <Badge variant="outline" className={cn("border-white/20 text-white text-xs font-medium", getStatusColor(status))}>
                     <span className={cn("h-1.5 w-1.5 rounded-full mr-1.5 inline-block", getStatusDot(status))} />
@@ -819,7 +823,7 @@ function RejectionDialog({
             <div>
               <DialogTitle className="text-lg font-bold">Reject Application</DialogTitle>
               <DialogDescription className="text-sm">
-                Reject {promoter.user.name}&apos;s application to become a promoter.
+                Reject {safeRender(promoter.user?.name)}&apos;s application to become a promoter.
               </DialogDescription>
             </div>
           </div>
@@ -1060,7 +1064,7 @@ export default function PromotersWorkspacePage() {
   const handleApprove = async (promoter: Promoter) => {
     try {
       await fetchApi(`/admin/affiliate/promoters/${promoter.id}/approve-application`, { method: "POST" });
-      toast.success(`${promoter.user.name} approved as promoter`);
+      toast.success(`${promoter.user?.name || "Promoter"} approved as promoter`);
       fetchPromoters();
       fetchAnalytics();
     } catch (err: any) {
@@ -1068,10 +1072,11 @@ export default function PromotersWorkspacePage() {
     }
   };
 
-  // Reject promoter application
+  // Reject promoter application — also closes the detail modal if open
   const handleRejectOpen = (promoter: Promoter) => {
     setRejectionTarget(promoter);
     setIsRejectionOpen(true);
+    setIsDetailOpen(false);
   };
 
   const handleRejectSubmit = async (reason: string) => {
@@ -1081,7 +1086,7 @@ export default function PromotersWorkspacePage() {
         method: "POST",
         body: JSON.stringify({ reason }),
       });
-      toast.success(`Application rejected for ${rejectionTarget.user.name}`);
+      toast.success(`Application rejected for ${rejectionTarget.user?.name || "Promoter"}`);
       setIsRejectionOpen(false);
       setRejectionTarget(null);
       fetchPromoters();
@@ -1096,7 +1101,7 @@ export default function PromotersWorkspacePage() {
     try {
       const action = active ? "activate" : "suspend";
       await fetchApi(`/admin/affiliate/promoters/${promoter.id}/${action}`, { method: "POST" });
-      toast.success(`${promoter.user.name} ${active ? "activated" : "suspended"}`);
+      toast.success(`${promoter.user?.name || "Promoter"} ${active ? "activated" : "suspended"}`);
       fetchPromoters();
       fetchAnalytics();
     } catch (err: any) {
@@ -1104,8 +1109,13 @@ export default function PromotersWorkspacePage() {
     }
   };
 
+  // Loading states for individual actions
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
+
   // Commission action (approve/reject/mark-paid)
   const handleCommissionAction = async (commissionId: number, action: string) => {
+    const key = `comm-${commissionId}-${action}`;
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
     try {
       await fetchApi(`/admin/affiliate/commissions/${commissionId}/${action}`, { method: "POST" });
       toast.success(`Commission ${action.replace("-", " ")}d successfully`);
@@ -1113,11 +1123,15 @@ export default function PromotersWorkspacePage() {
       fetchAnalytics();
     } catch (err: any) {
       toast.error(err.message || `Failed to ${action} commission`);
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
     }
   };
 
   // Withdrawal action (approve/reject/mark-paid)
   const handleWithdrawalAction = async (withdrawalId: number, action: string) => {
+    const key = `wd-${withdrawalId}-${action}`;
+    setActionLoading((prev) => ({ ...prev, [key]: true }));
     try {
       await fetchApi(`/admin/affiliate/withdrawals/${withdrawalId}/${action}`, { method: "POST" });
       toast.success(`Withdrawal ${action.replace("-", " ")}d successfully`);
@@ -1125,6 +1139,8 @@ export default function PromotersWorkspacePage() {
       fetchAnalytics();
     } catch (err: any) {
       toast.error(err.message || `Failed to ${action} withdrawal`);
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [key]: false }));
     }
   };
 
@@ -1152,6 +1168,9 @@ export default function PromotersWorkspacePage() {
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
             Refresh
+          </Button>
+          <Button asChild size="sm" className="bg-[#594fb6] hover:bg-[#4a41a0] text-white h-9 px-4 rounded-lg font-semibold border-none">
+            <a href="/admin/promoters/create">+ Create Promoter</a>
           </Button>
         </div>
       </div>
@@ -1440,12 +1459,12 @@ export default function PromotersWorkspacePage() {
                             <div className="flex items-center gap-3">
                               <Avatar className="h-10 w-10 border border-slate-100">
                                 <AvatarFallback className="bg-amber-50 text-amber-700 font-bold">
-                                  {promoter.user.name?.charAt(0).toUpperCase() || "?"}
+                                  {promoter.user?.name?.charAt(0).toUpperCase() || "?"}
                                 </AvatarFallback>
                               </Avatar>
                               <div>
-                                <p className="font-semibold text-slate-900">{safeRender(promoter.user.name)}</p>
-                                <p className="text-xs text-slate-500">{promoter.user.email}</p>
+                                <p className="font-semibold text-slate-900">{safeRender(promoter.user?.name)}</p>
+                                <p className="text-xs text-slate-500">{promoter.user?.email || "—"}</p>
                               </div>
                             </div>
                             <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-100 font-medium capitalize">
@@ -1585,19 +1604,40 @@ export default function PromotersWorkspacePage() {
                               {c.status === "pending" && (
                                 <>
                                   <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
-                                    onClick={() => handleCommissionAction(c.id, "approve-commission")} title="Approve">
-                                    <UserCheck className="h-3.5 w-3.5" />
+                                    onClick={() => handleCommissionAction(c.id, "approve-commission")}
+                                    title="Approve"
+                                    disabled={actionLoading[`comm-${c.id}-approve-commission`]}
+                                  >
+                                    {actionLoading[`comm-${c.id}-approve-commission`] ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <UserCheck className="h-3.5 w-3.5" />
+                                    )}
                                   </Button>
                                   <Button variant="ghost" size="icon" className="h-7 w-7 text-red-600 hover:bg-red-50"
-                                    onClick={() => handleCommissionAction(c.id, "reject-commission")} title="Reject">
-                                    <XCircle className="h-3.5 w-3.5" />
+                                    onClick={() => handleCommissionAction(c.id, "reject-commission")}
+                                    title="Reject"
+                                    disabled={actionLoading[`comm-${c.id}-reject-commission`]}
+                                  >
+                                    {actionLoading[`comm-${c.id}-reject-commission`] ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <XCircle className="h-3.5 w-3.5" />
+                                    )}
                                   </Button>
                                 </>
                               )}
                               {c.status === "approved" && (
                                 <Button variant="ghost" size="sm" className="h-7 text-xs text-blue-600 hover:bg-blue-50 font-medium"
-                                  onClick={() => handleCommissionAction(c.id, "mark-commission-paid")}>
-                                  <Check className="h-3 w-3 mr-1" /> Mark Paid
+                                  onClick={() => handleCommissionAction(c.id, "mark-commission-paid")}
+                                  disabled={actionLoading[`comm-${c.id}-mark-commission-paid`]}
+                                >
+                                  {actionLoading[`comm-${c.id}-mark-commission-paid`] ? (
+                                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                                  ) : (
+                                    <Check className="h-3 w-3 mr-1" />
+                                  )}
+                                  Mark Paid
                                 </Button>
                               )}
                             </div>
@@ -1699,19 +1739,40 @@ export default function PromotersWorkspacePage() {
                               {w.status === "pending" && (
                                 <>
                                   <Button variant="ghost" size="icon" className="h-7 w-7 text-emerald-600 hover:bg-emerald-50"
-                                    onClick={() => handleWithdrawalAction(w.id, "approve-withdrawal")} title="Approve">
-                                    <UserCheck className="h-3.5 w-3.5" />
+                                    onClick={() => handleWithdrawalAction(w.id, "approve-withdrawal")}
+                                    title="Approve"
+                                    disabled={actionLoading[`wd-${w.id}-approve-withdrawal`]}
+                                  >
+                                    {actionLoading[`wd-${w.id}-approve-withdrawal`] ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <UserCheck className="h-3.5 w-3.5" />
+                                    )}
                                   </Button>
                                   <Button variant="ghost" size="icon" className="h-7 w-7 text-red-600 hover:bg-red-50"
-                                    onClick={() => handleWithdrawalAction(w.id, "reject-withdrawal")} title="Reject">
-                                    <XCircle className="h-3.5 w-3.5" />
+                                    onClick={() => handleWithdrawalAction(w.id, "reject-withdrawal")}
+                                    title="Reject"
+                                    disabled={actionLoading[`wd-${w.id}-reject-withdrawal`]}
+                                  >
+                                    {actionLoading[`wd-${w.id}-reject-withdrawal`] ? (
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    ) : (
+                                      <XCircle className="h-3.5 w-3.5" />
+                                    )}
                                   </Button>
                                 </>
                               )}
                               {w.status === "approved" && (
                                 <Button variant="ghost" size="sm" className="h-7 text-xs text-blue-600 hover:bg-blue-50 font-medium"
-                                  onClick={() => handleWithdrawalAction(w.id, "mark-withdrawal-paid")}>
-                                  <Check className="h-3 w-3 mr-1" /> Mark Paid
+                                  onClick={() => handleWithdrawalAction(w.id, "mark-withdrawal-paid")}
+                                  disabled={actionLoading[`wd-${w.id}-mark-withdrawal-paid`]}
+                                >
+                                  {actionLoading[`wd-${w.id}-mark-withdrawal-paid`] ? (
+                                    <Loader2 className="h-3 w-3 animate-spin mr-1" />
+                                  ) : (
+                                    <Check className="h-3 w-3 mr-1" />
+                                  )}
+                                  Mark Paid
                                 </Button>
                               )}
                             </div>
