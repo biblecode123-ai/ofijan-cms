@@ -49,7 +49,6 @@ interface ExamFormData {
   password?: string;
   total_time: number;
   shuffle_questions?: boolean;
-  question_shuffle_seed?: string | number;
   academic_year?: string;
   passing_percentage?: number;
   points_per_question?: number;
@@ -74,7 +73,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
     shuffle_questions: initialData?.shuffle_questions || false,
-    question_shuffle_seed: initialData?.question_shuffle_seed || "",
     academic_year: initialData?.academic_year || "",
     passing_percentage: initialData?.passing_percentage || 50,
     points_per_question: initialData?.points_per_question || 1,
@@ -151,14 +149,12 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           }
         }
 
-        // Filter departments matching category_id (converting to number for loose equality)
-        const filtered = departmentsData.filter((d: Department) => {
-          if (!d.category_id) return true;
-          return Number(d.category_id) === Number(formData.category_id);
-        });
+        // Filter departments matching category_id (strict relationship)
+        const filtered = departmentsData.filter((d: Department) =>
+          d.category_id && Number(d.category_id) === Number(formData.category_id)
+        );
 
-        // Use filtered list if non-empty; fallback to all departments so dropdown is never stuck empty
-        setAllDepartments(filtered.length > 0 ? filtered : departmentsData);
+        setAllDepartments(filtered);
       } catch (err: any) {
         console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
         setAllDepartments([]);
@@ -171,13 +167,13 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   // Reset department when category changes
   useEffect(() => {
-    if (formData.department_id && allDepartments.length > 0) {
+    if (formData.department_id && allDepartments.length > 0 && formData.category_id) {
       const stillValid = allDepartments.some((d) => d.id === formData.department_id);
       if (!stillValid) {
         setFormData((prev) => ({ ...prev, department_id: 0 }));
       }
     }
-  }, [allDepartments]);
+  }, [allDepartments, formData.category_id]);
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData((prev) => {
@@ -202,15 +198,26 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     return name.toLowerCase() === "real exam";
   };
 
-  // Academic year options
-  const academicYearOptions = useMemo(() => {
-    const currentYear = new Date().getFullYear();
-    const years: string[] = [];
-    for (let y = currentYear - 2; y <= currentYear + 2; y++) {
-      years.push(`${y}/${y + 1}`);
+  // Datepicker state for Academic Year (stored as "YYYY/YYYY+1")
+  const [academicYearDate, setAcademicYearDate] = useState<string>(() => {
+    const ay = initialData?.academic_year;
+    if (ay && typeof ay === "string") {
+      const startYear = ay.split("/")[0];
+      return startYear ? `${startYear}-09-01` : "";
     }
-    return years;
-  }, []);
+    return "";
+  });
+
+  const handleAcademicYearDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setAcademicYearDate(value);
+    if (value) {
+      const year = new Date(value).getFullYear();
+      setFormData((prev) => ({ ...prev, academic_year: `${year}/${year + 1}` }));
+    } else {
+      setFormData((prev) => ({ ...prev, academic_year: "" }));
+    }
+  };
 
   // Fetch topics with questions for "Create from Topic" feature
   const fetchTopics = async () => {
@@ -278,6 +285,18 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       return;
     }
 
+    const timeLimit = Number(formData.total_time);
+    if (!timeLimit || timeLimit < 1) {
+      toast.error("Time limit must be at least 1 minute");
+      return;
+    }
+
+    const passingMark = Number(formData.passing_percentage);
+    if (passingMark < 0 || passingMark > 100) {
+      toast.error("Passing mark must be between 0 and 100");
+      return;
+    }
+
     if (isRealExamCategory(formData.category_id) && !formData.password?.trim()) {
       toast.error("Password is required for Real Exam category.");
       return;
@@ -339,11 +358,10 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
 
       const targetExamId = isEditing ? initialData?.id : res?.id;
-      if (targetExamId) {
+      if (targetExamId && (role === "admin" || role === "encoder")) {
         try {
           await examApi.saveExamSettings(targetExamId, {
-            shuffle_questions: formData.shuffle_questions,
-            question_shuffle_seed: formData.question_shuffle_seed ? Number(formData.question_shuffle_seed) : null,
+            shuffle_questions: !!formData.shuffle_questions,
           });
         } catch (settingsErr) {
           console.error("Failed to save shuffle settings", settingsErr);
@@ -352,7 +370,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
 
       if (res?.id) {
-        router.push(`${basePath}/exams/${res.id}/questions`);
+        if (role === "encoder") {
+          router.push(`${basePath}/exams`);
+        } else {
+          router.push(`${basePath}/exams/${res.id}/questions`);
+        }
       } else {
         router.push(`${basePath}/exams`);
       }
@@ -408,7 +430,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             Cancel
           </Button>
           <Button
-            onClick={handleSubmit}
+            type="submit"
+            form="exam-editor-form"
             disabled={loading}
             className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
           >
@@ -418,68 +441,48 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         </div>
       </div>
 
-      {/* Premium/Free Toggle Banner */}
-      <div className="grid grid-cols-2 gap-4">
-        <button
-          type="button"
-          onClick={() => handleInputChange("is_premium", false)}
-          className={cn(
-            "relative flex items-center gap-4 p-5 rounded-2xl border-2 transition-all duration-300 text-left",
-            !formData.is_premium
-              ? "border-emerald-500 bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-950/30 dark:to-teal-950/30 shadow-lg shadow-emerald-500/10"
-              : "border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700"
-          )}
-        >
+      {/* Premium/Free Toggle */}
+      <div className="bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-5 rounded-2xl border border-white/20 shadow-xl shadow-indigo-500/5 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
           <div
             className={cn(
-              "p-3 rounded-xl",
-              !formData.is_premium ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400" : "bg-slate-100 dark:bg-slate-800 text-slate-400"
+              "p-3 rounded-xl transition-colors",
+              formData.is_premium
+                ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400"
+                : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400"
             )}
           >
-            <Zap className="h-6 w-6" />
+            {formData.is_premium ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
           </div>
-          <div className="flex-1">
-            <p className={cn("font-bold text-lg", !formData.is_premium ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500 dark:text-slate-400")}>Free Exam</p>
-            <p className={cn("text-sm", !formData.is_premium ? "text-emerald-600/70 dark:text-emerald-400/60" : "text-slate-400")}>Accessible to all students</p>
+          <div>
+            <p className={cn("font-bold text-lg", formData.is_premium ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+              {formData.is_premium ? "Premium Exam" : "Free Exam"}
+            </p>
+            <p className={cn("text-sm", formData.is_premium ? "text-amber-600/70 dark:text-amber-400/60" : "text-emerald-600/70 dark:text-emerald-400/60")}>
+              {formData.is_premium ? "Requires paid subscription" : "Accessible to all students"}
+            </p>
           </div>
-          {!formData.is_premium && (
-            <div className="absolute top-3 right-3">
-              <div className="h-3 w-3 rounded-full bg-emerald-500 animate-pulse" />
-            </div>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => handleInputChange("is_premium", true)}
-          className={cn(
-            "relative flex items-center gap-4 p-5 rounded-2xl border-2 transition-all duration-300 text-left",
-            formData.is_premium
-              ? "border-amber-500 bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950/30 dark:to-orange-950/30 shadow-lg shadow-amber-500/10"
-              : "border-slate-200 dark:border-slate-800 bg-white/40 dark:bg-slate-900/40 hover:border-slate-300 dark:hover:border-slate-700"
-          )}
-        >
-          <div
-            className={cn(
-              "p-3 rounded-xl",
-              formData.is_premium ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400" : "bg-slate-100 dark:bg-slate-800 text-slate-400"
-            )}
-          >
-            <Crown className="h-6 w-6" />
-          </div>
-          <div className="flex-1">
-            <p className={cn("font-bold text-lg", formData.is_premium ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400")}>Premium Exam</p>
-            <p className={cn("text-sm", formData.is_premium ? "text-amber-600/70 dark:text-amber-400/60" : "text-slate-400")}>Requires paid subscription</p>
-          </div>
-          {formData.is_premium && (
-            <div className="absolute top-3 right-3">
-              <div className="h-3 w-3 rounded-full bg-amber-500 animate-pulse" />
-            </div>
-          )}
-        </button>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className={cn("text-sm font-semibold", !formData.is_premium ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
+            Free
+          </span>
+          <Switch
+            id="is_premium"
+            checked={!!formData.is_premium}
+            onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
+          />
+          <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600 dark:text-amber-400" : "text-slate-400")}>
+            Premium
+          </span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <form
+        id="exam-editor-form"
+        onSubmit={handleSubmit}
+        className="grid grid-cols-1 lg:grid-cols-3 gap-8"
+      >
         {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
           {/* Exam Details */}
@@ -593,21 +596,19 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   <Calendar className="h-4 w-4 text-indigo-500" />
                   Academic Year
                 </Label>
-                <Select
-                  value={formData.academic_year || ""}
-                  onValueChange={(val) => handleInputChange("academic_year", val)}
-                >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                    <SelectValue placeholder="Select academic year" />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    {academicYearOptions.map((year) => (
-                      <SelectItem key={year} value={year} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {year}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input
+                  id="academic_year"
+                  type="date"
+                  value={academicYearDate}
+                  onChange={handleAcademicYearDateChange}
+                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all font-medium"
+                />
+                {formData.academic_year && (
+                  <p className="text-xs text-slate-400 ml-1 flex items-center gap-1">
+                    <Calendar className="h-3 w-3" />
+                    Academic Year: <span className="font-medium text-indigo-500">{formData.academic_year}</span>
+                  </p>
+                )}
               </div>
 
               {/* Description */}
@@ -740,7 +741,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             </CardFooter>
           </Card>
         </div>
-      </div>
+      </form>
 
       {/* Topic Selection Dialog */}
       <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
