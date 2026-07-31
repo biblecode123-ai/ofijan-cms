@@ -73,6 +73,8 @@ export default function CreateUserPage() {
         password: formData.password,
         password_confirmation: formData.password_confirmation,
         role: formData.role,
+        // Force password change on first login for non-admin roles
+        must_change_password: formData.role !== "admin",
       };
       
       await userApi.create(payload);

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useAuthStore } from "@/store/auth-store";
+import { useAuthStore, hasPasswordChanged } from "@/store/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
@@ -15,6 +15,7 @@ import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { MustChangePasswordBanner } from "@/components/layout/must-change-password-banner";
 
 // Supported AI roles — promoter uses encoder-level AI features
 type AIRole = "admin" | "encoder" | "teacher" | "student";
@@ -126,8 +127,18 @@ export default function CMSLayout({
       return;
     }
 
-    // Check if user must change password
-    if (user?.must_change_password && pathname !== "/change-password") {
+    // Check if user must change password.
+    // Hard-redirect ONLY when the account has never completed a password
+    // change in this browser (true first-login enforcement). Once the user
+    // has changed it (marker set), a stale backend flag — e.g. the backend
+    // ignores the flip and re-sends must_change_password on the /user
+    // response — must NOT trap them in a redirect loop; the
+    // MustChangePasswordBanner renders the warning on the page instead.
+    if (
+      user?.must_change_password &&
+      pathname !== "/change-password" &&
+      !hasPasswordChanged(user.id)
+    ) {
       if (!isRedirectRecent("/change-password")) {
         console.log(`[Auth] User must change password, redirecting from ${pathname}`);
         redirectRef.current = { lastTime: now, target: "/change-password" };
@@ -175,6 +186,7 @@ export default function CMSLayout({
               <Header />
               <main className="flex-1 p-3 sm:p-4 lg:p-6 2xl:p-8 min-w-0 overflow-x-auto">
                 <div className="w-full max-w-[1800px] mx-auto">
+                  <MustChangePasswordBanner />
                   <ErrorBoundary>
                     {children}
                   </ErrorBoundary>

@@ -613,6 +613,34 @@ const GRACEFUL_FALLBACKS: Record<string, any> = {
   '/admin/affiliate/withdrawals': {
     data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
   },
+  // Promoter dashboard aggregated endpoint (/promoter/dashboard/all) may not
+  // be deployed yet; render an empty dashboard instead of a hard error. Shape
+  // matches the AllMetrics type consumed by usePromoterAllMetrics. Kept as a
+  // precise key (not the bare /promoter/dashboard prefix) so the sub-endpoints
+  // (/promoter/dashboard/users, /commissions, etc.) are NOT masked — they
+  // consume a different PaginatedResponse shape.
+  '/promoter/dashboard/all': {
+    summary: {
+      promoter: { id: '', code: '', status: 'inactive', commission_rate: null },
+      total_clicks: 0, total_registrations: 0, converted_users: 0,
+      total_revenue: 0, total_commission: 0, pending_commission: 0,
+      registration_trend: [],
+    },
+    referrals: {
+      total_clicks: 0, total_visitors: 0, registered_users: 0, premium_users: 0,
+      conversion_rate: 0, premium_conversion_rate: 0, click_trend: [], registration_trend: [],
+    },
+    revenue: {
+      commission_rate: 0, generated_revenue: 0, earned_commission: 0,
+      pending_payment: 0, approved_balance: 0, paid_amount: 0,
+      monthly_earnings: [], total_commissions_count: 0,
+    },
+    performance: {
+      total_clicks: 0, total_registrations: 0, premium_users: 0,
+      conversion_rate: 0, premium_conversion_rate: 0, revenue_per_user: 0,
+      total_revenue: 0, by_source: [],
+    },
+  },
   // Milestones endpoint
   '/milestones': {
     data: [

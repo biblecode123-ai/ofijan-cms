@@ -18,6 +18,7 @@ import {
   useCategoryDistribution,
 } from "@/lib/hooks/use-admin-data";
 import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
+import { useAuthStore } from "@/store/auth-store";
 import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
 
 // ============== Context Types ==============
@@ -78,20 +79,29 @@ function extractHookState<T>(result: { data: T | undefined; isLoading: boolean; 
 const AdminDataContext = createContext<AdminDataContextValue | null>(null);
 
 export function AdminDataProvider({ children }: { children: ReactNode }) {
+  // Only fetch admin data for admin-role users. This provider wraps every CMS
+  // page (layout-level), so without role gating it fired ~13 admin queries on
+  // promoter/student/teacher/encoder sessions — producing a flood of 403s.
+  const { user } = useAuthStore();
+  const roleSlug = getRobustRoleSlug(user);
+  // getRobustRoleSlug folds administrator→admin but NOT superadmin, so check
+  // both explicitly to match hasAccessToRoute/getRedirectPath's admin set.
+  const isAdmin = roleSlug === "admin" || roleSlug === "superadmin";
+
   // Fetch all data using React Query hooks
-  const dashboardQuery = useAdminDashboard();
-  const statsQuery = useAdminStats();
-  const analyticsQuery = useDetailedAnalytics();
-  const usersQuery = useUsersNoPagination();
-  const examsQuery = useExamsNoPagination();
-  const categoriesQuery = useCategories();
-  const questionsQuery = useQuestions();
-  const topicsQuery = useTopics();
-  const revenueQuery = useRevenue();
-  const premiumUsersQuery = usePremiumUsers();
-  const subscriptionPlansQuery = useSubscriptionPlans();
-  const activityQuery = useRecentActivity(10);
-  const categoryDistributionQuery = useCategoryDistribution();
+  const dashboardQuery = useAdminDashboard(isAdmin);
+  const statsQuery = useAdminStats(isAdmin);
+  const analyticsQuery = useDetailedAnalytics(isAdmin);
+  const usersQuery = useUsersNoPagination(isAdmin);
+  const examsQuery = useExamsNoPagination(isAdmin);
+  const categoriesQuery = useCategories(isAdmin);
+  const questionsQuery = useQuestions(isAdmin);
+  const topicsQuery = useTopics(isAdmin);
+  const revenueQuery = useRevenue(isAdmin);
+  const premiumUsersQuery = usePremiumUsers(100, isAdmin);
+  const subscriptionPlansQuery = useSubscriptionPlans(isAdmin);
+  const activityQuery = useRecentActivity(10, isAdmin);
+  const categoryDistributionQuery = useCategoryDistribution(isAdmin);
 
   // Combine all refetch functions
   const refetchAll = () => {

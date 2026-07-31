@@ -4369,6 +4369,8 @@ export const adminPromoterApi = {
     fetchApi<any>(`/admin/promoters/applications/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
 
   // ── Promoters ──
+  createPromoter: (data: any) =>
+    fetchApi<any>("/admin/affiliate/promoters", { method: "POST", body: JSON.stringify(data) }),
   getPromoters: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
     const query = new URLSearchParams();
     if (params?.status) query.append("status", params.status);

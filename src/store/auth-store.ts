@@ -79,6 +79,41 @@ const clearLoginTimestamp = () => {
   } catch { /* ignore */ }
 };
 
+// =====================================================
+// Password-changed marker (per user)
+//
+// Distinguishes true first-login enforcement from a stale
+// `must_change_password` flag. After a user successfully changes
+// their password we set a per-user marker; if the backend then
+// re-sends must_change_password=true on the /user response (i.e. it
+// ignored the flag flip), the CMS shows a warning banner instead of
+// hard-redirecting the user into an endless /change-password loop.
+// =====================================================
+
+const PASSWORD_CHANGED_PREFIX = 'pwd_changed_';
+
+/**
+ * Record that the given user has completed a password change in this browser.
+ */
+export const markPasswordChanged = (userId: string | undefined): void => {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    localStorage.setItem(PASSWORD_CHANGED_PREFIX + userId, '1');
+  } catch { /* ignore */ }
+};
+
+/**
+ * True if the user has completed a password change in this browser before.
+ */
+export const hasPasswordChanged = (userId: string | undefined): boolean => {
+  if (typeof window === 'undefined' || !userId) return false;
+  try {
+    return localStorage.getItem(PASSWORD_CHANGED_PREFIX + userId) === '1';
+  } catch {
+    return false;
+  }
+};
+
 /**
  * True if we are still inside the post-login cooldown window.
  * When true, auth:token-expired events are IGNORED to prevent

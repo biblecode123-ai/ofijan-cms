@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, memo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/store/auth-store";
+import { useAuthStore, hasPasswordChanged } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -169,8 +169,13 @@ export default function LoginPage() {
       
       toast.success("Login successful!");
       
-      // Check if user must change password
-      if (user.must_change_password) {
+      // Check if user must change password.
+      // Hard-redirect only on true first login (account has never completed a
+      // password change in this browser). If the backend re-sends a stale
+      // must_change_password flag after a successful change, proceed to the
+      // dashboard — the MustChangePasswordBanner handles the warning there
+      // instead of blocking the user.
+      if (user.must_change_password && !hasPasswordChanged(user.id)) {
         router.replace("/change-password");
         return;
       }

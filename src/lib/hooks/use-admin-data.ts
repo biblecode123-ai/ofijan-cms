@@ -7,40 +7,44 @@ import { fetcher } from "../fetcher";
 const STALE_TIME = 2 * 60 * 1000;
 const CACHE_TIME = 10 * 60 * 1000;
 
-export function useAdminDashboard() {
+export function useAdminDashboard(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "dashboard"],
     queryFn: () => adminApi.getDashboard(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     refetchOnWindowFocus: false,
   });
 }
 
-export function useAdminStats() {
+export function useAdminStats(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "stats"],
     queryFn: () => adminApi.getStats(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     refetchOnWindowFocus: false,
   });
 }
 
-export function useDetailedAnalytics() {
+export function useDetailedAnalytics(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "detailed-analytics"],
     queryFn: () => adminApi.getDetailedAnalytics(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
     refetchOnWindowFocus: false,
   });
 }
 
-export function useRecentActivity(limit: number = 10) {
+export function useRecentActivity(limit: number = 10, enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "activity", limit],
     queryFn: () => userActivityLogApi.getRecent(limit),
+    enabled,
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
   });
@@ -55,46 +59,51 @@ export function useUsers(limit: number = 100) {
   });
 }
 
-export function useUsersNoPagination() {
+export function useUsersNoPagination(enabled: boolean = true) {
   return useQuery({
     queryKey: ["users", "all", "no-pagination"],
     queryFn: () => userApi.getAllNoPagination(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
   });
 }
 
-export function useExamsNoPagination() {
+export function useExamsNoPagination(enabled: boolean = true) {
   return useQuery({
     queryKey: ["exams", "all", "no-pagination"],
     queryFn: () => examApi.getAllNoPagination(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
   });
 }
 
-export function useCategories() {
+export function useCategories(enabled: boolean = true) {
   return useQuery({
     queryKey: ["categories", "all"],
     queryFn: () => categoryApi.getAll(),
+    enabled,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
 }
 
-export function useQuestions() {
+export function useQuestions(enabled: boolean = true) {
   return useQuery({
     queryKey: ["questions", "all"],
     queryFn: () => questionApi.getAll(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
   });
 }
 
-export function useTopics() {
+export function useTopics(enabled: boolean = true) {
   return useQuery({
     queryKey: ["topics", "all"],
     queryFn: () => topicApi.getAll(),
+    enabled,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
@@ -109,10 +118,11 @@ export function useTopicsWithQuestions(minQuestions: number = 3) {
   });
 }
 
-export function useCategoryDistribution() {
+export function useCategoryDistribution(enabled: boolean = true) {
   return useQuery({
     queryKey: ["categories", "distribution"],
     queryFn: () => categoryApi.getWithTopicsQuestions(),
+    enabled,
     staleTime: 5 * 60 * 1000,
     gcTime: 30 * 60 * 1000,
   });
@@ -136,28 +146,31 @@ export function useSubscriptions() {
   });
 }
 
-export function useRevenue() {
+export function useRevenue(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "revenue"],
     queryFn: () => adminApi.getRevenue(),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
   });
 }
 
-export function usePremiumUsers(limit: number = 100) {
+export function usePremiumUsers(limit: number = 100, enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "premium-users", limit],
     queryFn: () => adminApi.getPremiumUsers({ limit }),
+    enabled,
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
   });
 }
 
-export function useSubscriptionPlans() {
+export function useSubscriptionPlans(enabled: boolean = true) {
   return useQuery({
     queryKey: ["admin", "subscription-plans"],
     queryFn: () => planApi.getSubscriptionPlans(),
+    enabled,
     staleTime: 30 * 60 * 1000,
     gcTime: 60 * 60 * 1000,
   });

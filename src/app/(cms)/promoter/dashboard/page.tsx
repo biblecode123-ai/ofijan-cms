@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback } from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { toast } from "sonner";
 import {
   BarChart3, MousePointerClick, UserPlus, Users, Crown, TrendingUp,
   RefreshCw, DollarSign, Activity, Globe, Send, Gift, Target,
-  ArrowUpRight, ArrowDownRight, AlertTriangle,
+  ArrowUpRight, ArrowDownRight, AlertTriangle, Rocket, Link2, Copy, Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePromoterAllMetrics } from "@/lib/hooks/use-promoter-dashboard";
@@ -124,6 +125,94 @@ function ErrorState({ message, onRetry }: { message: string; onRetry: () => void
   );
 }
 
+/**
+ * True when every meaningful metric is zero — i.e. a brand-new promoter
+ * (or the graceful-empty fallback served when the backend endpoint isn't
+ * deployed yet). In that case the dashboard is meaningless, so we surface
+ * an onboarding banner instead of a wall of zeroes.
+ */
+function hasAnyActivity(metrics: {
+  summary: any; referrals: any; revenue: any; performance: any;
+}): boolean {
+  const { summary, referrals, revenue } = metrics;
+  return [
+    summary?.total_clicks,
+    summary?.total_registrations,
+    summary?.converted_users,
+    referrals?.total_clicks,
+    referrals?.registered_users,
+    referrals?.premium_users,
+    revenue?.generated_revenue,
+    revenue?.earned_commission,
+    revenue?.total_commissions_count,
+  ].some((v) => Number(v) > 0);
+}
+
+function OnboardingBanner({ referralCode }: { referralCode?: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const copyReferralCode = async () => {
+    try {
+      // Must include ?ref=CODE or the signup is never credited to this promoter
+      const code = referralCode || "";
+      const url = `${window.location.origin}/register${code ? `?ref=${encodeURIComponent(code)}` : ""}`;
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      toast.success("Registration link copied!");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy link");
+    }
+  };
+
+  const hasCode = !!referralCode;
+
+  return (
+    <div className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#594fb6] via-[#4a41a0] to-[#3d3578] text-white shadow-xl shadow-[#594fb6]/20">
+      {/* Decorative glow blobs */}
+      <div className="absolute -top-16 -right-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
+      <div className="absolute -bottom-20 -left-10 h-72 w-72 rounded-full bg-[#8B5CF6]/20 blur-3xl" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 h-40 w-40 rounded-full bg-white/5 blur-2xl" />
+
+      <div className="relative p-6 sm:p-8 flex flex-col lg:flex-row lg:items-center gap-6">
+        <div className="flex items-start gap-4 flex-1">
+          <div className="shrink-0 h-14 w-14 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">
+            <Rocket className="h-7 w-7" />
+          </div>
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-white/60">Get Started</p>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+              Share your referral link to start earning
+            </h2>
+            <p className="text-sm text-white/70 leading-relaxed max-w-xl">
+              You haven&apos;t referred anyone yet. Share your unique link with friends — you&apos;ll earn a
+              commission on every signup and premium purchase they make.
+            </p>
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <Link
+                href="/promoter/links"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white text-[#594fb6] text-sm font-bold shadow-sm hover:bg-white/90 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
+              >
+                <Link2 className="h-4 w-4" />
+                Get My Referral Links
+              </Link>
+              {hasCode && (
+                <button
+                  onClick={copyReferralCode}
+                  className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/10 border border-white/20 text-white text-sm font-semibold hover:bg-white/20 transition-all duration-200"
+                >
+                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {copied ? "Copied!" : "Copy Signup Link"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── PAGE ─────────────────────────────────────────────
 
 export default function PromoterDashboardPage() {
@@ -138,9 +227,14 @@ export default function PromoterDashboardPage() {
 
   const { summary, referrals, revenue, performance } = metrics;
   const updatedAt = dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : null;
+  const showOnboarding = !hasAnyActivity(metrics);
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto">
+      {/* ONBOARDING BANNER — shown when the promoter has no activity yet (or
+          the backend gracefully returned an empty dashboard) */}
+      {showOnboarding && <OnboardingBanner referralCode={summary?.promoter?.code} />}
+
       {/* HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
