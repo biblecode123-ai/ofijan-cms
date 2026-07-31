@@ -95,47 +95,43 @@ export default function TeacherDashboard() {
             setLoading(true);
             
             // Fetch teacher-specific dashboard data with fallback
+            // Fire both independent requests concurrently instead of sequentially —
+            // previously the dashboard round trip completed before exams even started.
+            const [dashboardRes, examsRes] = await Promise.allSettled([
+                teacherApi.getDashboard(),
+                teacherApi.getExams(1, 10),
+            ]);
+
             let dashboardData: any = null;
             let exams: any[] = [];
             let categories: any[] = [];
-            
-            try {
-                // Try teacher-specific dashboard first
-                const dashboardRes = await teacherApi.getDashboard();
-                console.log("Teacher Dashboard Response:", dashboardRes);
-                console.log("Dashboard Response Type:", typeof dashboardRes);
-                console.log("Dashboard Response Keys:", dashboardRes ? Object.keys(dashboardRes) : 'null');
-                dashboardData = Array.isArray((dashboardRes as any)?.data) ? (dashboardRes as any).data : dashboardRes;
-            } catch (dashboardError: any) {
-                console.error("Teacher dashboard failed:", dashboardError);
+
+            if (dashboardRes.status === "fulfilled") {
+                const res = dashboardRes.value;
+                dashboardData = Array.isArray((res as any)?.data) ? (res as any).data : res;
+            } else {
+                console.error("Teacher dashboard failed:", dashboardRes.reason);
                 dashboardData = { total_questions: 0 }; // Fallback
             }
-            
-            try {
-                // Fetch exams data with fallback
-                const examsRes = await teacherApi.getExams(1, 10);
-                console.log("Teacher Exams Response:", examsRes);
-                console.log("Exams Response Type:", typeof examsRes);
-                console.log("Exams Response Keys:", examsRes ? Object.keys(examsRes) : 'null');
-                
+
+            if (examsRes.status === "fulfilled") {
+                const res = examsRes.value;
                 // Handle multiple response formats
-                if (Array.isArray(examsRes)) {
-                    exams = examsRes;
-                } else if (examsRes && Array.isArray(examsRes.data)) {
-                    exams = examsRes.data;
-                } else if (examsRes && Array.isArray(examsRes.exams)) {
-                    exams = examsRes.exams;
-                } else if (examsRes && typeof examsRes === 'object') {
+                if (Array.isArray(res)) {
+                    exams = res;
+                } else if (res && Array.isArray(res.data)) {
+                    exams = res.data;
+                } else if (res && Array.isArray(res.exams)) {
+                    exams = res.exams;
+                } else if (res && typeof res === 'object') {
                     // Try to find any array property that might contain exams
-                    const possibleArrays = Object.values(examsRes).filter(val => Array.isArray(val) && val.length > 0 && val[0]?.exam_title);
+                    const possibleArrays = Object.values(res).filter(val => Array.isArray(val) && val.length > 0 && val[0]?.exam_title);
                     if (possibleArrays.length > 0) {
                         exams = possibleArrays[0] as any[];
                     }
                 }
-                
-                console.log("Parsed exams:", exams);
-            } catch (examsError: any) {
-                console.error("Teacher exams failed:", examsError);
+            } else {
+                console.error("Teacher exams failed:", examsRes.reason);
                 exams = []; // Fallback
             }
             

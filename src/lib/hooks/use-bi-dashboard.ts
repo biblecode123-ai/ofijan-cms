@@ -975,7 +975,12 @@ export function useBiMarketing(options?: { enabled?: boolean }) {
   });
 }
 
-export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, perPage = 20) {
+export function useBiUserDirectory(
+  filters: Record<string, any> = {},
+  page = 1,
+  perPage = 20,
+  options?: { enabled?: boolean }
+) {
   const params = new URLSearchParams();
   params.append("page", page.toString());
   params.append("per_page", perPage.toString());
@@ -986,6 +991,8 @@ export function useBiUserDirectory(filters: Record<string, any> = {}, page = 1, 
 
   return useQuery<PaginatedUserDirectory>({
     queryKey: biQueryKeys.userDirectory(qs),
+    // The dashboard fires this only when the Directory tab is open.
+    enabled: options?.enabled,
     queryFn: () => fetchBiOrFallback<PaginatedUserDirectory>(
       `/admin/bi/dashboard/users/directory?${qs}`,
       async () => {
@@ -1160,7 +1167,10 @@ export function useBiDashboardWithFallback(): BiDashboardResult {
     queryFn: () => fetchBi<BiAllMetrics>("/admin/bi/dashboard/all"),
     staleTime: STALE_TIME,
     gcTime: CACHE_TIME,
-    retry: 1,
+    // No retry: if the combined endpoint fails, the 8 individual section
+    // queries below take over immediately. Retrying here would add a dead
+    // 1s backoff before the fallback could start.
+    retry: 0,
     select: (raw: any): BiAllMetrics => {
       const data = raw?.data || raw;
       return {

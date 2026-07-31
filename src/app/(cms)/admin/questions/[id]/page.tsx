@@ -10,7 +10,17 @@ import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, BarChart2, FileText, Tag, Zap, Loader2, AlertTriangle, Edit, Trash2, ListChecks } from "lucide-react";
-import { VisualizationPanel } from "@/components/ai/visualization";
+import dynamic from "next/dynamic";
+
+// The VisualizationPanel is a 373-line chart component — lazy-load it so it ships in its
+// own chunk and only loads when the question detail page actually needs it.
+const VisualizationPanel = dynamic(
+  () => import("@/components/ai/visualization").then((m) => m.VisualizationPanel),
+  {
+    ssr: false,
+    loading: () => <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100" />,
+  }
+);
 
 // ─── Difficulty helpers ──────────────────────────────────────────────────────
 

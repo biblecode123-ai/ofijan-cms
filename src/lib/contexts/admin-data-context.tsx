@@ -1,7 +1,7 @@
 // Admin Data Context - Provides unified data management across all admin pages
 "use client";
 
-import React, { createContext, useContext, ReactNode } from "react";
+import React, { createContext, useContext, ReactNode, useLayoutEffect, useSyncExternalStore } from "react";
 import {
   useAdminDashboard,
   useAdminStats,
@@ -20,6 +20,38 @@ import {
 import { getUserRoleSlug, getRobustRoleSlug } from "@/lib/utils";
 import { useAuthStore } from "@/store/auth-store";
 import { LoadingState, ErrorState } from "@/lib/dto/admin-dashboard.dto";
+
+// ─── Lazy consumer registry ─────────────────────────────
+// Tracks how many components currently call useAdminData(). The provider only
+// enables its ~13 queries while at least one consumer is mounted. This matters
+// because the provider wraps EVERY CMS page (layout-level): /admin/dashboard
+// uses the BI hooks instead of this context, yet without this gate it still
+// fired all 13 admin queries (incl. heavy /users?per_page=500,
+// /admin/detailed-analytics, /admin/revenue) on every visit — slowing first
+// paint and producing 403/retry storms.
+let adminConsumerCount = 0;
+const adminConsumerListeners = new Set<() => void>();
+
+function subscribeAdminConsumers(listener: () => void): () => void {
+  adminConsumerListeners.add(listener);
+  return () => {
+    adminConsumerListeners.delete(listener);
+  };
+}
+
+function getAdminConsumerSnapshot(): number {
+  return adminConsumerCount;
+}
+
+function registerAdminConsumer() {
+  adminConsumerCount += 1;
+  adminConsumerListeners.forEach((l) => l());
+}
+
+function unregisterAdminConsumer() {
+  adminConsumerCount = Math.max(0, adminConsumerCount - 1);
+  adminConsumerListeners.forEach((l) => l());
+}
 
 // ============== Context Types ==============
 
@@ -88,20 +120,31 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
   // both explicitly to match hasAccessToRoute/getRedirectPath's admin set.
   const isAdmin = roleSlug === "admin" || roleSlug === "superadmin";
 
+  // Lazy gating: only fire the ~13 admin queries while at least one consumer
+  // (a page that calls useAdminData / useAdmin*Page) is mounted. Pages like
+  // /admin/dashboard use the BI hooks and never mount a consumer, so they no
+  // longer pay for 13 wasted queries on load.
+  const hasConsumer = useSyncExternalStore(
+    subscribeAdminConsumers,
+    getAdminConsumerSnapshot,
+    getAdminConsumerSnapshot
+  );
+  const canFetch = isAdmin && hasConsumer > 0;
+
   // Fetch all data using React Query hooks
-  const dashboardQuery = useAdminDashboard(isAdmin);
-  const statsQuery = useAdminStats(isAdmin);
-  const analyticsQuery = useDetailedAnalytics(isAdmin);
-  const usersQuery = useUsersNoPagination(isAdmin);
-  const examsQuery = useExamsNoPagination(isAdmin);
-  const categoriesQuery = useCategories(isAdmin);
-  const questionsQuery = useQuestions(isAdmin);
-  const topicsQuery = useTopics(isAdmin);
-  const revenueQuery = useRevenue(isAdmin);
-  const premiumUsersQuery = usePremiumUsers(100, isAdmin);
-  const subscriptionPlansQuery = useSubscriptionPlans(isAdmin);
-  const activityQuery = useRecentActivity(10, isAdmin);
-  const categoryDistributionQuery = useCategoryDistribution(isAdmin);
+  const dashboardQuery = useAdminDashboard(canFetch);
+  const statsQuery = useAdminStats(canFetch);
+  const analyticsQuery = useDetailedAnalytics(canFetch);
+  const usersQuery = useUsersNoPagination(canFetch);
+  const examsQuery = useExamsNoPagination(canFetch);
+  const categoriesQuery = useCategories(canFetch);
+  const questionsQuery = useQuestions(canFetch);
+  const topicsQuery = useTopics(canFetch);
+  const revenueQuery = useRevenue(canFetch);
+  const premiumUsersQuery = usePremiumUsers(100, canFetch);
+  const subscriptionPlansQuery = useSubscriptionPlans(canFetch);
+  const activityQuery = useRecentActivity(10, canFetch);
+  const categoryDistributionQuery = useCategoryDistribution(canFetch);
 
   // Combine all refetch functions
   const refetchAll = () => {
@@ -184,6 +227,15 @@ export function AdminDataProvider({ children }: { children: ReactNode }) {
 
 export function useAdminData() {
   const context = useContext(AdminDataContext);
+  // Register this consumer so the provider only fetches while a page that
+  // actually uses admin data is mounted. useLayoutEffect (not useEffect) so
+  // the queries are enabled BEFORE the first paint — otherwise the consumer
+  // page (admin/exams) would flash its empty state for one frame while the
+  // queries sat with enabled: false / isLoading: false.
+  useLayoutEffect(() => {
+    registerAdminConsumer();
+    return () => unregisterAdminConsumer();
+  }, []);
   if (!context) {
     throw new Error("useAdminData must be used within an AdminDataProvider");
   }

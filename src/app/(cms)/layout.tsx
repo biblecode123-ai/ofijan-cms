@@ -7,9 +7,20 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Loader2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { AIProvider } from "@/providers/ai-provider";
-import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
-import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
+import { useTextSelection } from "@/components/ai/use-text-selection";
+
+// Lazy-load the AI widgets — keeps ~900 lines of chat UI + ai-service out of every CMS page's initial bundle.
+// The floating widget renders a small fixed button; the text toolbar only appears on text selection.
+const AIFloatingWidget = dynamic(
+  () => import("@/components/ai/ai-floating-widget").then((m) => m.AIFloatingWidget),
+  { ssr: false }
+);
+const AITextToolbar = dynamic(
+  () => import("@/components/ai/ai-text-toolbar").then((m) => m.AITextToolbar),
+  { ssr: false }
+);
 import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
 import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";

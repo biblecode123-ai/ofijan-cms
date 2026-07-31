@@ -616,7 +616,10 @@ export default function AdminDashboardPage() {
   const { data: directoryData, isLoading: dirLoading } = useBiUserDirectory(
     { q: debouncedSearch, ...dirFilters },
     dirPage,
-    dirPageSize
+    dirPageSize,
+    // Only fetch the student directory while its tab is open — it used to
+    // fire on every dashboard load, adding an unneeded request to first paint.
+    { enabled: activeTab === "directory" }
   );
 
   // Debounce search query
@@ -661,9 +664,39 @@ export default function AdminDashboardPage() {
     return dataUpdatedAt ? new Date(dataUpdatedAt).toLocaleTimeString() : null;
   }, [dataUpdatedAt]);
 
-  if (isLoading) return <DashboardLoadingSkeleton />;
+  // Block on the full-page skeleton ONLY while the fast path (the single
+  // combined /admin/bi/dashboard/all request) is in flight with no data yet.
+  // In fallback mode `metrics` is truthy (assembled from resolved sections),
+  // so we render the page and let each section show its own per-section
+  // skeleton via `sectionLoading` — this is the progressive rendering the
+  // page was built for, instead of waiting for all 8 fallback queries.
+  if (isLoading && !metrics) return <DashboardLoadingSkeleton />;
 
-  if (error && !metrics) {
+  // In fallback mode `metrics` is assembled truthy (EMPTY defaults) even when
+  // every section failed, so check for REAL data — otherwise the all-failed
+  // case would render a page of zeros instead of the error screen below.
+  // Also require `!isLoading`: in fallback mode `error` is the FIRST section
+  // to settle with an error while others are still in flight — showing the
+  // error screen before everything settles would flash and then vanish if a
+  // later section resolves. Defer the decision until all sections settle.
+  const hasAnyRealData =
+    !!metrics &&
+    ((metrics.summary?.total_users ?? 0) > 0 ||
+      (metrics.summary?.total_exams ?? 0) > 0 ||
+      (metrics.summary?.total_attempts ?? 0) > 0 ||
+      (metrics.summary?.total_questions ?? 0) > 0 ||
+      (metrics.revenue?.lifetime_revenue ?? 0) > 0 ||
+      (metrics.top_exams?.length ?? 0) > 0 ||
+      (metrics.top_categories?.length ?? 0) > 0 ||
+      (metrics.top_departments?.length ?? 0) > 0 ||
+      (metrics.marketing?.length ?? 0) > 0 ||
+      (metrics.user_distribution?.by_department?.length ?? 0) > 0 ||
+      (metrics.user_distribution?.by_university?.length ?? 0) > 0 ||
+      (metrics.user_distribution?.user_growth?.length ?? 0) > 0 ||
+      (metrics.university_statistics?.by_relation?.length ?? 0) > 0 ||
+      (metrics.university_statistics?.by_string?.length ?? 0) > 0);
+
+  if (error && !hasAnyRealData && !isLoading) {
     return (
       <div className="flex flex-col items-center justify-center h-96 gap-4 bg-white rounded-2xl border border-slate-200 p-8 shadow-xs">
         <div className="p-4 bg-red-50 rounded-full">

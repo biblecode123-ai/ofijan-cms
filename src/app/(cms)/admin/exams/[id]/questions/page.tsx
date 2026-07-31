@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, visualizationApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
-import { VisualizationPanel } from "@/components/ai/visualization";
+import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, visualizationApi, departmentApi, courseApi, chapterApi, subtopicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
+import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -58,6 +58,20 @@ const KNOWLEDGE_DOMAINS = [
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
+// The VisualizationPanel is ~1.2k lines of chart code — lazy-load it so it ships in its own chunk
+// and only mounts when a question actually needs a visualization. Memoized so the heavy chart
+// doesn't re-render on every parent interaction (INP win).
+const VisualizationPanel = dynamic(
+  () =>
+    import("@/components/ai/visualization").then((m) => {
+      return React.memo(m.VisualizationPanel);
+    }),
+  {
+    ssr: false,
+    loading: () => <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100" />,
+  }
+);
+
 interface QuestionAnalytics {
   question_id: number;
   total_attempts: number;
@@ -66,6 +80,22 @@ interface QuestionAnalytics {
   skipped_answers: number;
   difficulty_index: number;
   difficulty_classification: string;
+}
+
+function calculateDifficultyFromAnalytics(a: QuestionAnalytics | undefined): { difficulty: string; label: string; percent: number } | null {
+  if (!a || !a.total_attempts) return null;
+  const percent = Math.round((a.correct_answers / a.total_attempts) * 100);
+  // Fewer correct answers → harder question.
+  let difficulty = "hard";
+  let label = "Hard";
+  if (percent >= 80) {
+    difficulty = "easy";
+    label = "Easy";
+  } else if (percent >= 50) {
+    difficulty = "medium";
+    label = "Medium";
+  }
+  return { difficulty, label, percent };
 }
 
 function getDifficultyConfig(classification: string) {
@@ -135,86 +165,70 @@ export default function ExamQuestionsViewPage() {
   const [loadingEdit, setLoadingEdit] = useState(false);
   const [topicsList, setTopicsList] = useState<Topic[]>([]);
 
+  // Curriculum hierarchy state for the metadata dialog
+  // (Department → Course → Chapter → Topic → Subtopic)
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [hierarchyCourses, setHierarchyCourses] = useState<any[]>([]);
+  const [hierarchyChapters, setHierarchyChapters] = useState<any[]>([]);
+  const [hierarchySubtopics, setHierarchySubtopics] = useState<any[]>([]);
+
   // Visualization state
   const [visualizingAll, setVisualizingAll] = useState(false);
 
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      console.log(`Ã°Å¸â€â€ž Fetching exam questions for exam ID: ${examId}`);
-      
-      // First try to get basic exam info
-      let examData;
-      try {
-        examData = await examApi.getById(examId);
-        console.log(`Ã¢Å“â€¦ Basic exam data loaded:`, examData);
-      } catch (basicError) {
-        console.error(`Ã¢ÂÅ’ Failed to load basic exam data:`, basicError);
-        throw new Error(`Exam with ID ${examId} not found or access denied`);
-      }
-      
-      // Determine if we're on admin path
-      const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
 
-      // Try to get exam with questions using the correct endpoint for this role
-      let examWithQuestions;
-
-      if (isAdminPath) {
-        // Approach 1 for admins: Use the public /exams/{id}/questions endpoint
-        try {
-          const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
-          if (mainRes) {
-            examWithQuestions = mainRes;
-            console.log(`Ã¢Å“â€¦ Exam questions loaded via main endpoint:`, examWithQuestions);
+      // Fire the critical requests (exam + questions) concurrently — LCP used to wait for
+      // exam → questions → analytics round trips back-to-back. Analytics is kicked off in
+      // parallel too, but deliberately kept OFF the critical path (it only fills in badges).
+      const analyticsPromise = examApi.getQuestionAnalytics(examId).catch(() => null);
+      const questionsPromise = (async () => {
+        const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
+        if (isAdminPath) {
+          try {
+            return await fetchApi<any>(`/exams/${examId}/questions`);
+          } catch {
+            return null;
           }
-        } catch (questionsError) {
-          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Main exam questions endpoint failed, using basic data:`, questionsError);
-          examWithQuestions = { ...examData, exam_questions: [] };
         }
-      } else {
-        // For teachers: try teacher endpoint
+        // Teachers: try the teacher endpoint, fall back to the main one
         try {
           const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
           if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
-            const qs = teacherRes.exam_questions || teacherRes.questions;
-            examWithQuestions = { ...teacherRes, exam_questions: qs };
-            console.log(`Ã¢Å“â€¦ Exam questions loaded via teacher endpoint`);
+            return { ...teacherRes, exam_questions: teacherRes.exam_questions || teacherRes.questions };
           }
-        } catch (contentErr) {
-          console.warn(`Ã¢Å¡Â Ã¯Â¸Â Teacher API failed, falling back:`, contentErr);
+          return null;
+        } catch {
           try {
-            const mainRes = await fetchApi<any>(`/exams/${examId}/questions`);
-            examWithQuestions = mainRes || { ...examData, exam_questions: [] };
+            return await fetchApi<any>(`/exams/${examId}/questions`);
           } catch {
-            examWithQuestions = { ...examData, exam_questions: [] };
+            return null;
           }
         }
-      }
-      
-      // Final safety net
-      if (!examWithQuestions) {
-        examWithQuestions = { ...examData, exam_questions: [] };
-      }
-      
-      // Try to get analytics (optional)
-      let analyticsData;
-      try {
-        analyticsData = await examApi.getQuestionAnalytics(examId);
-        console.log(`Ã¢Å“â€¦ Question analytics loaded:`, analyticsData);
-      } catch (analyticsError) {
-        console.warn(`Ã¢Å¡Â Ã¯Â¸Â Failed to load question analytics:`, analyticsError);
-        analyticsData = null;
+      })();
+
+      // Await the exam first so a bad exam id fails fast (error screen renders immediately,
+      // without waiting for the questions fetch to settle — questions is already in flight).
+      const examData = await examApi.getById(examId).catch(() => null);
+      if (!examData) {
+        throw new Error(`Exam with ID ${examId} not found or access denied`);
       }
 
-      setExam(examWithQuestions);
+      const questionsValue = await questionsPromise;
 
-      if (analyticsData?.questions) {
-        const map: Record<number, QuestionAnalytics> = {};
-        for (const q of analyticsData.questions) {
-          map[q.question_id] = q;
+      // Render the list as soon as the critical data lands — analytics fills in the badges after.
+      setExam(questionsValue || { ...examData, exam_questions: [] });
+
+      analyticsPromise.then((analyticsData) => {
+        if (analyticsData?.questions) {
+          const map: Record<number, QuestionAnalytics> = {};
+          for (const q of analyticsData.questions) {
+            map[q.question_id] = q;
+          }
+          setAnalytics(map);
         }
-        setAnalytics(map);
-      }
+      });
     } catch (err: any) {
       console.error("Failed to fetch exam questions:", err);
       setError(err?.message || "Failed to load exam questions");
@@ -630,9 +644,192 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  // ── Curriculum hierarchy handlers (Department → Course → Chapter → Topic → Subtopic) ──
+  const loadAllTopics = useCallback(async () => {
+    try {
+      const t = await topicApi.getAll();
+      setTopicsList(Array.isArray(t) ? t : (t as any)?.data || []);
+    } catch {}
+  }, []);
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      const res: any = await departmentApi.getAll();
+      const list = Array.isArray(res) ? res : (res as any)?.data || [];
+      setDepartments(list);
+    } catch (err) {
+      console.warn("Failed to load departments for metadata dialog", err);
+    }
+  }, []);
+
+  const handleDepartmentChange = async (deptId: string) => {
+    // Invalidate any in-flight chain resolution — the user is now driving the
+    // selects, so a stale async resolution must bail at its next guard.
+    resolvedQuestionRef.current = null;
+    setEditForm((prev) => ({
+      ...prev,
+      department_id: deptId,
+      course_id: "",
+      chapter_id: "",
+      topic_id: "",
+      sub_topic_id: "",
+    }));
+    setHierarchyCourses([]);
+    setHierarchyChapters([]);
+    setHierarchySubtopics([]);
+    await loadAllTopics();
+    if (!deptId) return;
+    try {
+      const res: any = await courseApi.getByDepartment(Number(deptId));
+      setHierarchyCourses(Array.isArray(res) ? res : (res as any)?.data || []);
+    } catch (err) {
+      console.warn("Failed to load courses", err);
+    }
+  };
+
+  const handleCourseChange = async (courseId: string) => {
+    resolvedQuestionRef.current = null;
+    setEditForm((prev) => ({ ...prev, course_id: courseId, chapter_id: "", topic_id: "", sub_topic_id: "" }));
+    setHierarchyChapters([]);
+    setHierarchySubtopics([]);
+    await loadAllTopics();
+    if (!courseId) return;
+    try {
+      const res: any = await chapterApi.getByCourse(Number(courseId));
+      setHierarchyChapters(Array.isArray(res) ? res : (res as any)?.data || []);
+    } catch (err) {
+      console.warn("Failed to load chapters", err);
+    }
+  };
+
+  const handleChapterChange = async (chapterId: string) => {
+    resolvedQuestionRef.current = null;
+    setEditForm((prev) => ({ ...prev, chapter_id: chapterId, topic_id: "", sub_topic_id: "" }));
+    setHierarchySubtopics([]);
+    if (!chapterId) {
+      await loadAllTopics();
+      return;
+    }
+    try {
+      const res: any = await topicApi.getByChapter(Number(chapterId));
+      const list = Array.isArray(res) ? res : (res as any)?.data || [];
+      setTopicsList(list);
+    } catch (err) {
+      console.warn("Failed to load chapter topics", err);
+      await loadAllTopics();
+    }
+  };
+
+  const handleMetadataTopicChange = async (topicId: string) => {
+    resolvedQuestionRef.current = null;
+    setEditForm((prev) => ({ ...prev, topic_id: topicId, sub_topic_id: "" }));
+    setHierarchySubtopics([]);
+    if (!topicId) return;
+    try {
+      const res: any = await subtopicApi.getByTopic(Number(topicId));
+      setHierarchySubtopics(Array.isArray(res) ? res : (res as any)?.data || []);
+    } catch (err) {
+      console.warn("Failed to load subtopics", err);
+    }
+  };
+
+  const handleMetadataSubTopicChange = (subTopicId: string) => {
+    // Same-dialog race guard: a user picking the leaf select must also
+    // invalidate any in-flight chain resolution so it can't clobber it.
+    resolvedQuestionRef.current = null;
+    setEditForm((prev) => ({ ...prev, sub_topic_id: subTopicId }));
+  };
+
+  // Best-effort resolution of an existing question's curriculum chain so the
+  // cascading selects open pre-filled (walk topic → chapter → course → dept).
+  // The resolvedQuestionRef guard prevents a slow resolution from clobbering
+  // selects the user has already started changing.
+  const resolvedQuestionRef = useRef<number | null>(null);
+  // Bail out of a stale async chain resolution: the dialog was closed or a
+  // different question was opened, so nothing should touch the selects the
+  // user is actively editing. Checked after every await.
+  const isChainStale = (qId: number | null) => resolvedQuestionRef.current !== qId;
+  const resolveQuestionChain = async (q: any) => {
+    const qId = q?.id ?? null;
+    resolvedQuestionRef.current = qId;
+    try {
+      await loadDepartments();
+      if (isChainStale(qId)) return;
+      let courseId = (q as any).course_id;
+      let chapterId = (q as any).chapter_id;
+      const topicId = q.topic_id;
+      const subTopicId = (q as any).sub_topic_id;
+      // Resolved upward; applied all-at-once in the single guarded write at the
+      // end so a stale resolution can never clobber a mid-flight manual edit.
+      let deptId: number | undefined;
+
+      if (topicId && !chapterId) {
+        try {
+          const topic: any = await topicApi.getById(Number(topicId));
+          if (topic?.chapter_id) chapterId = topic.chapter_id;
+        } catch {}
+        if (isChainStale(qId)) return;
+      }
+      if (chapterId && !courseId) {
+        try {
+          const chapter: any = await chapterApi.getById(Number(chapterId));
+          if (chapter?.course_id) courseId = chapter.course_id;
+        } catch {}
+        if (isChainStale(qId)) return;
+      }
+      if (courseId) {
+        try {
+          const course: any = await courseApi.getById(Number(courseId));
+          deptId =
+            course?.department_id ||
+            (Array.isArray(course?.departments) ? course.departments[0]?.id : undefined);
+          if (deptId) {
+            const courses: any = await courseApi.getByDepartment(Number(deptId));
+            if (isChainStale(qId)) return;
+            setHierarchyCourses(Array.isArray(courses) ? courses : courses?.data || []);
+          }
+        } catch {}
+      }
+      if (courseId && chapterId) {
+        try {
+          const chapters: any = await chapterApi.getByCourse(Number(courseId));
+          if (isChainStale(qId)) return;
+          setHierarchyChapters(Array.isArray(chapters) ? chapters : chapters?.data || []);
+        } catch {}
+      }
+      if (chapterId && topicId) {
+        try {
+          const topics: any = await topicApi.getByChapter(Number(chapterId));
+          if (isChainStale(qId)) return;
+          const list = Array.isArray(topics) ? topics : topics?.data || [];
+          if (list.length > 0) setTopicsList(list);
+        } catch {}
+      }
+      if (topicId && subTopicId) {
+        try {
+          const subs: any = await subtopicApi.getByTopic(Number(topicId));
+          if (isChainStale(qId)) return;
+          setHierarchySubtopics(Array.isArray(subs) ? subs : subs?.data || []);
+        } catch {}
+      }
+      if (isChainStale(qId)) return;
+      setEditForm((prev) => ({
+        ...prev,
+        department_id: deptId ? String(deptId) : prev.department_id,
+        course_id: courseId ? String(courseId) : prev.course_id,
+        chapter_id: chapterId ? String(chapterId) : prev.chapter_id,
+        topic_id: topicId ? String(topicId) : prev.topic_id,
+        sub_topic_id: subTopicId ? String(subTopicId) : prev.sub_topic_id,
+      }));
+    } catch (err) {
+      console.warn("Failed to resolve question curriculum chain", err);
+    }
+  };
+
   const handleOpenEditDialog = async (question: Question) => {
     setEditDialogOpen(true);
     setLoadingEdit(true);
+    resolvedQuestionRef.current = question?.id ?? null;
     if (topicsList.length === 0) {
       try {
         const t = await topicApi.getAll();
@@ -643,9 +840,12 @@ export default function ExamQuestionsViewPage() {
       const full = await questionApi.getById(question.id);
       const q = full || question;
       setEditingQuestion(q);
+      // Auto-fill difficulty from student results when the question has no
+      // manual difficulty set yet ("must be calculated").
+      const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
         question_type: q.question_type || "",
-        difficulty: q.difficulty || "",
+        difficulty: (q as any).difficulty || (calc ? calc.difficulty : ""),
         knowledge_domain: (q as any).knowledge_domain || "",
         bloom_level: (q as any).bloom_level || "",
         sub_topic_id: (q as any).sub_topic_id || "",
@@ -653,12 +853,17 @@ export default function ExamQuestionsViewPage() {
         explanation: q.explanation || "",
         answer: q.answer || "",
         topic_id: q.topic_id || "",
+        department_id: (q as any).department_id || "",
+        course_id: (q as any).course_id || "",
+        chapter_id: (q as any).chapter_id || "",
       });
+      resolveQuestionChain(q);
     } catch {
       setEditingQuestion(question);
+      const calc = calculateDifficultyFromAnalytics(question.id ? analytics[question.id] : undefined);
       setEditForm({
         question_type: question.question_type || "",
-        difficulty: question.difficulty || "",
+        difficulty: (question as any).difficulty || (calc ? calc.difficulty : ""),
         knowledge_domain: (question as any).knowledge_domain || "",
         bloom_level: (question as any).bloom_level || "",
         sub_topic_id: (question as any).sub_topic_id || "",
@@ -666,7 +871,11 @@ export default function ExamQuestionsViewPage() {
         explanation: question.explanation || "",
         answer: question.answer || "",
         topic_id: question.topic_id || "",
+        department_id: (question as any).department_id || "",
+        course_id: (question as any).course_id || "",
+        chapter_id: (question as any).chapter_id || "",
       });
+      resolveQuestionChain(question);
     } finally {
       setLoadingEdit(false);
     }
@@ -686,6 +895,8 @@ export default function ExamQuestionsViewPage() {
         knowledge_domain: editForm.knowledge_domain || undefined,
         bloom_level: editForm.bloom_level || undefined,
         sub_topic_id: editForm.sub_topic_id ? Number(editForm.sub_topic_id) : undefined,
+        course_id: editForm.course_id ? Number(editForm.course_id) : undefined,
+        chapter_id: editForm.chapter_id ? Number(editForm.chapter_id) : undefined,
       } as any);
       toast.success("Question updated");
       setEditDialogOpen(false);
@@ -771,6 +982,11 @@ export default function ExamQuestionsViewPage() {
 
   // Sorting and Pagination logic
   const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
+  // Precompute a question-id → index map so the render loop is O(1) per question instead of O(n²) findIndex
+  const questionIndexMap = new Map<number, number>();
+  sortedQuestions.forEach((q, i) => {
+    questionIndexMap.set(q.question_id || q.question?.id || 0, i + 1);
+  });
   const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
   const paginatedQuestions = sortedQuestions.slice(
     (currentPage - 1) * itemsPerPage,
@@ -898,7 +1114,7 @@ export default function ExamQuestionsViewPage() {
                           if (!question) return null;
                           const qId = eq.question_id || question.id || 0;
                           const isDeleting = deletingId === eq.id;
-                          const globalIndex = sortedQuestions.findIndex(q => (q.question_id || q.question?.id) === (eq.question_id || question.id)) + 1;
+                          const globalIndex = questionIndexMap.get(eq.question_id || question.id || 0) ?? 0;
                           const correctOption = question.options?.find(o => o.is_correct);
 
                           return (
@@ -999,7 +1215,7 @@ export default function ExamQuestionsViewPage() {
                         const diffConfig = a ? getDifficultyConfig(a.difficulty_classification) : null;
                         const correctRate = a && a.total_attempts > 0 ? Math.round((a.correct_answers / a.total_attempts) * 100) : null;
                         const isDeleting = deletingId === eq.id;
-                        const globalIndex = sortedQuestions.findIndex(q => (q.question_id || q.question?.id) === (eq.question_id || question.id)) + 1;
+                        const globalIndex = questionIndexMap.get(eq.question_id || question.id || 0) ?? 0;
                         return (
                           <div key={eq.id} className={cn("rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md", isDeleting && "opacity-50 pointer-events-none")}>
                             <div className="flex items-start justify-between gap-4 p-4 pb-3">
@@ -1418,7 +1634,14 @@ export default function ExamQuestionsViewPage() {
       </Dialog>
 
       {/* Inline Metadata Edit Dialog */}
-      <Dialog open={editDialogOpen} onOpenChange={(open) => !open && setEditDialogOpen(false)}>
+      <Dialog open={editDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+          setEditDialogOpen(false);
+          // Invalidate any in-flight chain resolution so it can't write into
+          // the closed dialog.
+          resolvedQuestionRef.current = null;
+        }
+      }}>
         <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -1453,9 +1676,50 @@ export default function ExamQuestionsViewPage() {
               </select>
             </div>
 
-            {/* Difficulty */}
+            {/* Difficulty — auto-calculated from student performance */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">Difficulty</label>
+              {(() => {
+                const qId = editingQuestion?.id;
+                const a = qId ? analytics[qId] : undefined;
+                const calc = calculateDifficultyFromAnalytics(a);
+                if (!calc && a && a.total_attempts === 0) {
+                  return (
+                    <p className="mb-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-500">
+                      No student attempts yet — difficulty will be calculated once students answer.
+                    </p>
+                  );
+                }
+                if (!calc) return null;
+                return (
+                  <div className="mb-2 rounded-lg border border-violet-200 bg-violet-50/60 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-violet-700">
+                          Calculated from student results
+                        </p>
+                        <p className="text-[11px] text-violet-500 mt-0.5">
+                          {a!.total_attempts} attempts · {a!.correct_answers} correct ({calc.percent}%) →{" "}
+                          <span className="font-bold text-violet-700">{calc.label}</span>
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2.5 text-[11px] border-violet-300 text-violet-700 hover:bg-violet-100"
+                        onClick={() => setEditForm({ ...editForm, difficulty: calc.difficulty })}
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                    <p className="text-[10px] text-slate-400 mt-1.5">
+                      Fewer correct answers → harder question. Applied as:{" "}
+                      <span className="font-semibold text-slate-500">{calc.difficulty}</span>
+                    </p>
+                  </div>
+                );
+              })()}
               <select
                 className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                 value={editForm.difficulty || ""}
@@ -1498,31 +1762,110 @@ export default function ExamQuestionsViewPage() {
               </div>
             </div>
 
-            {/* Topic + Points side by side */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Curriculum placement: Department → Course → Chapter → Topic → Subtopic */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                <FolderOpen className="h-3.5 w-3.5" /> Curriculum Placement
+              </p>
+
+              {/* Department */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Department</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  value={editForm.department_id || ""}
+                  onChange={(e) => handleDepartmentChange(e.target.value)}
+                >
+                  <option value="">Select department...</option>
+                  {departments.map((d: any) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Course */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Course</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  value={editForm.course_id || ""}
+                  onChange={(e) => handleCourseChange(e.target.value)}
+                  disabled={!editForm.department_id}
+                >
+                  <option value="">{editForm.department_id ? "Select course..." : "Select a department first"}</option>
+                  {hierarchyCourses.map((c: any) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Chapter */}
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Chapter</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  value={editForm.chapter_id || ""}
+                  onChange={(e) => handleChapterChange(e.target.value)}
+                  disabled={!editForm.course_id}
+                >
+                  <option value="">{editForm.course_id ? "Select chapter..." : "Select a course first"}</option>
+                  {hierarchyChapters.map((ch: any) => (
+                    <option key={ch.id} value={ch.id}>{ch.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Topic */}
               <div className="space-y-1.5">
                 <label className="text-sm font-medium text-slate-700">Topic</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   value={editForm.topic_id || ""}
-                  onChange={(e) => setEditForm({ ...editForm, topic_id: e.target.value })}
+                  onChange={(e) => handleMetadataTopicChange(e.target.value)}
+                  disabled={!editForm.chapter_id && topicsList.length === 0}
                 >
-                  <option value="">Select topic...</option>
+                  <option value="">
+                    {editForm.chapter_id
+                      ? topicsList.length === 0
+                        ? "No topics for this chapter"
+                        : "Select topic..."
+                      : topicsList.length > 0
+                        ? "Select topic... (all)"
+                        : "Select a chapter first"}
+                  </option>
                   {topicsList.map((t) => (
                     <option key={t.id} value={t.id}>{t.topic_name || t.name}</option>
                   ))}
                 </select>
               </div>
+
+              {/* Sub-topic */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Points</label>
-                <input
-                  type="number"
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
-                  placeholder="e.g. 5"
-                  value={editForm.points || ""}
-                  onChange={(e) => setEditForm({ ...editForm, points: e.target.value })}
-                />
+                <label className="text-sm font-medium text-slate-700">Sub-topic</label>
+                <select
+                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  value={editForm.sub_topic_id || ""}
+                  onChange={(e) => handleMetadataSubTopicChange(e.target.value)}
+                  disabled={!editForm.topic_id}
+                >
+                  <option value="">{editForm.topic_id ? "Select sub-topic..." : "Select a topic first"}</option>
+                  {hierarchySubtopics.map((s: any) => (
+                    <option key={s.id} value={s.id}>{s.name || s.topic_name || `Sub-topic #${s.id}`}</option>
+                  ))}
+                </select>
               </div>
+            </div>
+
+            {/* Points */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Points</label>
+              <input
+                type="number"
+                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                placeholder="e.g. 5"
+                value={editForm.points || ""}
+                onChange={(e) => setEditForm({ ...editForm, points: e.target.value })}
+              />
             </div>
 
             {/* Answer */}

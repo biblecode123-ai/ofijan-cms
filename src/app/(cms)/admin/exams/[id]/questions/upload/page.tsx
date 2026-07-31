@@ -2,7 +2,6 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
 import { questionApi, questionOptionApi, examQuestionApi } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
@@ -38,7 +37,9 @@ interface ParsedQuestion {
   error?: string;
 }
 
-function generateTemplate() {
+async function generateTemplate() {
+  // xlsx is a heavy lib — load it lazily only when the user downloads the template.
+  const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
 
   const headers = [
@@ -168,7 +169,11 @@ function generateTemplate() {
   XLSX.writeFile(wb, "question_upload_template.xlsx");
 }
 
-function parseExcelFile(file: File): Promise<ParsedQuestion[]> {
+async function parseExcelFile(file: File): Promise<ParsedQuestion[]> {
+  // xlsx is a heavy lib — load it lazily only when the user uploads a file to parse.
+  // The local XLSX is captured by the FileReader onload closure below (resolved before
+  // the promise executor runs), so the import must stay above the `new Promise`.
+  const XLSX = await import("xlsx");
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {

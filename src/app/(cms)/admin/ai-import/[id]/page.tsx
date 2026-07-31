@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { VisualizationPanel } from "@/components/ai/visualization";
 import {
   ArrowLeft,
   RefreshCw,

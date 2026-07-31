@@ -174,10 +174,21 @@ export default function AdminMilestonesPage() {
   };
 
   useEffect(() => {
+    // Fire milestones + encoder/teacher list fetches concurrently instead of a
+    // sequential waterfall (3 round trips → max of the 3). The milestone payload is
+    // only needed as a last-resort fallback for the user lists, applied afterward.
     (async () => {
-      const data = await fetchMilestones();
-      fetchEncoders(data);
-      fetchTeachers(data);
+      // NOTE: fetchEncoders/fetchTeachers are intentionally called WITHOUT the milestones
+      // payload here (their internal milestone fallback branch is skipped) — the last-resort
+      // hydration from milestone-derived users happens below via guarded functional updates.
+      const [data] = await Promise.all([fetchMilestones(), fetchEncoders(), fetchTeachers()]);
+      if (data && data.length > 0) {
+        const extracted = fetchUsersFromMilestones(data);
+        if (extracted.length > 0) {
+          setEncoders((prev) => (prev.length > 0 ? prev : extracted));
+          setTeachers((prev) => (prev.length > 0 ? prev : extracted));
+        }
+      }
     })();
   }, []);
 
