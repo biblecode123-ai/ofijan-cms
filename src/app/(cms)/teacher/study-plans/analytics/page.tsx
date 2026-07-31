@@ -4,15 +4,21 @@ import React, { useEffect, useState } from "react";
 import { studyPlanApi, type StudyPlanAnalytics } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Loader2, AlertTriangle } from "lucide-react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from "@/lib/charts";
+import dynamic from "next/dynamic";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the charts render.
+const TeacherStudyPlanAnalyticsCharts = dynamic(
+  () => import("./charts").then((m) => m.TeacherStudyPlanAnalyticsCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="space-y-6">
+        <div className="h-64 rounded-xl bg-slate-100 animate-pulse" />
+        <div className="h-64 rounded-xl bg-slate-100 animate-pulse" />
+      </div>
+    ),
+  }
+);
 
 export default function TeacherStudyPlanAnalyticsPage() {
   const [stats, setStats] = useState<StudyPlanAnalytics | null>(null);
@@ -103,43 +109,7 @@ export default function TeacherStudyPlanAnalyticsPage() {
         </Card>
       </div>
 
-      {mostStudiedData.length > 0 && (
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-slate-700">Most Studied Courses</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={mostStudiedData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 12 }} />
-                  <YAxis dataKey="name" type="category" tick={{ fontSize: 12 }} width={120} />
-                  <Tooltip />
-                  <Bar dataKey="value" fill="#594fb6" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {mostSkippedData.length > 0 && (
-        <Card className="border-0 shadow-sm">
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-semibold text-slate-700">Most Skipped Topics</CardTitle></CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={mostSkippedData} layout="vertical">
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 12 }} />
-                  <YAxis dataKey="name" type="category" tick={{ fontSize: 12 }} width={140} />
-                  <Tooltip />
-                  <Bar dataKey="value" fill="#ef4444" radius={[0, 4, 4, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      <TeacherStudyPlanAnalyticsCharts mostStudiedData={mostStudiedData} mostSkippedData={mostSkippedData} />
     </div>
   );
 }

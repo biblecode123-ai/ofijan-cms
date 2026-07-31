@@ -1,5 +1,16 @@
+"use client";
+
 import React from "react";
-import { JobAnalytics } from "@/components/admin/job-analytics";
+import dynamic from "next/dynamic";
+
+// job-analytics bundles recharts (~500KB) — keep it in its own chunk.
+const JobAnalytics = dynamic(
+  () => import("@/components/admin/job-analytics").then((m) => m.JobAnalytics),
+  {
+    ssr: false,
+    loading: () => <div className="h-96 rounded-xl bg-slate-100 animate-pulse" />,
+  }
+);
 import { 
   Briefcase, 
   TrendingUp, 

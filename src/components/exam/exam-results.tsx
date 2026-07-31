@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { examApi } from "@/lib/api";
 import { format } from "date-fns";
-import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import "jspdf-autotable";
 import { Download, File as FileIcon, Loader2, ArrowLeft } from "lucide-react";
@@ -66,8 +65,10 @@ export function ExamResults({ examId }: { examId: number }) {
     loadData();
   }, [examId]);
 
-  const exportToExcel = () => {
+  const exportToExcel = async () => {
     if (!results.length) return;
+    // xlsx is a heavy lib — load it lazily only when the user exports.
+    const XLSX = await import("xlsx");
     const worksheetData = results.map(r => ({
       "Student Name": r.student_name,
       "Email": r.student_email || "N/A",
