@@ -69,3 +69,6 @@ nul
 token.txt
 .freebuff/
 
+
+# Local tooling state (Freebuff desktop)
+.freebuff/
