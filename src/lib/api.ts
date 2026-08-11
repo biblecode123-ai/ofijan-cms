@@ -360,7 +360,11 @@ export async function fetchApi<T>(
       default:
         // 500+ errors and others
         if (response.status >= 500) {
-          const detail = sanitizeErrorMessage(errorData.error || errorData.message);
+          // Prefer `message` over `error`: the proxy always puts the REAL
+          // backend error in `message` while `error` is a generic label
+          // ("Backend server error"). This surfaces e.g. a Laravel exception
+          // message instead of hiding it behind the generic text.
+          const detail = sanitizeErrorMessage(errorData.message || errorData.error);
           throw new Error(
             detail 
               ? `Server error (${response.status}): ${detail} (Backend: ${backendUsed})` 
@@ -427,7 +431,18 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50):
     const sep = endpoint.includes('?') ? '&' : '?';
     const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
     const response = await fetch(url, { headers });
-    if (!response.ok) throw new Error(`Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`);
+    if (!response.ok) {
+      // Include the backend's error message (e.g. "A database error occurred")
+      // so callers can show WHY the fetch failed instead of only the status.
+      let detail = `Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.message) detail += ` — ${errBody.message}`;
+      } catch {
+        // non-JSON error body — keep the status-only message
+      }
+      throw new Error(detail);
+    }
     return await response.json();
   };
 

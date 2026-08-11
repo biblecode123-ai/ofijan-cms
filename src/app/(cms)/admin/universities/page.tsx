@@ -123,6 +123,7 @@ export default function AdminUniversitiesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [offlineReason, setOfflineReason] = useState<string | null>(null);
 
   const PAGE_SIZE = 10;
 
@@ -198,8 +199,12 @@ export default function AdminUniversitiesPage() {
       setUniversities(filtered);
       setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
       setOfflineMode(false);
+      setOfflineReason(null);
     } catch (err: any) {
       console.error("Failed to fetch universities, switching to offline mode:", err);
+      // Surface the real backend error (e.g. "A database error occurred") so the
+      // admin knows exactly why the API failed instead of a generic message.
+      setOfflineReason(err?.message || null);
 
       // Backend is down (500 / HTML response) — fall back to browser storage.
       let local = loadLocalUniversities();
@@ -530,8 +535,9 @@ export default function AdminUniversitiesPage() {
           <div>
             <p className="text-sm font-semibold text-amber-800">Backend unavailable — offline mode</p>
             <p className="text-xs text-amber-700 mt-1">
-              The universities API is returning an error, so sample data is shown and changes are
-              saved in this browser only. They will not sync until the backend is fixed.
+              The universities API is returning an error{offlineReason ? ` (${offlineReason})` : ""}, so
+              sample data is shown and changes are saved in this browser only. They will not sync
+              until the backend is fixed.
             </p>
           </div>
         </div>
