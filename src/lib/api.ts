@@ -151,14 +151,16 @@ const sanitizeErrorMessage = (msg: any): string => {
 
 /**
  * Handle 401 responses — only dispatches auth:token-expired for
- * CRITICAL endpoints (/user, /login, /logout). Non-critical endpoints
- * (dashboard stats, BI data, etc.) NEVER trigger session termination
- * because they may 401 when the backend route doesn't exist or requires
- * a different auth scope — not because the token is actually invalid.
+ * CRITICAL endpoints (/user, /login, /logout) and IDENTITY endpoints
+ * (/auth/me, /auth/check, /me, /profile) — both mean the token itself is
+ * suspect. Non-critical DATA endpoints (dashboard stats, BI data, etc.)
+ * NEVER trigger session termination because they may 401 when the backend
+ * route doesn't exist or requires a different auth scope — not because the
+ * token is actually invalid.
  *
- * Critical endpoints first try a SILENT TOKEN REFRESH (auth-expiry): the
- * session is only wiped (debounced 2s) if no refresh token is stored or the
- * refresh fails.
+ * Session-level endpoints first try a SILENT TOKEN REFRESH (auth-expiry):
+ * the session is only wiped (debounced 2s) if no refresh token is stored or
+ * the refresh fails.
  */
 const isCriticalEndpoint = (endpoint?: string): boolean => {
   if (!endpoint) return false;
@@ -172,10 +174,13 @@ const isCriticalEndpoint = (endpoint?: string): boolean => {
 
 const handleAuthError = (endpoint?: string) => {
   if (typeof window === "undefined") return;
-  if (!isCriticalEndpoint(endpoint)) return;
+  // Session-level 401s are CRITICAL (/user, /login, /logout) or IDENTITY
+  // (/auth/me, /auth/check, /me, /profile) — both signal the token itself is
+  // suspect. Everything else is a DATA endpoint and never touches the session.
+  if (!isCriticalEndpoint(endpoint) && !isIdentityEndpoint(endpoint)) return;
 
-  // Critical/identity endpoint: the token itself is dead — try silent refresh
-  // once (handleIdentity401); only wipe (debounced) if the refresh fails.
+  // Try silent refresh once (handleIdentity401); only wipe (debounced) if the
+  // refresh fails.
   handleIdentity401();
 };
 

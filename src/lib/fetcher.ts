@@ -1,7 +1,7 @@
 // Reusable fetcher function for React Query
 // Uses the same API configuration as api.ts
 
-import { handleIdentity401 } from "@/lib/auth-expiry";
+import { handleAuthError } from "@/lib/api";
 
 // Use the Next.js proxy on the client, direct URL on the server
 const isServer = typeof window === 'undefined';
@@ -24,26 +24,6 @@ const getToken = () => {
     console.error("[Fetcher] Error accessing localStorage:", error);
     return null;
   }
-};
-
-/**
-const handleAuthError = (endpoint?: string) => {
-  if (typeof window === "undefined") return;
-
-  // Identity endpoints: the token itself is dead -> try silent refresh once;
-  // handleIdentity401 only wipes the session if the refresh fails.
-  if (isIdentityEndpoint(endpoint)) {
-    handleIdentity401();
-    return;
-  }
-
-  // Data endpoint 401: don't wipe the session. Verify the token via /user
-  // (debounced); only a 401 from that identity check signals a dead token.
-  verifySessionOnData401();
-};
-  // Data endpoint 401: don't wipe the session. Verify the token via /user
-  // (debounced); only a 401 from that identity check signals a dead token.
-  verifySessionOnData401();
 };
 
 /**

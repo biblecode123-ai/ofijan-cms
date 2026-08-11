@@ -170,6 +170,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       localStorage.removeItem("user");
       localStorage.removeItem("token");
       localStorage.removeItem("refresh_token");
+      localStorage.removeItem(TOKEN_BACKUP_KEY);
     }
     clearLoginTimestamp();
     set({ user: null, isAuthenticated: false, isLoading: false });
@@ -262,6 +263,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             localStorage.removeItem("user");
             localStorage.removeItem("token");
             localStorage.removeItem("refresh_token");
+            localStorage.removeItem(TOKEN_BACKUP_KEY);
+            clearLoginTimestamp();
             set({ user: null, isAuthenticated: false, isLoading: false });
             // Give the CMS layout's client-side `router.replace` (triggered by the
             // unauthenticated state change) time to win the navigation before

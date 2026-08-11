@@ -206,6 +206,7 @@ export default function LoginPage() {
       
       // Redirect based on role (client-side navigation — no full page reload,
       // so it can't race the redirect effect and cause a fast refresh flicker)
+      const userRole = user?.role;
       const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
                          userRole === "encoder" ? "/encoder/dashboard" : 
                          userRole === "teacher" ? "/teacher/dashboard" : 
