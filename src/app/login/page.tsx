@@ -35,15 +35,31 @@ export default function LoginPage() {
     setMounted(true);
   }, []);
 
-  // Previously there was a redirect effect here that auto-bounced
-  // authenticated users to the dashboard. This caused a rapid loop:
-  //   login → dashboard (stale token 401) → login → dashboard → ...
-  // Users with expired tokens could never see the login form.
-  // Redirects are now handled solely by the CMS layout's guard and
-  // the auth store's `auth:token-expired` listener — both of which
-  // run on every protected page, not just login.
-  //
-  // The login page itself: just shows the form. Always.
+  // Use a separate effect for redirects that only runs on the client
+  useEffect(() => {
+    if (mounted && !authLoading && isAuthenticated) {
+      const user = useAuthStore.getState()?.user;
+      
+      // If user must change password, redirect them there first
+      if (user?.must_change_password) {
+        console.log("[Login] User must change password, redirecting to /change-password");
+        router.replace("/change-password");
+        return;
+      }
+
+      const userRole = user?.role;
+      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
+        userRole === "encoder" ? "/encoder/dashboard" :
+        userRole === "teacher" ? "/teacher/dashboard" :
+        userRole === "student" ? "/student/dashboard" :
+        userRole === "promoter" ? "/promoter/dashboard" : "/admin/dashboard";
+      console.log("[Login] Redirecting to:", redirectPath);
+      // Use client-side navigation — a full `window.location.href` reload here
+      // races with the redirect effect below (both fire on the same tick after
+      // login()), causing the page to rapidly refresh / flicker.
+      router.replace(redirectPath);
+    }
+  }, [mounted, authLoading, isAuthenticated, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,6 +166,9 @@ export default function LoginPage() {
       if (typeof window !== "undefined") {
         const token = data.data?.token || data.token;
         const user = data.data?.user || data.user;
+        // If the backend issues a refresh token (Sanctum refresh flow), store
+        // it so silent token refresh can re-authenticate on identity 401s.
+        const refreshToken = data.data?.refresh_token || data.refresh_token;
         
         if (token && user) {
           localStorage.setItem("token", token);
@@ -158,6 +177,11 @@ export default function LoginPage() {
           // post-login parallel API calls (see auth-store cooldown).
           localStorage.setItem("token_last_successful", token);
           localStorage.setItem("user", JSON.stringify(user));
+          if (refreshToken) {
+            localStorage.setItem("refresh_token", refreshToken);
+          } else {
+            localStorage.removeItem("refresh_token");
+          }
           // Reset rate limit on successful login
           rateLimiters.login.reset(clientIdentifier);
         }
@@ -180,12 +204,15 @@ export default function LoginPage() {
         return;
       }
       
-      // Extract robust role slug and redirect path
-      const userRole = getRobustRoleSlug(user);
-      const redirectPath = getRedirectPath(userRole);
+      // Redirect based on role (client-side navigation — no full page reload,
+      // so it can't race the redirect effect and cause a fast refresh flicker)
+      const redirectPath = userRole === "admin" ? "/admin/dashboard" : 
+                         userRole === "encoder" ? "/encoder/dashboard" : 
+                         userRole === "teacher" ? "/teacher/dashboard" : 
+                         userRole === "student" ? "/student/dashboard" : 
+                         userRole === "promoter" ? "/promoter/dashboard" : "/";
       
-      console.log('[Login] user:', user, 'userRole:', userRole, 'redirectPath:', redirectPath, 'token in localStorage:', !!localStorage.getItem('token'));
-      window.location.href = redirectPath;
+      router.replace(redirectPath);
     } catch (error: any) {
       console.error("Login error:", error);
       toast.error(error.message || "Login failed. Please check your credentials.");

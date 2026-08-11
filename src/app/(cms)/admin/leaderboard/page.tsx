@@ -37,9 +37,12 @@ export default function AdminLeaderboardPage() {
 
   const fetchPremiumUsers = async () => {
     try {
-      const users = await userApi.getAll();
+      // getAll() returns a paginated response ({ data: [...] }), so .filter()
+      // would fail silently. getAllNoPagination() returns a flat array.
+      const users = await userApi.getAllNoPagination();
+      const userList = Array.isArray(users) ? users : (users as any)?.data || [];
       const premiumIds = new Set<number>(
-        users
+        (userList as User[])
           .filter((u: User) => u.is_premium)
           .map((u: User) => Number(u.id))
       );

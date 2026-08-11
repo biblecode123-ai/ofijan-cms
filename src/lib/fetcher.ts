@@ -1,6 +1,8 @@
 // Reusable fetcher function for React Query
 // Uses the same API configuration as api.ts
 
+import { handleIdentity401 } from "@/lib/auth-expiry";
+
 // Use the Next.js proxy on the client, direct URL on the server
 const isServer = typeof window === 'undefined';
 const API_URL = isServer 
@@ -25,43 +27,23 @@ const getToken = () => {
 };
 
 /**
- * Handle 401 responses — only dispatches auth:token-expired for
- * CRITICAL endpoints (/user, /login, /logout). Non-critical endpoints
- * (dashboard stats, BI data, etc.) NEVER trigger session termination
- * (matching api.ts behavior). Debounced to at most once per 2 seconds.
- *
- * CRITICAL: The token is ONLY removed when the event is dispatched.
- * During the debounce window, the token is NOT removed — it was already
- * removed by the first dispatch and restored from backup by the listener.
- * Removing without dispatching causes the token to stay missing forever.
- */
-let _lastDispatchTime = 0;
-
-const isCriticalEndpoint = (endpoint?: string): boolean => {
-  if (!endpoint) return false;
-  if (endpoint.includes('/login') || endpoint.includes('/logout')) return true;
-  // Match /user ONLY as a complete path segment — NOT /users or /users/*
-  return /(^|\/)user(\/|$)/i.test(endpoint);
-};
-
 const handleAuthError = (endpoint?: string) => {
   if (typeof window === "undefined") return;
-  if (!isCriticalEndpoint(endpoint)) return;
 
-  const now = Date.now();
-  const msSinceLastDispatch = now - _lastDispatchTime;
-
-  // Only remove the token when dispatching the event. During the 2-second
-  // debounce window, the token is NOT removed — it was already removed by
-  // the first dispatch, and the auth-store listener restored it from backup.
-  // Removing the token WITHOUT dispatching the event is the root cause of
-  // the auto-logout: the listener never fires, so the backup restore never
-  // executes, and the token stays missing.
-  if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
-    localStorage.removeItem("token");
-    _lastDispatchTime = now;
-    window.dispatchEvent(new CustomEvent('auth:token-expired'));
+  // Identity endpoints: the token itself is dead -> try silent refresh once;
+  // handleIdentity401 only wipes the session if the refresh fails.
+  if (isIdentityEndpoint(endpoint)) {
+    handleIdentity401();
+    return;
   }
+
+  // Data endpoint 401: don't wipe the session. Verify the token via /user
+  // (debounced); only a 401 from that identity check signals a dead token.
+  verifySessionOnData401();
+};
+  // Data endpoint 401: don't wipe the session. Verify the token via /user
+  // (debounced); only a 401 from that identity check signals a dead token.
+  verifySessionOnData401();
 };
 
 /**

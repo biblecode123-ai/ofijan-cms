@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl } from "@/lib/backend-url";
 
 // Backend API configuration
-const LARAVEL_API_URL = process.env.LARAVEL_API_URL || 'https://ofijan-cms.vercel.app';
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 export async function GET(request: NextRequest) {
   try {

@@ -1,4 +1,5 @@
 // API Service for Ofijan CMS Backend
+import { isIdentityEndpoint, handleIdentity401, trySilentRefresh, resetAuthErrorState } from "@/lib/auth-expiry";
 
 // Backend configuration
 // On the client side we route through the Next.js API proxy (/api/v1/...)
@@ -154,25 +155,10 @@ const sanitizeErrorMessage = (msg: any): string => {
  * (dashboard stats, BI data, etc.) NEVER trigger session termination
  * because they may 401 when the backend route doesn't exist or requires
  * a different auth scope — not because the token is actually invalid.
- * Debounces dispatches to at most once per 2 seconds.
  *
- * CRITICAL: The token is ONLY removed when the event is dispatched.
- * During the debounce window, the token is NOT removed — it was already
- * removed by the first dispatch and restored from backup by the listener.
- * Removing without dispatching causes the token to stay missing forever.
- */
-let _lastDispatchTime = 0;
-
-/**
- * Returns true ONLY for endpoints whose 401 indicates a genuinely invalid
- * token: /login, /logout, and paths where `/user` appears as a whole path
- * segment (singular /user/…, NOT plural /users/… or /users).
- *
- * Non-critical endpoints such as /admin/users/stats,
- * /admin/bi/dashboard/users/distribution, /users, /users/123, etc.
- * NEVER trigger session termination — their 401s happen when a backend
- * route doesn't exist or requires a different auth scope, not because
- * the token is actually invalid.
+ * Critical endpoints first try a SILENT TOKEN REFRESH (auth-expiry): the
+ * session is only wiped (debounced 2s) if no refresh token is stored or the
+ * refresh fails.
  */
 const isCriticalEndpoint = (endpoint?: string): boolean => {
   if (!endpoint) return false;
@@ -188,20 +174,9 @@ const handleAuthError = (endpoint?: string) => {
   if (typeof window === "undefined") return;
   if (!isCriticalEndpoint(endpoint)) return;
 
-  const now = Date.now();
-  const msSinceLastDispatch = now - _lastDispatchTime;
-
-  // Only remove the token when dispatching the event. During the 2-second
-  // debounce window, the token is NOT removed — it was already removed by
-  // the first dispatch, and the auth-store listener restored it from backup.
-  // Removing the token WITHOUT dispatching the event is the root cause of
-  // the auto-logout: the listener never fires, so the backup restore never
-  // executes, and the token stays missing.
-  if (msSinceLastDispatch > 2000 || _lastDispatchTime === 0) {
-    localStorage.removeItem("token");
-    _lastDispatchTime = now;
-    window.dispatchEvent(new CustomEvent('auth:token-expired'));
-  }
+  // Critical/identity endpoint: the token itself is dead — try silent refresh
+  // once (handleIdentity401); only wipe (debounced) if the refresh fails.
+  handleIdentity401();
 };
 
 // Exported for testing — allows tests to verify endpoint classification and
@@ -209,7 +184,7 @@ const handleAuthError = (endpoint?: string) => {
 export { isCriticalEndpoint, handleAuthError };
 
 /** Reset the internal debounce timer so the next dispatch fires immediately. */
-export const resetAuthErrorDispatch = () => { _lastDispatchTime = 0; };
+export const resetAuthErrorDispatch = () => { resetAuthErrorState(); };
 
 /**
  * Delay function for retries
@@ -299,6 +274,19 @@ export async function fetchApi<T>(
     switch (response.status) {
 
       case 401:
+        // Identity endpoint 401: try silent refresh once and retry the request
+        // with the new token before giving up (avoids dropping the user on a
+        // single expired-token race). retryCount < 1 guarantees a single retry:
+        // a second 401 skips refresh and falls through to handleAuthError.
+        if (isIdentityEndpoint(endpoint) && retryCount < 1) {
+          const refreshed = await trySilentRefresh();
+          if (refreshed) {
+            return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+          }
+        }
+        // NOTE: when the refresh above failed, handleAuthError -> handleIdentity401
+        // calls trySilentRefresh again — harmless because the failure cooldown in
+        // auth-expiry blocks a second network call.
         handleAuthError(endpoint);
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
@@ -521,6 +509,8 @@ export interface AuthUser {
 export interface AuthResponse {
   user: AuthUser;
   token: string;
+  /** Present when the backend issues a refresh token for silent re-auth. */
+  refresh_token?: string;
 }
 
 export const authApi = {
@@ -4474,3 +4464,71 @@ export const studyAdminApi = {
     return fetchApi<any>(`/admin/study/blueprint-readiness${query}`);
   },
 };
+
+// ============ LEAGUE MANAGEMENT API ============
+
+export interface League {
+  id: number;
+  name: string;
+  slug: string;
+  tier_order: number;
+  min_xp: number;
+  icon?: string | null;
+  is_active: boolean;
+  quizzes_count?: number;
+  memberships_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateLeaguePayload {
+  name: string;
+  slug?: string;
+  tier_order?: number;
+  min_xp?: number;
+  icon?: string;
+  is_active?: boolean;
+}
+
+export interface LeagueParticipant {
+  membership_id: number;
+  student_id: number;
+  name: string;
+  email: string;
+  avatar?: string;
+  joined_at: string;
+}
+
+export interface LeagueParticipantsResponse {
+  current_page: number;
+  per_page: number;
+  total: number;
+  total_pages: number;
+  data: LeagueParticipant[];
+}
+
+export const adminLeagueApi = {
+  getLeagues: () => fetchApi<League[]>("/quiz-engine/admin/leagues"),
+  createLeague: (data: CreateLeaguePayload) =>
+    fetchApi<League>("/quiz-engine/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+  updateLeague: (id: number, data: Partial<CreateLeaguePayload>) =>
+    fetchApi<League>(`/quiz-engine/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteLeague: (id: number) =>
+    fetchApi<void>(`/quiz-engine/admin/leagues/${id}`, { method: "DELETE" }),
+  getParticipants: (leagueId: number, params?: { search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    const qs = query.toString();
+    return fetchApi<LeagueParticipantsResponse>(`/quiz-engine/admin/leagues/${leagueId}/participants${qs ? `?${qs}` : ""}`);
+  },
+  addParticipant: (leagueId: number, studentId: number) =>
+    fetchApi<LeagueParticipant>(`/quiz-engine/admin/leagues/${leagueId}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    }),
+  removeParticipant: (leagueId: number, studentId: number) =>
+    fetchApi<void>(`/quiz-engine/admin/leagues/${leagueId}/participants/${studentId}`, { method: "DELETE" }),
+};
+

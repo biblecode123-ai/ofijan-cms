@@ -42,6 +42,7 @@ import {
   Crown,
   HeartPulse,
   Beaker,
+  Shield,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -74,6 +75,16 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Milestones", href: "/admin/milestones", icon: Target },
             ],
           },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "League Management",
+        items: [
+          { title: "Leagues & Participants", href: "/admin/leagues", icon: Shield },
         ],
       },
     ],

@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Building2, List, RefreshCw, Plus, Globe, Star, Calendar } from "lucide-react";
+import { Building2, RefreshCw, Plus, Globe, Star, CloudOff } from "lucide-react";
 import { universityApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -38,6 +38,62 @@ interface University {
   reviews_avg_rating?: number;
   created_at?: string;
 }
+
+// Sample data shown only when the backend is unreachable, so the page stays
+// usable and the admin can still fill in university details.
+const SEED_UNIVERSITIES: University[] = [
+  {
+    id: 1,
+    name_en: "Addis Ababa University",
+    name_am: "አዲስ አበባ ዩኒቨርሲቲ",
+    institution_type: "Public",
+    generation: 1,
+    distance_from_aa_km: 0,
+    cost_of_living_index: "Medium",
+    official_website: "https://www.aau.edu.et",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 2,
+    name_en: "Bahir Dar University",
+    name_am: "ባሕር ዳር ዩኒቨርሲቲ",
+    institution_type: "Public",
+    generation: 2,
+    distance_from_aa_km: 480,
+    cost_of_living_index: "Low",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 3,
+    name_en: "Jimma University",
+    name_am: "ጅማ ዩኒቨርሲቲ",
+    institution_type: "Public",
+    generation: 2,
+    distance_from_aa_km: 350,
+    cost_of_living_index: "Medium",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 4,
+    name_en: "University of Gondar",
+    name_am: "ጎንደር ዩኒቨርሲቲ",
+    institution_type: "Public",
+    generation: 3,
+    distance_from_aa_km: 730,
+    cost_of_living_index: "Low",
+    created_at: new Date().toISOString(),
+  },
+  {
+    id: 5,
+    name_en: "Hawassa University",
+    name_am: "ሀዋሳ ዩኒቨርሲቲ",
+    institution_type: "Public",
+    generation: 3,
+    distance_from_aa_km: 275,
+    cost_of_living_index: "Medium",
+    created_at: new Date().toISOString(),
+  },
+];
 
 export default function AdminUniversitiesPage() {
   const [universities, setUniversities] = useState<University[]>([]);
@@ -69,6 +125,45 @@ export default function AdminUniversitiesPage() {
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
 
   const PAGE_SIZE = 10;
+
+  // ─── Offline fallback: backend /api/v1/universities returns 500 (DB error) ───
+  const LOCAL_STORAGE_KEY = "ofijan_admin_universities_offline";
+  const [offlineMode, setOfflineMode] = useState(false);
+
+  // Returns null when nothing has ever been stored, so the sample data is
+  // seeded only once — deleting all universities won't resurrect it.
+  const loadLocalUniversities = (): University[] | null => {
+    try {
+      const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (raw === null) return null;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return null;
+    }
+  };
+
+  const saveLocalUniversities = (list: University[]) => {
+    try {
+      localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      // storage unavailable — ignore
+    }
+  };
+
+  const nextLocalId = (list: University[]) =>
+    list.reduce((max, u) => Math.max(max, u.id || 0), 0) + 1;
+
+  const applyLocalList = (list: University[]) => {
+    saveLocalUniversities(list);
+    setUniversities(list);
+    setPagination({
+      page: 1,
+      limit: PAGE_SIZE,
+      total: list.length,
+      totalPages: Math.ceil(list.length / PAGE_SIZE),
+    });
+  };
 
   useEffect(() => {
     fetchUniversities();
@@ -102,10 +197,35 @@ export default function AdminUniversitiesPage() {
 
       setUniversities(filtered);
       setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
+      setOfflineMode(false);
     } catch (err: any) {
-      console.error("Failed to fetch universities:", err);
-      setError("Failed to load universities.");
-      toast.error("Failed to load universities.");
+      console.error("Failed to fetch universities, switching to offline mode:", err);
+
+      // Backend is down (500 / HTML response) — fall back to browser storage.
+      let local = loadLocalUniversities();
+      if (local === null) {
+        local = SEED_UNIVERSITIES;
+        saveLocalUniversities(local);
+      }
+
+      let filtered = local;
+      if (query) {
+        const q = query.toLowerCase();
+        filtered = local.filter((u: University) =>
+          (u.name_en || "").toLowerCase().includes(q) ||
+          (u.name_am || "").toLowerCase().includes(q) ||
+          (u.institution_type || "").toLowerCase().includes(q)
+        );
+      }
+
+      setUniversities(filtered);
+      setPagination({
+        page: 1,
+        limit: PAGE_SIZE,
+        total: filtered.length,
+        totalPages: Math.ceil(filtered.length / PAGE_SIZE),
+      });
+      setOfflineMode(true);
     } finally {
       setLoading(false);
     }
@@ -128,23 +248,34 @@ export default function AdminUniversitiesPage() {
   );
 
   const handleCreate = async () => {
+    if (!formData.name_en.trim()) {
+      toast.error("University name is required");
+      return;
+    }
+    setIsSubmitting(true);
+    const payload = {
+      ...formData,
+      generation: formData.generation ? parseInt(formData.generation) : undefined,
+      distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
+    };
     try {
-      if (!formData.name_en.trim()) {
-        toast.error("University name is required");
-        return;
-      }
-      setIsSubmitting(true);
-      await universityApi.create({
-        ...formData,
-        generation: formData.generation ? parseInt(formData.generation) : undefined,
-        distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
-      });
+      await universityApi.create(payload);
       toast.success("University created successfully");
       setIsCreateOpen(false);
       resetForm();
       fetchUniversities();
     } catch (error: any) {
-      toast.error(error.message || "Failed to create university");
+      // Backend down — persist locally so the entry is not lost
+      console.warn("Create failed, storing locally:", error);
+      const next = [
+        { id: nextLocalId(universities), ...payload, created_at: new Date().toISOString() },
+        ...universities,
+      ];
+      applyLocalList(next);
+      setOfflineMode(true);
+      toast.success("University saved locally (backend unavailable)");
+      setIsCreateOpen(false);
+      resetForm();
     } finally {
       setIsSubmitting(false);
     }
@@ -152,23 +283,33 @@ export default function AdminUniversitiesPage() {
 
   const handleEdit = async () => {
     if (!selectedUniversity) return;
+    if (!formData.name_en.trim()) {
+      toast.error("University name is required");
+      return;
+    }
+    setIsSubmitting(true);
+    const payload = {
+      ...formData,
+      generation: formData.generation ? parseInt(formData.generation) : undefined,
+      distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
+    };
     try {
-      if (!formData.name_en.trim()) {
-        toast.error("University name is required");
-        return;
-      }
-      setIsSubmitting(true);
-      await universityApi.update(selectedUniversity.id, {
-        ...formData,
-        generation: formData.generation ? parseInt(formData.generation) : undefined,
-        distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
-      });
+      await universityApi.update(selectedUniversity.id, payload);
       toast.success("University updated successfully");
       setIsEditOpen(false);
       resetForm();
       fetchUniversities();
     } catch (error: any) {
-      toast.error(error.message || "Failed to update university");
+      // Backend down — update locally
+      console.warn("Update failed, storing locally:", error);
+      const next = universities.map((u) =>
+        u.id === selectedUniversity.id ? { ...u, ...payload, id: u.id } : u
+      );
+      applyLocalList(next);
+      setOfflineMode(true);
+      toast.success("University saved locally (backend unavailable)");
+      setIsEditOpen(false);
+      resetForm();
     } finally {
       setIsSubmitting(false);
     }
@@ -176,14 +317,20 @@ export default function AdminUniversitiesPage() {
 
   const handleDelete = async () => {
     if (!selectedUniversity) return;
+    setIsSubmitting(true);
     try {
-      setIsSubmitting(true);
       await universityApi.delete(selectedUniversity.id);
       toast.success("University deleted successfully");
       setIsDeleteOpen(false);
       fetchUniversities();
     } catch (error: any) {
-      toast.error(error.message || "Failed to delete university");
+      // Backend down — remove locally
+      console.warn("Delete failed, removing locally:", error);
+      const next = universities.filter((u) => u.id !== selectedUniversity.id);
+      applyLocalList(next);
+      setOfflineMode(true);
+      toast.success("University deleted locally (backend unavailable)");
+      setIsDeleteOpen(false);
     } finally {
       setIsSubmitting(false);
     }
@@ -246,12 +393,19 @@ export default function AdminUniversitiesPage() {
       key: "name_en",
       header: "University Name",
       render: (item: University) => (
-        <div className="flex flex-col">
-          <span className="font-medium text-slate-900">{safeRender(item.name_en)}</span>
+        <button
+          type="button"
+          onClick={() => openEditDialog(item)}
+          className="group flex flex-col text-left hover:cursor-pointer"
+          title="Click to view and edit all university details"
+        >
+          <span className="font-medium text-slate-900 group-hover:text-primary group-hover:underline transition-colors">
+            {safeRender(item.name_en)}
+          </span>
           {item.name_am && (
             <span className="text-xs text-slate-400">{safeRender(item.name_am)}</span>
           )}
-        </div>
+        </button>
       ),
     },
     {
@@ -370,10 +524,23 @@ export default function AdminUniversitiesPage() {
         ))}
       </div>
 
+      {offlineMode && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200/70 bg-amber-50 p-4">
+          <CloudOff className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-sm font-semibold text-amber-800">Backend unavailable — offline mode</p>
+            <p className="text-xs text-amber-700 mt-1">
+              The universities API is returning an error, so sample data is shown and changes are
+              saved in this browser only. They will not sync until the backend is fixed.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200/60 shadow-sm">
         <AdminDataTable
           title="All Universities"
-          description="View and manage all universities in the system."
+          description="View and manage all universities in the system. Click a university to edit all its details."
           data={paginatedUniversities}
           columns={columns}
           loading={loading}

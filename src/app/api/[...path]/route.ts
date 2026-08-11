@@ -58,11 +58,58 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/study-plans', '/milestones'],
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/ads', '/referrals', '/notifications', '/exam-attempts'],
   teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
 };
+
+// Strict allowlist of /admin/* sub-paths JWT-authenticated admins may access.
+// The blanket '/admin' prefix was removed from ROLE_PERMISSIONS above — admins
+// may only hit the resource roots listed there plus the /admin/* paths in this
+// allowlist. Anything else under /admin is denied with 403.
+// Keep in sync with src/lib/api.ts and the admin pages.
+const ADMIN_ALLOWLIST = [
+  '/admin/dashboard',
+  '/admin/stats',
+  '/admin/revenue',
+  '/admin/analytics',
+  '/admin/detailed-analytics',
+  '/admin/recent-activity',
+  '/admin/users',
+  '/admin/exams',
+  '/admin/exam-attempts',
+  '/admin/exam-categories',
+  '/admin/questions',
+  '/admin/topics',
+  '/admin/categories',
+  '/admin/colleges',
+  '/admin/departments',
+  '/admin/universities',
+  '/admin/milestones',
+  '/admin/leagues',
+  '/admin/leaderboard',
+  '/admin/ads',
+  '/admin/referrals',
+  '/admin/notifications',
+  '/admin/settings',
+  '/admin/feature-settings',
+  '/admin/payment-settings',
+  '/admin/payment-accounts',
+  '/admin/payments',
+  '/admin/subscription-plans',
+  '/admin/subscriptions',
+  '/admin/premium-users',
+  '/admin/promoters',
+  '/admin/shuffle',
+  '/admin/study',
+  '/admin/ai',
+  '/admin/bi',
+  '/admin/career',
+  '/admin/jobs',
+  '/admin/feedback',
+  '/admin/feedbacks',
+];
 
 // Validate JWT token and extract user info
 function validateToken(token: string): { valid: boolean; user?: any; error?: string } {
@@ -108,6 +155,14 @@ function hasPermission(userRole: string, path: string): boolean {
   const allowedPaths = ROLE_PERMISSIONS[userRole as keyof typeof ROLE_PERMISSIONS];
   if (!allowedPaths) {
     return false;
+  }
+  
+  // Admin: strict allowlist for /admin/* sub-paths — unlisted admin paths are
+  // rejected (403) instead of passing via a blanket '/admin' prefix.
+  if (userRole === 'admin' && path.startsWith('/admin')) {
+    return ADMIN_ALLOWLIST.some(
+      allowedPath => path === allowedPath || path.startsWith(allowedPath + '/')
+    );
   }
   
   // Special cases for teacher access to specific admin endpoints
@@ -237,6 +292,10 @@ const PUBLIC_ROUTES = [
   '/tutors',
   '/login',
   '/register',
+  // Silent token refresh: the refresh POST carries its own refresh-token
+  // credential, so it must bypass the frontend JWT gate (the backend validates
+  // the refresh token and issues a fresh access token).
+  '/auth/refresh',
   '/auth/google',
   '/auth/google/callback',
   '/auth/login',
@@ -799,10 +858,9 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     normalizedPath === route || normalizedPath.startsWith(route + '/')
   );
 
-  // Return empty data for routes known to be missing on backend (never forward)
-   // Check EMPTY_DATA_ROUTES with normalized path (strips /v1 prefix) and full path
+   // Return empty data for routes known to be missing on backend (never forward)
    const cleanNormalizedPath = normalizedPath.replace(/\/+/g, '');
-   const emptyRoute = EMPTY_DATA_ROUTES[normalizedPath] || EMPTY_DATA_ROUTES[fullPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
+   const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || EMPTY_DATA_ROUTES[normalizedPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
   } else if (process.env.NODE_ENV === 'development' && request.method === 'GET') {

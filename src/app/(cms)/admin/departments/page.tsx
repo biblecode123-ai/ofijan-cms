@@ -90,50 +90,63 @@ export default function AdminDepartmentsPage() {
     fetchInitialData();
   }, []);
 
+  const extractArray = (res: any) => {
+    if (!res) return [];
+    if (Array.isArray(res)) return res;
+    if (res.data && Array.isArray(res.data)) return res.data;
+    if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
+    return [];
+  };
+
+  // Fetch each dataset independently so a failure in one (e.g. departments)
+  // doesn't prevent the college / exam-category dropdowns from populating.
   const fetchInitialData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
+    setLoading(true);
+    setError(null);
 
-      const [depsRes, collegesRes, categoriesRes] = await Promise.all([
-        departmentApi.getAll(),
-        collegeApi.getAll(),
-        categoryApi.getAll()
-      ]);
-      
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
+    const results = await Promise.allSettled([
+      departmentApi.getAll(),
+      collegeApi.getAll(),
+      categoryApi.getAll(),
+    ]);
 
-      const deps = extractArray(depsRes);
+    const [depsResult, collegesResult, categoriesResult] = results;
+
+    if (depsResult.status === "fulfilled") {
+      const deps = extractArray(depsResult.value);
       setDepartments(deps);
       setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
-      setColleges(extractArray(collegesRes));
-      setExamCategories(extractArray(categoriesRes));
-    } catch (err: any) {
-      console.error("Failed to fetch data:", err);
-      setError("Failed to load departments. Please check your connection or try again.");
-      toast.error("Failed to load data.");
-    } finally {
-      setLoading(false);
+    } else {
+      console.error("[Departments] Failed to fetch departments:", depsResult.reason);
+      setDepartments([]);
     }
+
+    if (collegesResult.status === "fulfilled") {
+      setColleges(extractArray(collegesResult.value));
+    } else {
+      console.error("[Departments] Failed to fetch colleges:", collegesResult.reason);
+      setColleges([]);
+    }
+
+    if (categoriesResult.status === "fulfilled") {
+      setExamCategories(extractArray(categoriesResult.value));
+    } else {
+      console.error("[Departments] Failed to fetch exam categories:", categoriesResult.reason);
+      setExamCategories([]);
+    }
+
+    // Only surface an error when the departments table itself failed to load
+    if (depsResult.status === "rejected") {
+      setError("Failed to load departments. Please check your connection or try again.");
+    }
+
+    setLoading(false);
   };
 
   const fetchDepartments = async (page = 1, query = "") => {
     try {
       setLoading(true);
       const response = await departmentApi.getAll();
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
 
       let filtered = extractArray(response);
 
@@ -436,11 +449,15 @@ export default function AdminDepartmentsPage() {
               <SelectValue placeholder="Assign exam category..." />
             </SelectTrigger>
             <SelectContent>
-              {examCategories.map((cat) => (
-                <SelectItem key={cat.id} value={cat.id.toString()}>
-                  {cat.name || cat.category_name}
-                </SelectItem>
-              ))}
+              {examCategories.length === 0 ? (
+                <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
+              ) : (
+                examCategories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id.toString()}>
+                    {cat.name || cat.category_name}
+                  </SelectItem>
+                ))
+              )}
             </SelectContent>
           </Select>
           <Button size="sm" onClick={handleBulkUpdate} disabled={isBulkUpdating || !bulkCategoryId}>
@@ -622,11 +639,15 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select a college" />
                 </SelectTrigger>
                 <SelectContent>
-                  {colleges.map((college) => (
-                    <SelectItem key={college.id} value={college.id.toString()}>
-                      {college.name}
-                    </SelectItem>
-                  ))}
+                  {colleges.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No colleges available</div>
+                  ) : (
+                    colleges.map((college) => (
+                      <SelectItem key={college.id} value={college.id.toString()}>
+                        {college.name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -640,11 +661,15 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select an exam category (optional)" />
                 </SelectTrigger>
                 <SelectContent>
-                  {examCategories.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.id.toString()}>
-                      {cat.name || cat.category_name}
-                    </SelectItem>
-                  ))}
+                  {examCategories.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
+                  ) : (
+                    examCategories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id.toString()}>
+                        {cat.name || cat.category_name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -698,11 +723,15 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select a college" />
                 </SelectTrigger>
                 <SelectContent>
-                  {colleges.map((college) => (
-                    <SelectItem key={college.id} value={college.id.toString()}>
-                      {college.name}
-                    </SelectItem>
-                  ))}
+                  {colleges.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No colleges available</div>
+                  ) : (
+                    colleges.map((college) => (
+                      <SelectItem key={college.id} value={college.id.toString()}>
+                        {college.name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -716,11 +745,15 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select an exam category (optional)" />
                 </SelectTrigger>
                 <SelectContent>
-                  {examCategories.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.id.toString()}>
-                      {cat.name || cat.category_name}
-                    </SelectItem>
-                  ))}
+                  {examCategories.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
+                  ) : (
+                    examCategories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id.toString()}>
+                        {cat.name || cat.category_name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>

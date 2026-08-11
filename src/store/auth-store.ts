@@ -169,7 +169,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (typeof window !== "undefined") {
       localStorage.removeItem("user");
       localStorage.removeItem("token");
-      localStorage.removeItem(TOKEN_BACKUP_KEY);
+      localStorage.removeItem("refresh_token");
     }
     clearLoginTimestamp();
     set({ user: null, isAuthenticated: false, isLoading: false });
@@ -219,6 +219,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
       // Only attach token expiry listener once - prevent duplicate listeners
       if (!window._authTokenListenerAttached) {
+        // Silent refresh succeeded: a fresh user object may have been returned
+        // with the new token — keep the store in sync with the backend.
+        window.addEventListener('auth:token-refreshed', ((e: Event) => {
+          const detail = (e as CustomEvent).detail;
+          if (detail?.user) {
+            try {
+              localStorage.setItem("user", JSON.stringify(detail.user));
+            } catch (err) {
+              // ignore storage errors
+            }
+            set({ user: detail.user, isAuthenticated: true, isLoading: false });
+          }
+        }) as EventListener);
+
+        // Listen for token expiry events from api.ts - only redirect when token truly expires
         window.addEventListener('auth:token-expired', () => {
           console.log('[AuthStore] auth:token-expired fired, cooldown check:',
             isWithinPostLoginCooldown(),
@@ -246,12 +261,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             console.log('[AuthStore] EXECUTING logout from auth:token-expired, redirecting to /login');
             localStorage.removeItem("user");
             localStorage.removeItem("token");
-            localStorage.removeItem(TOKEN_BACKUP_KEY);
-            clearLoginTimestamp();
+            localStorage.removeItem("refresh_token");
             set({ user: null, isAuthenticated: false, isLoading: false });
-            if (!window.location.pathname.includes('/login')) {
-              window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
-            }
+            // Give the CMS layout's client-side `router.replace` (triggered by the
+            // unauthenticated state change) time to win the navigation before
+            // falling back to a hard redirect. A synchronous `window.location.href`
+            // raced the SPA redirect and caused the "logs out and back in very fast"
+            // reload flicker. Re-check both the pathname AND the auth state in case
+            // the user re-authenticated within the window.
+            setTimeout(() => {
+              if (typeof window === 'undefined') return;
+              const stillLoggedOut = !useAuthStore.getState().isAuthenticated;
+              const notOnLogin = !window.location.pathname.includes('/login');
+              if (stillLoggedOut && notOnLogin) {
+                window.location.href = '/login?redirect=' + encodeURIComponent(window.location.pathname);
+              }
+            }, 800);
           }
         });
         // Mark listener as attached to prevent multiple additions
