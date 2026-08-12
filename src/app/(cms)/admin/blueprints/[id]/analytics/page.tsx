@@ -36,9 +36,9 @@ export default function BlueprintAnalytics() {
       setLoading(true);
       const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
-    } catch (err) {
-      setError("Failed to load analytics data.");
-      toast.error("Failed to load blueprint.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to load analytics data.");
+      toast.error(err?.message || "Failed to load blueprint.");
     } finally {
       setLoading(false);
     }

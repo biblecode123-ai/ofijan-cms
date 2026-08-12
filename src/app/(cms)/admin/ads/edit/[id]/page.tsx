@@ -94,7 +94,7 @@ export default function EditAdPage() {
         }
       } catch (err) {
         console.error("Failed to fetch ad data:", err);
-        toast.error("Failed to load advertisement data");
+        toast.error((err as Error)?.message || "Failed to load advertisement data");
       } finally {
         setIsLoading(false);
       }

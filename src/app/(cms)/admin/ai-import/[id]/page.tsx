@@ -78,8 +78,8 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
     try {
       const data = await api.aiImport.getById(Number(resolvedParams.id));
       setDocument(data);
-    } catch {
-      toast.error("Failed to load document");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load document");
       router.push("/admin/ai-import");
     } finally {
       setLoading(false);

@@ -17,7 +17,7 @@ export default function SocialMonitorPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getSocialAccounts(); setAccounts(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load social accounts"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load social accounts"); }
     finally { setLoading(false); }
   };
 

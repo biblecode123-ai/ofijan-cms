@@ -61,7 +61,7 @@ export default function EditStudyMaterialPage() {
       setType(mat.type || "");
       setTopicId(mat.topic_id?.toString() || "");
     } catch (error) {
-      toast.error("Failed to load material data");
+      toast.error((error as Error)?.message || "Failed to load material data");
       router.push("/admin/study-materials");
     } finally {
       setIsFetching(false);

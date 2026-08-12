@@ -99,7 +99,7 @@ export default function TemplatesManagementPage() {
       if (error.message?.includes("Authentication")) {
         setError("Authentication required. Please log in.");
       } else {
-        setError("Failed to load templates. Please try again.");
+        setError(error.message || "Failed to load templates. Please try again.");
       }
     } finally {
       setLoading(false);

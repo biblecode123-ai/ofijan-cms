@@ -49,7 +49,7 @@ export default function FeatureSettingsPage() {
       setFeatures(data || []);
     } catch (error) {
       console.error("Failed to fetch features:", error);
-      toast.error("Failed to load feature settings.");
+      toast.error((error as Error)?.message || "Failed to load feature settings.");
     } finally {
       setLoading(false);
     }

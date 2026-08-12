@@ -59,7 +59,7 @@ export default function ReferralsOverviewPage() {
       }
     } catch (err) {
       console.error("Error fetching overview:", err);
-      setError("Failed to load overview data. Please try again.");
+      setError((err as Error)?.message || "Failed to load overview data. Please try again.");
     } finally {
       setLoading(false);
     }

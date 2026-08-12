@@ -268,7 +268,7 @@ export default function ExamQuestionsViewPage() {
        setTopicQuestions(questions as Question[]);
      } catch (err: any) {
        console.error("Failed to fetch questions by topic:", err);
-       toast.error("Failed to load questions for this topic");
+       toast.error(err?.message || "Failed to load questions for this topic");
      } finally {
        setLoadingTopicQuestions(false);
      }

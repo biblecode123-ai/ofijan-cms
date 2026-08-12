@@ -62,7 +62,7 @@ export default function TemplateCategoriesPage() {
       setCategories(data);
     } catch (error: any) {
       console.error("[Categories] Error:", error);
-      toast.error("Failed to load categories");
+      toast.error(error?.message || "Failed to load categories");
     } finally {
       setLoading(false);
     }

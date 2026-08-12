@@ -58,8 +58,8 @@ export default function CompetitorsListPage() {
       setCompetitors(Array.isArray(compData) ? compData : []);
       setCategories(Array.isArray(catData) ? catData : []);
     } catch (err: any) {
-      setError(err.message || "Failed to load competitors");
-      toast.error("Failed to load competitors");
+      setError(err?.message || "Failed to load competitors");
+      toast.error(err?.message || "Failed to load competitors");
     } finally { setLoading(false); }
   };
 

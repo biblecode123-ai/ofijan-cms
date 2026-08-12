@@ -96,9 +96,8 @@ export default function SocialTrackingPage() {
       } else {
         setError(result.message || "Failed to load shares");
       }
-    } catch (err) {
-      console.error("Error fetching shares:", err);
-      setError("Failed to load shares. Please try again.");
+    } catch (err) {        console.error("Error fetching shares:", err);
+        setError((err as Error)?.message || "Failed to load shares. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -121,9 +120,8 @@ export default function SocialTrackingPage() {
       } else {
         setError(result.message || "Failed to load follows");
       }
-    } catch (err) {
-      console.error("Error fetching follows:", err);
-      setError("Failed to load follows. Please try again.");
+    } catch (err) {        console.error("Error fetching follows:", err);
+        setError((err as Error)?.message || "Failed to load follows. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -141,9 +139,8 @@ export default function SocialTrackingPage() {
       } else {
         setError(result.message || "Failed to load stats");
       }
-    } catch (err) {
-      console.error("Error fetching stats:", err);
-      setError("Failed to load stats. Please try again.");
+    } catch (err) {        console.error("Error fetching stats:", err);
+        setError((err as Error)?.message || "Failed to load stats. Please try again.");
     } finally {
       setLoading(false);
     }

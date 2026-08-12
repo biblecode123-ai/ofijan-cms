@@ -113,7 +113,7 @@ export default function AIImportDashboardPage() {
           totalPages: data.last_page || Math.ceil((data.total || 0) / prev.perPage),
         }));
       }
-    } catch { toast.error("Failed to load documents"); }
+    } catch (err: any) { toast.error(err?.message || "Failed to load documents"); }
     finally { setLoading(false); }
   }, [pagination.perPage, search]);
 

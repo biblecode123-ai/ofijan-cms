@@ -111,8 +111,8 @@ export default function BlueprintStructureBuilder() {
       setDepartments(extractArray(deptRes));
       await loadBlueprintItems();
     } catch (err: any) {
-      setError("Failed to load blueprint data.");
-      toast.error("Failed to load blueprint.");
+      setError(err?.message || "Failed to load blueprint data.");
+      toast.error(err?.message || "Failed to load blueprint.");
     } finally {
       setLoading(false);
     }
@@ -144,8 +144,8 @@ export default function BlueprintStructureBuilder() {
         });
       }
       setItems(flattenedItems);
-    } catch (err) {
-      toast.error("Failed to load blueprint items.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load blueprint items.");
     } finally {
       setItemsLoading(false);
     }

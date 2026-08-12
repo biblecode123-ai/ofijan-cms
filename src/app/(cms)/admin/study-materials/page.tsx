@@ -67,8 +67,8 @@ export default function AdminStudyMaterialsPage() {
       setMaterials(extractArray(matsRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
-      setError("Failed to load study materials. Please try again.");
-      toast.error("Failed to load data.");
+      setError(err?.message || "Failed to load study materials. Please try again.");
+      toast.error(err?.message || "Failed to load data.");
     } finally {
       setLoading(false);
     }

@@ -176,7 +176,7 @@ export default function EditShortNotePage() {
         setTopics(extractArray(topicsRes));
       }
     } catch (err: any) {
-      toast.error("Failed to load short note");
+      toast.error(err?.message || "Failed to load short note");
       router.push("/admin/short-notes");
     } finally {
       setPageLoading(false);

@@ -116,7 +116,7 @@ export default function AIImportPreviewPage() {
           }
         }
         setWarnings(derivedWarnings);
-      } catch { toast.error("Failed to load preview"); }
+      } catch (err: any) { toast.error(err?.message || "Failed to load preview"); }
       finally { setLoading(false); }
     };
     load();

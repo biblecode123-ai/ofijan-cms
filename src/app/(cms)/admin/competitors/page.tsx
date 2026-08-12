@@ -32,7 +32,7 @@ export default function CompetitorDashboardPage() {
       setInsights(Array.isArray(insightData) ? insightData : []);
       setAlerts(Array.isArray(alertData) ? alertData : []);
     } catch (err: any) {
-      toast.error("Failed to load competitor data");
+      toast.error(err?.message || "Failed to load competitor data");
     } finally {
       setLoading(false);
     }

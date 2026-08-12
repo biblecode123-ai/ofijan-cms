@@ -69,7 +69,7 @@ export default function AdminAdsPage() {
       setStats(statsData);
     } catch (err) {
       console.error("Failed to fetch ads:", err);
-      toast.error("Failed to load advertisements");
+      toast.error((err as Error)?.message || "Failed to load advertisements");
     } finally {
       setLoading(false);
     }

@@ -124,8 +124,8 @@ export default function ApiDiagnosticsPage() {
         const res = await fetch('/api/v1/proxy/diagnose');
         const data = await res.json();
         setRoutes(data.routes || []);
-      } catch {
-        toast.error("Failed to load route list");
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to load route list");
       } finally {
         setIsLoadingRoutes(false);
       }

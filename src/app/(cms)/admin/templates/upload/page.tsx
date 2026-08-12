@@ -69,7 +69,7 @@ export default function UploadTemplatePage() {
       }
     } catch (error) {
       console.error("Failed to load categories:", error);
-      toast.error("Failed to load categories");
+      toast.error((error as Error)?.message || "Failed to load categories");
     }
   };
 

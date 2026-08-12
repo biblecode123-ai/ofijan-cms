@@ -115,7 +115,7 @@ export default function CoursesPage() {
       setCourses(allCourses);
     } catch (err) {
       console.error("Error fetching courses:", err);
-      setError("Failed to load courses. Please try again.");
+      setError((err as Error)?.message || "Failed to load courses. Please try again.");
     } finally {
       setLoading(false);
     }

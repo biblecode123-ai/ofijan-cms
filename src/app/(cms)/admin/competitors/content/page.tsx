@@ -17,7 +17,7 @@ export default function ContentMonitorPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getContentItems(); setItems(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load content"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load content"); }
     finally { setLoading(false); }
   };
 

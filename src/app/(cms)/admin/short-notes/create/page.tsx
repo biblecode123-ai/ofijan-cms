@@ -139,8 +139,8 @@ export default function CreateShortNotePage() {
       setPageLoading(true);
       const res = await proxyGet("/api/departments");
       setDepartments(extractArray(res));
-    } catch (err) {
-      toast.error("Failed to load departments");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load departments");
     } finally {
       setPageLoading(false);
     }

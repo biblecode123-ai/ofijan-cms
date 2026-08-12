@@ -76,7 +76,7 @@ export default function PointsLedgerPage() {
       }
     } catch (err) {
       console.error("Error fetching ledger:", err);
-      setError("Failed to load ledger. Please try again.");
+      setError((err as Error)?.message || "Failed to load ledger. Please try again.");
     } finally {
       setLoading(false);
     }

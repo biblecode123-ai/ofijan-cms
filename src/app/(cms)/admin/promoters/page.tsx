@@ -970,7 +970,7 @@ export default function PromotersWorkspacePage() {
       }
     } catch (err) {
       console.error("[Promoters] Fetch error:", err);
-      setError("Failed to load promoters. Please try again.");
+      setError((err as Error)?.message || "Failed to load promoters. Please try again.");
     } finally {
       setIsLoading(false);
       setIsFetching(false);

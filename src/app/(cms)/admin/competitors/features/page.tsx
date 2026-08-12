@@ -17,7 +17,7 @@ export default function FeatureTrackerPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getFeatures(); setFeatures(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load features"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load features"); }
     finally { setLoading(false); }
   };
 

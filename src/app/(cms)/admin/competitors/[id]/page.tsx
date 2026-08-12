@@ -52,7 +52,7 @@ export default function CompetitorDetailPage() {
       setContent(Array.isArray(ct) ? ct : []);
       setCampaigns(Array.isArray(ca) ? ca : []);
     } catch (err: any) {
-      toast.error("Failed to load competitor data");
+      toast.error(err?.message || "Failed to load competitor data");
     } finally { setLoading(false); }
   };
 

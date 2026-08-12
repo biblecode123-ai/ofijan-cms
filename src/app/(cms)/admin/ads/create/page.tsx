@@ -63,7 +63,7 @@ export default function CreateAdPage() {
         }
       } catch (err) {
         console.error("Auth error:", err);
-        toast.error("Failed to load user session");
+        toast.error((err as Error)?.message || "Failed to load user session");
       }
     };
     fetchUser();

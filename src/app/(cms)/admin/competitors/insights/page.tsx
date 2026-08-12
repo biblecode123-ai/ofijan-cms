@@ -17,7 +17,7 @@ export default function AIInsightsPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getAIInsights(); setInsights(Array.isArray(d) ? d : []); }
-    catch (e: any) { toast.error("Failed to load insights"); }
+    catch (e: any) { toast.error(e?.message || "Failed to load insights"); }
     finally { setLoading(false); }
   };
 

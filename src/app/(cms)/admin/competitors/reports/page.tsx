@@ -17,7 +17,7 @@ export default function MarketReportsPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getAll(); setCompetitors(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load reports"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load reports"); }
     finally { setLoading(false); }
   };
 

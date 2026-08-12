@@ -137,7 +137,10 @@ export default function AdminDepartmentsPage() {
 
     // Only surface an error when the departments table itself failed to load
     if (depsResult.status === "rejected") {
-      setError("Failed to load departments. Please check your connection or try again.");
+      // Surface the real backend error (e.g. "A database error occurred") so the
+      // admin knows exactly why the API failed instead of a generic message.
+      const detail = depsResult.reason?.message || "Please check your connection or try again.";
+      setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
     }
 
     setLoading(false);
@@ -161,7 +164,8 @@ export default function AdminDepartmentsPage() {
       setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
-      toast.error("Failed to load departments.");
+      const detail = err?.message || "Please check your connection or try again.";
+      toast.error(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
     } finally {
       setLoading(false);
     }

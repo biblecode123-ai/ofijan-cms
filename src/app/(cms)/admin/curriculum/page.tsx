@@ -302,7 +302,7 @@ export default function CurriculumPage() {
         setTotal(t);
         setPage(pg);
       } catch (err: any) {
-        toast.error(`Failed to load ${LEVEL_META[lvl].plural.toLowerCase()}`);
+        toast.error(err?.message || `Failed to load ${LEVEL_META[lvl].plural.toLowerCase()}`);
         console.error(err);
         setItems([]);
         setTotal(0);

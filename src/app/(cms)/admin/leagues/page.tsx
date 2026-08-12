@@ -84,8 +84,8 @@ export default function AdminLeaguesPage() {
       setLeagues(list);
     } catch (err: any) {
       console.error("Failed to fetch leagues:", err);
-      setError("Failed to load leagues. Please check your backend connection.");
-      toast.error("Failed to load leagues.");
+      setError(err?.message || "Failed to load leagues. Please check your backend connection.");
+      toast.error(err?.message || "Failed to load leagues.");
     } finally {
       setLoading(false);
     }
@@ -185,7 +185,7 @@ export default function AdminLeaguesPage() {
       setParticipants(data);
     } catch (err: any) {
       console.error("Failed to fetch participants:", err);
-      toast.error("Failed to load participants for this league.");
+      toast.error(err?.message || "Failed to load participants for this league.");
     } finally {
       setParticipantsLoading(false);
     }

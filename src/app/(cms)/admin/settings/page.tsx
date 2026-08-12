@@ -1426,7 +1426,7 @@ function ImportHistorySection() {
       if (data.current_page) {
         setPagination((prev) => ({ ...prev, page: data.current_page, total: data.total || 0, totalPages: data.last_page || Math.ceil((data.total || 0) / prev.perPage) }));
       }
-    } catch { toast.error("Failed to load history"); }
+    } catch (err: any) { toast.error(err?.message || "Failed to load history"); }
     finally { setLoading(false); }
   }, [pagination.perPage, search]);
 

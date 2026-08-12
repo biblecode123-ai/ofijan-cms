@@ -49,7 +49,7 @@ export default function StudentPerformancePage() {
       setPerformance(data);
     } catch (err) {
       console.error("[StudentPerformance] Fetch error:", err);
-      setError("Failed to load performance data.");
+      setError((err as Error)?.message || "Failed to load performance data.");
     } finally {
       setIsLoading(false);
     }

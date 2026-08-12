@@ -17,7 +17,7 @@ export default function CampaignsPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getCampaigns(); setCampaigns(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load campaigns"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load campaigns"); }
     finally { setLoading(false); }
   };
 

@@ -99,9 +99,9 @@ export default function BlueprintDependencies() {
       ];
 
       setDependencies(mockDependencies);
-    } catch (err) {
-      setError("Failed to load dependency data.");
-      toast.error("Failed to load dependencies.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to load dependency data.");
+      toast.error(err?.message || "Failed to load dependencies.");
     } finally {
       setLoading(false);
     }

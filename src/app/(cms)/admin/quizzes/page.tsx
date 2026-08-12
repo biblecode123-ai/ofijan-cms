@@ -104,7 +104,7 @@ export default function AdminQuizzesPage() {
       const details = await examApi.getQuestions(quiz.id);
       setPreviewQuiz(details as any);
     } catch (err) {
-      toast.error("Failed to load quiz details");
+      toast.error((err as Error)?.message || "Failed to load quiz details");
       setIsPreviewDialogOpen(false);
     } finally {
       setIsPreviewLoading(false);
@@ -155,7 +155,7 @@ export default function AdminQuizzesPage() {
       setSelectedUserIds(filtered.map((u: { id: number }) => u.id));
     } catch (err) {
       console.error("Failed to fetch users:", err);
-      toast.error("Failed to load recipient list");
+      toast.error((err as Error)?.message || "Failed to load recipient list");
     } finally {
       setIsUsersLoading(false);
     }

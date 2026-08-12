@@ -49,6 +49,10 @@ export default function AdminPaymentDetailPage() {
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [showReUploadForm, setShowReUploadForm] = useState(false);
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
+  // Set when the backend errors on POST /admin/payments/{id}/approve — the
+  // payment stays PENDING, so we surface an inline notice + retry instead of
+  // only a toast (the admin may not realize the approval never happened).
+  const [approveError, setApproveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!id) return;
@@ -65,6 +69,7 @@ export default function AdminPaymentDetailPage() {
 
   const handleApprove = async () => {
     setActionLoading("approve");
+    setApproveError(null);
     try {
       await approvePayment(id);
       toast.success("Payment approved! Premium activated.");
@@ -74,7 +79,14 @@ export default function AdminPaymentDetailPage() {
       const updated = await getAdminPaymentDetail(id);
       setDetail(updated);
     } catch (err: any) {
-      toast.error(err.message || "Failed to approve payment");
+      // The backend errored — the approval did NOT go through, so the payment
+      // is still pending. Close the confirm panel and show the inline banner
+      // (with the real backend reason) so the admin can retry without losing
+      // their place or mistakenly assuming the payment was approved.
+      const message = err?.message || "Failed to approve payment";
+      setApproveError(message);
+      setShowApproveConfirm(false);
+      toast.error(message);
     } finally {
       setActionLoading(null);
     }
@@ -303,6 +315,47 @@ export default function AdminPaymentDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
+              {/* Backend-error fallback: approve failed — payment is still pending */}
+              {approveError && (
+                <div className="space-y-3 p-4 bg-amber-50 rounded-xl border border-amber-200">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-amber-900">Approval failed — payment still pending</p>
+                      <p className="text-xs text-amber-700 mt-1 leading-relaxed">
+                        The backend returned an error while approving this payment, so it was
+                        <span className="font-semibold"> not approved</span> and remains pending. You can retry
+                        now, or come back later once the backend is fixed.
+                      </p>
+                      <p className="text-[11px] font-mono text-amber-800 mt-2 break-words bg-amber-100/60 rounded-lg px-2.5 py-1.5">
+                        {approveError}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      className="flex-1 bg-amber-600 hover:bg-amber-700 text-white font-bold h-10 rounded-lg"
+                      onClick={handleApprove}
+                      disabled={actionLoading === "approve"}
+                    >
+                      {actionLoading === "approve" ? (
+                        <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      ) : (
+                        <RotateCcw className="h-4 w-4 mr-2" />
+                      )}
+                      Retry Approval
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="h-10 rounded-lg"
+                      onClick={() => setApproveError(null)}
+                    >
+                      Dismiss
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {!canAct && (
                 <div className="p-4 bg-slate-50 rounded-xl text-center">
                   <p className="text-sm text-slate-500">

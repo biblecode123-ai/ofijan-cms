@@ -98,8 +98,13 @@ export default function AdminCategoriesPage() {
       setCategories(categoriesWithStats);
     } catch (err: any) {
       console.error("Failed to fetch categories:", err);
-      setError("Failed to load categories. Please check your connection or try again.");
-      toast.error("Failed to load categories.");
+      // Surface the real backend error (e.g. "A database error occurred") so the
+      // admin knows exactly why the API failed instead of a generic message.
+      // fetchAllPages already prefixes "Failed to fetch ..." — don't double-prefix.
+      const detail = err?.message || "Please check your connection or try again.";
+      const msg = detail.startsWith("Failed to fetch") ? detail : `Failed to load categories: ${detail}`;
+      setError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }

@@ -311,7 +311,7 @@ export default function AdminUsersPage() {
       } else if (err.status === 502) {
         toast.error("Backend server temporarily unavailable. Please try again later.");
       } else {
-        toast.error("Failed to load users. Please try again.");
+        toast.error(err?.message || "Failed to load users. Please try again.");
       }
     } finally {
       setIsLoading(false);

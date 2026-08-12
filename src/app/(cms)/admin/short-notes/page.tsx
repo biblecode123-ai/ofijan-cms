@@ -105,8 +105,8 @@ export default function AdminShortNotesPage() {
       setDepartments(extractArray(depsRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
-      setError("Failed to load short notes. Please try again.");
-      toast.error("Failed to load data.");
+      setError(err?.message || "Failed to load short notes. Please try again.");
+      toast.error(err?.message || "Failed to load data.");
     } finally {
       setLoading(false);
     }

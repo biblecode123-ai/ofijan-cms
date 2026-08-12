@@ -93,7 +93,7 @@ export default function PremiumControlPage() {
       }
     } catch (err) {
       console.error("Error fetching premium users:", err);
-      setError("Failed to load premium users. Please try again.");
+      setError((err as Error)?.message || "Failed to load premium users. Please try again.");
     } finally {
       setLoading(false);
     }

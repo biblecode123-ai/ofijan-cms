@@ -48,7 +48,7 @@ export default function AdminFeedbackPage() {
       }
     } catch (error) {
       console.error("Error fetching feedback:", error);
-      toast.error("Failed to load feedback");
+      toast.error((error as Error)?.message || "Failed to load feedback");
       setFeedbacks([]);
     } finally {
       setIsLoading(false);

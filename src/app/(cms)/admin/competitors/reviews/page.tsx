@@ -17,7 +17,7 @@ export default function ReviewsPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getReviews(); setReviews(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load reviews"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load reviews"); }
     finally { setLoading(false); }
   };
 

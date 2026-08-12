@@ -63,7 +63,7 @@ export default function EditTemplatePage() {
       setIsPremium(templateData.is_premium);
       setPreviewUrls(templateData.preview_images || []);
     } catch (error) {
-      toast.error("Failed to load template");
+      toast.error((error as Error)?.message || "Failed to load template");
       router.push("/admin/templates");
     } finally {
       setLoading(false);

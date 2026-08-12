@@ -324,7 +324,7 @@ export default function AdminTopicsPage() {
       setAllTopics(topicsData);
     } catch (err: any) {
       console.error('[Topics] Error:', err);
-      setError('Failed to load topics. Please try again.');
+      setError(err?.message || 'Failed to load topics. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -407,7 +407,7 @@ export default function AdminTopicsPage() {
       })));
     } catch (error) {
       console.error("Failed to fetch questions:", error);
-      toast.error("Failed to load questions");
+      toast.error((error as Error)?.message || "Failed to load questions");
     } finally {
       setLoadingTopicQuestions(false);
     }

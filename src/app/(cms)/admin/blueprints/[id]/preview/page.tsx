@@ -34,8 +34,8 @@ export default function StudentBlueprintPreview() {
       setLoading(true);
       const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
-    } catch (err) {
-      toast.error("Failed to load preview");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load preview");
     } finally {
       setLoading(false);
     }

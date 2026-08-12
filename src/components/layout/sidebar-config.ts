@@ -278,6 +278,11 @@ export const adminSidebarConfig: SidebarConfig = [
             href: "/admin/api-diagnostics",
             icon: Beaker,
           },
+          {
+            title: "API Probe",
+            href: "/admin/api-probe",
+            icon: Terminal,
+          },
         ],
       },
     ],

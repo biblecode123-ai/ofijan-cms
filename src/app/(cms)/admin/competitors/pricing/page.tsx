@@ -17,7 +17,7 @@ export default function PricingWatchPage() {
 
   const fetchData = async () => {
     try { setLoading(true); const d = await competitorApi.getPricingPlans(); setPlans(Array.isArray(d) ? d : []); }
-    catch { toast.error("Failed to load pricing plans"); }
+    catch (err: any) { toast.error(err?.message || "Failed to load pricing plans"); }
     finally { setLoading(false); }
   };
 

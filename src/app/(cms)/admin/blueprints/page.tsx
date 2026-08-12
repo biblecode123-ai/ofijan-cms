@@ -364,8 +364,8 @@ export default function AdminBlueprintsPage() {
       const items = await departmentApi.getAll();
       setDepartments(Array.isArray(items) ? items : []);
       setDeptTotal(Array.isArray(items) ? items.length : 0);
-    } catch {
-      toast.error("Failed to load departments");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load departments");
     } finally {
       setDeptLoading(false);
     }
@@ -482,7 +482,7 @@ export default function AdminBlueprintsPage() {
     blueprintApi.tree(selectedDeptId).then((res) => {
       const data = (res as any).data ?? res;
       setBlueprints(Array.isArray(data) ? data : []);
-    }).catch(() => toast.error("Failed to load blueprints"))
+    }).catch((err: any) => toast.error(err?.message || "Failed to load blueprints"))
       .finally(() => setLoading(false));
   }, [selectedDeptId]);
 
