@@ -124,6 +124,8 @@ export default function CreateShortNotePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("published");
+  const [audience, setAudience] = useState("public");
+  const [audienceUserIds, setAudienceUserIds] = useState<number[]>([]);
 
   const [assets, setAssets] = useState<AssetEntry[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -286,6 +288,8 @@ export default function CreateShortNotePage() {
       formData.append("description", description);
       formData.append("level", level);
       formData.append("status", status);
+      formData.append("audience", audience);
+      audienceUserIds.forEach((id) => formData.append("audience_user_ids[]", String(id)));
       formData.append("department_id", selectedDeptId);
       formData.append("course_id", selectedCourseId);
       if (selectedChapterId) formData.append("chapter_id", selectedChapterId);

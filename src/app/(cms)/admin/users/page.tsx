@@ -122,7 +122,12 @@ const UserRow = memo(({
         </Badge>
       </TableCell>
       <TableCell className="py-3 px-4 hidden md:table-cell">
-        {user.is_premium ? (
+        {(user as any)?.plan === 'tutorial' || (user as any)?.is_tutorial ? (
+          <Badge className="bg-purple-50 text-purple-700 border-purple-100 hover:bg-purple-50 font-medium px-2 py-0">
+            <GraduationCap className="w-3 h-3 mr-1" />
+            Tutorial Student
+          </Badge>
+        ) : user.is_premium || (user as any)?.plan === 'premium' ? (
           <Badge className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 font-medium px-2 py-0">
             <Crown className="w-3 h-3 mr-1" />
             Premium
@@ -529,6 +534,7 @@ export default function AdminUsersPage() {
                 <SelectItem value="all">All Plans</SelectItem>
                 <SelectItem value="free">Free Plan</SelectItem>
                 <SelectItem value="premium">Premium Plan</SelectItem>
+                <SelectItem value="tutorial">Tutorial Plan</SelectItem>
               </SelectContent>
             </Select>
 

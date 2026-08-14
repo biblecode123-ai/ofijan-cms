@@ -43,6 +43,7 @@ export default function UploadStudyMaterialPage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<string>("short_note");
+  const [audience, setAudience] = useState<string>("public");
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -258,6 +259,7 @@ export default function UploadStudyMaterialPage() {
       formData.append("title", title);
       formData.append("description", description);
       formData.append("type", type);
+      formData.append("audience", audience);
       formData.append("department_id", departmentId);
       formData.append("course_id", courseId);
       if (chapterId) formData.append("chapter_id", chapterId);
@@ -378,6 +380,22 @@ export default function UploadStudyMaterialPage() {
                     <SelectContent>
                       <SelectItem value="short_note">Short Note</SelectItem>
                       <SelectItem value="book">Book</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700">
+                    Audience <span className="text-red-500">*</span>
+                  </Label>
+                  <Select value={audience} onValueChange={(val) => setAudience(val)}>
+                    <SelectTrigger className="h-11">
+                      <SelectValue placeholder="Select audience" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="public">Public (Everyone)</SelectItem>
+                      <SelectItem value="premium">Premium Students</SelectItem>
+                      <SelectItem value="tutorial">Tutorial Students</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

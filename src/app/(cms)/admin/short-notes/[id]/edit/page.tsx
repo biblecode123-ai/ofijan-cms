@@ -125,6 +125,8 @@ export default function EditShortNotePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("published");
+  const [audience, setAudience] = useState("public");
+  const [audienceUserIds, setAudienceUserIds] = useState<number[]>([]);
 
   const [existingAssets, setExistingAssets] = useState<ShortNoteAsset[]>([]);
   const [newAssets, setNewAssets] = useState<NewAssetEntry[]>([]);
@@ -154,6 +156,8 @@ export default function EditShortNotePage() {
       setDescription(noteData.description || "");
       setLevel(noteData.level || "course");
       setStatus(noteData.status || "published");
+      setAudience(noteData.audience || "public");
+      setAudienceUserIds(Array.isArray(noteData.audience_user_ids) ? noteData.audience_user_ids.map(Number) : []);
       setSelectedDeptId(noteData.department_id?.toString() || "");
       setSelectedCourseId(noteData.course_id?.toString() || "");
       setSelectedChapterId(noteData.chapter_id?.toString() || "");
@@ -276,6 +280,8 @@ export default function EditShortNotePage() {
       formData.append("description", description);
       formData.append("level", level);
       formData.append("status", status);
+      formData.append("audience", audience);
+      audienceUserIds.forEach((id) => formData.append("audience_user_ids[]", String(id)));
       formData.append("department_id", selectedDeptId);
       formData.append("course_id", selectedCourseId);
       if (selectedChapterId) formData.append("chapter_id", selectedChapterId);

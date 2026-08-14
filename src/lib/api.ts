@@ -1588,7 +1588,7 @@ export interface Exam {
   description?: string;
   category_id: number;
   category?: ExamCategory;
-  department_id?: number;
+  department_id?: number | null;
   department?: Department;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
@@ -1600,6 +1600,8 @@ export interface Exam {
   quiz_date?: string;
   topic_id?: number;
   total_time: number;
+  is_premium?: boolean;
+  audience?: 'public' | 'premium' | 'tutorial';
   passing_percentage?: number;
   points_per_question?: number;
   created_at: string;
@@ -2898,6 +2900,8 @@ export interface StudyMaterial {
   sub_topic_id?: number;
   created_by: number;
   is_active: boolean;
+  is_premium?: boolean;
+  audience?: 'public' | 'premium' | 'tutorial';
   download_count: number;
   created_at: string;
   updated_at: string;

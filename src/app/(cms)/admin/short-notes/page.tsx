@@ -36,6 +36,7 @@ interface ShortNoteItem {
   sub_topic_id?: number;
   level: 'course' | 'chapter' | 'topic' | 'sub_topic';
   status: 'published' | 'draft' | 'archived';
+  audience?: string;
   created_at: string;
   updated_at: string;
   department?: { id: number; name: string };

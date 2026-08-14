@@ -148,6 +148,16 @@ export default function AdminStudyMaterialsPage() {
       render: (item) => getTypeBadge(item.type)
     },
     {
+      key: "audience",
+      header: "Audience",
+      render: (item) => {
+        const aud = item.audience || (item.is_premium ? 'premium' : 'public');
+        if (aud === 'tutorial') return <Badge variant="outline" className="bg-purple-100 text-purple-700 border-purple-200">Tutorial</Badge>;
+        if (aud === 'premium') return <Badge variant="outline" className="bg-amber-100 text-amber-700 border-amber-200">Premium</Badge>;
+        return <Badge variant="outline" className="bg-emerald-100 text-emerald-700 border-emerald-200">Public</Badge>;
+      }
+    },
+    {
       key: "topic",
       header: "Course / Topic",
       render: (item) => (

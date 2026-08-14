@@ -53,7 +53,7 @@ interface ExamFormData {
   passing_percentage?: number;
   points_per_question?: number;
   is_active?: boolean;
-  is_premium?: boolean;
+  audience?: 'public' | 'premium' | 'tutorial';
 }
 
 interface ExamEditorProps {
@@ -77,7 +77,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     passing_percentage: initialData?.passing_percentage || 50,
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
-    is_premium: initialData?.is_premium ?? false,
+    audience: initialData?.audience || (initialData?.is_premium ? 'premium' : 'public'),
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
@@ -280,10 +280,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       return;
     }
 
-    if (!formData.department_id || formData.department_id === 0) {
-      toast.error("Please select a department");
-      return;
-    }
+
 
     const timeLimit = Number(formData.total_time);
     if (!timeLimit || timeLimit < 1) {
@@ -324,14 +321,14 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: Number(formData.category_id),
-        department_id: Number(formData.department_id),
+        department_id: formData.department_id ? Number(formData.department_id) : null,
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
-        is_premium: formData.is_premium,
+        audience: formData.audience,
         questions: questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -441,40 +438,44 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         </div>
       </div>
 
-      {/* Premium/Free Toggle */}
+      {/* Audience Dropdown */}
       <div className="bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-5 rounded-2xl border border-white/20 shadow-xl shadow-indigo-500/5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <div
             className={cn(
               "p-3 rounded-xl transition-colors",
-              formData.is_premium
+              formData.audience === 'tutorial'
+                ? "bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400"
+                : formData.audience === 'premium'
                 ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400"
                 : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400"
             )}
           >
-            {formData.is_premium ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
+            {formData.audience === 'tutorial' ? <GraduationCap className="h-6 w-6" /> : formData.audience === 'premium' ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
           </div>
           <div>
-            <p className={cn("font-bold text-lg", formData.is_premium ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
-              {formData.is_premium ? "Premium Exam" : "Free Exam"}
+            <p className={cn("font-bold text-lg", formData.audience === 'tutorial' ? "text-purple-700 dark:text-purple-300" : formData.audience === 'premium' ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
+              {formData.audience === 'tutorial' ? "Tutorial Exam" : formData.audience === 'premium' ? "Premium Exam" : "Public Exam"}
             </p>
-            <p className={cn("text-sm", formData.is_premium ? "text-amber-600/70 dark:text-amber-400/60" : "text-emerald-600/70 dark:text-emerald-400/60")}>
-              {formData.is_premium ? "Requires paid subscription" : "Accessible to all students"}
+            <p className={cn("text-sm", formData.audience === 'tutorial' ? "text-purple-600/70 dark:text-purple-400/60" : formData.audience === 'premium' ? "text-amber-600/70 dark:text-amber-400/60" : "text-emerald-600/70 dark:text-emerald-400/60")}>
+              {formData.audience === 'tutorial' ? "Exclusive to Tutorial students" : formData.audience === 'premium' ? "Requires Premium or Tutorial subscription" : "Accessible to all students"}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
-          <span className={cn("text-sm font-semibold", !formData.is_premium ? "text-emerald-600 dark:text-emerald-400" : "text-slate-400")}>
-            Free
-          </span>
-          <Switch
-            id="is_premium"
-            checked={!!formData.is_premium}
-            onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
-          />
-          <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600 dark:text-amber-400" : "text-slate-400")}>
-            Premium
-          </span>
+        <div className="flex items-center gap-3 w-48">
+          <Select
+            value={formData.audience}
+            onValueChange={(val) => handleInputChange("audience", val)}
+          >
+            <SelectTrigger className="rounded-xl h-12 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+              <SelectValue placeholder="Select Audience" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="public">Public</SelectItem>
+              <SelectItem value="premium">Premium</SelectItem>
+              <SelectItem value="tutorial">Tutorial</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -550,7 +551,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 <Label htmlFor="department" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
                   <GraduationCap className="h-4 w-4 text-indigo-500" />
                   Department
-                  <span className="text-red-400">*</span>
                 </Label>
                 <Select
                   value={formData.department_id ? String(formData.department_id) : ""}
