@@ -149,10 +149,13 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           }
         }
 
-        // Filter departments matching category_id (strict relationship)
-        const filtered = departmentsData.filter((d: Department) =>
-          d.category_id && Number(d.category_id) === Number(formData.category_id)
-        );
+        // Filter departments matching the selected exam category. The backend
+        // exposes this as exam_category_id (category_id is never returned), so
+        // checking both keeps older cached payloads working.
+        const filtered = departmentsData.filter((d: Department) => {
+          const deptCatId = d.exam_category_id ?? d.category_id;
+          return deptCatId && Number(deptCatId) === Number(formData.category_id);
+        });
 
         setAllDepartments(filtered);
       } catch (err: any) {
@@ -553,39 +556,39 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   Department
                 </Label>
                 <Select
-                  value={formData.department_id ? String(formData.department_id) : ""}
-                  onValueChange={(val) => handleInputChange("department_id", Number(val))}
-                  disabled={!formData.category_id || loadingDepartments}
+                  value={formData.department_id ? String(formData.department_id) : formData.category_id ? "none" : ""}
+                  onValueChange={(val) => handleInputChange("department_id", val === "none" ? 0 : Number(val))}
+                  disabled={!formData.category_id}
                 >
                   <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
                     <SelectValue
                       placeholder={
                         !formData.category_id
                           ? "Select a category first"
-                          : loadingDepartments
-                            ? "Loading departments..."
-                            : "Select a department"
+                          : "Optional — pick a department or leave as None"
                       }
                     />
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    {allDepartments.length === 0 && !loadingDepartments && formData.category_id ? (
-                      <SelectItem value="none" disabled className="rounded-xl my-1 text-slate-400">
-                        No departments for this category
+                    <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
+                      None (no department)
+                    </SelectItem>
+                    {allDepartments.map((dept: Department) => (
+                      <SelectItem key={dept.id} value={String(dept.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                        {dept.name}
                       </SelectItem>
-                    ) : (
-                      allDepartments.map((dept: Department) => (
-                        <SelectItem key={dept.id} value={String(dept.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                          {dept.name}
-                        </SelectItem>
-                      ))
-                    )}
+                    ))}
                   </SelectContent>
                 </Select>
                 {!formData.category_id && (
                   <p className="text-xs text-amber-500 ml-1 flex items-center gap-1">
                     <Sparkles className="h-3 w-3" />
                     Select an exam category to see available departments
+                  </p>
+                )}
+                {formData.category_id && allDepartments.length === 0 && !loadingDepartments && (
+                  <p className="text-xs text-slate-400 ml-1">
+                    No departments linked to this category — that's fine, department is optional.
                   </p>
                 )}
               </div>

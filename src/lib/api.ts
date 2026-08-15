@@ -894,6 +894,13 @@ export interface Department {
   name: string;
   college_id: number;
   college?: College;
+  // The backend serializes the department's exam-category link as
+  // exam_category_id / exam_category (NOT category_id / category). Sending
+  // category_id is silently ignored by the API, so these must match.
+  exam_category_id?: number | null;
+  exam_category?: ExamCategory | null;
+  // Deprecated aliases — some legacy consumers still read these, but the
+  // backend never returns them.
   category_id?: number;
   category?: ExamCategory;
   description?: string;
@@ -918,10 +925,33 @@ export interface University {
   reviews_avg_rating?: number;
   campuses?: any[];
   created_at?: string;
+  // ── University Profile (backend source of truth) ──
+  slug?: string;
+  short_name?: string;
+  logo?: string | null;
+  cover_image?: string | null;
+  description?: string | null;
+  history?: string | null;
+  mission?: string | null;
+  vision?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  phone_alternative?: string | null;
+  address?: string | null;
+  city?: string | null;
+  region?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  established_year?: number | null;
+  is_published?: boolean;
+  student_life?: any | null;
+  gallery?: any[];
 }
 
 export const universityApi = {
-  getAll: () => fetchAllPages<University>("/universities"),
+  // include_unpublished lets admins see drafts; the backend only honors it
+  // for users with the admin role, so it's safe to always send.
+  getAll: () => fetchAllPages<University>("/universities?include_unpublished=1"),
   getById: (id: number) => fetchApi<University>(`/universities/${id}`),
   create: (data: Partial<University>) =>
     fetchApi<University>("/universities", { method: "POST", body: JSON.stringify(data) }),

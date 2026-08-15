@@ -37,7 +37,9 @@ import { MobileCardView } from "./mobile-card-view";
 
 export interface Column<T> {
   key: string;
-  header: string;
+  // ReactNode so consumers can put interactive controls (e.g. a select-all
+  // checkbox) in the header, not just plain text.
+  header: React.ReactNode;
   render?: (item: T) => React.ReactNode;
   sortable?: boolean;
 }

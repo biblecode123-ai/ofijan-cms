@@ -1210,10 +1210,10 @@ export default function AdminBlueprintsPage() {
                                       </div>
                                       <div className="min-w-0">
                                         <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Category</p>
-                                        {dept.category?.name || dept.category?.category_name ? (
+                                        {dept.exam_category?.name || dept.exam_category?.category_name || dept.category?.name || dept.category?.category_name ? (
                                           <>
                                             <p className="text-sm font-semibold text-slate-800 truncate">
-                                              {safeRender(dept.category?.name ?? dept.category?.category_name ?? "")}
+                                              {safeRender(dept.exam_category?.name ?? dept.exam_category?.category_name ?? dept.category?.name ?? dept.category?.category_name ?? "")}
                                             </p>
                                           </>
                                         ) : (

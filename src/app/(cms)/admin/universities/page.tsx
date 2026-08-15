@@ -37,6 +37,25 @@ interface University {
   reviews_count?: number;
   reviews_avg_rating?: number;
   created_at?: string;
+  // University Profile
+  short_name?: string;
+  slug?: string;
+  logo?: string | null;
+  cover_image?: string | null;
+  description?: string | null;
+  history?: string | null;
+  mission?: string | null;
+  vision?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  phone_alternative?: string | null;
+  address?: string | null;
+  city?: string | null;
+  region?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  established_year?: number | null;
+  is_published?: boolean;
 }
 
 // Sample data shown only when the backend is unreachable, so the page stays
@@ -119,6 +138,25 @@ export default function AdminUniversitiesPage() {
     cost_of_living_index: "Medium",
     official_website: "",
     general_notes: "",
+    // University Profile
+    short_name: "",
+    slug: "",
+    logo: "",
+    cover_image: "",
+    description: "",
+    history: "",
+    mission: "",
+    vision: "",
+    email: "",
+    phone: "",
+    phone_alternative: "",
+    address: "",
+    city: "",
+    region: "",
+    latitude: "",
+    longitude: "",
+    established_year: "",
+    is_published: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -154,6 +192,18 @@ export default function AdminUniversitiesPage() {
 
   const nextLocalId = (list: University[]) =>
     list.reduce((max, u) => Math.max(max, u.id || 0), 0) + 1;
+
+  // Drop empty profile strings so the backend stores null ("no data") rather
+  // than "" — preserves the null-vs-absent contract the frontend relies on.
+  // (TS2862: generic T can only be indexed for reading, so the write goes
+  // through a Record<string, unknown> view.)
+  const stripEmptyProfileFields = <T extends Record<string, unknown>>(payload: T): T => {
+    const view = payload as Record<string, unknown>;
+    for (const k of ["short_name", "slug", "logo", "cover_image", "description", "history", "mission", "vision", "email", "phone", "phone_alternative", "address", "city", "region"] as const) {
+      if (view[k] === "") view[k] = undefined;
+    }
+    return payload;
+  };
 
   const applyLocalList = (list: University[]) => {
     saveLocalUniversities(list);
@@ -258,11 +308,15 @@ export default function AdminUniversitiesPage() {
       return;
     }
     setIsSubmitting(true);
-    const payload = {
+    const payload = stripEmptyProfileFields({
       ...formData,
       generation: formData.generation ? parseInt(formData.generation) : undefined,
       distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
-    };
+      latitude: formData.latitude ? parseFloat(formData.latitude) : undefined,
+      longitude: formData.longitude ? parseFloat(formData.longitude) : undefined,
+      established_year: formData.established_year ? parseInt(formData.established_year) : undefined,
+      is_published: formData.is_published,
+    });
     try {
       await universityApi.create(payload);
       toast.success("University created successfully");
@@ -293,11 +347,15 @@ export default function AdminUniversitiesPage() {
       return;
     }
     setIsSubmitting(true);
-    const payload = {
+    const payload = stripEmptyProfileFields({
       ...formData,
       generation: formData.generation ? parseInt(formData.generation) : undefined,
       distance_from_aa_km: formData.distance_from_aa_km ? parseFloat(formData.distance_from_aa_km) : undefined,
-    };
+      latitude: formData.latitude ? parseFloat(formData.latitude) : undefined,
+      longitude: formData.longitude ? parseFloat(formData.longitude) : undefined,
+      established_year: formData.established_year ? parseInt(formData.established_year) : undefined,
+      is_published: formData.is_published,
+    });
     try {
       await universityApi.update(selectedUniversity.id, payload);
       toast.success("University updated successfully");
@@ -355,6 +413,24 @@ export default function AdminUniversitiesPage() {
       cost_of_living_index: "Medium",
       official_website: "",
       general_notes: "",
+      short_name: "",
+      slug: "",
+      logo: "",
+      cover_image: "",
+      description: "",
+      history: "",
+      mission: "",
+      vision: "",
+      email: "",
+      phone: "",
+      phone_alternative: "",
+      address: "",
+      city: "",
+      region: "",
+      latitude: "",
+      longitude: "",
+      established_year: "",
+      is_published: false,
     });
     setSelectedUniversity(null);
   };
@@ -379,6 +455,24 @@ export default function AdminUniversitiesPage() {
       cost_of_living_index: university.cost_of_living_index || "Medium",
       official_website: university.official_website || "",
       general_notes: university.general_notes || "",
+      short_name: university.short_name || "",
+      slug: university.slug || "",
+      logo: university.logo || "",
+      cover_image: university.cover_image || "",
+      description: university.description || "",
+      history: university.history || "",
+      mission: university.mission || "",
+      vision: university.vision || "",
+      email: university.email || "",
+      phone: university.phone || "",
+      phone_alternative: university.phone_alternative || "",
+      address: university.address || "",
+      city: university.city || "",
+      region: university.region || "",
+      latitude: university.latitude?.toString() || "",
+      longitude: university.longitude?.toString() || "",
+      established_year: university.established_year?.toString() || "",
+      is_published: university.is_published ?? false,
     });
     setIsEditOpen(true);
   };
@@ -630,6 +724,48 @@ export default function AdminUniversitiesPage() {
               <Textarea id="create-utilities" value={formData.utilities_status} onChange={(e) => setFormData({ ...formData, utilities_status: e.target.value })} className="resize-none h-16" />
             </div>
             <div className="grid gap-2">
+              <Label htmlFor="create-logo">Logo URL</Label>
+              <Input id="create-logo" value={formData.logo} onChange={(e) => setFormData({ ...formData, logo: e.target.value })} placeholder="https://.../logo.png" />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="create-description">Overview / Description</Label>
+              <Textarea id="create-description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="resize-none h-16" placeholder="Short overview of the university..." />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="create-email">Email</Label>
+                <Input id="create-email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="info@university.edu.et" type="email" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="create-phone">Phone</Label>
+                <Input id="create-phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="+251 ..." />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="create-city">City</Label>
+                <Input id="create-city" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Adama" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="create-region">Region</Label>
+                <Input id="create-region" value={formData.region} onChange={(e) => setFormData({ ...formData, region: e.target.value })} placeholder="e.g. Oromia" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="create-established">Established Year</Label>
+                <Input id="create-established" value={formData.established_year} onChange={(e) => setFormData({ ...formData, established_year: e.target.value })} type="number" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                id="create-published"
+                type="checkbox"
+                checked={formData.is_published}
+                onChange={(e) => setFormData({ ...formData, is_published: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              />
+              <Label htmlFor="create-published" className="text-sm cursor-pointer">Published (visible on public university pages)</Label>
+            </div>
+            <div className="grid gap-2">
               <Label htmlFor="create-notes">General Notes</Label>
               <Textarea id="create-notes" value={formData.general_notes} onChange={(e) => setFormData({ ...formData, general_notes: e.target.value })} className="resize-none h-20" />
             </div>
@@ -706,6 +842,48 @@ export default function AdminUniversitiesPage() {
             <div className="grid gap-2">
               <Label htmlFor="edit-utilities">Utilities Status</Label>
               <Textarea id="edit-utilities" value={formData.utilities_status} onChange={(e) => setFormData({ ...formData, utilities_status: e.target.value })} className="resize-none h-16" />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-logo">Logo URL</Label>
+              <Input id="edit-logo" value={formData.logo} onChange={(e) => setFormData({ ...formData, logo: e.target.value })} placeholder="https://.../logo.png" />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-description">Overview / Description</Label>
+              <Textarea id="edit-description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="resize-none h-16" placeholder="Short overview of the university..." />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-email">Email</Label>
+                <Input id="edit-email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="info@university.edu.et" type="email" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-phone">Phone</Label>
+                <Input id="edit-phone" value={formData.phone} onChange={(e) => setFormData({ ...formData, phone: e.target.value })} placeholder="+251 ..." />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-4">
+              <div className="grid gap-2">
+                <Label htmlFor="edit-city">City</Label>
+                <Input id="edit-city" value={formData.city} onChange={(e) => setFormData({ ...formData, city: e.target.value })} placeholder="e.g. Adama" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-region">Region</Label>
+                <Input id="edit-region" value={formData.region} onChange={(e) => setFormData({ ...formData, region: e.target.value })} placeholder="e.g. Oromia" />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit-established">Established Year</Label>
+                <Input id="edit-established" value={formData.established_year} onChange={(e) => setFormData({ ...formData, established_year: e.target.value })} type="number" />
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                id="edit-published"
+                type="checkbox"
+                checked={formData.is_published}
+                onChange={(e) => setFormData({ ...formData, is_published: e.target.checked })}
+                className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
+              />
+              <Label htmlFor="edit-published" className="text-sm cursor-pointer">Published (visible on public university pages)</Label>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="edit-notes">General Notes</Label>

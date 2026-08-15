@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
@@ -21,6 +22,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Tabs,
   TabsContent,
   TabsList,
@@ -28,6 +36,20 @@ import {
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye } from "lucide-react";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
+const QuestionCountBarChart = dynamic(
+  () => import("./charts").then((m) => m.QuestionCountBarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
+        <div className="h-4 w-48 bg-slate-100 rounded animate-pulse mb-2" />
+        <div className="h-[180px] bg-slate-50 rounded animate-pulse" />
+      </div>
+    ),
+  }
+);
 
 // Extended exam interface with statistics
 export interface ExamWithStats extends Exam {
@@ -47,6 +69,9 @@ const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
+  // Question-count tabs — buckets based on how many questions each exam has
+  const [questionTab, setQuestionTab] = useState<string>("all");
+  const [questionCounts, setQuestionCounts] = useState<Record<number, number | null>>({});
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -54,6 +79,11 @@ const [examStats, setExamStats] = useState<any>(null);
     totalPages: 0,
   });
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
+
+  // Bulk selection state for department assignment
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [bulkDepartmentId, setBulkDepartmentId] = useState("");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -72,6 +102,54 @@ const [examStats, setExamStats] = useState<any>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
 
+  // Best-effort question count for an exam: prefer an enriched count, then the
+  // fields the list endpoint may already include (total_questions / questions_count),
+  // then the length of any embedded exam_questions array. Returns null when the
+  // count is genuinely unknown (no field, no array, not yet enriched) so it can
+  // be kept out of the count buckets instead of masquerading as "No Questions".
+  const getQuestionCount = (e: Exam): number | null => {
+    if (questionCounts[e.id] != null) return questionCounts[e.id];
+    const direct =
+      (e as any).total_questions ??
+      (e as any).questions_count ??
+      (e as any).exam_questions_count;
+    if (typeof direct === "number" && !Number.isNaN(direct)) return direct;
+    if (Array.isArray((e as any).exam_questions)) return (e as any).exam_questions.length;
+    if (Array.isArray((e as any).questions)) return (e as any).questions.length;
+    return null;
+  };
+
+  // Question-count bucket summary for the bar chart. Mirrors the tab buckets:
+  // No Questions, Under 10, 10-19, 20-39, 40-49, 50+. Exams with an unknown
+  // count are excluded from the buckets (they belong only under "All Sizes")
+  // and tallied separately so the chart caption stays honest.
+  const { questionBucketData, unknownCountExams } = useMemo(() => {
+    const buckets: { tabValue: string; label: string; count: number; color: string }[] = [
+      { tabValue: "0-0", label: "No Questions", count: 0, color: "#94a3b8" },
+      { tabValue: "1-9", label: "Under 10", count: 0, color: "#ef4444" },
+      { tabValue: "10-19", label: "10 – 19", count: 0, color: "#f59e0b" },
+      { tabValue: "20-39", label: "20 – 39", count: 0, color: "#0ea5e9" },
+      { tabValue: "40-49", label: "40 – 49", count: 0, color: "#8b5cf6" },
+      { tabValue: "50-", label: "50+", count: 0, color: "#10b981" },
+    ];
+    let unknown = 0;
+    for (const e of exams) {
+      const count = getQuestionCount(e);
+      if (count == null) {
+        unknown++;
+        continue;
+      }
+      if (count === 0) buckets[0].count++;
+      else if (count < 10) buckets[1].count++;
+      else if (count < 20) buckets[2].count++;
+      else if (count < 40) buckets[3].count++;
+      else if (count < 50) buckets[4].count++;
+      else buckets[5].count++;
+    }
+    return { questionBucketData: buckets, unknownCountExams: unknown };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exams, questionCounts]);
+
   // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
     let result = [...exams];
@@ -85,8 +163,20 @@ const [examStats, setExamStats] = useState<any>(null);
       result = result.filter((e) => String(e.category_id) === String(categoryFilter));
     }
 
+    if (questionTab !== "all") {
+      const [min, max] = questionTab.split("-").map((s) => (s === "" ? NaN : Number(s)));
+      result = result.filter((e) => {
+        const count = getQuestionCount(e);
+        // Unknown counts only belong under "All Sizes" — never bucket them
+        if (count == null) return false;
+        if (Number.isNaN(max)) return count >= min;
+        return count >= min && count <= max;
+      });
+    }
+
     return result;
-  }, [exams, searchQuery, categoryFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exams, searchQuery, categoryFilter, questionTab, questionCounts]);
 
   // Fetch departments for edit dialog
   useEffect(() => {
@@ -131,6 +221,7 @@ const [examStats, setExamStats] = useState<any>(null);
   useEffect(() => {
     if (paginatedExams.length > 0) {
       fetchExamAttempts(paginatedExams);
+      fetchQuestionCounts(paginatedExams);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginatedIds]);
@@ -210,6 +301,46 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
+  // Enrich question counts for exams the list response doesn't already include
+  // (the /exams list often returns questions_count: null). Only the paginated
+  // (visible) exams are enriched to keep the request count bounded.
+  const fetchQuestionCounts = async (examList: Exam[]) => {
+    const missing = examList.filter((e) => {
+      // Skip exams already enriched (stored null = known-unknown) so re-paging
+      // doesn't re-fetch the same exams over and over.
+      if (questionCounts[e.id] !== undefined) return false;
+      const direct =
+        (e as any).total_questions ??
+        (e as any).questions_count ??
+        (e as any).exam_questions_count;
+      return direct == null && !Array.isArray((e as any).exam_questions);
+    });
+    if (missing.length === 0) return;
+
+    const results = await Promise.allSettled(
+      missing.map(async (exam) => {
+        const detail = await examApi.getById(exam.id);
+        const direct =
+          (detail as any)?.total_questions ??
+          (detail as any)?.questions_count ??
+          (detail as any)?.exam_questions_count;
+        if (typeof direct === "number" && !Number.isNaN(direct)) return { id: exam.id, count: direct };
+        if (Array.isArray((detail as any)?.exam_questions)) return { id: exam.id, count: (detail as any).exam_questions.length };
+        // getById succeeded but still no count field — keep it UNKNOWN (null)
+        // rather than forcing 0 so it never masquerades as "No Questions".
+        return { id: exam.id, count: null };
+      })
+    );
+
+    setQuestionCounts((prev) => {
+      const next = { ...prev };
+      results.forEach((r) => {
+        if (r.status === "fulfilled") next[r.value.id] = r.value.count;
+      });
+      return next;
+    });
+  };
+
   useEffect(() => {
     // First fetch counts, then stats (since stats depends on count)
     Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
@@ -234,10 +365,85 @@ const [examStats, setExamStats] = useState<any>(null);
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("");
+    setQuestionTab("all");
   };
 
   const handlePageChange = (page: number) => {
     setPagination(prev => ({ ...prev, page }));
+  };
+
+  const toggleSelection = (id: number) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleAllPage = () => {
+    // Toggle only the CURRENT page's rows — selections made on other pages are
+    // preserved so admins can collect exams across pages before bulk-applying.
+    const pageIds = paginatedExams.map((e) => e.id);
+    setSelectedIds((prev) => {
+      const allOnPage = pageIds.length > 0 && pageIds.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allOnPage) {
+        pageIds.forEach((id) => next.delete(id));
+      } else {
+        pageIds.forEach((id) => next.add(id));
+      }
+      return next;
+    });
+  };
+
+  const handleBulkDepartmentUpdate = async () => {
+    if (selectedIds.size === 0) return;
+    if (!bulkDepartmentId) {
+      toast.error("Please select a department or choose 'None'");
+      return;
+    }
+
+    setIsBulkUpdating(true);
+    const ids = Array.from(selectedIds);
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const exam = exams.find((e) => e.id === id);
+          const payload: any = {
+            ...exam,
+            department_id: bulkDepartmentId === "none" ? null : Number(bulkDepartmentId),
+          };
+          return examApi.update(id, payload);
+        })
+      );
+
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) {
+        toast.success(`Updated ${successCount} exam(s) successfully`);
+        refetch(); // Refresh context data after bulk update
+      }
+      if (failCount > 0) {
+        toast.error(`Failed to update ${failCount} exam(s)`);
+      }
+
+      setSelectedIds(new Set());
+      setBulkDepartmentId("");
+    } catch {
+      toast.error("Bulk update failed");
+    } finally {
+      setIsBulkUpdating(false);
+    }
   };
 
   const handleEdit = (exam: Exam) => {
@@ -260,11 +466,6 @@ const [examStats, setExamStats] = useState<any>(null);
       return;
     }
 
-    if (!editingExam.department_id || editingExam.department_id === 0) {
-      toast.error("Please select a department");
-      return;
-    }
-
     const checkIsRealExam = (categoryId: number) => {
       const cat = categories.find((c: ExamCategory) => c.id === categoryId);
       if (!cat) return false;
@@ -279,7 +480,11 @@ const [examStats, setExamStats] = useState<any>(null);
 
     try {
       setIsUpdating(true);
-      await examApi.update(editingExam.id, editingExam);
+      await examApi.update(editingExam.id, {
+        ...editingExam,
+        // Normalize an empty department to null so dept_id can stay nullable
+        department_id: editingExam.department_id ? Number(editingExam.department_id) : null,
+      });
       toast.success("Exam updated successfully!");
       setIsEditDialogOpen(false);
       setEditingExam(null);
@@ -366,6 +571,27 @@ const [examStats, setExamStats] = useState<any>(null);
 
   const columns: Column<Exam>[] = [
     {
+      key: "select",
+      header: (
+        <input
+          type="checkbox"
+          aria-label="Select all exams on this page"
+          className="h-4 w-4 rounded border-slate-300"
+          checked={paginatedExams.length > 0 && paginatedExams.every((e) => selectedIds.has(e.id))}
+          onChange={toggleAllPage}
+        />
+      ),
+      render: (e) => (
+        <input
+          type="checkbox"
+          aria-label={`Select exam ${e.id}`}
+          className="h-4 w-4 rounded border-slate-300"
+          checked={selectedIds.has(e.id)}
+          onChange={() => toggleSelection(e.id)}
+        />
+      ),
+    },
+    {
       key: "id",
       header: "ID",
       render: (e) => <span className="text-slate-500">#{e.id}</span>,
@@ -424,6 +650,29 @@ const [examStats, setExamStats] = useState<any>(null);
       ),
     },
     {
+      key: "questions",
+      header: "Questions",
+      render: (e) => {        const count = getQuestionCount(e);
+        const color =
+          count == null || count === 0
+            ? "bg-slate-50 text-slate-400 border-slate-100"
+            : count < 10
+              ? "bg-red-50 text-red-600 border-red-100"
+              : count < 20
+                ? "bg-amber-50 text-amber-600 border-amber-100"
+                : count < 40
+                  ? "bg-sky-50 text-sky-600 border-sky-100"
+                  : count < 50
+                    ? "bg-violet-50 text-violet-600 border-violet-100"
+                    : "bg-emerald-50 text-emerald-600 border-emerald-100";
+        return (
+          <Badge variant="outline" className={`${color} font-semibold px-2 py-0.5`}>
+            {count == null ? "—" : count}
+          </Badge>
+        );
+      },
+    },
+    {
       key: "is_active",
       header: "Status",
       render: (e) => (
@@ -445,6 +694,14 @@ const [examStats, setExamStats] = useState<any>(null);
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
+      {/* Question-Count Distribution Chart */}
+      <QuestionCountBarChart
+        buckets={questionBucketData}
+        activeTab={questionTab}
+        unknownCount={unknownCountExams}
+        onSelectBucket={(tabValue) => setQuestionTab(tabValue)}
+      />
+
       {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
         <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
@@ -489,6 +746,35 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
+      {/* Question Count Tabs */}
+      <Tabs value={questionTab} onValueChange={setQuestionTab} className="mb-2">
+        <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
+            <TabsTrigger value="all" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              All Sizes
+            </TabsTrigger>
+            <TabsTrigger value="0-0" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              No Questions
+            </TabsTrigger>
+            <TabsTrigger value="1-9" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              Under 10
+            </TabsTrigger>
+            <TabsTrigger value="10-19" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              10 – 19
+            </TabsTrigger>
+            <TabsTrigger value="20-39" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              20 – 39
+            </TabsTrigger>
+            <TabsTrigger value="40-49" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              40 – 49
+            </TabsTrigger>
+            <TabsTrigger value="50-" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+              50+
+            </TabsTrigger>
+          </TabsList>
+        </div>
+      </Tabs>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
           {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
@@ -499,6 +785,45 @@ const [examStats, setExamStats] = useState<any>(null);
           </Button>
         )}
       </div>
+
+      {/* Bulk Department Assignment */}
+      {selectedIds.size > 0 && (
+        <div className="flex items-center gap-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex-wrap">
+          <span className="text-sm font-medium text-indigo-700">
+            {selectedIds.size} exam(s) selected
+          </span>
+          <Select value={bulkDepartmentId} onValueChange={setBulkDepartmentId}>
+            <SelectTrigger className="w-[250px]">
+              <SelectValue placeholder="Assign department..." />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None (no department)</SelectItem>
+              {departments.map((dept) => (
+                <SelectItem key={dept.id} value={dept.id.toString()}>
+                  {dept.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button size="sm" onClick={handleBulkDepartmentUpdate} disabled={isBulkUpdating || !bulkDepartmentId}>
+            {isBulkUpdating ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Updating...
+              </>
+            ) : (
+              "Apply"
+            )}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => { setSelectedIds(new Set()); setBulkDepartmentId(""); }}
+          >
+            Clear
+          </Button>
+        </div>
+      )}
 
       <AdminDataTable
         title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
@@ -569,15 +894,14 @@ const [examStats, setExamStats] = useState<any>(null);
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_department">Department</Label>
+                  <Label htmlFor="edit_department">Department (Optional)</Label>
                   <select
                     id="edit_department"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={editingExam.department_id || 0}
                     onChange={(e) => setEditingExam({ ...editingExam, department_id: Number(e.target.value) })}
-                    required
                   >
-                    <option value={0}>Select a department</option>
+                    <option value={0}>None (no department)</option>
                     {departments.map((dept) => (
                       <option key={dept.id} value={dept.id}>
                         {dept.name}

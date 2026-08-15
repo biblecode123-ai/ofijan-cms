@@ -31,7 +31,12 @@ const universitySchema = z.object({
   institution_type: z.enum(["Public", "Private"], {
     required_error: "Institution type is required",
   }),
-  generation: z.number().optional().nullable(),
+  // Same NaN guard as the profile numerics below: valueAsNumber:true yields
+  // NaN for an empty optional field, which would block submission.
+  generation: z.preprocess(
+    (v) => (v == null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v),
+    z.number().optional().nullable()
+  ),
   distance_from_aa_km: z
     .number()
     .min(0, "Distance must be positive")
@@ -51,6 +56,44 @@ const universitySchema = z.object({
     .optional()
     .nullable(),
   general_notes: z.string().optional().nullable(),
+  // ── University Profile (backend is source of truth) ──
+  short_name: z.string().optional().nullable(),
+  slug: z
+    .string()
+    .regex(/^[a-z0-9-]+$/, "Slug must be lowercase letters, numbers, and dashes")
+    .or(z.literal(""))
+    .optional()
+    .nullable(),
+  logo: z.string().url("Invalid URL format").or(z.literal("")).optional().nullable(),
+  cover_image: z.string().url("Invalid URL format").or(z.literal("")).optional().nullable(),
+  description: z.string().optional().nullable(),
+  history: z.string().optional().nullable(),
+  mission: z.string().optional().nullable(),
+  vision: z.string().optional().nullable(),
+  email: z.string().email("Invalid email format").or(z.literal("")).optional().nullable(),
+  phone: z.string().optional().nullable(),
+  phone_alternative: z.string().optional().nullable(),
+  address: z.string().optional().nullable(),
+  city: z.string().optional().nullable(),
+  region: z.string().optional().nullable(),
+  // Optional numeric fields: valueAsNumber:true yields NaN for empty inputs,
+  // and NaN bypasses .optional()/.nullable() — preprocess it to undefined so
+  // leaving an optional field empty never blocks submission. The optional/
+  // nullable wrappers MUST live inside the preprocess schema: zod's outer
+  // optional only inspects the raw input, never the preprocessed result.
+  latitude: z.preprocess(
+    (v) => (v === "" || v == null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v),
+    z.number().min(-90).max(90).optional().nullable()
+  ),
+  longitude: z.preprocess(
+    (v) => (v === "" || v == null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v),
+    z.number().min(-180).max(180).optional().nullable()
+  ),
+  established_year: z.preprocess(
+    (v) => (v === "" || v == null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v),
+    z.number().int().min(1800).max(2100).optional().nullable()
+  ),
+  is_published: z.boolean().default(false),
 });
 
 export type UniversityFormData = z.infer<typeof universitySchema>;
@@ -89,11 +132,30 @@ export function UniversityForm({
       cost_of_living_index: (initialData?.cost_of_living_index as "Low" | "Medium" | "High") || "Medium",
       official_website: initialData?.official_website || "",
       general_notes: initialData?.general_notes || "",
+      short_name: initialData?.short_name || "",
+      slug: initialData?.slug || "",
+      logo: initialData?.logo || "",
+      cover_image: initialData?.cover_image || "",
+      description: initialData?.description || "",
+      history: initialData?.history || "",
+      mission: initialData?.mission || "",
+      vision: initialData?.vision || "",
+      email: initialData?.email || "",
+      phone: initialData?.phone || "",
+      phone_alternative: initialData?.phone_alternative || "",
+      address: initialData?.address || "",
+      city: initialData?.city || "",
+      region: initialData?.region || "",
+      latitude: initialData?.latitude ?? undefined,
+      longitude: initialData?.longitude ?? undefined,
+      established_year: initialData?.established_year ?? undefined,
+      is_published: initialData?.is_published ?? false,
     },
   });
 
   const institutionType = watch("institution_type");
   const costOfLivingIndex = watch("cost_of_living_index");
+  const isPublished = watch("is_published");
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -336,6 +398,269 @@ export function UniversityForm({
                 {errors.cost_of_living_index.message}
               </p>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Profile Identity (Logo & Slug) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Profile Identity</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="short_name">Short Name / Acronym (Optional)</Label>
+              <Input
+                id="short_name"
+                placeholder="e.g. ASTU"
+                {...register("short_name")}
+              />
+              {errors.short_name && (
+                <p className="text-sm text-destructive">{errors.short_name.message}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="slug">Slug (Optional, auto-generated if empty)</Label>
+              <Input
+                id="slug"
+                placeholder="e.g. adama-science-and-technology-university"
+                {...register("slug")}
+              />
+              {errors.slug && (
+                <p className="text-sm text-destructive">{errors.slug.message}</p>
+              )}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="logo">Logo URL (Optional)</Label>
+            <Input
+              id="logo"
+              type="url"
+              placeholder="https://.../logo.png"
+              {...register("logo")}
+            />
+            {errors.logo && (
+              <p className="text-sm text-destructive">{errors.logo.message}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="cover_image">Cover Image URL (Optional)</Label>
+            <Input
+              id="cover_image"
+              type="url"
+              placeholder="https://.../cover.jpg"
+              {...register("cover_image")}
+            />
+            {errors.cover_image && (
+              <p className="text-sm text-destructive">{errors.cover_image.message}</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* About / Overview */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">About & Overview</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="description">Overview / Description (Optional)</Label>
+            <Textarea
+              id="description"
+              placeholder="A short overview of the university..."
+              className="resize-none min-h-[100px]"
+              {...register("description")}
+            />
+            {errors.description && (
+              <p className="text-sm text-destructive">{errors.description.message}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="history">History (Optional)</Label>
+            <Textarea
+              id="history"
+              placeholder="How and when the university was founded..."
+              className="resize-none min-h-[80px]"
+              {...register("history")}
+            />
+            {errors.history && (
+              <p className="text-sm text-destructive">{errors.history.message}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="mission">Mission (Optional)</Label>
+            <Textarea
+              id="mission"
+              placeholder="The university's mission..."
+              className="resize-none min-h-[80px]"
+              {...register("mission")}
+            />
+            {errors.mission && (
+              <p className="text-sm text-destructive">{errors.mission.message}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="vision">Vision (Optional)</Label>
+            <Textarea
+              id="vision"
+              placeholder="The university's vision..."
+              className="resize-none min-h-[80px]"
+              {...register("vision")}
+            />
+            {errors.vision && (
+              <p className="text-sm text-destructive">{errors.vision.message}</p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Contact Details */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Contact Details</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="email">Email (Optional)</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="info@university.edu.et"
+                {...register("email")}
+              />
+              {errors.email && (
+                <p className="text-sm text-destructive">{errors.email.message}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="phone">Phone (Optional)</Label>
+              <Input
+                id="phone"
+                placeholder="+251 ..."
+                {...register("phone")}
+              />
+              {errors.phone && (
+                <p className="text-sm text-destructive">{errors.phone.message}</p>
+              )}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="phone_alternative">Alternative Phone (Optional)</Label>
+            <Input
+              id="phone_alternative"
+              placeholder="+251 ..."
+              {...register("phone_alternative")}
+            />
+            {errors.phone_alternative && (
+              <p className="text-sm text-destructive">{errors.phone_alternative.message}</p>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="city">City (Optional)</Label>
+              <Input id="city" placeholder="e.g. Adama" {...register("city")} />
+              {errors.city && <p className="text-sm text-destructive">{errors.city.message}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="region">Region (Optional)</Label>
+              <Input id="region" placeholder="e.g. Oromia" {...register("region")} />
+              {errors.region && <p className="text-sm text-destructive">{errors.region.message}</p>}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="established_year">Established Year (Optional)</Label>
+              <Input
+                id="established_year"
+                type="number"
+                placeholder="e.g. 1993"
+                {...register("established_year", { valueAsNumber: true })}
+              />
+              {errors.established_year && (
+                <p className="text-sm text-destructive">{errors.established_year.message}</p>
+              )}
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="address">Physical Address (Optional)</Label>
+            <Input
+              id="address"
+              placeholder="Street, building, PO box..."
+              {...register("address")}
+            />
+            {errors.address && (
+              <p className="text-sm text-destructive">{errors.address.message}</p>
+            )}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="latitude">Latitude (Optional)</Label>
+              <Input
+                id="latitude"
+                type="number"
+                step="any"
+                placeholder="e.g. 8.55"
+                {...register("latitude", { valueAsNumber: true })}
+              />
+              {errors.latitude && (
+                <p className="text-sm text-destructive">{errors.latitude.message}</p>
+              )}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="longitude">Longitude (Optional)</Label>
+              <Input
+                id="longitude"
+                type="number"
+                step="any"
+                placeholder="e.g. 39.27"
+                {...register("longitude", { valueAsNumber: true })}
+              />
+              {errors.longitude && (
+                <p className="text-sm text-destructive">{errors.longitude.message}</p>
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Publishing */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Publishing</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              {/* No htmlFor here: it would point at the switch button and the
+                  browser would fire a second synthetic click on it, double-
+                  toggling the value when the text is clicked. */}
+              <Label
+                className="cursor-pointer select-none"
+                onClick={() => setValue("is_published", !isPublished)}
+              >
+                Published
+              </Label>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                Only published universities appear on the public university pages.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isPublished}
+              id="is_published"
+              onClick={() => setValue("is_published", !isPublished)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                isPublished ? "bg-primary" : "bg-input"
+              }`}
+            >
+              <span
+                className={`pointer-events-none block h-5 w-5 rounded-full bg-background shadow-lg ring-0 transition-transform ${
+                  isPublished ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
           </div>
         </CardContent>
       </Card>

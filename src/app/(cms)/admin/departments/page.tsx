@@ -49,6 +49,9 @@ interface Department {
   name: string;
   college_id: number;
   college?: College;
+  // Backend uses exam_category_id / exam_category (category_id is ignored)
+  exam_category_id?: number | null;
+  exam_category?: ExamCategory | null;
   category_id?: number;
   category?: ExamCategory;
   description?: string;
@@ -224,7 +227,7 @@ export default function AdminDepartmentsPage() {
           const payload: any = {
             name: dept?.name || "",
             college_id: dept?.college_id || 0,
-            category_id: parseInt(bulkCategoryId),
+            exam_category_id: parseInt(bulkCategoryId),
           };
           if (dept?.description) payload.description = dept.description;
           return departmentApi.update(id, payload);
@@ -242,7 +245,7 @@ export default function AdminDepartmentsPage() {
         setDepartments((prev) =>
           prev.map((d) =>
             selectedIds.has(d.id)
-              ? { ...d, category_id: newCategoryId, category: newCategory || d.category }
+              ? { ...d, exam_category_id: newCategoryId, exam_category: newCategory || d.exam_category }
               : d
           )
         );
@@ -276,11 +279,10 @@ export default function AdminDepartmentsPage() {
       const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
-        description: formData.description
+        description: formData.description,
+        // Explicit null lets the backend clear the category (nullable column)
+        exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
       };
-      if (formData.category_id) {
-        payload.category_id = parseInt(formData.category_id);
-      }
       await departmentApi.create(payload);
 
       toast.success("Department created successfully");
@@ -319,10 +321,9 @@ export default function AdminDepartmentsPage() {
       const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
+        // Explicit null lets the backend clear the category (nullable column)
+        exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
       };
-      if (formData.category_id) {
-        payload.category_id = parseInt(formData.category_id);
-      }
       if (formData.description) {
         payload.description = formData.description;
       }
@@ -335,10 +336,10 @@ export default function AdminDepartmentsPage() {
                 ...d,
                 name: formData.name,
                 college_id: parseInt(formData.college_id),
-                category_id: formData.category_id ? parseInt(formData.category_id) : d.category_id,
-                category: formData.category_id
-                  ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.category
-                  : d.category,
+                exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
+                exam_category: formData.category_id
+                  ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.exam_category
+                  : null,
                 description: formData.description || d.description,
               }
             : d
@@ -402,7 +403,7 @@ export default function AdminDepartmentsPage() {
     setFormData({
       name: dept.name || "",
       college_id: dept.college_id?.toString() || "",
-      category_id: dept.category_id?.toString() || "",
+      category_id: dept.exam_category_id?.toString() || dept.category_id?.toString() || "",
       description: dept.description || "",
     });
     setIsEditOpen(true);
@@ -551,11 +552,12 @@ export default function AdminDepartmentsPage() {
           <Tag className="h-4 w-4 text-purple-500" />
           <span className="text-slate-600 text-sm">
             {(() => {
-              const catName = item.category?.name || item.category?.category_name;
+              const catName = item.exam_category?.name || item.exam_category?.category_name || item.category?.name || item.category?.category_name;
               if (catName) return safeRender(catName);
-              if (item.category_id) {
-                const found = examCategories.find((c) => c.id === item.category_id);
-                return safeRender(found?.name || found?.category_name || `#${item.category_id}`);
+              const rawCategoryId = item.exam_category_id ?? item.category_id;
+              if (rawCategoryId) {
+                const found = examCategories.find((c) => c.id === rawCategoryId);
+                return safeRender(found?.name || found?.category_name || `#${rawCategoryId}`);
               }
               return "-";
             })()}
@@ -659,12 +661,13 @@ export default function AdminDepartmentsPage() {
               <Label htmlFor="create-category">Exam Category</Label>
               <Select 
                 value={formData.category_id} 
-                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+                onValueChange={(value) => setFormData({ ...formData, category_id: value === "none" ? "" : value })}
               >
                 <SelectTrigger id="create-category">
                   <SelectValue placeholder="Select an exam category (optional)" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="none">None (no category)</SelectItem>
                   {examCategories.length === 0 ? (
                     <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
                   ) : (
@@ -743,12 +746,13 @@ export default function AdminDepartmentsPage() {
               <Label htmlFor="edit-category">Exam Category</Label>
               <Select 
                 value={formData.category_id} 
-                onValueChange={(value) => setFormData({ ...formData, category_id: value })}
+                onValueChange={(value) => setFormData({ ...formData, category_id: value === "none" ? "" : value })}
               >
                 <SelectTrigger id="edit-category">
                   <SelectValue placeholder="Select an exam category (optional)" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="none">None (no category)</SelectItem>
                   {examCategories.length === 0 ? (
                     <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
                   ) : (
