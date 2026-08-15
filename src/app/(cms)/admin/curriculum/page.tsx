@@ -404,9 +404,11 @@ export default function CurriculumPage() {
           break;
         }
         case "topic": {
+          // The backend topic endpoints expect `topic_name` (required) — sending
+          // `name` is silently ignored and creates empty-named topics.
           const topicData = isEdit
-            ? { name: form.topic_name || form.name, description: form.description }
-            : { name: form.name || form.topic_name, chapter_id: Number(currentParentId), description: form.description };
+            ? { topic_name: form.topic_name || form.name, description: form.description }
+            : { topic_name: form.name || form.topic_name, chapter_id: Number(currentParentId), description: form.description };
           if (isEdit) {
             await topicApi.update(dialog.item.id, topicData);
             toast.success("Topic updated");

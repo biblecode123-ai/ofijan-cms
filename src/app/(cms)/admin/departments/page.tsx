@@ -32,6 +32,8 @@ import { toast } from "sonner";
 import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2 } from "lucide-react";
 import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
+import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
+import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
 interface College {
   id: number;
@@ -70,6 +72,11 @@ export default function AdminDepartmentsPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
+  // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
+  // instead of silently looking like there are no colleges to pick.
+  const [collegesError, setCollegesError] = useState<string | null>(null);
+  const [collegesLoading, setCollegesLoading] = useState(false);
+
   const [selectedDepartment, setSelectedDepartment] = useState<Department | null>(null);
 
   const [formData, setFormData] = useState({
@@ -85,8 +92,10 @@ export default function AdminDepartmentsPage() {
 
   const PAGE_SIZE = 10;
 
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [bulkCategoryId, setBulkCategoryId] = useState("");
+  // Selection + bulk-edit for the shared BulkSelectionBar. Bulk category
+  // defaults to "keep" (unchanged) — pick a category or "None" to apply.
+  const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const [bulkCategoryId, setBulkCategoryId] = useState("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   useEffect(() => {
@@ -101,34 +110,54 @@ export default function AdminDepartmentsPage() {
     return [];
   };
 
-  // Fetch each dataset independently so a failure in one (e.g. departments)
-  // doesn't prevent the college / exam-category dropdowns from populating.
+  // Load ONLY the college dropdown data — used both on mount (so the college
+  // select populates immediately) and by the dropdown's Retry button (so a
+  // retry doesn't re-run the slow departments crawl).
+  const fetchCollegesOnly = async () => {
+    // Double-fire guard: both dropdowns share this retry path, so ignore
+    // clicks while a previous attempt is still in flight.
+    if (collegesLoading) return;
+    setCollegesLoading(true);
+    try {
+      const collegesResult = await collegeApi.getAllSimple();
+      setColleges(extractArray(collegesResult));
+      setCollegesError(null);
+    } catch (err: any) {
+      console.error("[Departments] Failed to fetch colleges:", err);
+      setColleges([]);
+      // Surface the real backend error (e.g. 401/404 on /colleges) so the admin
+      // knows why the dropdown is empty instead of assuming no colleges exist.
+      const detail = err?.message || "Failed to load colleges";
+      setCollegesError(detail.startsWith("Failed to fetch") ? detail : `Failed to load colleges: ${detail}`);
+    } finally {
+      setCollegesLoading(false);
+    }
+  };
+
+  // Load the dropdown data (colleges + exam categories) FIRST and separately
+  // from the departments table. The departments fetch crawls every page (1s
+  // between pages), so gating the dropdowns behind it left the college select
+  // empty until the whole crawl finished.
   const fetchInitialData = async () => {
     setLoading(true);
     setError(null);
 
-    const results = await Promise.allSettled([
-      departmentApi.getAll(),
-      collegeApi.getAll(),
+    // Fast path — dropdown data only.
+    const [collegesResult, categoriesResult] = await Promise.allSettled([
+      collegeApi.getAllSimple(),
       categoryApi.getAll(),
     ]);
 
-    const [depsResult, collegesResult, categoriesResult] = results;
-
-    if (depsResult.status === "fulfilled") {
-      const deps = extractArray(depsResult.value);
-      setDepartments(deps);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
-    } else {
-      console.error("[Departments] Failed to fetch departments:", depsResult.reason);
-      setDepartments([]);
-    }
-
     if (collegesResult.status === "fulfilled") {
       setColleges(extractArray(collegesResult.value));
+      setCollegesError(null);
     } else {
       console.error("[Departments] Failed to fetch colleges:", collegesResult.reason);
       setColleges([]);
+      // Surface the real backend error (e.g. 401/404 on /colleges) so the admin
+      // knows why the dropdown is empty instead of assuming no colleges exist.
+      const detail = collegesResult.reason?.message || "Failed to load colleges";
+      setCollegesError(detail.startsWith("Failed to fetch") ? detail : `Failed to load colleges: ${detail}`);
     }
 
     if (categoriesResult.status === "fulfilled") {
@@ -138,15 +167,21 @@ export default function AdminDepartmentsPage() {
       setExamCategories([]);
     }
 
-    // Only surface an error when the departments table itself failed to load
-    if (depsResult.status === "rejected") {
+    // Departments table — slower crawl, loaded independently.
+    try {
+      const deps = extractArray(await departmentApi.getAll());
+      setDepartments(deps);
+      setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
+    } catch (err: any) {
+      console.error("[Departments] Failed to fetch departments:", err);
+      setDepartments([]);
       // Surface the real backend error (e.g. "A database error occurred") so the
       // admin knows exactly why the API failed instead of a generic message.
-      const detail = depsResult.reason?.message || "Please check your connection or try again.";
+      const detail = err?.message || "Please check your connection or try again.";
       setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
+    } finally {
+      setLoading(false);
     }
-
-    setLoading(false);
   };
 
   const fetchDepartments = async (page = 1, query = "") => {
@@ -188,28 +223,9 @@ export default function AdminDepartmentsPage() {
     pagination.page * pagination.limit
   );
 
-  const toggleSelection = (id: number) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const toggleAll = () => {
-    if (selectedIds.size === paginatedDepartments.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(paginatedDepartments.map((d) => d.id)));
-    }
-  };
-
-  const handleBulkUpdate = async () => {
-    if (!bulkCategoryId) {
+  const handleBulkUpdate = async (values: Record<string, string>) => {
+    const categoryId = values.category_id ?? "keep";
+    if (categoryId === "keep") {
       toast.error("Please select an exam category");
       return;
     }
@@ -227,7 +243,8 @@ export default function AdminDepartmentsPage() {
           const payload: any = {
             name: dept?.name || "",
             college_id: dept?.college_id || 0,
-            exam_category_id: parseInt(bulkCategoryId),
+            // "none" clears the nullable category column; otherwise set it.
+            exam_category_id: categoryId === "none" ? null : parseInt(categoryId),
           };
           if (dept?.description) payload.description = dept.description;
           return departmentApi.update(id, payload);
@@ -240,12 +257,18 @@ export default function AdminDepartmentsPage() {
       });
 
       if (successCount > 0) {
-        const newCategoryId = parseInt(bulkCategoryId);
-        const newCategory = examCategories.find((c) => c.id === newCategoryId);
+        const newCategoryId = categoryId === "none" ? null : parseInt(categoryId);
+        const newCategory = newCategoryId == null ? null : examCategories.find((c) => c.id === newCategoryId) || null;
         setDepartments((prev) =>
           prev.map((d) =>
             selectedIds.has(d.id)
-              ? { ...d, exam_category_id: newCategoryId, exam_category: newCategory || d.exam_category }
+              ? {
+                  ...d,
+                  exam_category_id: newCategoryId,
+                  // When clearing, drop the related object too so the UI doesn't
+                  // keep showing the old category name until a refetch.
+                  exam_category: newCategoryId == null ? null : (newCategory ?? d.exam_category),
+                }
               : d
           )
         );
@@ -255,14 +278,26 @@ export default function AdminDepartmentsPage() {
         toast.error(`Failed to update ${failCount} department(s)`);
       }
 
-      setSelectedIds(new Set());
-      setBulkCategoryId("");
+      clearSelection();
+      setBulkCategoryId("keep");
     } catch {
       toast.error("Bulk update failed");
     } finally {
       setIsBulkUpdating(false);
     }
   };
+
+  // Field config for the shared BulkSelectionBar.
+  const bulkFields: BulkField[] = [
+    {
+      key: "category_id",
+      label: "Exam Category",
+      options: [
+        { value: "none", label: "None (no category)", isClear: true },
+        ...examCategories.map((c) => ({ value: c.id.toString(), label: c.name || c.category_name || `#${c.id}` })),
+      ],
+    },
+  ];
 
   const handleCreate = async () => {
     try {
@@ -443,43 +478,24 @@ export default function AdminDepartmentsPage() {
         </div>
       </div>
 
-      {/* Bulk Action Bar */}
-      {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 p-3 bg-purple-50 border border-purple-200 rounded-lg">
-          <span className="text-sm font-medium text-purple-700">
-            {selectedIds.size} department(s) selected
-          </span>
-          <Select value={bulkCategoryId} onValueChange={setBulkCategoryId}>
-            <SelectTrigger className="w-[250px]">
-              <SelectValue placeholder="Assign exam category..." />
-            </SelectTrigger>
-            <SelectContent>
-              {examCategories.length === 0 ? (
-                <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
-              ) : (
-                examCategories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id.toString()}>
-                    {cat.name || cat.category_name}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-          <Button size="sm" onClick={handleBulkUpdate} disabled={isBulkUpdating || !bulkCategoryId}>
-            {isBulkUpdating ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Updating...
-              </>
-            ) : (
-              "Apply"
-            )}
-          </Button>
-          <Button size="sm" variant="outline" onClick={() => { setSelectedIds(new Set()); setBulkCategoryId(""); }}>
-            Clear
-          </Button>
-        </div>
-      )}
+      {/* Bulk Action Bar — shared bar: exam category assignment/clear */}
+      <BulkSelectionBar
+        selectedCount={selectedIds.size}
+        noun="department"
+        tone="purple"
+        applyLabel="Apply"
+        fields={bulkFields}
+        values={{ category_id: bulkCategoryId }}
+        onValueChange={(key, value) => {
+          if (key === "category_id") setBulkCategoryId(value);
+        }}
+        onApply={handleBulkUpdate}
+        onClear={() => {
+          clearSelection();
+          setBulkCategoryId("keep");
+        }}
+        isApplying={isBulkUpdating}
+      />
 
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
@@ -511,8 +527,8 @@ export default function AdminDepartmentsPage() {
                       <input
                         type="checkbox"
                         className="h-4 w-4 rounded border-slate-300"
-                        checked={paginatedDepartments.length > 0 && selectedIds.size === paginatedDepartments.length}
-                        onChange={toggleAll}
+                        checked={paginatedDepartments.length > 0 && paginatedDepartments.every((d) => selectedIds.has(d.id))}
+                        onChange={() => toggleAllPage(paginatedDepartments.map((d) => d.id))}
                       />
                     </TableHead>
                     <TableHead className="font-semibold text-slate-700">ID</TableHead>
@@ -646,7 +662,23 @@ export default function AdminDepartmentsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {colleges.length === 0 ? (
-                    <div className="px-3 py-2 text-sm text-slate-500">No colleges available</div>
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      {collegesError ? (
+                        <div className="flex flex-col gap-2">
+                          <span>{collegesError}</span>
+                          <button
+                            type="button"
+                            onClick={() => fetchCollegesOnly()}
+                            disabled={collegesLoading}
+                            className="text-primary underline underline-offset-2 text-left disabled:opacity-60"
+                          >
+                            {collegesLoading ? "Retrying..." : "Retry loading colleges"}
+                          </button>
+                        </div>
+                      ) : (
+                        "No colleges available"
+                      )}
+                    </div>
                   ) : (
                     colleges.map((college) => (
                       <SelectItem key={college.id} value={college.id.toString()}>
@@ -731,7 +763,23 @@ export default function AdminDepartmentsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   {colleges.length === 0 ? (
-                    <div className="px-3 py-2 text-sm text-slate-500">No colleges available</div>
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      {collegesError ? (
+                        <div className="flex flex-col gap-2">
+                          <span>{collegesError}</span>
+                          <button
+                            type="button"
+                            onClick={() => fetchCollegesOnly()}
+                            disabled={collegesLoading}
+                            className="text-primary underline underline-offset-2 text-left disabled:opacity-60"
+                          >
+                            {collegesLoading ? "Retrying..." : "Retry loading colleges"}
+                          </button>
+                        </div>
+                      ) : (
+                        "No colleges available"
+                      )}
+                    </div>
                   ) : (
                     colleges.map((college) => (
                       <SelectItem key={college.id} value={college.id.toString()}>

@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { School, List, RefreshCw, Plus, Building2, GraduationCap, Calendar } from "lucide-react";
 import { collegeApi } from "@/lib/api";
@@ -23,7 +22,6 @@ interface College {
   id: number;
   name: string;
   abbreviation?: string;
-  description?: string;
   departments_count?: number;
   created_at?: string;
 }
@@ -42,7 +40,6 @@ export default function AdminCollegesPage() {
   const [formData, setFormData] = useState({
     name: "",
     abbreviation: "",
-    description: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -74,8 +71,7 @@ export default function AdminCollegesPage() {
       if (query) {
         filtered = filtered.filter((c: College) =>
           (c.name || "").toLowerCase().includes(query.toLowerCase()) ||
-          (c.abbreviation || "").toLowerCase().includes(query.toLowerCase()) ||
-          (c.description || "").toLowerCase().includes(query.toLowerCase())
+          (c.abbreviation || "").toLowerCase().includes(query.toLowerCase())
         );
       }
 
@@ -208,7 +204,7 @@ export default function AdminCollegesPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", abbreviation: "", description: "" });
+    setFormData({ name: "", abbreviation: "" });
     setSelectedCollege(null);
   };
 
@@ -222,7 +218,6 @@ export default function AdminCollegesPage() {
     setFormData({
       name: college.name || "",
       abbreviation: college.abbreviation || "",
-      description: college.description || "",
     });
     setIsEditOpen(true);
   };
@@ -248,15 +243,6 @@ export default function AdminCollegesPage() {
             <span className="text-xs text-slate-400 font-mono">{safeRender(item.abbreviation)}</span>
           )}
         </div>
-      ),
-    },
-    {
-      key: "description",
-      header: "Description",
-      render: (item: College) => (
-        <span className="text-slate-500 text-sm truncate max-w-[300px] inline-block">
-          {safeRender(item.description || "-")}
-        </span>
       ),
     },
     {
@@ -407,16 +393,6 @@ export default function AdminCollegesPage() {
                 placeholder="e.g. COE"
               />
             </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-desc">Description</Label>
-              <Textarea
-                id="create-desc"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Optional description..."
-                className="resize-none h-20"
-              />
-            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
@@ -452,15 +428,6 @@ export default function AdminCollegesPage() {
                 id="edit-abbr"
                 value={formData.abbreviation}
                 onChange={(e) => setFormData({ ...formData, abbreviation: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-desc">Description</Label>
-              <Textarea
-                id="edit-desc"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                className="resize-none h-20"
               />
             </div>
           </div>

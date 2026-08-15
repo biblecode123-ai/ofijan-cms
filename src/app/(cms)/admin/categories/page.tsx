@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -13,13 +13,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Plus, BookOpen, FileQuestion } from "lucide-react";
-import { categoryApi, examApi, questionApi, fetchApi } from "@/lib/api";
+import { Plus, BookOpen, FileQuestion, GraduationCap, School, Loader2 } from "lucide-react";
+import { categoryApi, departmentApi, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
+import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
+import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
 interface ExamCategory {
   id: number;
@@ -40,8 +49,19 @@ interface CategoryWithStats extends ExamCategory {
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState<CategoryWithStats[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingDepartments, setLoadingDepartments] = useState(true);
+  const [departmentsError, setDepartmentsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Bulk-edit departments: selection lives in the shared useBulkSelection hook.
+  // The Exam Category field defaults to "keep" so admins can set OR clear the
+  // category of many departments at once.
+  const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const [bulkCategoryId, setBulkCategoryId] = useState("keep");
+  const [bulkDeptFilter, setBulkDeptFilter] = useState<string>("all");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -57,7 +77,35 @@ export default function AdminCategoriesPage() {
 
   useEffect(() => {
     fetchCategories();
+    fetchDepartments();
   }, []);
+
+  // Load departments independently so the bulk editor works even if the
+  // categories fetch is slow or fails. The paginated crawl can take a while,
+  // so a dedicated loading flag stops the bulk card from flashing a
+  // misleading "No departments found" empty state.
+  const fetchDepartments = async () => {
+    try {
+      setLoadingDepartments(true);
+      setDepartmentsError(null);
+      const response = await departmentApi.getAll();
+      const list = Array.isArray(response)
+        ? response
+        : (response as any)?.data && Array.isArray((response as any).data)
+          ? (response as any).data
+          : [];
+      setDepartments(list || []);
+    } catch (err: any) {
+      console.error("[Categories] Failed to fetch departments:", err);
+      setDepartments([]);
+      // Distinguish a failed crawl from a genuinely empty list so the bulk
+      // editor doesn't mislead with "No departments found".
+      const detail = err?.message || "Failed to load departments";
+      setDepartmentsError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
+    } finally {
+      setLoadingDepartments(false);
+    }
+  };
 
   const fetchCategories = async (page = 1, query = "") => {
     try {
@@ -212,6 +260,90 @@ export default function AdminCategoriesPage() {
     setIsDeleteOpen(true);
   };
 
+  // Departments grouped by their exam category so each row can show its own.
+  // The backend links departments to categories via exam_category_id (category_id
+  // is a deprecated alias some legacy payloads still carry).
+  const departmentsByCategory = useMemo(() => {
+    const map = new Map<number, Department[]>();
+    for (const d of departments) {
+      const catId = d.exam_category_id ?? d.category_id;
+      if (!catId) continue;
+      const bucket = map.get(catId) || [];
+      bucket.push(d);
+      map.set(catId, bucket);
+    }
+    return map;
+  }, [departments]);
+
+  // Departments shown in the bulk editor — optionally narrowed to one category.
+  const bulkDepartments = useMemo(() => {
+    if (bulkDeptFilter === "all") return departments;
+    const catId = Number(bulkDeptFilter);
+    return departments.filter((d) => (d.exam_category_id ?? d.category_id) === catId);
+  }, [departments, bulkDeptFilter]);
+
+  // Field config for the shared BulkSelectionBar — set OR clear the exam category.
+  const bulkFields: BulkField[] = [
+    {
+      key: "category_id",
+      label: "Exam Category",
+      options: [
+        { value: "none", label: "None (no category)", isClear: true },
+        ...categories.map((c) => ({ value: c.id.toString(), label: c.name || c.category_name || `#${c.id}` })),
+      ],
+    },
+  ];
+
+  const handleBulkUpdate = async (values: Record<string, string>) => {
+    const categoryId = values.category_id ?? "keep";
+    if (categoryId === "keep") {
+      toast.error("Please select an exam category");
+      return;
+    }
+    if (selectedIds.size === 0) return;
+
+    setIsBulkUpdating(true);
+    const ids = Array.from(selectedIds).filter((id) => departments.some((d) => d.id === id));
+    if (ids.length === 0) {
+      toast.error("No selected departments are available");
+      setIsBulkUpdating(false);
+      clearSelection();
+      setBulkCategoryId("keep");
+      return;
+    }
+
+    let successCount = 0;
+    let failCount = 0;
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const dept = departments.find((d) => d.id === id);
+          const payload: any = {
+            name: dept?.name || "",
+            college_id: dept?.college_id || 0,
+            // "none" clears the nullable category column; otherwise set it.
+            exam_category_id: categoryId === "none" ? null : parseInt(categoryId, 10),
+          };
+          if (dept?.description) payload.description = dept.description;
+          return departmentApi.update(id, payload);
+        })
+      );
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+      if (successCount > 0) toast.success(`Updated ${successCount} department(s) successfully`);
+      if (failCount > 0) toast.error(`Failed to update ${failCount} department(s)`);
+      fetchDepartments();
+      clearSelection();
+      setBulkCategoryId("keep");
+    } catch {
+      toast.error("Bulk update failed");
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
   const columns: Column<CategoryWithStats>[] = [
     {
       key: "id",
@@ -263,6 +395,36 @@ export default function AdminCategoriesPage() {
       ),
     },
     {
+      key: "departments",
+      header: "Departments",
+      render: (item: CategoryWithStats) => {
+        const depts = departmentsByCategory.get(item.id) || [];
+        if (depts.length === 0) {
+          return <span className="text-slate-400 text-sm">—</span>;
+        }
+        return (
+          <div className="flex flex-col gap-1 max-w-[260px]">
+            <span className="font-semibold text-slate-900 flex items-center gap-1.5">
+              <GraduationCap className="h-4 w-4 text-purple-500" />
+              {depts.length}
+            </span>
+            <div className="flex flex-wrap gap-1">
+              {depts.slice(0, 3).map((d) => (
+                <Badge key={d.id} variant="outline" className="bg-purple-50 text-purple-600 border-purple-100 text-[10px] px-1.5 py-0 font-medium">
+                  {safeRender(d.name)}
+                </Badge>
+              ))}
+              {depts.length > 3 && (
+                <Badge variant="outline" className="bg-slate-50 text-slate-500 border-slate-200 text-[10px] px-1.5 py-0">
+                  +{depts.length - 3} more
+                </Badge>
+              )}
+            </div>
+          </div>
+        );
+      },
+    },
+    {
       key: "created_at",
       header: "Created",
       render: (item: CategoryWithStats) => (
@@ -290,6 +452,132 @@ export default function AdminCategoriesPage() {
         addLabel="Create Category"
         emptyMessage="No categories found. Create one to get started."
       />
+
+      {/* Bulk Department Editor — assign/clear the exam category of many
+          departments at once, filtered by the category they currently belong to. */}
+      <Card className="shadow-sm border-slate-200/60">
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold text-slate-900">Bulk Edit Departments by Exam Category</CardTitle>
+          <p className="text-sm text-slate-500">
+            Select departments below and set or clear their exam category in bulk.
+          </p>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <School className="h-4 w-4 text-slate-400" />
+              <span className="text-sm font-medium text-slate-700">{bulkDepartments.length} department(s)</span>
+            </div>
+            <Select value={bulkDeptFilter} onValueChange={setBulkDeptFilter}>
+              <SelectTrigger className="w-full sm:w-64 bg-white">
+                <SelectValue placeholder="Filter by category" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id.toString()}>
+                    {c.name || c.category_name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <BulkSelectionBar
+            selectedCount={selectedIds.size}
+            noun="department"
+            tone="purple"
+            applyLabel="Apply"
+            fields={bulkFields}
+            values={{ category_id: bulkCategoryId }}
+            onValueChange={(key, value) => {
+              if (key === "category_id") setBulkCategoryId(value);
+            }}
+            onApply={handleBulkUpdate}
+            onClear={() => {
+              clearSelection();
+              setBulkCategoryId("keep");
+            }}
+            isApplying={isBulkUpdating}
+          />
+
+          <div className="border border-slate-200 rounded-lg overflow-x-auto max-h-[420px] overflow-y-auto">
+            {loadingDepartments ? (
+              <div className="flex h-32 items-center justify-center text-sm text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                Loading departments...
+              </div>
+            ) : departmentsError ? (
+              <div className="flex h-32 flex-col items-center justify-center gap-2 text-sm text-red-500">
+                <span>{departmentsError}</span>
+                <button
+                  type="button"
+                  onClick={() => fetchDepartments()}
+                  className="text-primary underline underline-offset-2"
+                >
+                  Retry loading departments
+                </button>
+              </div>
+            ) : bulkDepartments.length === 0 ? (
+              <div className="flex h-32 items-center justify-center text-sm text-slate-400">
+                No departments found.
+              </div>
+            ) : (
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-slate-50/50 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
+                    <th className="py-3 px-4 w-12">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all departments"
+                        className="h-4 w-4 rounded border-slate-300"
+                        checked={
+                          bulkDepartments.length > 0 &&
+                          bulkDepartments.every((d) => selectedIds.has(d.id))
+                        }
+                        onChange={() => toggleAllPage(bulkDepartments.map((d) => d.id))}
+                      />
+                    </th>
+                    <th className="py-3 px-4 text-left">Department</th>
+                    <th className="py-3 px-4 text-left">College</th>
+                    <th className="py-3 px-4 text-left">Current Category</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bulkDepartments.map((d) => {
+                    const catId = d.exam_category_id ?? d.category_id;
+                    const cat = catId ? categories.find((c) => c.id === catId) : null;
+                    return (
+                      <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-2.5 px-4">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${d.name}`}
+                            className="h-4 w-4 rounded border-slate-300"
+                            checked={selectedIds.has(d.id)}
+                            onChange={() => toggleSelection(d.id)}
+                          />
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900">{safeRender(d.name)}</td>
+                        <td className="py-2.5 px-4 text-slate-500">{safeRender(d.college?.name || "—")}</td>
+                        <td className="py-2.5 px-4">
+                          {cat ? (
+                            <Badge variant="outline" className="bg-purple-50 text-purple-600 border-purple-100 font-medium">
+                              {safeRender(cat.name || cat.category_name)}
+                            </Badge>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[425px]">

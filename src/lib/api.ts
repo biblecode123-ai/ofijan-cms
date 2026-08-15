@@ -962,7 +962,18 @@ export const universityApi = {
 
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
-  getAllSimple: () => fetchAllPages<College>("/colleges"),
+  // Flat list endpoint is the reliable one for dropdowns (the paginated
+  // /colleges list has sometimes returned a shape fetchAllPages can't crawl).
+  // Falls back to /colleges so an older backend without list-all still works.
+  getAllSimple: async (): Promise<College[]> => {
+    try {
+      const flat = await fetchAllPages<College>("/colleges/list-all");
+      if (Array.isArray(flat) && flat.length > 0) return flat;
+    } catch {
+      // fall through to /colleges
+    }
+    return fetchAllPages<College>("/colleges");
+  },
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: async (data: Partial<College>) => {
     const endpoints = ["/colleges", "/admin/colleges", "/colleges/create"];

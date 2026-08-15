@@ -1,13 +1,18 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
+import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
+import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,13 +27,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Tabs,
   TabsContent,
   TabsList,
@@ -39,7 +37,7 @@ import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
-  () => import("./charts").then((m) => m.QuestionCountBarChart),
+  () => import("@/components/charts/question-count-bar-chart").then((m) => m.QuestionCountBarChart),
   {
     ssr: false,
     loading: () => (
@@ -80,9 +78,15 @@ const [examStats, setExamStats] = useState<any>(null);
   });
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
 
-  // Bulk selection state for department assignment
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const [bulkDepartmentId, setBulkDepartmentId] = useState("");
+  // Bulk-edit field state (selection + toggling live in the shared
+  // useBulkSelection hook). Each field defaults to "keep" (unchanged) so admins
+  // can change ONLY the attributes they pick — department, category, active
+  // status, and audience can be set independently or together.
+  const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const [bulkDepartmentId, setBulkDepartmentId] = useState<string>("keep");
+  const [bulkCategoryId, setBulkCategoryId] = useState<string>("keep");
+  const [bulkActive, setBulkActive] = useState<"keep" | "true" | "false">("keep");
+  const [bulkAudience, setBulkAudience] = useState<"keep" | "public" | "premium" | "tutorial">("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   // Create exam dialog state
@@ -103,52 +107,36 @@ const [examStats, setExamStats] = useState<any>(null);
   const [departments, setDepartments] = useState<Department[]>([]);
 
   // Best-effort question count for an exam: prefer an enriched count, then the
-  // fields the list endpoint may already include (total_questions / questions_count),
-  // then the length of any embedded exam_questions array. Returns null when the
-  // count is genuinely unknown (no field, no array, not yet enriched) so it can
-  // be kept out of the count buckets instead of masquerading as "No Questions".
-  const getQuestionCount = (e: Exam): number | null => {
-    if (questionCounts[e.id] != null) return questionCounts[e.id];
-    const direct =
-      (e as any).total_questions ??
-      (e as any).questions_count ??
-      (e as any).exam_questions_count;
-    if (typeof direct === "number" && !Number.isNaN(direct)) return direct;
-    if (Array.isArray((e as any).exam_questions)) return (e as any).exam_questions.length;
-    if (Array.isArray((e as any).questions)) return (e as any).questions.length;
-    return null;
-  };
+  // fields the list endpoint may already include (total_questions / questions_count
+  // / exam_questions_count), then the length of any embedded exam_questions array.
+  // Returns null when the count is genuinely unknown (no field, no array, not yet
+  // enriched) so it can be kept out of the count buckets instead of masquerading
+  // as "No Questions".
+  const getQuestionCount = (e: Exam): number | null =>
+    questionCounts[e.id] != null ? questionCounts[e.id] : getExamQuestionCount(e);
 
   // Question-count bucket summary for the bar chart. Mirrors the tab buckets:
   // No Questions, Under 10, 10-19, 20-39, 40-49, 50+. Exams with an unknown
   // count are excluded from the buckets (they belong only under "All Sizes")
-  // and tallied separately so the chart caption stays honest.
-  const { questionBucketData, unknownCountExams } = useMemo(() => {
-    const buckets: { tabValue: string; label: string; count: number; color: string }[] = [
-      { tabValue: "0-0", label: "No Questions", count: 0, color: "#94a3b8" },
-      { tabValue: "1-9", label: "Under 10", count: 0, color: "#ef4444" },
-      { tabValue: "10-19", label: "10 – 19", count: 0, color: "#f59e0b" },
-      { tabValue: "20-39", label: "20 – 39", count: 0, color: "#0ea5e9" },
-      { tabValue: "40-49", label: "40 – 49", count: 0, color: "#8b5cf6" },
-      { tabValue: "50-", label: "50+", count: 0, color: "#10b981" },
-    ];
-    let unknown = 0;
-    for (const e of exams) {
-      const count = getQuestionCount(e);
-      if (count == null) {
-        unknown++;
-        continue;
-      }
-      if (count === 0) buckets[0].count++;
-      else if (count < 10) buckets[1].count++;
-      else if (count < 20) buckets[2].count++;
-      else if (count < 40) buckets[3].count++;
-      else if (count < 50) buckets[4].count++;
-      else buckets[5].count++;
-    }
-    return { questionBucketData: buckets, unknownCountExams: unknown };
+  // and tallied separately so the chart caption stays honest. Bucket logic is
+  // shared with the teacher/encoder exam lists (lib/exam-count-buckets).
+  const { questionBucketData, unknownCountExams } = useMemo(
+    () => buildQuestionCountBuckets(exams, getQuestionCount),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exams, questionCounts]);
+    [exams, questionCounts]
+  );
+
+  // Scroll target for the "Jump to largest gap" action — the exam table below.
+  const examsTableRef = useRef<HTMLDivElement>(null);
+
+  // Select the bucket the JumpToGapButton flagged and scroll the table into
+  // view so the follow-up work (building out thin exams) starts immediately.
+  const handleJumpToGap = (tabValue: string) => {
+    setQuestionTab(tabValue);
+    requestAnimationFrame(() => {
+      examsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
@@ -164,14 +152,8 @@ const [examStats, setExamStats] = useState<any>(null);
     }
 
     if (questionTab !== "all") {
-      const [min, max] = questionTab.split("-").map((s) => (s === "" ? NaN : Number(s)));
-      result = result.filter((e) => {
-        const count = getQuestionCount(e);
-        // Unknown counts only belong under "All Sizes" — never bucket them
-        if (count == null) return false;
-        if (Number.isNaN(max)) return count >= min;
-        return count >= min && count <= max;
-      });
+      // Unknown counts only belong under "All Sizes" — never bucket them
+      result = result.filter((e) => matchesQuestionTab(getQuestionCount(e), questionTab));
     }
 
     return result;
@@ -372,43 +354,40 @@ const [examStats, setExamStats] = useState<any>(null);
     setPagination(prev => ({ ...prev, page }));
   };
 
-  const toggleSelection = (id: number) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const toggleAllPage = () => {
-    // Toggle only the CURRENT page's rows — selections made on other pages are
-    // preserved so admins can collect exams across pages before bulk-applying.
-    const pageIds = paginatedExams.map((e) => e.id);
-    setSelectedIds((prev) => {
-      const allOnPage = pageIds.length > 0 && pageIds.every((id) => prev.has(id));
-      const next = new Set(prev);
-      if (allOnPage) {
-        pageIds.forEach((id) => next.delete(id));
-      } else {
-        pageIds.forEach((id) => next.add(id));
-      }
-      return next;
-    });
-  };
-
-  const handleBulkDepartmentUpdate = async () => {
+  // Generalized bulk update: only the attributes the admin chose (anything
+  // still "keep") are overridden on each selected exam. `values` comes from
+  // the shared BulkSelectionBar once the admin confirms.
+  const handleBulkUpdate = async (values: Record<string, string>) => {
     if (selectedIds.size === 0) return;
-    if (!bulkDepartmentId) {
-      toast.error("Please select a department or choose 'None'");
+
+    const departmentId = values.department_id ?? "keep";
+    const categoryId = values.category_id ?? "keep";
+    const active = values.is_active ?? "keep";
+    const audience = values.audience ?? "keep";
+
+    if (
+      departmentId === "keep" &&
+      categoryId === "keep" &&
+      active === "keep" &&
+      audience === "keep"
+    ) {
+      toast.error("Select at least one field to change");
       return;
     }
 
     setIsBulkUpdating(true);
-    const ids = Array.from(selectedIds);
+    // Drop stale selections (ids no longer in the loaded list — e.g. after a
+    // refetch) so they can never produce an empty payload that counts as a
+    // silent success.
+    const ids = Array.from(selectedIds).filter((id) => exams.some((e) => e.id === id));
+    if (ids.length === 0) {
+      // Every selected exam is gone (e.g. deleted while selected) — surface it
+      // instead of silently resolving allSettled([]) as a fake success.
+      toast.error("No selected exams are available");
+      setIsBulkUpdating(false);
+      resetBulkFields();
+      return;
+    }
     let successCount = 0;
     let failCount = 0;
 
@@ -418,7 +397,13 @@ const [examStats, setExamStats] = useState<any>(null);
           const exam = exams.find((e) => e.id === id);
           const payload: any = {
             ...exam,
-            department_id: bulkDepartmentId === "none" ? null : Number(bulkDepartmentId),
+            // Spread the whole exam (matching the edit-dialog pattern) and then
+            // override exactly the fields the admin selected below. A "keep"
+            // branch maps back to the exam's existing value.
+            department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
+            category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
+            is_active: active === "keep" ? exam?.is_active : active === "true",
+            audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
           };
           return examApi.update(id, payload);
         })
@@ -437,14 +422,60 @@ const [examStats, setExamStats] = useState<any>(null);
         toast.error(`Failed to update ${failCount} exam(s)`);
       }
 
-      setSelectedIds(new Set());
-      setBulkDepartmentId("");
+      resetBulkFields();
     } catch {
       toast.error("Bulk update failed");
     } finally {
       setIsBulkUpdating(false);
     }
   };
+
+  // Clear the selection and reset every bulk field back to "keep" (unchanged).
+  // Used after a successful apply, when all selections went stale, and by the
+  // bar's Clear button.
+  const resetBulkFields = () => {
+    clearSelection();
+    setBulkDepartmentId("keep");
+    setBulkCategoryId("keep");
+    setBulkActive("keep");
+    setBulkAudience("keep");
+  };
+
+  // Field config for the shared BulkSelectionBar.
+  const bulkFields: BulkField[] = [
+    {
+      key: "department_id",
+      label: "Department",
+      options: [
+        { value: "none", label: "None (no department)", isClear: true },
+        ...departments.map((d) => ({ value: d.id.toString(), label: d.name })),
+      ],
+    },
+    {
+      key: "category_id",
+      label: "Category",
+      options: Array.isArray(categories)
+        ? categories.map((c) => ({ value: c.id.toString(), label: c.name || c.category_name || `#${c.id}` }))
+        : [],
+    },
+    {
+      key: "is_active",
+      label: "Status",
+      options: [
+        { value: "true", label: "Set Active" },
+        { value: "false", label: "Set Inactive" },
+      ],
+    },
+    {
+      key: "audience",
+      label: "Audience",
+      options: [
+        { value: "public", label: "Public" },
+        { value: "premium", label: "Premium" },
+        { value: "tutorial", label: "Tutorial" },
+      ],
+    },
+  ];
 
   const handleEdit = (exam: Exam) => {
     setEditingExam(exam);
@@ -542,8 +573,11 @@ const [examStats, setExamStats] = useState<any>(null);
       setIsCreating(true);
 
       // Ensure created_by is set (backend now handles it too, but better to be explicit)
+      // and department_id is sent explicitly as null so the backend's nullable
+      // validation accepts exams without a department.
       const examData = {
         ...newExam,
+        department_id: null as number | null,
         created_by: user?.id ? Number(user.id) : undefined
       };
 
@@ -578,7 +612,7 @@ const [examStats, setExamStats] = useState<any>(null);
           aria-label="Select all exams on this page"
           className="h-4 w-4 rounded border-slate-300"
           checked={paginatedExams.length > 0 && paginatedExams.every((e) => selectedIds.has(e.id))}
-          onChange={toggleAllPage}
+          onChange={() => toggleAllPage(paginatedExams.map((e) => e.id))}
         />
       ),
       render: (e) => (
@@ -700,6 +734,7 @@ const [examStats, setExamStats] = useState<any>(null);
         activeTab={questionTab}
         unknownCount={unknownCountExams}
         onSelectBucket={(tabValue) => setQuestionTab(tabValue)}
+        actions={<JumpToGapButton buckets={questionBucketData} onJump={handleJumpToGap} />}
       />
 
       {/* Stats Cards */}
@@ -746,31 +781,16 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
-      {/* Question Count Tabs */}
+      {/* Question Count Tabs — derived from the shared bucket config so the
+          triggers can never drift from the chart bars or the filter buttons. */}
       <Tabs value={questionTab} onValueChange={setQuestionTab} className="mb-2">
         <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
           <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
-            <TabsTrigger value="all" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              All Sizes
-            </TabsTrigger>
-            <TabsTrigger value="0-0" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              No Questions
-            </TabsTrigger>
-            <TabsTrigger value="1-9" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              Under 10
-            </TabsTrigger>
-            <TabsTrigger value="10-19" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              10 – 19
-            </TabsTrigger>
-            <TabsTrigger value="20-39" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              20 – 39
-            </TabsTrigger>
-            <TabsTrigger value="40-49" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              40 – 49
-            </TabsTrigger>
-            <TabsTrigger value="50-" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
-              50+
-            </TabsTrigger>
+            {QUESTION_COUNT_TAB_OPTIONS.map((opt) => (
+              <TabsTrigger key={opt.value} value={opt.value} className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+                {opt.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
         </div>
       </Tabs>
@@ -786,45 +806,29 @@ const [examStats, setExamStats] = useState<any>(null);
         )}
       </div>
 
-      {/* Bulk Department Assignment */}
-      {selectedIds.size > 0 && (
-        <div className="flex items-center gap-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg flex-wrap">
-          <span className="text-sm font-medium text-indigo-700">
-            {selectedIds.size} exam(s) selected
-          </span>
-          <Select value={bulkDepartmentId} onValueChange={setBulkDepartmentId}>
-            <SelectTrigger className="w-[250px]">
-              <SelectValue placeholder="Assign department..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">None (no department)</SelectItem>
-              {departments.map((dept) => (
-                <SelectItem key={dept.id} value={dept.id.toString()}>
-                  {dept.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button size="sm" onClick={handleBulkDepartmentUpdate} disabled={isBulkUpdating || !bulkDepartmentId}>
-            {isBulkUpdating ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Updating...
-              </>
-            ) : (
-              "Apply"
-            )}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => { setSelectedIds(new Set()); setBulkDepartmentId(""); }}
-          >
-            Clear
-          </Button>
-        </div>
-      )}
+      {/* Bulk Editor — shared bar: department, category, status, audience */}
+      <BulkSelectionBar
+        selectedCount={selectedIds.size}
+        noun="exam"
+        fields={bulkFields}
+        values={{
+          department_id: bulkDepartmentId,
+          category_id: bulkCategoryId,
+          is_active: bulkActive,
+          audience: bulkAudience,
+        }}
+        onValueChange={(key, value) => {
+          if (key === "department_id") setBulkDepartmentId(value);
+          else if (key === "category_id") setBulkCategoryId(value);
+          else if (key === "is_active") setBulkActive(value as "keep" | "true" | "false");
+          else if (key === "audience") setBulkAudience(value as "keep" | "public" | "premium" | "tutorial");
+        }}
+        onApply={handleBulkUpdate}
+        onClear={resetBulkFields}
+        isApplying={isBulkUpdating}
+      />
 
+      <div ref={examsTableRef} className="scroll-mt-4">
       <AdminDataTable
         title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
         description="Manage your exams and their questions"
@@ -844,6 +848,7 @@ const [examStats, setExamStats] = useState<any>(null);
         onDelete={handleDelete}
         emptyMessage="No exams found matching your filters"
       />
+      </div>
 
       {/* Edit Exam Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>

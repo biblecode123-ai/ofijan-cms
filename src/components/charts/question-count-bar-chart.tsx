@@ -1,8 +1,8 @@
 "use client";
 
-// Lazy-loaded bar chart for the Exams admin page. recharts (~500KB) lives in
-// this separate chunk — it only loads when the chart actually renders, so it is
-// not part of the page's initial bundle.
+// Lazy-loaded bar chart shared by the admin, teacher, and encoder exam list
+// pages. recharts (~500KB) lives in this separate chunk — it only loads when
+// the chart actually renders, so it is not part of the page's initial bundle.
 
 import {
   BarChart,
@@ -16,14 +16,8 @@ import {
 } from "recharts";
 import { Card, CardContent } from "@/components/ui/card";
 import { BarChart3 } from "lucide-react";
-
-export interface QuestionCountBucket {
-  /** Matches the question-count tab value on the exams page (e.g. "1-9"). */
-  tabValue: string;
-  label: string;
-  count: number;
-  color: string;
-}
+import type { ReactNode } from "react";
+import type { QuestionCountBucket } from "@/lib/exam-count-buckets";
 
 interface QuestionCountBarChartProps {
   buckets: QuestionCountBucket[];
@@ -31,6 +25,8 @@ interface QuestionCountBarChartProps {
   /** Number of exams with an unknown question count (not in any bucket). */
   unknownCount?: number;
   onSelectBucket?: (tabValue: string) => void;
+  /** Optional action rendered in the card header (e.g. "Jump to largest gap"). */
+  actions?: ReactNode;
 }
 
 export function QuestionCountBarChart({
@@ -38,6 +34,7 @@ export function QuestionCountBarChart({
   activeTab,
   unknownCount = 0,
   onSelectBucket,
+  actions,
 }: QuestionCountBarChartProps) {
   const total = buckets.reduce((sum, b) => sum + b.count, 0);
   const maxCount = Math.max(1, ...buckets.map((b) => b.count));
@@ -53,8 +50,8 @@ export function QuestionCountBarChart({
   return (
     <Card className="bg-white rounded-lg border border-slate-200 shadow-sm">
       <CardContent className="p-3 sm:p-4">
-        <div className="flex items-center justify-between mb-2">
-          <div>
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-800">
               <BarChart3 className="h-4 w-4 text-[#594fb6]" />
               Exams by Question Count
@@ -68,6 +65,7 @@ export function QuestionCountBarChart({
               )}
             </p>
           </div>
+          {actions && <div className="shrink-0">{actions}</div>}
         </div>
         <div className="h-[180px] w-full">
           <ResponsiveContainer width="100%" height="100%">
