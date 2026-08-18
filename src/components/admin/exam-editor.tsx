@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, ExamCategory, collegeApi, departmentApi, College, Department } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, ExamCategory, League, collegeApi, departmentApi, College, Department } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,6 +54,10 @@ interface ExamFormData {
   points_per_question?: number;
   is_active?: boolean;
   audience?: 'public' | 'premium' | 'tutorial';
+  // Quiz-specific fields (only shown when the selected category is Quiz)
+  active_from?: string | null;
+  active_until?: string | null;
+  league_id?: number | null;
 }
 
 interface ExamEditorProps {
@@ -78,12 +82,40 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
     audience: initialData?.audience || (initialData?.is_premium ? 'premium' : 'public'),
+    active_from: initialData?.active_from || null,
+    active_until: initialData?.active_until || null,
+    league_id: initialData?.league_id || null,
   });
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
+
+  // Leagues for Quiz availability (only fetched when a Quiz category is picked)
+  const [leagues, setLeagues] = useState<League[]>([]);
+  const [loadingLeagues, setLoadingLeagues] = useState(false);
+
+  useEffect(() => {
+    if (!isQuizCategory(formData.category_id)) return;
+    let cancelled = false;
+    setLoadingLeagues(true);
+    adminLeagueApi
+      .getLeagues()
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : (res as any)?.data || [];
+        setLeagues(list);
+      })
+      .catch((err) => {
+        console.error("[ExamEditor] Failed to load leagues:", err);
+      })
+      .finally(() => !cancelled && setLoadingLeagues(false));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.category_id, categories]);
 
   // Topics for creating exam from topic
   const [topics, setTopics] = useState<any[]>([]);
@@ -199,6 +231,31 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     if (!cat) return false;
     const name = cat.name || cat.category_name || "";
     return name.toLowerCase() === "real exam";
+  };
+
+  // A category is a Quiz when its slug is 'quiz' (or its name contains 'quiz').
+  const isQuizCategory = (categoryId: number) => {
+    const cat = categories.find((c: ExamCategory) => c.id === categoryId);
+    if (!cat) return false;
+    const name = cat.name || cat.category_name || "";
+    const slug = cat.slug || "";
+    return slug.toLowerCase() === "quiz" || name.toLowerCase().includes("quiz");
+  };
+
+  // Convert datetime-local input to backend ISO-8601 (or null when cleared).
+  const toIsoOrNull = (value: string) => {
+    if (!value) return null;
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? null : d.toISOString();
+  };
+
+  // Convert backend ISO-8601 to datetime-local input value (or "" when empty).
+  const toLocalInputValue = (value?: string | null) => {
+    if (!value) return "";
+    const d = new Date(value);
+    if (isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
   // Datepicker state for Academic Year (stored as "YYYY/YYYY+1")
@@ -332,6 +389,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
         audience: formData.audience,
+        // Quiz-specific fields are sent regardless of category; the backend only
+        // interprets them for the 'quiz' category, so non-quiz exams are unaffected.
+        active_from: isQuizCategory(formData.category_id) ? toIsoOrNull(formData.active_from || "") : null,
+        active_until: isQuizCategory(formData.category_id) ? toIsoOrNull(formData.active_until || "") : null,
+        league_id: isQuizCategory(formData.category_id) ? (formData.league_id || null) : null,
         questions: questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -677,6 +739,77 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               </div>
 
               <div className="h-px bg-slate-100 dark:bg-slate-800" />
+
+              {/* ── Quiz Availability (only for Quiz category) ── */}
+              {isQuizCategory(formData.category_id) && (
+                <div className="space-y-4 pt-1">
+                  <div className="flex items-center gap-2">
+                    <div className="p-2 rounded-xl bg-amber-100/80 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
+                      <Calendar className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Quiz Availability</p>
+                      <p className="text-xs text-slate-400">Students can only start within this window (server time)</p>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3">
+                    <Label htmlFor="active_from" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Active From
+                    </Label>
+                    <Input
+                      id="active_from"
+                      type="datetime-local"
+                      value={toLocalInputValue(formData.active_from)}
+                      onChange={(e) => handleInputChange("active_from", e.target.value || null)}
+                      className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="grid gap-3">
+                    <Label htmlFor="active_until" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Active Until
+                    </Label>
+                    <Input
+                      id="active_until"
+                      type="datetime-local"
+                      value={toLocalInputValue(formData.active_until)}
+                      onChange={(e) => handleInputChange("active_until", e.target.value || null)}
+                      className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
+                    />
+                  </div>
+
+                  <div className="grid gap-3">
+                    <Label htmlFor="league_id" className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      League <span className="font-normal text-slate-400">(optional)</span>
+                    </Label>
+                    <Select
+                      value={formData.league_id ? String(formData.league_id) : "none"}
+                      onValueChange={(val) => handleInputChange("league_id", val === "none" ? null : Number(val))}
+                      disabled={loadingLeagues}
+                    >
+                      <SelectTrigger className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                        <SelectValue placeholder={loadingLeagues ? "Loading leagues..." : "No league"} />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
+                        <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
+                          No league
+                        </SelectItem>
+                        {leagues.map((lg) => (
+                          <SelectItem key={lg.id} value={String(lg.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                            {lg.icon ? `${lg.icon} ` : ""}{lg.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-slate-400">
+                      Correct answers earn points in this league's leaderboard (students must be members).
+                    </p>
+                  </div>
+
+                  <div className="h-px bg-slate-100 dark:bg-slate-800" />
+                </div>
+              )}
 
               {/* Password — only for Real Exam */}
               {isRealExamCategory(formData.category_id) && (

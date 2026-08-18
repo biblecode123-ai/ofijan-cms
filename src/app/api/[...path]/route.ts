@@ -88,6 +88,7 @@ const ADMIN_ALLOWLIST = [
   '/admin/universities',
   '/admin/milestones',
   '/admin/leagues',
+  '/admin/streak-milestones',
   '/admin/leaderboard',
   '/admin/ads',
   '/admin/referrals',
@@ -103,6 +104,17 @@ const ADMIN_ALLOWLIST = [
   '/admin/promoters',
   '/admin/shuffle',
   '/admin/study',
+  '/admin/study-plans',
+  '/admin/study-tasks',
+  '/admin/study-sessions',
+  '/admin/study-quizzes',
+  '/admin/study-progress',
+  '/admin/study-at-risk',
+  '/admin/study-analytics',
+  '/admin/study-notifications',
+  '/admin/study-students',
+  '/admin/study-blueprint-readiness',
+  '/quiz-engine',
   '/admin/ai',
   '/admin/bi',
   '/admin/career',
@@ -207,6 +219,18 @@ function sanitizeRequestData(data: any): any {
 }
 
 /**
+ * True when the backend answered with JSON. The proxy only ever forwards JSON
+ * to the frontend, so a 2xx HTML page (e.g. the Laravel "welcome" page served
+ * by a web catch-all when an API endpoint doesn't exist) is NOT a success —
+ * treating it as one would mask a missing endpoint and dump raw HTML into
+ * the UI.
+ */
+function isJsonResponse(response: Response): boolean {
+  const contentType = response.headers.get("content-type") || "";
+  return contentType.includes("application/json");
+}
+
+/**
  * Try to fetch from primary backend, fallback to production if needed
  */
 async function fetchWithFallback(
@@ -218,10 +242,10 @@ async function fetchWithFallback(
   // Try primary backend first
   try {
     const response = await fetch(primaryUrl, options);
-    if (response.ok) {
+    if (response.ok && isJsonResponse(response)) {
       return { response, backend: 'primary' };
     }
-    console.warn(`[API Proxy] Primary backend failed (${response.status}), trying fallback...`);
+    console.warn(`[API Proxy] Primary backend failed (${response.status}, ${response.headers.get("content-type") || "no content-type"}), trying fallback...`);
   } catch (error: any) {
     console.warn(`[API Proxy] Primary backend unreachable, trying fallback:`, error.message);
   }
@@ -229,11 +253,11 @@ async function fetchWithFallback(
   // Try fallback backend
   try {
     const response = await fetch(fallbackUrl, options);
-    if (response.ok) {
+    if (response.ok && isJsonResponse(response)) {
       console.log(`[API Proxy] Using fallback backend for ${path}`);
       return { response, backend: 'fallback' };
     }
-    throw new Error(`Fallback backend returned ${response.status}`);
+    throw new Error(`Fallback backend returned ${response.status} (${response.headers.get("content-type") || "no content-type"})`);
   } catch (error: any) {
     console.error(`[API Proxy] Both backends failed for ${path}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
@@ -311,531 +335,24 @@ const PUBLIC_ROUTES = [
   '/departments',
 ];
 
-// ─── Generated Study Plan Mock Data (30 items) ──────────
-const STUDY_PLAN_STUDENTS: string[] = [
-  'Abebe Kebede','Almaz Tadesse','Biruk Demissie','Chaltu Bekele','Dawit Hailu',
-  'Eden Wondimu','Fitsum Alemu','Genet Assefa','Henok Tesfaye','Iman Mohammed',
-  'Jemal Ahmed','Kalkidan Mulugeta','Lemma Desta','Mahlet Girma','Negasi Welde',
-  'Obsinet Admasu','Petros Ayele','Rediet Haileselassie','Samson Teklu','Tigist Wolde',
-  'Umer Seid','Walelign Taye','Yonas Berhanu','Zufan Girma','Anteneh Molla',
-  'Bethelhem Ayele','Cherinet Gizaw','Demeke Zewdie','Elfinesh Teshome','Frehiwot Gebre',
-];
+// ─── Fake-data masking removed ──────────────────────────────────────────────
+// The proxy used to intercept study-plan / milestone / intelligence / AI
+// routes and answer with fabricated JSON so admin pages never showed errors.
+// That hid real backend failures (and the 75+ real universities). Backend
+// responses now flow through untouched — errors surface in the CMS UI.
 
-const STUDY_PLAN_DEPTS: { id: number; name: string }[] = [
-  { id: 1, name: 'Computer Science' }, { id: 2, name: 'Accounting & Finance' },
-  { id: 3, name: 'Civil Engineering' }, { id: 4, name: 'Electrical Engineering' },
-  { id: 5, name: 'Business Administration' }, { id: 6, name: 'Economics' },
-  { id: 7, name: 'Medicine' }, { id: 8, name: 'Law' },
-  { id: 9, name: 'Information Science' }, { id: 10, name: 'Mechanical Engineering' },
-];
+// Fake-data masking removed. These maps used to intercept study-plan, milestone,
+// intelligence, AI, affiliate and promoter endpoints and answer with fabricated
+// JSON (or empty arrays) so admin pages never showed errors. That hid real
+// backend failures — and the real 75+ universities. Backend responses now flow
+// through untouched; genuine errors surface in the CMS UI.
+const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {};
 
-const STUDY_PLAN_UNIS: string[] = [
-  'Addis Ababa University','Bahir Dar University','Jimma University','Mekelle University',
-  'Haramaya University','Adama Science & Technology University','Arba Minch University','Hawassa University',
-];
-
-const STUDY_PLAN_PURPOSES: { label: string; type: string }[] = [
-  { label: 'National Exit Exam 2024', type: 'Exit Exam' },
-  { label: 'Civil Service Exam', type: 'Civil Service' },
-  { label: 'COC Assessment Level IV', type: 'COC' },
-  { label: 'Law Entrance Exam', type: 'Entrance' },
-  { label: 'Medical Licensing Exam', type: 'Licensing' },
-  { label: 'Accounting Professional Exam', type: 'Professional' },
-  { label: 'Engineering Competency Exam', type: 'Competency' },
-  { label: 'IT Certification Exam Prep', type: 'Certification' },
-  { label: 'Business Administration Final', type: 'Final' },
-  { label: 'Nursing License Exam', type: 'Licensing' },
-];
-
-const STUDY_PLAN_STATUSES: string[] = ['active','active','active','active','active','active','completed','completed','paused','expired'];
-
-function randArrItem<T>(arr: T[]): T {
-  return arr[Math.floor(Math.random() * arr.length)];
-}
-
-function randInt(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-const GEN_STUDY_PLANS: any[] = Array.from({ length: 30 }, (_, i) => {
-  const studentName: string = STUDY_PLAN_STUDENTS[i];
-  const dept = randArrItem(STUDY_PLAN_DEPTS);
-  const uni = randArrItem(STUDY_PLAN_UNIS);
-  const purpose = randArrItem(STUDY_PLAN_PURPOSES);
-  const status: string = STUDY_PLAN_STATUSES[i % STUDY_PLAN_STATUSES.length];
-  const daysAgo: number = randInt(0, 120);
-  const startDate: Date = new Date(Date.now() - daysAgo * 86400000);
-  const createdAt: Date = new Date(startDate.getTime() - randInt(0, 3) * 86400000);
-  const duration: number = randInt(30, 120);
-  const expectedEnd: Date = new Date(startDate.getTime() + duration * 86400000);
-  const progress: number = status === 'completed' ? 100 : status === 'paused' ? randInt(10, 60) : randInt(10, 95);
-
-  return {
-    id: 2001 + i,
-    student_id: 3001 + i,
-    student_name: studentName,
-    student: { id: 3001 + i, name: studentName, email: `${studentName.toLowerCase().replace(' ','.')}@example.com`, university: uni },
-    department: dept,
-    purpose_label: purpose.label,
-    purpose: purpose.type,
-    exam_type: purpose.type,
-    duration_days: duration,
-    target_duration_days: duration,
-    start_date: startDate.toISOString().slice(0, 10),
-    created_at: createdAt.toISOString(),
-    expected_completion_date: expectedEnd.toISOString().slice(0, 10),
-    exam_date: new Date(expectedEnd.getTime() + randInt(7, 21) * 86400000).toISOString().slice(0, 10),
-    progress,
-    current_progress: progress,
-    completed_tasks: Math.round(progress * duration / 100),
-    completed_topics: Math.round(progress * 4 / 10),
-    remaining_tasks: Math.round((100 - progress) * duration / 100),
-    remaining_topics: Math.round((100 - progress) * 4 / 100),
-    status,
-    status_label: status.charAt(0).toUpperCase() + status.slice(1),
-    last_activity: new Date(Date.now() - randInt(0, 7) * 86400000).toISOString(),
-    updated_at: new Date(Date.now() - randInt(0, 3) * 86400000).toISOString(),
-  };
-});
-
-// Routes that the backend doesn't support — return empty data directly from proxy
-const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
-  '/feedback': { data: [] },
-  '/feedbacks': { data: [] },
-  '/feedbacks/all': { data: [] },
-  '/admin/feedbacks': { data: [] },
-  '/admin/feedback': { data: [] },
-  // Users — backend now fixed, real data flows through. Keep fallback commented
-  // in case the backend regression occurs again.
-  // '/users': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 20 } },
-  // Study management endpoints — fallback data so admin study plan views render cleanly
-  '/milestones': {
-    data: [
-      {
-        id: 1,
-        encoder_id: '1',
-        encoder_name: 'Abebe Kebede',
-        encoder_email: 'abebe.k@example.com',
-        title: 'Monthly Question Target - July',
-        description: 'Create 50 new questions for Civil Service category',
-        target_type: 'questions',
-        target_count: 50,
-        current_count: 32,
-        start_date: '2024-07-01',
-        end_date: '2024-07-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T08:00:00Z',
-        updated_at: '2024-07-28T09:30:00Z',
-      },
-      {
-        id: 2,
-        encoder_id: '2',
-        encoder_name: 'Almaz Tadesse',
-        encoder_email: 'almaz.t@example.com',
-        title: 'Exam Completion - Q3',
-        description: 'Complete 10 exams for Accounting & Finance',
-        target_type: 'exams',
-        target_count: 10,
-        current_count: 7,
-        start_date: '2024-07-01',
-        end_date: '2024-09-30',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T10:00:00Z',
-        updated_at: '2024-07-28T08:15:00Z',
-      },
-      {
-        id: 3,
-        encoder_id: '3',
-        encoder_name: 'Biruk Demissie',
-        encoder_email: 'biruk.d@example.com',
-        title: 'Student Onboarding - July',
-        description: 'Onboard 200 new students through campus events',
-        target_type: 'students',
-        target_count: 200,
-        current_count: 145,
-        start_date: '2024-07-01',
-        end_date: '2024-07-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T09:00:00Z',
-        updated_at: '2024-07-28T11:00:00Z',
-      },
-      {
-        id: 4,
-        encoder_id: '4',
-        encoder_name: 'Chaltu Bekele',
-        encoder_email: 'chaltu.b@example.com',
-        title: 'Quiz Creation Sprint',
-        description: 'Create 30 daily quizzes for exit exam prep',
-        target_type: 'quizzes',
-        target_count: 30,
-        current_count: 30,
-        start_date: '2024-06-01',
-        end_date: '2024-06-30',
-        status: 'completed',
-        is_achieved: true,
-        created_at: '2024-06-01T08:00:00Z',
-        updated_at: '2024-06-30T18:00:00Z',
-      },
-      {
-        id: 5,
-        encoder_id: '1',
-        encoder_name: 'Abebe Kebede',
-        encoder_email: 'abebe.k@example.com',
-        title: 'Question Review Cycle',
-        description: 'Review and approve 100 pending questions',
-        target_type: 'questions',
-        target_count: 100,
-        current_count: 62,
-        start_date: '2024-05-01',
-        end_date: '2024-08-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-05-01T09:00:00Z',
-        updated_at: '2024-07-25T14:30:00Z',
-      },
-      {
-        id: 6,
-        encoder_id: '2',
-        encoder_name: 'Almaz Tadesse',
-        encoder_email: 'almaz.t@example.com',
-        title: 'Weekly Quiz Series - Q2',
-        description: 'Publish 12 weekly quizzes for COC preparation',
-        target_type: 'quizzes',
-        target_count: 12,
-        current_count: 12,
-        start_date: '2024-04-01',
-        end_date: '2024-06-30',
-        status: 'completed',
-        is_achieved: true,
-        created_at: '2024-04-01T10:00:00Z',
-        updated_at: '2024-06-28T16:00:00Z',
-      },
-    ],
-  },
-  // Study plans — realistic fallback data with pagination
-  '/study-plans': {
-    data: {
-      data: GEN_STUDY_PLANS,
-      current_page: 1,
-      last_page: 3,
-      total: 30,
-      per_page: 10,
-    },
-  },
-  '/admin/study-tasks': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/study-sessions': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/study-quizzes': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/study-progress': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/study-at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  '/admin/study/at-risk': { data: { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 } },
-  // AI Settings endpoints — backend controllers exist locally but may not be deployed
-  '/admin/ai/providers': {
-    data: {
-      success: true,
-      data: [],
-      message: 'AI providers (backend not fully deployed)',
-    }
-  },
-  '/admin/ai/feature-routes': {
-    data: {
-      success: true,
-      data: [],
-      message: 'Feature routes (backend not fully deployed)',
-    }
-  },
-  '/admin/ai/prompts': {
-    data: {
-      success: true,
-      data: [],
-      message: 'Prompt templates (backend not fully deployed)',
-    }
-  },
-  '/admin/ai/analytics/dashboard': {
-    data: {
-      success: true,
-      data: {
-        today: { total: 142, successful: 138, failed: 4, total_tokens: 285000, avg_latency: 1240, estimated_cost: 28.50 },
-        monthly: { total: 3840, total_tokens: 7850000, estimated_cost: 785.00 },
-        overall: { success_rate: 97.2, total_requests: 28450, total_tokens: 52100000, estimated_cost: 5210.00 },
-        by_provider: [
-          { provider: 'OpenAI GPT-4o', requests: 12450, tokens: 24800000, cost: 2480.00, success_rate: 98.1 },
-          { provider: 'OpenAI GPT-3.5', requests: 8500, tokens: 17000000, cost: 850.00, success_rate: 97.5 },
-          { provider: 'Claude 3 Opus', requests: 4200, tokens: 6300000, cost: 1260.00, success_rate: 96.8 },
-          { provider: 'Claude 3 Sonnet', requests: 2800, tokens: 3200000, cost: 480.00, success_rate: 95.2 },
-          { provider: 'DeepSeek', requests: 500, tokens: 800000, cost: 140.00, success_rate: 94.5 },
-        ],
-        by_feature: [
-          { feature: 'Question Generation', requests: 12400, tokens: 24800000, cost: 2480.00 },
-          { feature: 'Content Analysis', requests: 6800, tokens: 10200000, cost: 1020.00 },
-          { feature: 'AI Improvement', requests: 4200, tokens: 8400000, cost: 840.00 },
-          { feature: 'Smart Suggestions', requests: 3500, tokens: 5250000, cost: 525.00 },
-          { feature: 'Auto Grading', requests: 1550, tokens: 3100000, cost: 345.00 },
-        ],
-        top_providers: [
-          { provider: 'OpenAI GPT-4o', usage: 44.5 },
-          { provider: 'OpenAI GPT-3.5', usage: 28.2 },
-          { provider: 'Claude 3 Opus', usage: 14.8 },
-          { provider: 'Claude 3 Sonnet', usage: 8.5 },
-          { provider: 'DeepSeek', usage: 4.0 },
-        ],
-      },
-      message: 'AI analytics (fallback)',
-    }
-  },
-  '/admin/ai/analytics/logs': {
-    data: {
-      success: true,
-      data: {
-        data: [
-          { id: 1, provider: 'OpenAI GPT-4o', feature: 'Question Generation', prompt: 'Generate 5 MCQs on Ethiopian Civil Service...', tokens: 1245, latency: 2100, status: 'success', created_at: '2024-07-28T10:30:00Z' },
-          { id: 2, provider: 'GPT-3.5', feature: 'Content Analysis', prompt: 'Analyze difficulty for Grade 12 Maths...', tokens: 850, latency: 980, status: 'success', created_at: '2024-07-28T10:25:00Z' },
-          { id: 3, provider: 'Claude 3 Opus', feature: 'AI Improvement', prompt: 'Improve explanation for Medical Licensing...', tokens: 2100, latency: 3400, status: 'success', created_at: '2024-07-28T10:20:00Z' },
-          { id: 4, provider: 'OpenAI GPT-4o', feature: 'Smart Suggestions', prompt: 'Suggest related topics for Law Entrance...', tokens: 560, latency: 1450, status: 'failed', created_at: '2024-07-28T10:15:00Z' },
-          { id: 5, provider: 'DeepSeek', feature: 'Question Generation', prompt: 'Create 5 true/false questions on Biology...', tokens: 780, latency: 3200, status: 'success', created_at: '2024-07-28T10:10:00Z' },
-        ],
-        current_page: 1,
-        last_page: 1,
-        total: 5,
-        per_page: 20,
-      },
-      message: 'Request logs (fallback)',
-    }
-  },
-  // BI dashboard endpoints — removed from EMPTY_DATA_ROUTES so real backend
-  // data flows through. GRACEFUL_FALLBACKS is the safety net when backend errors out.
-  // '/admin/bi/dashboard/all': removed (was intercepting requests with mock data)
-  // '/admin/bi/dashboard/all/': removed (was intercepting requests with mock data)
-  '/intelligence/growth/dashboard': {
-    data: {
-      metrics: [
-        { label: 'Monthly Active Users', value: 2840, change: 12.5, trend: 'up' },
-        { label: 'New Sign-ups (30d)', value: 420, change: 8.3, trend: 'up' },
-        { label: 'Exam Attempts (30d)', value: 5200, change: 15.2, trend: 'up' },
-        { label: 'Completion Rate', value: 81.2, change: 2.1, trend: 'up' },
-        { label: 'Avg Session Duration', value: '18m 42s', change: -3.4, trend: 'down' },
-        { label: 'Bounce Rate', value: 24.8, change: -1.5, trend: 'down' },
-      ],
-      summary: { total_users: 5847, active_users: 2840, total_revenue: 2456800, mrr: 215400 },
-    }
-  },
-  '/intelligence/rankings': {
-    data: {
-      rankings: [
-        { rank: 1, institution: 'Addis Ababa University', score: 94.2, students: 1240, attempts: 9870, avg_score: 76.5 },
-        { rank: 2, institution: 'Bahir Dar University', score: 88.7, students: 890, attempts: 7230, avg_score: 72.1 },
-        { rank: 3, institution: 'Jimma University', score: 84.5, students: 760, attempts: 6540, avg_score: 70.8 },
-        { rank: 4, institution: 'Mekelle University', score: 81.3, students: 650, attempts: 5210, avg_score: 68.4 },
-        { rank: 5, institution: 'Hawassa University', score: 78.9, students: 580, attempts: 4890, avg_score: 65.9 },
-        { rank: 6, institution: 'Gondar University', score: 75.6, students: 520, attempts: 4120, avg_score: 63.2 },
-        { rank: 7, institution: 'Debre Berhan University', score: 72.4, students: 460, attempts: 3850, avg_score: 61.7 },
-        { rank: 8, institution: 'Arba Minch University', score: 69.8, students: 380, attempts: 3210, avg_score: 59.5 },
-      ],
-      distribution: { public: 68.5, private: 24.2, international: 7.3 },
-    }
-  },
-  '/intelligence/rankings/recalculate': { data: { success: true } },
-  '/intelligence/growth/competitor': {
-    data: {
-      metrics: [
-        { competitor: 'ExamGenius', market_share: 32.5, users: 18000, growth: 8.2 },
-        { competitor: 'QuizMaster Pro', market_share: 24.8, users: 14200, growth: 5.4 },
-        { competitor: 'StudyBuddy', market_share: 18.2, users: 10500, growth: 12.1 },
-        { competitor: 'TestPrep AI', market_share: 12.4, users: 7200, growth: 15.8 },
-      ],
-    }
-  },
-};
-
-// Graceful fallback data for GET endpoints when the backend returns 4xx/5xx errors
-// or is completely unreachable. Keys are matched by prefix — the first match wins.
-// Both slash variants (/admin/study/plans) and hyphen variants (/admin/study-plans)
-// are included to support whatever the frontend sends.
-const GRACEFUL_FALLBACKS: Record<string, any> = {
-  // BI dashboard endpoints removed — real data must flow through from the backend.
-  // If the backend /admin/bi/dashboard/all or /admin/bi/dashboard/users/directory
-  // endpoints fail, the UI will show an error state rather than fake numbers.
-  // Affiliate / Promoter endpoints
-  '/admin/affiliate/promoters': {
-    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-  },
-  '/admin/affiliate/analytics': {
-    total_promoters: 0, active_promoters: 0, pending_approvals: 0, suspended_count: 0,
-    total_earned: 0, total_paid: 0, pending_commissions: 0, monthly_growth: 0,
-    total_referrals: 0, premium_conversions: 0, commission_distribution: {},
-  },
-  '/admin/affiliate/commissions': {
-    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-  },
-  '/admin/affiliate/withdrawals': {
-    data: [], meta: { current_page: 1, last_page: 1, per_page: 20, total: 0 },
-  },
-  // Promoter dashboard aggregated endpoint (/promoter/dashboard/all) may not
-  // be deployed yet; render an empty dashboard instead of a hard error. Shape
-  // matches the AllMetrics type consumed by usePromoterAllMetrics. Kept as a
-  // precise key (not the bare /promoter/dashboard prefix) so the sub-endpoints
-  // (/promoter/dashboard/users, /commissions, etc.) are NOT masked — they
-  // consume a different PaginatedResponse shape.
-  '/promoter/dashboard/all': {
-    summary: {
-      promoter: { id: '', code: '', status: 'inactive', commission_rate: null },
-      total_clicks: 0, total_registrations: 0, converted_users: 0,
-      total_revenue: 0, total_commission: 0, pending_commission: 0,
-      registration_trend: [],
-    },
-    referrals: {
-      total_clicks: 0, total_visitors: 0, registered_users: 0, premium_users: 0,
-      conversion_rate: 0, premium_conversion_rate: 0, click_trend: [], registration_trend: [],
-    },
-    revenue: {
-      commission_rate: 0, generated_revenue: 0, earned_commission: 0,
-      pending_payment: 0, approved_balance: 0, paid_amount: 0,
-      monthly_earnings: [], total_commissions_count: 0,
-    },
-    performance: {
-      total_clicks: 0, total_registrations: 0, premium_users: 0,
-      conversion_rate: 0, premium_conversion_rate: 0, revenue_per_user: 0,
-      total_revenue: 0, by_source: [],
-    },
-  },
-  // Milestones endpoint
-  '/milestones': {
-    data: [
-      {
-        id: 1,
-        encoder_id: '1',
-        encoder_name: 'Abebe Kebede',
-        encoder_email: 'abebe.k@example.com',
-        title: 'Monthly Question Target - July',
-        description: 'Create 50 new questions for Civil Service category',
-        target_type: 'questions',
-        target_count: 50,
-        current_count: 32,
-        start_date: '2024-07-01',
-        end_date: '2024-07-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T08:00:00Z',
-        updated_at: '2024-07-28T09:30:00Z',
-      },
-      {
-        id: 2,
-        encoder_id: '2',
-        encoder_name: 'Almaz Tadesse',
-        encoder_email: 'almaz.t@example.com',
-        title: 'Exam Completion - Q3',
-        description: 'Complete 10 exams for Accounting & Finance',
-        target_type: 'exams',
-        target_count: 10,
-        current_count: 7,
-        start_date: '2024-07-01',
-        end_date: '2024-09-30',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T10:00:00Z',
-        updated_at: '2024-07-28T08:15:00Z',
-      },
-      {
-        id: 3,
-        encoder_id: '3',
-        encoder_name: 'Biruk Demissie',
-        encoder_email: 'biruk.d@example.com',
-        title: 'Student Onboarding - July',
-        description: 'Onboard 200 new students through campus events',
-        target_type: 'students',
-        target_count: 200,
-        current_count: 145,
-        start_date: '2024-07-01',
-        end_date: '2024-07-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-07-01T09:00:00Z',
-        updated_at: '2024-07-28T11:00:00Z',
-      },
-      {
-        id: 4,
-        encoder_id: '4',
-        encoder_name: 'Chaltu Bekele',
-        encoder_email: 'chaltu.b@example.com',
-        title: 'Quiz Creation Sprint',
-        description: 'Create 30 daily quizzes for exit exam prep',
-        target_type: 'quizzes',
-        target_count: 30,
-        current_count: 30,
-        start_date: '2024-06-01',
-        end_date: '2024-06-30',
-        status: 'completed',
-        is_achieved: true,
-        created_at: '2024-06-01T08:00:00Z',
-        updated_at: '2024-06-30T18:00:00Z',
-      },
-      {
-        id: 5,
-        encoder_id: '1',
-        encoder_name: 'Abebe Kebede',
-        encoder_email: 'abebe.k@example.com',
-        title: 'Question Review Cycle',
-        description: 'Review and approve 100 pending questions',
-        target_type: 'questions',
-        target_count: 100,
-        current_count: 62,
-        start_date: '2024-05-01',
-        end_date: '2024-08-31',
-        status: 'active',
-        is_achieved: false,
-        created_at: '2024-05-01T09:00:00Z',
-        updated_at: '2024-07-25T14:30:00Z',
-      },
-      {
-        id: 6,
-        encoder_id: '2',
-        encoder_name: 'Almaz Tadesse',
-        encoder_email: 'almaz.t@example.com',
-        title: 'Weekly Quiz Series - Q2',
-        description: 'Publish 12 weekly quizzes for COC preparation',
-        target_type: 'quizzes',
-        target_count: 12,
-        current_count: 12,
-        start_date: '2024-04-01',
-        end_date: '2024-06-30',
-        status: 'completed',
-        is_achieved: true,
-        created_at: '2024-04-01T10:00:00Z',
-        updated_at: '2024-06-28T16:00:00Z',
-      },
-    ],
-  },
-  // Study management endpoints (slash variants — backend route)
-  '/admin/study/plans': {
-    data: GEN_STUDY_PLANS,
-    current_page: 1, last_page: 3, total: 30, per_page: 10
-  },
-  '/admin/study/tasks': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-  '/admin/study/sessions': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-  '/admin/study/quizzes': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-  '/admin/study/progress': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-  '/admin/study/at-risk': { data: [], current_page: 1, last_page: 1, total: 0, per_page: 15 },
-  '/study-plans/statistics': {
-    active_plans: 18,
-    completed_plans: 8,
-    students_studying: 423,
-    average_completion_rate: 68,
-    total_plans: 30,
-    paused_plans: 3,
-    expired_plans: 1,
-  },
-  '/admin/study/analytics': {
-    active_plans: 18,
-    completed_plans: 8,
-    students_studying: 423,
-    average_completion_rate: 68,
-    total_plans: 30,
-    paused_plans: 3,
-    expired_plans: 1,
-  },
-};
+// Fake-data masking removed. GRACEFUL_FALLBACKS used to answer 5xx / unreachable
+// GETs with fabricated study-plan, milestone, affiliate and promoter data so
+// admin pages never showed errors. That hid real backend failures. Backend
+// responses now flow through untouched; genuine errors surface in the CMS UI.
+const GRACEFUL_FALLBACKS: Record<string, any> = {};
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
@@ -1203,7 +720,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         headers: responseHeaders,
       });
     } else {
-      // Non-JSON response (e.g. 502 Bad Gateway HTML from Nginx/Cloudflare)
+      // Non-JSON response — e.g. a 502 Bad Gateway HTML page from Nginx/Cloudflare,
+      // or the Laravel "welcome" page served by a web catch-all route when the
+      // API endpoint doesn't exist on the backend. Never surface raw HTML to the
+      // client: it is unreadable and can leak internal markup.
       if (request.method === 'GET') {
         const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
         if (fallbackKey) {
@@ -1211,11 +731,21 @@ async function proxyRequest(request: NextRequest, path: string[]) {
           return NextResponse.json(GRACEFUL_FALLBACKS[fallbackKey], { status: 200 });
         }
       }
-      const text = await response.text();
-      const sanitizedText = text.substring(0, 200); // Limit response length
-      
+      // Drain the body so the connection can be reused; the content itself is discarded.
+      await response.text().catch(() => "");
+      const responseContentType = response.headers.get("content-type") || "unknown";
+      const message =
+        response.status === 200
+          ? "The backend returned an HTML page instead of JSON for this endpoint. The endpoint may not exist on the backend."
+          : `The backend returned an invalid response (status ${response.status}, content-type ${responseContentType}); expected JSON.`;
+
+      console.error(`[API Proxy] Non-JSON response for ${fullPath}:`, {
+        status: response.status,
+        contentType: responseContentType,
+      });
+
       return NextResponse.json(
-        { error: "Invalid response from Laravel", message: sanitizedText },
+        { error: "Invalid response from backend", message },
         { status: 502 }
       );
     }

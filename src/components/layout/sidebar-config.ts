@@ -85,6 +85,7 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "League Management",
         items: [
           { title: "Leagues & Participants", href: "/admin/leagues", icon: Shield },
+          { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Zap },
         ],
       },
     ],

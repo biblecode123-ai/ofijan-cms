@@ -30,6 +30,7 @@ import {
   Edit3,
   Trash2,
   ChevronRight,
+  ChevronLeft,
   Layers,
   BookMarked,
   ArrowLeft,
@@ -38,6 +39,9 @@ import {
   Hash,
   Clock,
   CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  Check,
   Sparkles,
   X,
 } from "lucide-react";
@@ -64,6 +68,10 @@ const REGIONS = [
 
 type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
 
+// Ordered hierarchy — index 0 is the root. Used for the level rail and for
+// computing which level a given breadcrumb path points at.
+const LEVEL_ORDER: LevelType[] = ["department", "course", "chapter", "topic", "subtopic"];
+
 const LEVEL_META: Record<LevelType, { icon: any; label: string; plural: string; description: string }> = {
   department: { icon: Building2, label: "Department", plural: "Departments", description: "Academic departments organizing the curriculum" },
   course: { icon: BookOpen, label: "Course", plural: "Courses", description: "Courses within the selected department" },
@@ -72,12 +80,22 @@ const LEVEL_META: Record<LevelType, { icon: any; label: string; plural: string; 
   subtopic: { icon: BookMarked, label: "Subtopic", plural: "Subtopics", description: "Detailed subtopics under each topic" },
 };
 
-const CHILD_OF: Record<LevelType, LevelType | null> = {
-  department: null,
-  course: "department",
-  chapter: "course",
-  topic: "chapter",
-  subtopic: "topic",
+// The level shown when a path node of this level is the last one selected.
+const NEXT_LEVEL: Record<LevelType, LevelType> = {
+  department: "course",
+  course: "chapter",
+  chapter: "topic",
+  topic: "subtopic",
+  subtopic: "subtopic",
+};
+
+// Accent styles per level (icon tiles, badges, hover hints).
+const LEVEL_ACCENTS: Record<LevelType, string> = {
+  department: "bg-violet-100 text-violet-600",
+  course: "bg-blue-100 text-blue-600",
+  chapter: "bg-amber-100 text-amber-600",
+  topic: "bg-emerald-100 text-emerald-600",
+  subtopic: "bg-cyan-100 text-cyan-600",
 };
 
 // ─── Caching & API ─────────────────────────────────────
@@ -146,17 +164,13 @@ interface PathNode {
   name: string;
 }
 
-// ─── Dialog Fields ─────────────────────────────────────
-
-const DIALOG_FIELDS: Record<LevelType, { fields: string[] }> = {
-  department: { fields: [] },
-  course: { fields: ["name", "code", "credit_hours", "description"] },
-  chapter: { fields: ["name", "order_index", "description"] },
-  topic: { fields: ["name", "description"] },
-  subtopic: { fields: ["title", "content"] },
-};
-
 // ─── Helpers ────────────────────────────────────────────
+
+// The level a given breadcrumb path points at: the child of the last node.
+const levelForPath = (p: PathNode[]): LevelType => {
+  if (p.length === 0) return "department";
+  return NEXT_LEVEL[p[p.length - 1].level] || "department";
+};
 
 const DEPARTMENT_GRADIENTS = [
   "from-violet-500/10 via-violet-400/5 to-transparent",
@@ -266,6 +280,7 @@ export default function CurriculumPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   const canBrowse = !showRegionGate;
 
@@ -276,6 +291,7 @@ export default function CurriculumPage() {
     setPath([]);
     setLevel("department");
     setSearch("");
+    setError(null);
   };
 
   const [path, setPath] = useState<PathNode[]>([]);
@@ -292,6 +308,7 @@ export default function CurriculumPage() {
   const fetchItems = useCallback(
     async (lvl: LevelType, parentId?: number, pg = 1, region?: string) => {
       setLoading(true);
+      setError(null);
       try {
         const fetcher = ROUTE_FETCHERS[lvl];
         if (!fetcher) return;
@@ -302,8 +319,11 @@ export default function CurriculumPage() {
         setTotal(t);
         setPage(pg);
       } catch (err: any) {
-        toast.error(err?.message || `Failed to load ${LEVEL_META[lvl].plural.toLowerCase()}`);
-        console.error(err);
+        // Surface the real backend error in an error panel (with retry) —
+        // never pretend a failed load is an empty database.
+        const msg = err?.message || `Failed to load ${LEVEL_META[lvl].plural.toLowerCase()}`;
+        console.error(`[Curriculum] Failed to load ${lvl}s:`, err);
+        setError(msg);
         setItems([]);
         setTotal(0);
       } finally {
@@ -317,6 +337,7 @@ export default function CurriculumPage() {
     if (showRegionGate) return;
     const parentId = path.length > 0 ? path[path.length - 1].id : undefined;
     fetchItems(level, parentId, 1, selectedRegion || undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [level, path, fetchItems, showRegionGate, selectedRegion]);
 
   useEffect(() => {
@@ -324,13 +345,7 @@ export default function CurriculumPage() {
   }, [search, level, path]);
 
   const drillDown = (item: any) => {
-    const nextLevel: Record<string, LevelType> = {
-      department: "course",
-      course: "chapter",
-      chapter: "topic",
-      topic: "subtopic",
-    };
-    const nl = nextLevel[level];
+    const nl = NEXT_LEVEL[level];
     if (!nl) return;
 
     if (level === "department" && GRADES_NEEDING_REGION.includes(item.name)) {
@@ -342,22 +357,32 @@ export default function CurriculumPage() {
     setPath((prev) => [...prev, { level, id: item.id, name: item.name || item.topic_name || item.title }]);
     setLevel(nl);
     setSearch("");
+    setError(null);
   };
 
   const navigateTo = (targetPath: PathNode[], targetLevel: LevelType) => {
     setPath(targetPath);
     setLevel(targetLevel);
     setSearch("");
+    setError(null);
   };
 
   const goBack = () => {
     if (path.length === 0) return;
     const newPath = [...path];
     newPath.pop();
-    const prev = newPath.length > 0 ? newPath[newPath.length - 1] : null;
     setPath(newPath);
-    setLevel(prev ? prev.level : "department");
+    // The level after popping is the CHILD of the last remaining node —
+    // not the level of that node itself.
+    setLevel(levelForPath(newPath));
     setSearch("");
+    setError(null);
+  };
+
+  const retry = () => {
+    // Invalidate the module-level cache so a retry re-fetches from the backend.
+    if (level === "department") cachedDepartments = null;
+    fetchItems(level, currentParentId, 1, selectedRegion || undefined);
   };
 
   const openCreate = () => {
@@ -464,6 +489,7 @@ export default function CurriculumPage() {
   };
 
   const meta = LEVEL_META[level];
+  const currentLevelIndex = LEVEL_ORDER.indexOf(level);
   const canAdd = level !== "department";
   const canDrill = level !== "subtopic";
 
@@ -494,15 +520,19 @@ export default function CurriculumPage() {
     return Array.from({ length: Math.min(maxVisible, totalPages) }, (_, i) => start + i);
   }, [safeClientPage, totalPages]);
 
+  const countLabel = !loading
+    ? `${filteredItems.length} ${filteredItems.length === 1 ? "item" : "items"}${total > 0 && !search && total !== filteredItems.length ? ` of ${total}` : ""}`
+    : "";
+
   // ─── Render ───────────────────────────────────────────
 
   return (
-    <div className="min-h-screen bg-[#f8f9fc] pb-20">
+    <div className="min-h-screen pb-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* ─── Region Selection Gate ───────────────────── */}
         {showRegionGate && selectedDepartment && (
-          <div className="pt-8 pb-4">
+          <div className="pt-6 pb-4">
             <div className="flex items-center gap-3 mb-2">
               <Button
                 variant="ghost"
@@ -529,7 +559,7 @@ export default function CurriculumPage() {
                     setPath([{ level: "department", id: selectedDepartment.id, name: selectedDepartment.name }]);
                     setLevel("course");
                   }}
-                  className="group relative flex items-center gap-4 p-5 rounded-2xl bg-white border-2 border-slate-100 hover:border-amber-300 hover:shadow-lg hover:shadow-amber-100/50 transition-all duration-200 text-left overflow-hidden"
+                  className="group relative flex items-center gap-4 p-5 rounded-2xl bg-white border-2 border-slate-100 hover:border-amber-300 hover:shadow-lg hover:shadow-amber-100/50 hover:-translate-y-0.5 transition-all duration-200 text-left overflow-hidden"
                 >
                   <div className="absolute inset-0 bg-gradient-to-br from-amber-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
                   <div className="relative h-12 w-12 rounded-xl bg-amber-50 group-hover:bg-amber-100 flex items-center justify-center shrink-0 transition-colors">
@@ -549,7 +579,7 @@ export default function CurriculumPage() {
         {/* ─── Main Curriculum Browser ─────────────────── */}
         {canBrowse && (
           <>
-            {/* ── Selection Banner ──────────────────────── */}
+            {/* ── Selection banner ─────────────────────── */}
             {selectedDepartment && (
               <div className="mt-6 mb-4">
                 <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-gradient-to-r from-indigo-50/80 to-purple-50/80 border border-indigo-100/80">
@@ -579,87 +609,59 @@ export default function CurriculumPage() {
               </div>
             )}
 
-            {/* ── Breadcrumbs ───────────────────────────── */}
-            <div className="flex items-center gap-1.5 text-sm mt-6 mb-5 overflow-x-auto pb-1">
-              {path.length > 0 && (
-                <Button variant="ghost" size="icon" onClick={goBack} className="h-8 w-8 rounded-lg shrink-0 hover:bg-slate-100">
-                  <ArrowLeft className="h-4 w-4 text-slate-500" />
+            {/* ── Back button (deeper than root) ───────── */}
+            {path.length > 0 && (
+              <div className="mt-6">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={goBack}
+                  className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                  Back to {LEVEL_META[levelForPath(path.slice(0, path.length - 1))].plural}
                 </Button>
-              )}
-              <button
-                onClick={() => navigateTo([], "department")}
-                className={cn(
-                  "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all whitespace-nowrap font-medium text-sm",
-                  path.length === 0
-                    ? "bg-indigo-50 text-indigo-700 font-bold"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-                )}
-              >
-                <Library className="h-3.5 w-3.5" />
-                All Departments
-              </button>
-              {path.map((p, i) => (
-                <React.Fragment key={i}>
-                  <ChevronRight className="h-3.5 w-3.5 text-slate-300 shrink-0" />
-                  <button
-                    onClick={() => {
-                      const newPath = path.slice(0, i + 1);
-                      const nextLevel = CHILD_OF[p.level] || "department";
-                      navigateTo(newPath, nextLevel);
-                    }}
-                    className={cn(
-                      "flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition-all whitespace-nowrap font-medium text-sm",
-                      i === path.length - 1
-                        ? "bg-indigo-50 text-indigo-700 font-bold"
-                        : "text-slate-500 hover:text-slate-700 hover:bg-slate-100"
-                    )}
-                  >
-                    {React.createElement(LEVEL_META[p.level].icon, { className: "h-3 w-3" })}
-                    {p.name.length > 25 ? p.name.slice(0, 25) + "…" : p.name}
-                  </button>
-                </React.Fragment>
-              ))}
-              <ChevronRight className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
-              <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 font-bold whitespace-nowrap text-sm">
-                <meta.icon className="h-3.5 w-3.5" />
-                {meta.plural}
-              </span>
-            </div>
+              </div>
+            )}
 
-            {/* ── Header ───────────────────────────────── */}
-            <SectionHeader
-              icon={meta.icon}
-              iconClassName="bg-indigo-50 text-indigo-600"
-              title={
-                <div className="flex items-center gap-3">
-                  <h1 className="text-2xl font-black text-slate-900 tracking-tight">{meta.plural}</h1>
-                  {!loading && (
-                    <span className="text-xs font-semibold text-slate-400 bg-slate-100 px-2.5 py-1 rounded-full tabular-nums">
-                      {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"}
-                      {total > 0 && !search && total !== filteredItems.length && ` of ${total}`}
-                    </span>
-                  )}
+            {/* ── Hero header ──────────────────────────── */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-6 sm:p-8 text-white shadow-xl shadow-indigo-900/10 mt-4">
+              <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
+              <div className="absolute -bottom-28 -left-10 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
+
+              <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="h-14 w-14 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0 border border-white/20 shadow-inner">
+                    <meta.icon className="h-7 w-7" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{meta.plural}</h1>
+                      {countLabel && (
+                        <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tabular-nums whitespace-nowrap">
+                          {countLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-indigo-100 text-sm mt-1 truncate">
+                      {path.length > 0 ? `Showing ${meta.plural.toLowerCase()} under "${parentName}"` : meta.description}
+                    </p>
+                  </div>
                 </div>
-              }
-              description={
-                path.length > 0
-                  ? `Showing ${meta.plural.toLowerCase()} under "${parentName}"`
-                  : meta.description
-              }
-              action={
-                <div className="flex items-center gap-3">
+
+                <div className="flex items-center gap-3 flex-wrap">
                   <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50 pointer-events-none" />
                     <Input
                       placeholder={`Search ${meta.plural.toLowerCase()}...`}
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
-                      className="pl-9 h-10 w-56 lg:w-72 rounded-xl border-slate-200 bg-white text-sm focus-visible:ring-indigo-400"
+                      className="pl-9 h-10 w-56 lg:w-64 rounded-xl bg-white/10 border-white/20 text-white placeholder:text-white/50 focus-visible:ring-white/40 focus-visible:border-white/30 backdrop-blur"
                     />
                     {search && (
                       <button
                         onClick={() => setSearch("")}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-md hover:bg-slate-100 flex items-center justify-center text-slate-400"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-md hover:bg-white/15 flex items-center justify-center text-white/60"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -668,19 +670,76 @@ export default function CurriculumPage() {
                   {canAdd && (
                     <Button
                       onClick={openCreate}
-                      className="h-10 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50 text-sm"
+                      className="h-10 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 font-bold shadow-lg shadow-indigo-900/20 text-sm"
                     >
                       <Plus className="mr-1.5 h-4 w-4" />
                       Add {meta.label}
                     </Button>
                   )}
                 </div>
-              }
-            />
+              </div>
+            </div>
+
+            {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
+            <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
+              <div className="flex items-center gap-1 min-w-max">
+                {LEVEL_ORDER.map((lvl, i) => {
+                  const reached = i <= currentLevelIndex;
+                  const isCurrent = i === currentLevelIndex;
+                  const LevelIcon = LEVEL_META[lvl].icon;
+                  return (
+                    <React.Fragment key={lvl}>
+                      {i > 0 && <ChevronRight className="h-4 w-4 text-slate-300 shrink-0 mx-0.5" />}
+                      <button
+                        disabled={!reached}
+                        onClick={() => reached && !isCurrent && navigateTo(path.slice(0, i), lvl)}
+                        title={reached && !isCurrent ? `Jump to ${LEVEL_META[lvl].plural}` : LEVEL_META[lvl].plural}
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all whitespace-nowrap",
+                          isCurrent
+                            ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                            : reached
+                            ? "text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+                            : "text-slate-300 cursor-not-allowed"
+                        )}
+                      >
+                        <LevelIcon className="h-4 w-4" />
+                        {LEVEL_META[lvl].plural}
+                        {reached && !isCurrent && (
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        )}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* ── Error panel ───────────────────────────── */}
+            {error && !loading && (
+              <div className="mt-5 rounded-2xl border border-red-200 bg-red-50/70 p-6">
+                <div className="flex items-start gap-4">
+                  <div className="h-11 w-11 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="h-5 w-5 text-red-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-red-800">Couldn't load {meta.plural.toLowerCase()}</h3>
+                    <p className="text-sm text-red-600/90 mt-1 break-words">{error}</p>
+                    <Button
+                      onClick={retry}
+                      className="mt-4 h-9 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                      Try again
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* ── Content ──────────────────────────────── */}
 
-            {loading ? (
+            {!error && (loading ? (
               level === "department" || level === "course" ? (
                 <SkeletonGrid count={level === "department" ? 6 : 4} />
               ) : (
@@ -688,7 +747,7 @@ export default function CurriculumPage() {
               )
             ) : filteredItems.length === 0 ? (
               /* ── Empty State ────────────────────────── */
-              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-slate-100 shadow-sm">
+              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-slate-100 shadow-sm mt-5">
                 <div className="h-20 w-20 rounded-2xl bg-slate-50 flex items-center justify-center mb-5">
                   <meta.icon className="h-10 w-10 text-slate-300" />
                 </div>
@@ -698,6 +757,8 @@ export default function CurriculumPage() {
                 <p className="text-sm text-slate-400 mb-6 max-w-sm text-center">
                   {search
                     ? `No ${meta.plural.toLowerCase()} match "${search}". Try a different search term.`
+                    : level === "department"
+                    ? "Departments are managed from the Academic Structure page, so there's nothing to create here. Browse or edit the courses they contain."
                     : canAdd
                     ? `Get started by creating the first ${meta.label.toLowerCase()} for this section.`
                     : `No ${meta.plural.toLowerCase()} are available in this section.`}
@@ -717,218 +778,92 @@ export default function CurriculumPage() {
               </div>
             ) : level === "department" ? (
               /* ══════ DEPARTMENT LEVEL: Card Grid ══════ */
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {paginatedItems.map((dept: any, idx: number) => {
-                    const gradient = DEPARTMENT_GRADIENTS[idx % DEPARTMENT_GRADIENTS.length];
-                    const iconStyle = DEPARTMENT_ICON_COLORS[idx % DEPARTMENT_ICON_COLORS.length];
-                    const courseCount = dept.courses_count || dept.total_courses || 0;
-                    return (
-                      <button
-                        key={dept.id}
-                        onClick={() => drillDown(dept)}
-                        className="group relative text-left w-full overflow-hidden rounded-2xl bg-white border border-slate-100 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-100/50 transition-all duration-200"
-                      >
-                        <div className={cn("absolute inset-0 bg-gradient-to-br opacity-60 group-hover:opacity-100 transition-opacity", gradient)} />
-                        <div className="relative p-5">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className={cn("h-12 w-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 duration-200", iconStyle)}>
-                              <Building2 className="h-6 w-6" />
-                            </div>
-                            <ChevronRight className="h-5 w-5 text-slate-300 group-hover:text-indigo-500 group-hover:translate-x-1 transition-all" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mt-5">
+                {paginatedItems.map((dept: any, idx: number) => {
+                  const gradient = DEPARTMENT_GRADIENTS[idx % DEPARTMENT_GRADIENTS.length];
+                  const iconStyle = DEPARTMENT_ICON_COLORS[idx % DEPARTMENT_ICON_COLORS.length];
+                  const courseCount = dept.courses_count || dept.total_courses || 0;
+                  return (
+                    <button
+                      key={dept.id}
+                      onClick={() => drillDown(dept)}
+                      className="group relative text-left w-full overflow-hidden rounded-2xl bg-white border border-slate-100 hover:border-violet-200 hover:shadow-xl hover:shadow-violet-100/50 hover:-translate-y-0.5 transition-all duration-200"
+                    >
+                      <div className={cn("absolute inset-0 bg-gradient-to-br opacity-60 group-hover:opacity-100 transition-opacity", gradient)} />
+                      <div className="relative p-5">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className={cn("h-12 w-12 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110 duration-200", iconStyle)}>
+                            <Building2 className="h-6 w-6" />
                           </div>
-                          <h3 className="font-bold text-base text-slate-900 mb-1 group-hover:text-indigo-700 transition-colors">
-                            {dept.name}
-                          </h3>
-                          <p className="text-xs text-slate-400 mb-3 line-clamp-1">
-                            {dept.description || dept.department_description || "Academic department"}
-                          </p>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {courseCount > 0 && (
-                              <StatBadge icon={BookOpen} label="courses" value={courseCount} color="blue" />
-                            )}
-                            {dept.is_active !== false && (
-                              <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />
-                            )}
-                          </div>
+                          <ChevronRight className="h-5 w-5 text-slate-300 group-hover:text-violet-500 group-hover:translate-x-1 transition-all" />
                         </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </>
-            ) : level === "course" ? (
-              /* ══════ COURSE LEVEL: Card Grid ══════════ */
-              <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-2 gap-4">
-                  {paginatedItems.map((course: any) => {
-                    const status = course.is_active === false ? "inactive" : "active";
-                    return (
-                      <div
-                        key={course.id}
-                        className="group relative rounded-2xl bg-white border border-slate-100 hover:border-indigo-200 hover:shadow-lg hover:shadow-indigo-100/30 transition-all duration-200 overflow-hidden"
-                      >
-                        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity" />
-                        <div className="p-5">
-                          <div className="flex items-start justify-between mb-3">
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-12 w-12 rounded-xl bg-indigo-50 flex items-center justify-center shrink-0 group-hover:bg-indigo-100 transition-colors">
-                                <BookOpen className="h-6 w-6 text-indigo-600" />
-                              </div>
-                              <div className="min-w-0">
-                                <h3
-                                  className={cn(
-                                    "font-bold text-base text-slate-900 group-hover:text-indigo-700 transition-colors truncate",
-                                    canDrill && "cursor-pointer hover:underline"
-                                  )}
-                                  onClick={() => canDrill && drillDown(course)}
-                                >
-                                  {course.name}
-                                </h3>
-                                <div className="flex items-center gap-2 mt-0.5">
-                                  {course.code && (
-                                    <Badge variant="secondary" className="rounded-md text-[10px] px-1.5 py-0 font-bold bg-slate-100 text-slate-600 border-0">
-                                      <Hash className="h-2.5 w-2.5 mr-0.5 inline" />
-                                      {course.code}
-                                    </Badge>
-                                  )}
-                                  <span className={cn(
-                                    "rounded-md text-[10px] px-1.5 py-0.5 font-semibold border",
-                                    COURSE_STATUS_STYLES[status] || COURSE_STATUS_STYLES.active
-                                  )}>
-                                    {status === "active" ? "Active" : "Inactive"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={(e) => { e.stopPropagation(); openEdit(course); }}
-                                className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
-                              >
-                                <Edit3 className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                onClick={(e) => { e.stopPropagation(); handleDelete(course); }}
-                                className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </div>
-
-                          {course.description && (
-                            <p className="text-sm text-slate-500 mb-3 line-clamp-2">{course.description}</p>
+                        <h3 className="font-bold text-base text-slate-900 mb-1 group-hover:text-violet-700 transition-colors">
+                          {dept.name}
+                        </h3>
+                        <p className="text-xs text-slate-400 mb-3 line-clamp-1">
+                          {dept.description || dept.department_description || "Academic department"}
+                        </p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {courseCount > 0 && (
+                            <StatBadge icon={BookOpen} label="courses" value={courseCount} color="blue" />
                           )}
-
-                          <div className="flex items-center gap-2 flex-wrap">
-                            {course.credit_hours != null && (
-                              <StatBadge icon={Clock} label="credit hrs" value={course.credit_hours} color="purple" />
-                            )}
-                            {course.chapters_count > 0 && (
-                              <StatBadge icon={FileText} label="chapters" value={course.chapters_count} color="blue" />
-                            )}
-                            {canDrill && (
-                              <span className="ml-auto text-xs font-medium text-indigo-500 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
-                                View chapters
-                                <ChevronRight className="h-3 w-3" />
-                              </span>
-                            )}
-                          </div>
+                          {dept.is_active !== false && (
+                            <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />
+                          )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              /* ══════ CHAPTER / TOPIC / SUBTOPIC: Rich List ══════ */
-              <>
-                <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                  <div className="divide-y divide-slate-50">
-                    {paginatedItems.map((item: any, idx: number) => {
-                      const name = item.name || item.topic_name || item.title || "";
-                      const description = item.description || item.content || "";
-                      return (
-                        <div
-                          key={item.id}
-                          className="group flex items-start gap-4 px-5 py-4 hover:bg-slate-50/60 transition-colors"
-                        >
-                          {/* Rank badge */}
-                          <div className="h-8 w-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-indigo-50 transition-colors">
-                            <span className="text-xs font-bold text-slate-400 group-hover:text-indigo-600 tabular-nums">
-                              {(safeClientPage - 1) * ITEMS_PER_PAGE + idx + 1}
-                            </span>
-                          </div>
-
-                          {/* Icon */}
-                          <div className={cn(
-                            "h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5",
-                            level === "chapter" ? "bg-blue-50 text-blue-600" :
-                            level === "topic" ? "bg-amber-50 text-amber-600" :
-                            "bg-emerald-50 text-emerald-600"
-                          )}>
-                            <meta.icon className="h-4 w-4" />
-                          </div>
-
-                          {/* Content */}
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              {canDrill ? (
-                                <button
-                                  onClick={() => drillDown(item)}
-                                  className="font-bold text-slate-800 hover:text-indigo-600 transition-colors text-sm flex items-center gap-1.5"
-                                >
-                                  {name}
-                                  <ChevronRight className="h-3 w-3 text-slate-300 group-hover:text-indigo-400 transition-all" />
-                                </button>
-                              ) : (
-                                <span className="font-bold text-slate-800 text-sm">{name}</span>
-                              )}
-
-                              {/* Level-specific badges */}
-                              {level === "chapter" && item.order_index != null && (
-                                <Badge variant="secondary" className="rounded-md text-[10px] px-1.5 py-0 font-bold bg-slate-100 text-slate-600 border-0">
-                                  <Hash className="h-2.5 w-2.5 mr-0.5 inline" />
-                                  Order {item.order_index}
-                                </Badge>
-                              )}
-                              {level === "topic" && (item.difficulty || item.difficulty_level) && (
-                                <span className={cn(
-                                  "rounded-md text-[10px] px-1.5 py-0.5 font-semibold",
-                                  (item.difficulty || item.difficulty_level) === "easy" || (item.difficulty || item.difficulty_level) === "beginner"
-                                    ? "bg-emerald-50 text-emerald-700"
-                                    : (item.difficulty || item.difficulty_level) === "medium" || (item.difficulty || item.difficulty_level) === "intermediate"
-                                    ? "bg-amber-50 text-amber-700"
-                                    : "bg-rose-50 text-rose-700"
-                                )}>
-                                  {item.difficulty || item.difficulty_level}
-                                </span>
-                              )}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : level === "course" ? (
+              /* ══════ COURSE LEVEL: Card Grid ══════════ */
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-5">
+                {paginatedItems.map((course: any) => {
+                  const status = course.is_active === false ? "inactive" : "active";
+                  return (
+                    <div
+                      key={course.id}
+                      className="group relative rounded-2xl bg-white border border-slate-100 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-100/40 hover:-translate-y-0.5 transition-all duration-200 overflow-hidden"
+                    >
+                      <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-indigo-400 to-purple-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      <div className="p-5">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="h-12 w-12 rounded-xl bg-blue-50 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition-colors">
+                              <BookOpen className="h-6 w-6 text-blue-600" />
                             </div>
-
-                            {(description || item.code) && (
-                              <div className="flex items-center gap-3 mt-1">
-                                {item.code && (
-                                  <span className="text-xs font-mono font-medium text-slate-400">{item.code}</span>
+                            <div className="min-w-0">
+                              <h3
+                                className={cn(
+                                  "font-bold text-base text-slate-900 group-hover:text-indigo-700 transition-colors truncate",
+                                  canDrill && "cursor-pointer hover:underline"
                                 )}
-                                {description && (
-                                  <p className="text-xs text-slate-400 line-clamp-1">{description}</p>
+                                onClick={() => canDrill && drillDown(course)}
+                              >
+                                {course.name}
+                              </h3>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {course.code && (
+                                  <Badge variant="secondary" className="rounded-md text-[10px] px-1.5 py-0 font-bold bg-slate-100 text-slate-600 border-0">
+                                    <Hash className="h-2.5 w-2.5 mr-0.5 inline" />
+                                    {course.code}
+                                  </Badge>
                                 )}
+                                <span className={cn(
+                                  "rounded-md text-[10px] px-1.5 py-0.5 font-semibold border",
+                                  COURSE_STATUS_STYLES[status] || COURSE_STATUS_STYLES.active
+                                )}>
+                                  {status === "active" ? "Active" : "Inactive"}
+                                </span>
                               </div>
-                            )}
+                            </div>
                           </div>
-
-                          {/* Actions */}
                           <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => openEdit(item)}
+                              onClick={(e) => { e.stopPropagation(); openEdit(course); }}
                               className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
                             >
                               <Edit3 className="h-3.5 w-3.5" />
@@ -936,22 +871,138 @@ export default function CurriculumPage() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              onClick={() => handleDelete(item)}
+                              onClick={(e) => { e.stopPropagation(); handleDelete(course); }}
                               className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </Button>
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        {course.description && (
+                          <p className="text-sm text-slate-500 mb-3 line-clamp-2">{course.description}</p>
+                        )}
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {course.credit_hours != null && (
+                            <StatBadge icon={Clock} label="credit hrs" value={course.credit_hours} color="purple" />
+                          )}
+                          {course.chapters_count > 0 && (
+                            <StatBadge icon={FileText} label="chapters" value={course.chapters_count} color="blue" />
+                          )}
+                          {canDrill && (
+                            <span className="ml-auto text-xs font-medium text-indigo-500 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+                              View chapters
+                              <ChevronRight className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              /* ══════ CHAPTER / TOPIC / SUBTOPIC: Rich List ══════ */
+              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden mt-5">
+                <div className="divide-y divide-slate-50">
+                  {paginatedItems.map((item: any, idx: number) => {
+                    const name = item.name || item.topic_name || item.title || "";
+                    const description = item.description || item.content || "";
+                    const accent = LEVEL_ACCENTS[level];
+                    return (
+                      <div
+                        key={item.id}
+                        className="group flex items-start gap-4 px-5 py-4 hover:bg-slate-50/60 transition-colors"
+                      >
+                        {/* Rank badge */}
+                        <div className="h-8 w-8 rounded-lg bg-slate-50 flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-indigo-50 transition-colors">
+                          <span className="text-xs font-bold text-slate-400 group-hover:text-indigo-600 tabular-nums">
+                            {(safeClientPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                          </span>
+                        </div>
+
+                        {/* Icon */}
+                        <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5", accent)}>
+                          <meta.icon className="h-4 w-4" />
+                        </div>
+
+                        {/* Content */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {canDrill ? (
+                              <button
+                                onClick={() => drillDown(item)}
+                                className="font-bold text-slate-800 hover:text-indigo-600 transition-colors text-sm flex items-center gap-1.5"
+                              >
+                                {name}
+                                <ChevronRight className="h-3 w-3 text-slate-300 group-hover:text-indigo-400 transition-all" />
+                              </button>
+                            ) : (
+                              <span className="font-bold text-slate-800 text-sm">{name}</span>
+                            )}
+
+                            {/* Level-specific badges */}
+                            {level === "chapter" && item.order_index != null && (
+                              <Badge variant="secondary" className="rounded-md text-[10px] px-1.5 py-0 font-bold bg-slate-100 text-slate-600 border-0">
+                                <Hash className="h-2.5 w-2.5 mr-0.5 inline" />
+                                Order {item.order_index}
+                              </Badge>
+                            )}
+                            {level === "topic" && (item.difficulty || item.difficulty_level) && (
+                              <span className={cn(
+                                "rounded-md text-[10px] px-1.5 py-0.5 font-semibold",
+                                (item.difficulty || item.difficulty_level) === "easy" || (item.difficulty || item.difficulty_level) === "beginner"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : (item.difficulty || item.difficulty_level) === "medium" || (item.difficulty || item.difficulty_level) === "intermediate"
+                                  ? "bg-amber-50 text-amber-700"
+                                  : "bg-rose-50 text-rose-700"
+                              )}>
+                                {item.difficulty || item.difficulty_level}
+                              </span>
+                            )}
+                          </div>
+
+                          {(description || item.code) && (
+                            <div className="flex items-center gap-3 mt-1">
+                              {item.code && (
+                                <span className="text-xs font-mono font-medium text-slate-400">{item.code}</span>
+                              )}
+                              {description && (
+                                <p className="text-xs text-slate-400 line-clamp-1">{description}</p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Actions */}
+                        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => openEdit(item)}
+                            className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => handleDelete(item)}
+                            className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </>
-            )}
+              </div>
+            ))}
 
             {/* ── Pagination ───────────────────────────── */}
-            {filteredItems.length > ITEMS_PER_PAGE && (
+            {!error && filteredItems.length > ITEMS_PER_PAGE && (
               <div className="flex items-center justify-between mt-5 px-1">
                 <p className="text-xs text-slate-400 font-medium">
                   Showing {(safeClientPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safeClientPage * ITEMS_PER_PAGE, filteredItems.length)} of{" "}
@@ -967,6 +1018,7 @@ export default function CurriculumPage() {
                     disabled={safeClientPage <= 1}
                     className="h-8 rounded-lg text-xs font-semibold border-slate-200"
                   >
+                    <ChevronLeft className="h-3.5 w-3.5 mr-1" />
                     Previous
                   </Button>
 
@@ -1027,6 +1079,7 @@ export default function CurriculumPage() {
                     className="h-8 rounded-lg text-xs font-semibold border-slate-200"
                   >
                     Next
+                    <ChevronRight className="h-3.5 w-3.5 ml-1" />
                   </Button>
                 </div>
               </div>

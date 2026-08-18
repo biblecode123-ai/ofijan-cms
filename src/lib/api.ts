@@ -1123,20 +1123,10 @@ export const subtopicApi = {
 
 export const milestoneApi = {
   getAll: async (): Promise<Milestone[]> => {
-    try {
-      const result = await fetchApi<Milestone[]>("/milestones");
-      const items = Array.isArray(result) ? result : (result as any)?.data || [];
-      if (items.length > 0) return items;
-    } catch { /* fall through */ }
-    // Client-side fallback
-    return [
-      { id: 1, encoder_id: '1', encoder_name: 'Abebe Kebede', encoder_email: 'abebe.k@example.com', title: 'Monthly Question Target - July', description: 'Create 50 new questions', target_type: 'questions', target_count: 50, current_count: 32, start_date: '2024-07-01', end_date: '2024-07-31', status: 'active', is_achieved: false, created_at: '2024-07-01T08:00:00Z', updated_at: '2024-07-28T09:30:00Z' },
-      { id: 2, encoder_id: '2', encoder_name: 'Almaz Tadesse', encoder_email: 'almaz.t@example.com', title: 'Exam Completion - Q3', description: 'Complete 10 exams for Accounting', target_type: 'exams', target_count: 10, current_count: 7, start_date: '2024-07-01', end_date: '2024-09-30', status: 'active', is_achieved: false, created_at: '2024-07-01T10:00:00Z', updated_at: '2024-07-28T08:15:00Z' },
-      { id: 3, encoder_id: '3', encoder_name: 'Biruk Demissie', encoder_email: 'biruk.d@example.com', title: 'Student Onboarding - July', description: 'Onboard 200 new students', target_type: 'students', target_count: 200, current_count: 145, start_date: '2024-07-01', end_date: '2024-07-31', status: 'active', is_achieved: false, created_at: '2024-07-01T09:00:00Z', updated_at: '2024-07-28T11:00:00Z' },
-      { id: 4, encoder_id: '4', encoder_name: 'Chaltu Bekele', encoder_email: 'chaltu.b@example.com', title: 'Quiz Creation Sprint', description: 'Create 30 daily quizzes', target_type: 'quizzes', target_count: 30, current_count: 30, start_date: '2024-06-01', end_date: '2024-06-30', status: 'completed', is_achieved: true, created_at: '2024-06-01T08:00:00Z', updated_at: '2024-06-30T18:00:00Z' },
-      { id: 5, encoder_id: '1', encoder_name: 'Abebe Kebede', encoder_email: 'abebe.k@example.com', title: 'Question Review Cycle', description: 'Review and approve 100 pending questions', target_type: 'questions', target_count: 100, current_count: 62, start_date: '2024-05-01', end_date: '2024-08-31', status: 'active', is_achieved: false, created_at: '2024-05-01T09:00:00Z', updated_at: '2024-07-25T14:30:00Z' },
-      { id: 6, encoder_id: '2', encoder_name: 'Almaz Tadesse', encoder_email: 'almaz.t@example.com', title: 'Weekly Quiz Series - Q2', description: 'Publish 12 weekly quizzes for COC prep', target_type: 'quizzes', target_count: 12, current_count: 12, start_date: '2024-04-01', end_date: '2024-06-30', status: 'completed', is_achieved: true, created_at: '2024-04-01T10:00:00Z', updated_at: '2024-06-28T16:00:00Z' },
-    ];
+    // No client-side fake fallback: backend failures must surface so they are
+    // fixed, not masked with fabricated milestones.
+    const result = await fetchApi<Milestone[]>("/milestones");
+    return Array.isArray(result) ? result : (result as any)?.data || [];
   },
   getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
   create: async (data: MilestoneCreatePayload) => {
@@ -3258,9 +3248,12 @@ export const studyPlanApi = {
     if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
     const query = searchParams.toString();
 
+    // Canonical backend routes are the slash variants (/admin/study/plans);
+    // the hyphen aliases exist for backward compatibility, and /study-plans is
+    // the public student listing. Try the canonical route first.
     const endpoints = [
-      `/admin/study-plans${query ? `?${query}` : ""}`,
       `/admin/study/plans${query ? `?${query}` : ""}`,
+      `/admin/study-plans${query ? `?${query}` : ""}`,
       `/study-plans${query ? `?${query}` : ""}`,
     ];
 
@@ -4573,27 +4566,65 @@ export interface LeagueParticipantsResponse {
 }
 
 export const adminLeagueApi = {
-  getLeagues: () => fetchApi<League[]>("/quiz-engine/admin/leagues"),
+  getLeagues: () => fetchApi<League[]>("/admin/leagues"),
   createLeague: (data: CreateLeaguePayload) =>
-    fetchApi<League>("/quiz-engine/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+    fetchApi<League>("/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
   updateLeague: (id: number, data: Partial<CreateLeaguePayload>) =>
-    fetchApi<League>(`/quiz-engine/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+    fetchApi<League>(`/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteLeague: (id: number) =>
-    fetchApi<void>(`/quiz-engine/admin/leagues/${id}`, { method: "DELETE" }),
+    fetchApi<void>(`/admin/leagues/${id}`, { method: "DELETE" }),
   getParticipants: (leagueId: number, params?: { search?: string; page?: number; per_page?: number }) => {
     const query = new URLSearchParams();
     if (params?.search) query.append("search", params.search);
     if (params?.page) query.append("page", params.page.toString());
     if (params?.per_page) query.append("per_page", params.per_page.toString());
     const qs = query.toString();
-    return fetchApi<LeagueParticipantsResponse>(`/quiz-engine/admin/leagues/${leagueId}/participants${qs ? `?${qs}` : ""}`);
+    return fetchApi<LeagueParticipantsResponse>(`/admin/leagues/${leagueId}/participants${qs ? `?${qs}` : ""}`);
   },
   addParticipant: (leagueId: number, studentId: number) =>
-    fetchApi<LeagueParticipant>(`/quiz-engine/admin/leagues/${leagueId}/participants`, {
+    fetchApi<LeagueParticipant>(`/admin/leagues/${leagueId}/participants`, {
       method: "POST",
       body: JSON.stringify({ student_id: studentId }),
     }),
   removeParticipant: (leagueId: number, studentId: number) =>
-    fetchApi<void>(`/quiz-engine/admin/leagues/${leagueId}/participants/${studentId}`, { method: "DELETE" }),
+    fetchApi<void>(`/admin/leagues/${leagueId}/participants/${studentId}`, { method: "DELETE" }),
+};
+
+// ============ STREAK MILESTONE MANAGEMENT API ============
+
+/**
+ * Admin-configurable streak milestone rewards. The backend applies these
+ * idempotently on quiz finalization (streak day count -> reward XP); nothing
+ * is hardcoded on the client or in business logic.
+ */
+export interface StreakMilestone {
+  id: number;
+  required_days: number;
+  reward_xp: number;
+  name: string;
+  description?: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateStreakMilestonePayload {
+  required_days: number;
+  reward_xp: number;
+  name: string;
+  description?: string;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export const streakMilestoneApi = {
+  getAll: () => fetchApi<StreakMilestone[]>("/admin/streak-milestones"),
+  create: (data: CreateStreakMilestonePayload) =>
+    fetchApi<StreakMilestone>("/admin/streak-milestones", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<CreateStreakMilestonePayload>) =>
+    fetchApi<StreakMilestone>(`/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) =>
+    fetchApi<void>(`/admin/streak-milestones/${id}`, { method: "DELETE" }),
 };
 
