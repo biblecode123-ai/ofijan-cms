@@ -1347,6 +1347,16 @@ export default function ExamQuestionsViewPage() {
                                )}
                                {/* Metadata badges for matching */}
                                <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
+                                 {(question as any).course && (
+                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-teal-600 bg-teal-50 border-teal-200">
+                                     <FolderOpen className="h-2 w-2 mr-0.5" />{(question as any).course.name}
+                                   </Badge>
+                                 )}
+                                 {(question as any).course?.departments?.[0] && (
+                                   <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-cyan-600 bg-cyan-50 border-cyan-200">
+                                     {(question as any).course.departments[0].name}
+                                   </Badge>
+                                 )}
                                  {(question as any).knowledge_domain && (
                                    <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-indigo-600 bg-indigo-50 border-indigo-200">
                                      <Network className="h-2 w-2 mr-0.5" />{(question as any).knowledge_domain}
@@ -1411,6 +1421,16 @@ export default function ExamQuestionsViewPage() {
                                   <p className="text-sm font-semibold text-slate-900 leading-relaxed">{question.question_text}</p>
                                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
                                     {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-slate-500"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
+                                    {(question as any).course && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-teal-600 bg-teal-50 border-teal-200">
+                                        <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{(question as any).course.name}
+                                      </Badge>
+                                    )}
+                                    {(question as any).course?.departments?.[0] && (
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-cyan-600 bg-cyan-50 border-cyan-200">
+                                        {(question as any).course.departments[0].name}
+                                      </Badge>
+                                    )}
                                     <Badge variant="outline" className="text-[10px] capitalize py-0 h-5">{(question.question_type || "").replace("_", " ")}</Badge>
                                     {diffConfig && (<Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}><BarChart3 className="h-2.5 w-2.5 mr-0.5" />{diffConfig.label}{correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}</Badge>)}
 
