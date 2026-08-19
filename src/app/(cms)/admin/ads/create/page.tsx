@@ -391,6 +391,7 @@ export default function CreateAdPage() {
 
               <div className="pt-4">
                 <Button 
+                    type="button"
                     className="w-full h-16 rounded-[2rem] bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-2xl shadow-indigo-500/30 border-none font-extrabold text-xl hover:scale-[1.02] transition-transform flex items-center justify-center gap-3"
                     onClick={handleSubmit}
                     disabled={isSubmitting}

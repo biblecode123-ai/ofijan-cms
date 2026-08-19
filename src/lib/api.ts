@@ -953,10 +953,75 @@ export const universityApi = {
   // for users with the admin role, so it's safe to always send.
   getAll: () => fetchAllPages<University>("/universities?include_unpublished=1"),
   getById: (id: number) => fetchApi<University>(`/universities/${id}`),
-  create: (data: Partial<University>) =>
-    fetchApi<University>("/universities", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<University>) =>
-    fetchApi<University>(`/universities/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  create: async (data: Partial<University> & { logo_file?: File | null; cover_image_file?: File | null; gallery_files?: File[] }) => {
+    const { logo_file, cover_image_file, gallery_files, ...rest } = data as any;
+    const hasFiles = (logo_file instanceof File) || (cover_image_file instanceof File) || (Array.isArray(gallery_files) && gallery_files.length > 0);
+    if (!hasFiles) {
+      return fetchApi<University>("/universities", { method: "POST", body: JSON.stringify(rest) });
+    }
+    const formData = new FormData();
+    Object.keys(rest).forEach((key) => {
+      if (rest[key] !== undefined && rest[key] !== null) {
+        formData.append(key, typeof rest[key] === "boolean" ? (rest[key] ? "1" : "0") : String(rest[key]));
+      }
+    });
+    if (logo_file instanceof File) formData.append("logo", logo_file);
+    if (cover_image_file instanceof File) formData.append("cover_image", cover_image_file);
+    if (Array.isArray(gallery_files)) {
+      gallery_files.forEach((f) => { if (f instanceof File) formData.append("gallery[]", f); });
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/universities`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create university");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  update: async (id: number, data: Partial<University> & { logo_file?: File | null; cover_image_file?: File | null; gallery_files?: File[] }) => {
+    const { logo_file, cover_image_file, gallery_files, ...rest } = data as any;
+    const hasFiles = (logo_file instanceof File) || (cover_image_file instanceof File) || (Array.isArray(gallery_files) && gallery_files.length > 0);
+    if (!hasFiles) {
+      return fetchApi<University>(`/universities/${id}`, { method: "PUT", body: JSON.stringify(rest) });
+    }
+    const formData = new FormData();
+    formData.append("_method", "PUT"); // Laravel spoofing
+    Object.keys(rest).forEach((key) => {
+      if (rest[key] !== undefined && rest[key] !== null) {
+        formData.append(key, typeof rest[key] === "boolean" ? (rest[key] ? "1" : "0") : String(rest[key]));
+      }
+    });
+    if (logo_file instanceof File) formData.append("logo", logo_file);
+    if (cover_image_file instanceof File) formData.append("cover_image", cover_image_file);
+    if (Array.isArray(gallery_files)) {
+      gallery_files.forEach((f) => { if (f instanceof File) formData.append("gallery[]", f); });
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/universities/${id}`, {
+      method: "POST", // POST with _method=PUT for FormData
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to update university");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
   delete: (id: number) => fetchApi<void>(`/universities/${id}`, { method: "DELETE" }),
 };
 

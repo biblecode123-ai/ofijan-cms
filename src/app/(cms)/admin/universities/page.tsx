@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Building2, RefreshCw, Plus, Globe, Star } from "lucide-react";
+import { Building2, RefreshCw, Plus, Globe, Star, Upload, X, Image as ImageIcon, Loader2 } from "lucide-react";
 import { universityApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -56,6 +56,7 @@ interface University {
   longitude?: number | null;
   established_year?: number | null;
   is_published?: boolean;
+  gallery?: any[];
 }
 
 export default function AdminUniversitiesPage() {
@@ -103,6 +104,63 @@ export default function AdminUniversitiesPage() {
     is_published: false,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // File upload state
+  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+
+  const validateAndSetFile = (
+    file: File,
+    setter: (f: File | null) => void,
+    previewSetter: (p: string | null) => void,
+    label: string
+  ) => {
+    if (file.size > MAX_FILE_SIZE) {
+      toast.error(`${label} must be under 5MB. Selected file is ${(file.size / 1024 / 1024).toFixed(1)}MB.`);
+      return;
+    }
+    setter(file);
+    previewSetter(URL.createObjectURL(file));
+  };
+
+  // Gallery upload state
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [galleryPreviews, setGalleryPreviews] = useState<string[]>([]);
+  const [galleryRemoveIds, setGalleryRemoveIds] = useState<number[]>([]);
+
+  const handleGalleryAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    const validFiles = files.filter(f => {
+      if (!f.type.startsWith('image/')) return false;
+      if (f.size > MAX_FILE_SIZE) {
+        toast.error(`${f.name} must be under 5MB. Skipped.`);
+        return false;
+      }
+      return true;
+    });
+    setGalleryFiles(prev => [...prev, ...validFiles]);
+    const newPreviews = validFiles.map(f => URL.createObjectURL(f));
+    setGalleryPreviews(prev => [...prev, ...newPreviews]);
+    if (e.target) e.target.value = '';
+  };
+
+  const handleGalleryRemove = (index: number) => {
+    const existingCount = (selectedUniversity?.gallery || []).length;
+    if (index < existingCount) {
+      const existingItem = selectedUniversity?.gallery?.[index];
+      if (existingItem?.id) {
+        setGalleryRemoveIds(prev => [...prev, existingItem.id]);
+      }
+    }
+    setGalleryPreviews(prev => prev.filter((_, i) => i !== index));
+    const newIndex = index - existingCount;
+    if (newIndex >= 0) {
+      setGalleryFiles(prev => prev.filter((_, i) => i !== newIndex));
+    }
+  };
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
 
@@ -196,7 +254,7 @@ export default function AdminUniversitiesPage() {
       is_published: formData.is_published,
     });
     try {
-      await universityApi.create(payload);
+      await universityApi.create({ ...payload, logo_file: logoFile, cover_image_file: coverFile, gallery_files: galleryFiles.length > 0 ? galleryFiles : undefined });
       toast.success("University created successfully");
       setIsCreateOpen(false);
       resetForm();
@@ -227,7 +285,7 @@ export default function AdminUniversitiesPage() {
       is_published: formData.is_published,
     });
     try {
-      await universityApi.update(selectedUniversity.id, payload);
+      await universityApi.update(selectedUniversity.id, { ...payload, logo_file: logoFile, cover_image_file: coverFile, gallery_files: galleryFiles.length > 0 ? galleryFiles : undefined, gallery_remove_ids: galleryRemoveIds.length > 0 ? galleryRemoveIds : undefined } as any);
       toast.success("University updated successfully");
       setIsEditOpen(false);
       resetForm();
@@ -292,6 +350,13 @@ export default function AdminUniversitiesPage() {
       is_published: false,
     });
     setSelectedUniversity(null);
+    setLogoFile(null);
+    setCoverFile(null);
+    setLogoPreview(null);
+    setCoverPreview(null);
+    setGalleryFiles([]);
+    setGalleryPreviews([]);
+    setGalleryRemoveIds([]);
   };
 
   const openCreateDialog = () => {
@@ -333,6 +398,16 @@ export default function AdminUniversitiesPage() {
       established_year: university.established_year?.toString() || "",
       is_published: university.is_published ?? false,
     });
+    // Set previews for existing images
+    setLogoFile(null);
+    setCoverFile(null);
+    setLogoPreview(university.logo || null);
+    setCoverPreview(university.cover_image || null);
+    setGalleryFiles([]);
+    setGalleryRemoveIds([]);
+    setGalleryPreviews(
+      (university.gallery || []).map((g: any) => typeof g === 'string' ? g : g?.image || g?.url || '')
+    );
     setIsEditOpen(true);
   };
 
@@ -569,8 +644,66 @@ export default function AdminUniversitiesPage() {
               <Textarea id="create-utilities" value={formData.utilities_status} onChange={(e) => setFormData({ ...formData, utilities_status: e.target.value })} className="resize-none h-16" />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="create-logo">Logo URL</Label>
-              <Input id="create-logo" value={formData.logo} onChange={(e) => setFormData({ ...formData, logo: e.target.value })} placeholder="https://.../logo.png" />
+              <Label htmlFor="create-logo">Logo</Label>
+              <div className="flex items-center gap-3">
+                {(logoPreview || formData.logo) && (
+                  <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                    <img src={logoPreview || formData.logo || ""} alt="Logo" className="w-full h-full object-cover" />
+                    <button type="button" onClick={() => { setLogoFile(null); setLogoPreview(null); setFormData({ ...formData, logo: "" }); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                )}
+                <label htmlFor="create-logo-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                  <Upload className="h-4 w-4" />
+                  {logoFile ? logoFile.name : "Choose logo image"}
+                </label>
+                <input id="create-logo-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) validateAndSetFile(file, setLogoFile, setLogoPreview, "Logo");
+                }} />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="create-cover">Cover Image</Label>
+              <div className="flex items-center gap-3">
+                {(coverPreview || formData.cover_image) && (
+                  <div className="relative w-24 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                    <img src={coverPreview || formData.cover_image || ""} alt="Cover" className="w-full h-full object-cover" />
+                    <button type="button" onClick={() => { setCoverFile(null); setCoverPreview(null); setFormData({ ...formData, cover_image: "" }); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                )}
+                <label htmlFor="create-cover-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                  <Upload className="h-4 w-4" />
+                  {coverFile ? coverFile.name : "Choose cover image"}
+                </label>
+                <input id="create-cover-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) validateAndSetFile(file, setCoverFile, setCoverPreview, "Cover image");
+                }} />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>Campus Photo Gallery</Label>
+              {galleryPreviews.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {galleryPreviews.map((src, idx) => (
+                    <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
+                      <img src={src} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button type="button" onClick={() => handleGalleryRemove(idx)} className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <label htmlFor="create-gallery-files" className="inline-flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600 w-fit">
+                <ImageIcon className="h-4 w-4" />
+                Add Campus Photos
+              </label>
+              <input id="create-gallery-files" type="file" accept="image/*" multiple className="hidden" onChange={handleGalleryAdd} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="create-description">Overview / Description</Label>
@@ -617,7 +750,7 @@ export default function AdminUniversitiesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleCreate} disabled={isSubmitting}>{isSubmitting ? "Creating..." : "Create University"}</Button>
+            <Button onClick={handleCreate} disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{isSubmitting ? "Creating..." : "Create University"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -689,8 +822,66 @@ export default function AdminUniversitiesPage() {
               <Textarea id="edit-utilities" value={formData.utilities_status} onChange={(e) => setFormData({ ...formData, utilities_status: e.target.value })} className="resize-none h-16" />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="edit-logo">Logo URL</Label>
-              <Input id="edit-logo" value={formData.logo} onChange={(e) => setFormData({ ...formData, logo: e.target.value })} placeholder="https://.../logo.png" />
+              <Label htmlFor="edit-logo">Logo</Label>
+              <div className="flex items-center gap-3">
+                {(logoPreview || formData.logo) && (
+                  <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                    <img src={logoPreview || formData.logo || ""} alt="Logo" className="w-full h-full object-cover" />
+                    <button type="button" onClick={() => { setLogoFile(null); setLogoPreview(null); setFormData({ ...formData, logo: "" }); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                )}
+                <label htmlFor="edit-logo-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                  <Upload className="h-4 w-4" />
+                  {logoFile ? logoFile.name : "Choose logo image"}
+                </label>
+                <input id="edit-logo-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) validateAndSetFile(file, setLogoFile, setLogoPreview, "Logo");
+                }} />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-cover">Cover Image</Label>
+              <div className="flex items-center gap-3">
+                {(coverPreview || formData.cover_image) && (
+                  <div className="relative w-24 h-16 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                    <img src={coverPreview || formData.cover_image || ""} alt="Cover" className="w-full h-full object-cover" />
+                    <button type="button" onClick={() => { setCoverFile(null); setCoverPreview(null); setFormData({ ...formData, cover_image: "" }); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                )}
+                <label htmlFor="edit-cover-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                  <Upload className="h-4 w-4" />
+                  {coverFile ? coverFile.name : "Choose cover image"}
+                </label>
+                <input id="edit-cover-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) validateAndSetFile(file, setCoverFile, setCoverPreview, "Cover image");
+                }} />
+              </div>
+            </div>
+            <div className="grid gap-2">
+              <Label>Campus Photo Gallery</Label>
+              {galleryPreviews.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {galleryPreviews.map((src, idx) => (
+                    <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
+                      <img src={src} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                      <button type="button" onClick={() => handleGalleryRemove(idx)} className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <label htmlFor="edit-gallery-files" className="inline-flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600 w-fit">
+                <ImageIcon className="h-4 w-4" />
+                Add Campus Photos
+              </label>
+              <input id="edit-gallery-files" type="file" accept="image/*" multiple className="hidden" onChange={handleGalleryAdd} />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="edit-description">Overview / Description</Label>
@@ -737,7 +928,7 @@ export default function AdminUniversitiesPage() {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>Cancel</Button>
-            <Button onClick={handleEdit} disabled={isSubmitting}>{isSubmitting ? "Saving..." : "Save Changes"}</Button>
+            <Button onClick={handleEdit} disabled={isSubmitting}>{isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}{isSubmitting ? "Saving..." : "Save Changes"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

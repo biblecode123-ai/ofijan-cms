@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { University } from "@/lib/api";
+import { toast } from "sonner";
+import { Upload, X, Loader2 } from "lucide-react";
 
 // Zod validation schema
 const universitySchema = z.object({
@@ -64,8 +66,8 @@ const universitySchema = z.object({
     .or(z.literal(""))
     .optional()
     .nullable(),
-  logo: z.string().url("Invalid URL format").or(z.literal("")).optional().nullable(),
-  cover_image: z.string().url("Invalid URL format").or(z.literal("")).optional().nullable(),
+  logo: z.string().optional().nullable(),
+  cover_image: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   history: z.string().optional().nullable(),
   mission: z.string().optional().nullable(),
@@ -99,7 +101,7 @@ const universitySchema = z.object({
 export type UniversityFormData = z.infer<typeof universitySchema>;
 
 interface UniversityFormProps {
-  onSubmit: (data: UniversityFormData) => Promise<void>;
+  onSubmit: (data: UniversityFormData & { logo_file?: File | null; cover_image_file?: File | null; gallery_files?: File[]; gallery_remove_ids?: number[] }) => Promise<void>;
   initialData?: Partial<University>;
   isSubmitting?: boolean;
   submitLabel?: string;
@@ -157,8 +159,75 @@ export function UniversityForm({
   const costOfLivingIndex = watch("cost_of_living_index");
   const isPublished = watch("is_published");
 
+  // File upload state
+  const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [logoPreview, setLogoPreview] = useState<string | null>(initialData?.logo || null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(initialData?.cover_image || null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
+
+  const validateAndSetFile = (
+    file: File,
+    setter: (f: File | null) => void,
+    previewSetter: (p: string | null) => void,
+    label: string
+  ) => {
+    if (file.size > MAX_FILE_SIZE) {
+      // toast may not be imported here, so we use window.alert as a fallback
+      toast.error(`${label} must be under 5MB. Selected file is ${(file.size / 1024 / 1024).toFixed(1)}MB.`);
+      return;
+    }
+    setter(file);
+    previewSetter(URL.createObjectURL(file));
+  };
+
+  // Gallery upload state
+  const [galleryFiles, setGalleryFiles] = useState<File[]>([]);
+  const [galleryPreviews, setGalleryPreviews] = useState<string[]>(
+    (initialData?.gallery || []).map((g: any) => typeof g === 'string' ? g : g?.image || g?.url || '')
+  );
+  const [galleryRemoveIds, setGalleryRemoveIds] = useState<number[]>([]);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+
+  const handleGalleryAdd = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    const imageFiles = files.filter(f => {
+      if (!f.type.startsWith('image/')) return false;
+      if (f.size > MAX_FILE_SIZE) {
+        toast.error(`${f.name} must be under 5MB. Skipped.`);
+        return false;
+      }
+      return true;
+    });
+    setGalleryFiles(prev => [...prev, ...imageFiles]);
+    const newPreviews = imageFiles.map(f => URL.createObjectURL(f));
+    setGalleryPreviews(prev => [...prev, ...newPreviews]);
+    // Reset input so re-selecting the same file triggers onChange
+    if (galleryInputRef.current) galleryInputRef.current.value = '';
+  };
+
+  const handleGalleryRemove = (index: number) => {
+    // If removing an existing image (from initialData), track its removal
+    const existingCount = (initialData?.gallery || []).length;
+    if (index < existingCount) {
+      const existingItem = initialData?.gallery?.[index];
+      if (existingItem?.id) {
+        setGalleryRemoveIds(prev => [...prev, existingItem.id]);
+      }
+    }
+    setGalleryPreviews(prev => prev.filter((_, i) => i !== index));
+    // Adjust galleryFiles index (new files start after existing ones)
+    const newIndex = index - existingCount;
+    if (newIndex >= 0) {
+      setGalleryFiles(prev => prev.filter((_, i) => i !== newIndex));
+    }
+  };
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+    <form onSubmit={handleSubmit((formData) => onSubmit({ ...formData, logo_file: logoFile, cover_image_file: coverFile, gallery_files: galleryFiles.length > 0 ? galleryFiles : undefined, gallery_remove_ids: galleryRemoveIds.length > 0 ? galleryRemoveIds : undefined }))} className="space-y-6">
       {/* Multi-language Names */}
       <Card>
         <CardHeader>
@@ -433,28 +502,94 @@ export function UniversityForm({
             </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="logo">Logo URL (Optional)</Label>
-            <Input
-              id="logo"
-              type="url"
-              placeholder="https://.../logo.png"
-              {...register("logo")}
-            />
-            {errors.logo && (
-              <p className="text-sm text-destructive">{errors.logo.message}</p>
-            )}
+            <Label>Logo (Optional)</Label>
+            <div className="flex items-center gap-3">
+              {(logoPreview || watch("logo")) && (
+                <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                  <img src={logoPreview || watch("logo") || ""} alt="Logo" className="w-full h-full object-cover" />
+                  <button type="button" onClick={() => { setLogoFile(null); setLogoPreview(null); setValue("logo", ""); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              )}
+              <label htmlFor="uf-logo-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                <Upload className="h-4 w-4" />
+                {logoFile ? logoFile.name : "Choose logo image"}
+              </label>
+              <input ref={logoInputRef} id="uf-logo-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) validateAndSetFile(file, setLogoFile, setLogoPreview, "Logo");
+              }} />
+            </div>
           </div>
           <div className="space-y-2">
-            <Label htmlFor="cover_image">Cover Image URL (Optional)</Label>
-            <Input
-              id="cover_image"
-              type="url"
-              placeholder="https://.../cover.jpg"
-              {...register("cover_image")}
+            <Label>Cover Image (Optional)</Label>
+            <div className="flex items-center gap-3">
+              {(coverPreview || watch("cover_image")) && (
+                <div className="relative w-12 h-12 rounded-lg overflow-hidden border border-slate-200 bg-slate-50 flex-shrink-0">
+                  <img src={coverPreview || watch("cover_image") || ""} alt="Cover" className="w-full h-full object-cover" />
+                  <button type="button" onClick={() => { setCoverFile(null); setCoverPreview(null); setValue("cover_image", ""); }} className="absolute -top-1 -right-1 bg-red-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px] hover:bg-red-600">
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                </div>
+              )}
+              <label htmlFor="uf-cover-file" className="flex items-center gap-2 px-3 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600">
+                <Upload className="h-4 w-4" />
+                {coverFile ? coverFile.name : "Choose cover image"}
+              </label>
+              <input ref={coverInputRef} id="uf-cover-file" type="file" accept="image/*" className="hidden" onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) validateAndSetFile(file, setCoverFile, setCoverPreview, "Cover image");
+              }} />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Campus Photo Gallery */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Campus Photo Gallery</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Upload campus photos to showcase the university. You can add multiple images.
+          </p>
+          {/* Gallery Grid */}
+          {galleryPreviews.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {galleryPreviews.map((src, idx) => (
+                <div key={idx} className="relative aspect-square rounded-lg overflow-hidden border border-slate-200 bg-slate-50 group">
+                  <img src={src} alt={`Gallery ${idx + 1}`} className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => handleGalleryRemove(idx)}
+                    className="absolute top-1 right-1 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-[10px] hover:bg-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {/* Upload Button */}
+          <div>
+            <label
+              htmlFor="uf-gallery-files"
+              className="inline-flex items-center gap-2 px-4 py-2 border border-dashed border-slate-300 rounded-lg cursor-pointer hover:bg-slate-50 text-sm text-slate-600 transition-colors"
+            >
+              <Upload className="h-4 w-4" />
+              Add Photos
+            </label>
+            <input
+              ref={galleryInputRef}
+              id="uf-gallery-files"
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              onChange={handleGalleryAdd}
             />
-            {errors.cover_image && (
-              <p className="text-sm text-destructive">{errors.cover_image.message}</p>
-            )}
           </div>
         </CardContent>
       </Card>
@@ -690,6 +825,7 @@ export function UniversityForm({
 
       <div className="flex justify-end gap-3">
         <Button type="submit" disabled={isSubmitting}>
+          {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
           {isSubmitting ? "Saving..." : submitLabel}
         </Button>
       </div>

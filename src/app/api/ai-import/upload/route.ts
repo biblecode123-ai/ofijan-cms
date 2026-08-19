@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { writeFile, mkdir } from 'fs/promises';
-import { existsSync } from 'fs';
-import path from 'path';
 import { DocumentProcessor } from '@/lib/document-processor';
 import { aiImportStorage } from '@/lib/ai-import-storage';
+import os from 'os';
+import path from 'path';
+import { writeFile, mkdir } from 'fs/promises';
+import { existsSync } from 'fs';
 
 // POST /api/ai-import/upload - Upload document for AI processing
 export async function POST(request: NextRequest) {
@@ -28,21 +29,26 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Create uploads directory if it doesn't exist
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'ai-import');
-    if (!existsSync(uploadDir)) {
-      await mkdir(uploadDir, { recursive: true });
-    }
-
-    // Generate unique filename
-    const timestamp = Date.now();
-    const filename = `${timestamp}-${file.name}`;
-    const filepath = path.join(uploadDir, filename);
-
-    // Save file
+    // Read file into buffer
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-    await writeFile(filepath, buffer);
+
+    // Try to save file to disk (use temp dir on serverless, public dir locally)
+    let filepath = '';
+    try {
+      const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+      const uploadDir = isServerless
+        ? path.join(os.tmpdir(), 'ai-import')
+        : path.join(process.cwd(), 'public', 'uploads', 'ai-import');
+      if (!existsSync(uploadDir)) {
+        await mkdir(uploadDir, { recursive: true });
+      }
+      filepath = path.join(uploadDir, `${Date.now()}-${file.name}`);
+      await writeFile(filepath, buffer);
+    } catch (fsError) {
+      console.warn('[AI Import] Could not save file to disk (serverless?):', (fsError as Error).message);
+      // Continue without saving - text extraction works from the buffer
+    }
 
     // Extract text from document
     let extractedText;
