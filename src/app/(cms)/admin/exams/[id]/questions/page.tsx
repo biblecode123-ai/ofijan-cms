@@ -175,6 +175,26 @@ export default function ExamQuestionsViewPage() {
   // Visualization state
   const [visualizingAll, setVisualizingAll] = useState(false);
 
+  // Bulk edit state
+  const [bulkSelectedIds, setBulkSelectedIds] = useState<number[]>([]);
+  const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
+  const [bulkEditForm, setBulkEditForm] = useState<Record<string, any>>({
+    department_id: "",
+    course_id: "",
+    chapter_id: "",
+    topic_id: "",
+    sub_topic_id: "",
+    difficulty: "",
+    knowledge_domain: "",
+    bloom_level: "",
+    points: "",
+  });
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkHierarchyCourses, setBulkHierarchyCourses] = useState<any[]>([]);
+  const [bulkHierarchyChapters, setBulkHierarchyChapters] = useState<any[]>([]);
+  const [bulkHierarchySubtopics, setBulkHierarchySubtopics] = useState<any[]>([]);
+  const [bulkTopicsList, setBulkTopicsList] = useState<Topic[]>([]);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -937,6 +957,111 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  // ── Bulk edit handlers ──
+  const toggleBulkSelect = (questionId: number) => {
+    setBulkSelectedIds((prev) =>
+      prev.includes(questionId)
+        ? prev.filter((id) => id !== questionId)
+        : [...prev, questionId]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (bulkSelectedIds.length === sortedQuestions.length) {
+      setBulkSelectedIds([]);
+    } else {
+      setBulkSelectedIds(sortedQuestions.map((eq) => eq.question_id || eq.question?.id || 0).filter(Boolean));
+    }
+  };
+
+  const openBulkEditDialog = async () => {
+    if (bulkSelectedIds.length === 0) { toast.error("Select questions first"); return; }
+    setIsBulkEditOpen(true);
+    try {
+      const res: any = await departmentApi.getAll();
+      const list = Array.isArray(res) ? res : res?.data || [];
+      setDepartments(list);
+    } catch {}
+  };
+
+  const bulkHandleDepartmentChange = async (deptId: string) => {
+    setBulkEditForm((p) => ({ ...p, department_id: deptId, course_id: "", chapter_id: "", topic_id: "", sub_topic_id: "" }));
+    setBulkHierarchyCourses([]);
+    setBulkHierarchyChapters([]);
+    setBulkHierarchySubtopics([]);
+    setBulkTopicsList([]);
+    if (!deptId) return;
+    try {
+      const res: any = await courseApi.getByDepartment(Number(deptId));
+      setBulkHierarchyCourses(Array.isArray(res) ? res : res?.data || []);
+    } catch {}
+  };
+
+  const bulkHandleCourseChange = async (courseId: string) => {
+    setBulkEditForm((p) => ({ ...p, course_id: courseId, chapter_id: "", topic_id: "", sub_topic_id: "" }));
+    setBulkHierarchyChapters([]);
+    setBulkHierarchySubtopics([]);
+    setBulkTopicsList([]);
+    if (!courseId) return;
+    try {
+      const res: any = await chapterApi.getByCourse(Number(courseId));
+      setBulkHierarchyChapters(Array.isArray(res) ? res : res?.data || []);
+    } catch {}
+  };
+
+  const bulkHandleChapterChange = async (chapterId: string) => {
+    setBulkEditForm((p) => ({ ...p, chapter_id: chapterId, topic_id: "", sub_topic_id: "" }));
+    setBulkHierarchySubtopics([]);
+    if (!chapterId) { setBulkTopicsList([]); return; }
+    try {
+      const res: any = await topicApi.getByChapter(Number(chapterId));
+      setBulkTopicsList(Array.isArray(res) ? res : res?.data || []);
+    } catch { setBulkTopicsList([]); }
+  };
+
+  const bulkHandleTopicChange = async (topicId: string) => {
+    setBulkEditForm((p) => ({ ...p, topic_id: topicId, sub_topic_id: "" }));
+    setBulkHierarchySubtopics([]);
+    if (!topicId) return;
+    try {
+      const res: any = await subtopicApi.getByTopic(Number(topicId));
+      setBulkHierarchySubtopics(Array.isArray(res) ? res : res?.data || []);
+    } catch {}
+  };
+
+  const handleBulkSave = async () => {
+    if (bulkSelectedIds.length === 0) return;
+    // Build payload — only include fields user actually set
+    const payload: Record<string, any> = {};
+    if (bulkEditForm.course_id) payload.course_id = Number(bulkEditForm.course_id);
+    if (bulkEditForm.chapter_id) payload.chapter_id = Number(bulkEditForm.chapter_id);
+    if (bulkEditForm.topic_id) payload.topic_id = Number(bulkEditForm.topic_id);
+    if (bulkEditForm.sub_topic_id) payload.sub_topic_id = Number(bulkEditForm.sub_topic_id);
+    if (bulkEditForm.difficulty) payload.difficulty = bulkEditForm.difficulty;
+    if (bulkEditForm.knowledge_domain) payload.knowledge_domain = bulkEditForm.knowledge_domain;
+    if (bulkEditForm.bloom_level) payload.bloom_level = bulkEditForm.bloom_level;
+    if (bulkEditForm.points) payload.points = Number(bulkEditForm.points);
+
+    if (Object.keys(payload).length === 0) {
+      toast.error("Set at least one field to update");
+      return;
+    }
+
+    try {
+      setBulkSaving(true);
+      const result = await questionApi.bulkUpdateMetadata(bulkSelectedIds, payload);
+      toast.success(result?.message || `${bulkSelectedIds.length} questions updated`);
+      setIsBulkEditOpen(false);
+      setBulkSelectedIds([]);
+      setBulkEditForm({ department_id: "", course_id: "", chapter_id: "", topic_id: "", sub_topic_id: "", difficulty: "", knowledge_domain: "", bloom_level: "", points: "" });
+      fetchData();
+    } catch (err: any) {
+      toast.error(err?.message || "Bulk update failed");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -1076,7 +1201,38 @@ export default function ExamQuestionsViewPage() {
                 Fill All Missing ({Object.values(qualityMap).filter((q) => !q.is_complete).length})
               </Button>
             )}
-          </div>
+          {/* Bulk select & edit */}
+          {sortedQuestions.length > 0 && (
+            <>
+              <div className="h-5 w-px bg-slate-200" />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleSelectAll}
+                  className={cn(
+                    "h-8 rounded-md border px-2.5 text-xs font-medium transition-colors",
+                    bulkSelectedIds.length === sortedQuestions.length && bulkSelectedIds.length > 0
+                      ? "border-[#594fb6] bg-[#594fb6] text-white"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  )}
+                >
+                  {bulkSelectedIds.length > 0 ? `${bulkSelectedIds.length}/${sortedQuestions.length}` : "Select All"}
+                </button>
+                {bulkSelectedIds.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={openBulkEditDialog}
+                    className="h-8 text-orange-600 hover:text-orange-700 hover:bg-orange-50 border-orange-200"
+                  >
+                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                    Bulk Edit ({bulkSelectedIds.length})
+                  </Button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
         </div>
       <div className="space-y-6">
         {paginatedQuestions.length > 0 ? (
@@ -1121,6 +1277,9 @@ export default function ExamQuestionsViewPage() {
                             <div key={eq.id} className={cn("flex flex-col gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50 transition-colors hover:border-slate-300", isDeleting && "opacity-50 pointer-events-none")}>
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-start gap-2 flex-1">
+                                  <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-4 w-4 items-center justify-center rounded border shrink-0 mt-0.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-slate-300 hover:border-[#594fb6]")}>
+                                    {bulkSelectedIds.includes(qId) && <Check className="h-2.5 w-2.5 text-white" />}
+                                  </button>
                                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 mt-0.5">{globalIndex}</span>
                                   <p className="text-sm text-slate-800">{question.question_text}</p>
                                 </div>
@@ -1220,6 +1379,9 @@ export default function ExamQuestionsViewPage() {
                           <div key={eq.id} className={cn("rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md", isDeleting && "opacity-50 pointer-events-none")}>
                             <div className="flex items-start justify-between gap-4 p-4 pb-3">
                               <div className="flex items-start gap-3 flex-1 min-w-0">
+                                <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-5 w-5 items-center justify-center rounded border shrink-0 mt-1.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-slate-300 hover:border-[#594fb6]")}>
+                                  {bulkSelectedIds.includes(qId) && <Check className="h-3 w-3 text-white" />}
+                                </button>
                                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">{globalIndex}</span>
                                 <div className="flex-1 min-w-0">
                                   <p className="text-sm font-semibold text-slate-900 leading-relaxed">{question.question_text}</p>
@@ -1982,6 +2144,114 @@ export default function ExamQuestionsViewPage() {
               ) : (
                 <><Save className="mr-2 h-4 w-4" />Save Changes</>
               )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Edit Metadata Dialog */}
+      <Dialog open={isBulkEditOpen} onOpenChange={(open) => {
+        if (!open) {
+          setIsBulkEditOpen(false);
+          setBulkHierarchyCourses([]);
+          setBulkHierarchyChapters([]);
+          setBulkHierarchySubtopics([]);
+          setBulkTopicsList([]);
+        }
+      }}>
+        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="h-5 w-5 text-orange-500" />
+              Bulk Edit Metadata
+            </DialogTitle>
+            <DialogDescription>
+              Update metadata fields for {bulkSelectedIds.length} selected question(s). Only fields you set will be updated.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* Question Type */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Difficulty</label>
+              <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.difficulty || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, difficulty: e.target.value }))}>
+                <option value="">Don't change</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </div>
+n            {/* Knowledge Domain + Bloom Level */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Knowledge Domain</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.knowledge_domain || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, knowledge_domain: e.target.value }))}>
+                  <option value="">Don't change</option>
+                  {KNOWLEDGE_DOMAINS.map((d) => (<option key={d.value} value={d.value}>{d.label}</option>))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Bloom's Level</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.bloom_level || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, bloom_level: e.target.value }))}>
+                  <option value="">Don't change</option>
+                  {BLOOM_LEVELS.map((b) => (<option key={b.value} value={b.value}>{b.label}</option>))}
+                </select>
+              </div>
+            </div>
+
+            {/* Curriculum placement */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+                <FolderOpen className="h-3.5 w-3.5" /> Curriculum Placement
+              </p>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Department</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.department_id || ""} onChange={(e) => bulkHandleDepartmentChange(e.target.value)}>
+                  <option value="">Don't change</option>
+                  {departments.map((d: any) => (<option key={d.id} value={d.id}>{d.name}</option>))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Course</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.course_id || ""} onChange={(e) => bulkHandleCourseChange(e.target.value)} disabled={!bulkEditForm.department_id}>
+                  <option value="">{bulkEditForm.department_id ? "Select course..." : "Select department first"}</option>
+                  {bulkHierarchyCourses.map((c: any) => (<option key={c.id} value={c.id}>{c.name}</option>))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Chapter</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.chapter_id || ""} onChange={(e) => bulkHandleChapterChange(e.target.value)} disabled={!bulkEditForm.course_id}>
+                  <option value="">{bulkEditForm.course_id ? "Select chapter..." : "Select course first"}</option>
+                  {bulkHierarchyChapters.map((ch: any) => (<option key={ch.id} value={ch.id}>{ch.name}</option>))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Topic</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.topic_id || ""} onChange={(e) => bulkHandleTopicChange(e.target.value)} disabled={!bulkEditForm.chapter_id && bulkTopicsList.length === 0}>
+                  <option value="">{bulkEditForm.chapter_id ? (bulkTopicsList.length === 0 ? "No topics" : "Select topic...") : (bulkTopicsList.length > 0 ? "Select topic... (all)" : "Select chapter first")}</option>
+                  {bulkTopicsList.map((t) => (<option key={t.id} value={t.id}>{t.topic_name || t.name}</option>))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium text-slate-700">Sub-topic</label>
+                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.sub_topic_id || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, sub_topic_id: e.target.value }))} disabled={!bulkEditForm.topic_id}>
+                  <option value="">{bulkEditForm.topic_id ? "Select sub-topic..." : "Select topic first"}</option>
+                  {bulkHierarchySubtopics.map((s: any) => (<option key={s.id} value={s.id}>{s.name || s.topic_name || `Sub #${s.id}`}</option>))}
+                </select>
+              </div>
+            </div>
+
+            {/* Points */}
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium text-slate-700">Points</label>
+              <input type="number" className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="Don't change" value={bulkEditForm.points || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, points: e.target.value }))} />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBulkEditOpen(false)}>Cancel</Button>
+            <Button onClick={handleBulkSave} disabled={bulkSaving} className="bg-orange-600 hover:bg-orange-700 text-white">
+              {bulkSaving ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Updating...</>) : (<>Apply to {bulkSelectedIds.length} Question(s)</>)}
             </Button>
           </DialogFooter>
         </DialogContent>

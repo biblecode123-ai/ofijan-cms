@@ -1525,6 +1525,11 @@ export const questionApi = {
   getExamPrep: () => fetchApi<Question[]>("/questions/exam-prep"),
   bulkApprove: (ids: number[]) => fetchApi<any>("/questions/bulk-approve", { method: "POST", body: JSON.stringify({ ids }) }),
   bulkReject: (ids: number[]) => fetchApi<any>("/questions/bulk-reject", { method: "POST", body: JSON.stringify({ ids }) }),
+  bulkUpdateMetadata: (questionIds: number[], metadata: Record<string, any>) =>
+    fetchApi<any>("/questions/bulk-update-metadata", {
+      method: "POST",
+      body: JSON.stringify({ question_ids: questionIds, ...metadata }),
+    }),
 
   // Question Shuffle Rules
   getShuffleRule: (questionId: number) => fetchApi<any>(`/questions/${questionId}/shuffle-rule`),
