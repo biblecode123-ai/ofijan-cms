@@ -1807,6 +1807,8 @@ export const examApi = {
   getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
   inheritCurriculum: (id: number) =>
     fetchApi<any>(`/exams/${id}/inherit-curriculum`, { method: "POST" }),
+  detectDuplicates: (id: number, threshold?: number) =>
+    fetchApi<any>(`/exams/${id}/detect-duplicates${threshold ? `?threshold=${threshold}` : ""}`),
 
   // ============ EXAM ASSIGNMENTS ============
   getAssignments: (examId: number) => fetchApi<any>(`/exams/${examId}/assignments`),

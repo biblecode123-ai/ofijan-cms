@@ -200,6 +200,11 @@ export default function ExamQuestionsViewPage() {
   const [pendingCurriculumChange, setPendingCurriculumChange] = useState<(() => void) | null>(null);
   const [curriculumWarningMessage, setCurriculumWarningMessage] = useState("");
 
+  // Duplicate detection state
+  const [detectingDuplicates, setDetectingDuplicates] = useState(false);
+  const [duplicateResults, setDuplicateResults] = useState<any>(null);
+  const [showDuplicatesDialog, setShowDuplicatesDialog] = useState(false);
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -996,6 +1001,24 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
+  const handleDetectDuplicates = async () => {
+    try {
+      setDetectingDuplicates(true);
+      const result = await examApi.detectDuplicates(examId);
+      setDuplicateResults(result);
+      setShowDuplicatesDialog(true);
+      if (result?.total_duplicates > 0) {
+        toast.warning(`Found ${result.total_duplicates} potential duplicate pair(s)`);
+      } else {
+        toast.success("No duplicate questions found!");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to detect duplicates");
+    } finally {
+      setDetectingDuplicates(false);
+    }
+  };
+
   // ── Bulk edit handlers ──
   const toggleBulkSelect = (questionId: number) => {
     setBulkSelectedIds((prev) =>
@@ -1262,6 +1285,23 @@ export default function ExamQuestionsViewPage() {
             >
               <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
               Inherit Course to Questions
+            </Button>
+          )}
+          {/* Detect duplicates */}
+          {sortedQuestions.length > 1 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDetectDuplicates}
+              disabled={detectingDuplicates}
+              className="h-8 text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200"
+            >
+              {detectingDuplicates ? (
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <AlertCircle className="mr-1.5 h-3.5 w-3.5" />
+              )}
+              Detect Duplicates
             </Button>
           )}
           {/* Bulk select & edit */}
@@ -2378,6 +2418,70 @@ export default function ExamQuestionsViewPage() {
             }}>
               Yes, Remove
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Duplicates Detection Dialog */}
+      <Dialog open={showDuplicatesDialog} onOpenChange={setShowDuplicatesDialog}>
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-rose-500" />
+              Duplicate Question Detection
+            </DialogTitle>
+            <DialogDescription>
+              {duplicateResults ? (
+                <>Found <span className="font-semibold text-rose-600">{duplicateResults.total_duplicates}</span> potential duplicate pair(s) out of {duplicateResults.total_questions} questions (similarity ≥ {Math.round((duplicateResults.threshold || 0.7) * 100)}%)</>
+              ) : (
+                "Analyzing questions for duplicates..."
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            {duplicateResults?.duplicates?.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-8 text-center">
+                <CheckCircle2 className="h-10 w-10 text-emerald-400 mb-3" />
+                <p className="text-sm font-medium text-slate-700">No duplicates found!</p>
+                <p className="text-xs text-slate-500 mt-1">All questions in this exam are unique.</p>
+              </div>
+            )}
+            {duplicateResults?.duplicates?.map((dup: any, idx: number) => (
+              <div key={idx} className="rounded-lg border border-rose-200 bg-rose-50/50 p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <Badge variant="outline" className="text-xs bg-rose-100 text-rose-700 border-rose-300">
+                    {Math.round(dup.similarity * 100)}% similar
+                  </Badge>
+                  <div className="flex gap-1">
+                    <Button variant="ghost" size="sm" className="h-6 text-xs text-blue-600" onClick={() => {
+                      setShowDuplicatesDialog(false);
+                      router.push(`/admin/exams/${examId}/questions/${dup.question_a.id}/edit`);
+                    }}>Edit A</Button>
+                    <Button variant="ghost" size="sm" className="h-6 text-xs text-blue-600" onClick={() => {
+                      setShowDuplicatesDialog(false);
+                      router.push(`/admin/exams/${examId}/questions/${dup.question_b.id}/edit`);
+                    }}>Edit B</Button>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-md bg-white border border-slate-200 p-2">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Question A #{dup.question_a.id}</p>
+                    <p className="text-xs text-slate-700 line-clamp-3">{dup.question_a.text}</p>
+                    <Badge variant="outline" className="text-[9px] mt-1 capitalize">{dup.question_a.type?.replace("_", " ")}</Badge>
+                  </div>
+                  <div className="rounded-md bg-white border border-slate-200 p-2">
+                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Question B #{dup.question_b.id}</p>
+                    <p className="text-xs text-slate-700 line-clamp-3">{dup.question_b.text}</p>
+                    <Badge variant="outline" className="text-[9px] mt-1 capitalize">{dup.question_b.type?.replace("_", " ")}</Badge>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDuplicatesDialog(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
