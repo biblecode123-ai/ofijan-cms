@@ -1856,6 +1856,83 @@ export default function ExamQuestionsViewPage() {
               </div>
             </div>
 
+            {/* AI Auto-Fill Button */}
+            {editingQuestion && (
+              <div className="rounded-lg border border-violet-200 bg-violet-50/60 p-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-violet-500" />
+                    <span className="text-sm font-medium text-violet-700">AI Auto-Fill</span>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-3 text-xs border-violet-300 text-violet-700 hover:bg-violet-100"
+                    disabled={fillingQuestionId === editingQuestion.id}
+                    onClick={async () => {
+                      if (!editingQuestion) return;
+                      setFillingQuestionId(editingQuestion.id);
+                      try {
+                        // Determine what's missing
+                        const missing: string[] = [];
+                        if (!editForm.difficulty) missing.push('difficulty');
+                        if (!editForm.knowledge_domain && !(editingQuestion as any).domain) missing.push('domain');
+                        if (!editForm.bloom_level) missing.push('bloom_level');
+                        if (!editForm.explanation) missing.push('explanation');
+                        if (!editForm.answer) missing.push('correct_answer');
+
+                        if (missing.length === 0) {
+                          toast.info('All fields already filled.');
+                          setFillingQuestionId(null);
+                          return;
+                        }
+
+                        toast.info(`AI is filling ${missing.length} field(s)...`);
+                        const result = await aiContentReadinessApi.aiImprove(editingQuestion.id, missing);
+
+                        if (result?.suggestions) {
+                          for (const suggestion of result.suggestions) {
+                            if (suggestion?.id) {
+                              await aiContentReadinessApi.approveSuggestion(suggestion.id, true);
+                            }
+                          }
+                        }
+
+                        // Re-fetch the question to get updated values
+                        const updated = await questionApi.getById(editingQuestion.id);
+                        if (updated) {
+                          setEditForm((prev) => ({
+                            ...prev,
+                            difficulty: (updated as any).difficulty || prev.difficulty,
+                            knowledge_domain: (updated as any).domain || prev.knowledge_domain,
+                            bloom_level: (updated as any).bloom_level || prev.bloom_level,
+                            explanation: updated.explanation || prev.explanation,
+                            answer: updated.answer || prev.answer,
+                          }));
+                        }
+
+                        toast.success('AI filled missing fields');
+                      } catch (err: any) {
+                        toast.error(err?.message || 'AI fill failed');
+                      } finally {
+                        setFillingQuestionId(null);
+                      }
+                    }}
+                  >
+                    {fillingQuestionId === editingQuestion.id ? (
+                      <><Loader2 className="mr-1 h-3 w-3 animate-spin" />Filling...</>
+                    ) : (
+                      <><Sparkles className="mr-1 h-3 w-3" />Fill Missing</>
+                    )}
+                  </Button>
+                </div>
+                <p className="text-[11px] text-violet-500 mt-1">
+                  Auto-generate difficulty, domain, Bloom's level, explanation, and correct answer using AI.
+                </p>
+              </div>
+            )}
+
             {/* Points */}
             <div className="space-y-1.5">
               <label className="text-sm font-medium text-slate-700">Points</label>
