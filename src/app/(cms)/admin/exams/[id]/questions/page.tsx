@@ -195,6 +195,11 @@ export default function ExamQuestionsViewPage() {
   const [bulkHierarchySubtopics, setBulkHierarchySubtopics] = useState<any[]>([]);
   const [bulkTopicsList, setBulkTopicsList] = useState<Topic[]>([]);
 
+  // Curriculum removal warning state
+  const [showCurriculumWarning, setShowCurriculumWarning] = useState(false);
+  const [pendingCurriculumChange, setPendingCurriculumChange] = useState<(() => void) | null>(null);
+  const [curriculumWarningMessage, setCurriculumWarningMessage] = useState("");
+
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
@@ -682,6 +687,34 @@ export default function ExamQuestionsViewPage() {
     }
   }, []);
 
+  // Check if the user is removing a curriculum value inherited from the exam.
+  // If so, show a confirmation dialog before proceeding.
+  const checkInheritedRemoval = (
+    field: string,
+    newValue: string,
+    callback: () => void
+  ): boolean => {
+    const examValue = String((exam as any)?.[field] || "");
+    const currentEditValue = String(editForm[field] || "");
+    // Only warn when the field currently matches the exam's inherited value
+    // and the user is clearing it (setting to "")
+    if (examValue && currentEditValue === examValue && newValue === "") {
+      const fieldLabels: Record<string, string> = {
+        course_id: "Course",
+        chapter_id: "Chapter",
+        topic_id: "Topic",
+      };
+      setCurriculumWarningMessage(
+        `You're removing the ${fieldLabels[field] || field} that was inherited from this exam. ` +
+        `This question will no longer be linked to the exam's curriculum. Continue?`
+      );
+      setPendingCurriculumChange(() => callback);
+      setShowCurriculumWarning(true);
+      return true; // intercepted
+    }
+    return false; // proceed normally
+  };
+
   const handleDepartmentChange = async (deptId: string) => {
     // Invalidate any in-flight chain resolution — the user is now driving the
     // selects, so a stale async resolution must bail at its next guard.
@@ -708,6 +741,12 @@ export default function ExamQuestionsViewPage() {
   };
 
   const handleCourseChange = async (courseId: string) => {
+    // Check if removing inherited course from exam
+    if (courseId === "" && !checkInheritedRemoval("course_id", courseId, () => handleCourseChange(courseId))) {
+      // Not intercepted — proceed normally
+    } else if (courseId === "") {
+      return; // intercepted, waiting for confirmation
+    }
     resolvedQuestionRef.current = null;
     setEditForm((prev) => ({ ...prev, course_id: courseId, chapter_id: "", topic_id: "", sub_topic_id: "" }));
     setHierarchyChapters([]);
@@ -2296,6 +2335,48 @@ export default function ExamQuestionsViewPage() {
             <Button variant="outline" onClick={() => setIsBulkEditOpen(false)}>Cancel</Button>
             <Button onClick={handleBulkSave} disabled={bulkSaving} className="bg-orange-600 hover:bg-orange-700 text-white">
               {bulkSaving ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Updating...</>) : (<>Apply to {bulkSelectedIds.length} Question(s)</>)}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Curriculum Removal Warning Dialog */}
+      <Dialog open={showCurriculumWarning} onOpenChange={(open) => {
+        if (!open) {
+          setShowCurriculumWarning(false);
+          setPendingCurriculumChange(null);
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-700">
+              <AlertCircle className="h-5 w-5 text-amber-500" />
+              Remove Inherited Curriculum?
+            </DialogTitle>
+            <DialogDescription>
+              {curriculumWarningMessage}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
+            <p className="text-xs text-amber-700">
+              This question was assigned its curriculum from the exam. Removing it means the question
+              will no longer appear in curriculum-based queries and reports for this exam's course.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowCurriculumWarning(false);
+              setPendingCurriculumChange(null);
+            }}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={() => {
+              setShowCurriculumWarning(false);
+              const cb = pendingCurriculumChange;
+              setPendingCurriculumChange(null);
+              if (cb) cb();
+            }}>
+              Yes, Remove
             </Button>
           </DialogFooter>
         </DialogContent>
