@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, ExamCategory, League, collegeApi, departmentApi, College, Department } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, courseApi, ExamCategory, League, collegeApi, departmentApi, College, Department } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,6 +46,7 @@ interface ExamFormData {
   description?: string;
   category_id: number;
   department_id?: number;
+  course_id?: number;
   password?: string;
   total_time: number;
   shuffle_questions?: boolean;
@@ -74,6 +75,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
     department_id: initialData?.department_id || 0,
+    course_id: initialData?.course_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
     shuffle_questions: initialData?.shuffle_questions || false,
@@ -89,8 +91,10 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
+  const [allCourses, setAllCourses] = useState<any[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
+  const [loadingCourses, setLoadingCourses] = useState(false);
 
   // Leagues for Quiz availability (only fetched when a Quiz category is picked)
   const [leagues, setLeagues] = useState<League[]>([]);
@@ -205,10 +209,32 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     if (formData.department_id && allDepartments.length > 0 && formData.category_id) {
       const stillValid = allDepartments.some((d) => d.id === formData.department_id);
       if (!stillValid) {
-        setFormData((prev) => ({ ...prev, department_id: 0 }));
+        setFormData((prev) => ({ ...prev, department_id: 0, course_id: 0 }));
       }
     }
   }, [allDepartments, formData.category_id]);
+
+  // Load courses when department changes
+  useEffect(() => {
+    const fetchCourses = async () => {
+      if (!formData.department_id) {
+        setAllCourses([]);
+        return;
+      }
+      try {
+        setLoadingCourses(true);
+        const res: any = await courseApi.getByDepartment(Number(formData.department_id));
+        const list = Array.isArray(res) ? res : (res as any)?.data || [];
+        setAllCourses(list);
+      } catch (err) {
+        console.error("Failed to load courses:", err);
+        setAllCourses([]);
+      } finally {
+        setLoadingCourses(false);
+      }
+    };
+    fetchCourses();
+  }, [formData.department_id]);
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
     setFormData((prev) => {
@@ -216,6 +242,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       // Reset department when category changes
       if (field === "category_id") {
         next.department_id = 0;
+        next.course_id = 0;
+      }
+      // Reset course when department changes
+      if (field === "department_id") {
+        next.course_id = 0;
       }
       return next;
     });
@@ -382,6 +413,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         description: formData.description,
         category_id: Number(formData.category_id),
         department_id: formData.department_id ? Number(formData.department_id) : null,
+        course_id: formData.course_id ? Number(formData.course_id) : null,
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
@@ -651,6 +683,52 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 {formData.category_id && allDepartments.length === 0 && !loadingDepartments && (
                   <p className="text-xs text-slate-400 ml-1">
                     No departments linked to this category — that's fine, department is optional.
+                  </p>
+                )}
+              </div>
+
+              {/* Course — Third, filtered by department */}
+              <div className="grid gap-3">
+                <Label htmlFor="course" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-indigo-500" />
+                  Course
+                </Label>
+                <Select
+                  value={formData.course_id ? String(formData.course_id) : formData.department_id ? "none" : ""}
+                  onValueChange={(val) => handleInputChange("course_id", val === "none" ? 0 : Number(val))}
+                  disabled={!formData.department_id}
+                >
+                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                    <SelectValue
+                      placeholder={
+                        !formData.department_id
+                          ? "Select a department first"
+                          : loadingCourses
+                          ? "Loading courses..."
+                          : "Optional — pick a course"
+                      }
+                    />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
+                    <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
+                      None (no course)
+                    </SelectItem>
+                    {allCourses.map((course: any) => (
+                      <SelectItem key={course.id} value={String(course.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
+                        {course.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {!formData.department_id && (
+                  <p className="text-xs text-amber-500 ml-1 flex items-center gap-1">
+                    <Sparkles className="h-3 w-3" />
+                    Select a department to see available courses
+                  </p>
+                )}
+                {formData.department_id && allCourses.length === 0 && !loadingCourses && (
+                  <p className="text-xs text-slate-400 ml-1">
+                    No courses for this department — that's fine, course is optional.
                   </p>
                 )}
               </div>
