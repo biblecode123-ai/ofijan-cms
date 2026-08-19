@@ -1691,6 +1691,8 @@ export interface Exam {
   category?: ExamCategory;
   department_id?: number | null;
   department?: Department;
+  course_id?: number | null;
+  course?: any;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
   creator_id: number;

@@ -8,6 +8,7 @@ import {
   passageApi,
   teacherApi,
   questionGroupApi,
+  examApi,
   type Exam,
   type QuestionGroup,
 } from "@/lib/api";
@@ -78,6 +79,7 @@ export default function EnhancedQuestionEditor({
   const [currentStep, setCurrentStep] = useState(1);
   const [showInstructionUI, setShowInstructionUI] = useState(false);
   const [loading, setLoading] = useState(isEditMode);
+  const [exam, setExam] = useState<Exam | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -133,6 +135,13 @@ export default function EnhancedQuestionEditor({
       mainInputRef.current?.focus();
     }
   }, [isEditMode, dbQuestionId]);
+
+  // Fetch exam data to inherit curriculum
+  useEffect(() => {
+    if (examId) {
+      examApi.getById(examId).then((e) => setExam(e)).catch(() => {});
+    }
+  }, [examId]);
 
   const loadQuestion = async () => {
     try {
@@ -202,6 +211,10 @@ export default function EnhancedQuestionEditor({
       question_image: (data.showImage && data.imagePreview) ? data.imagePreview : undefined,
       passage_id: data.passageId || undefined,
       group_id: data.groupId || undefined,
+      // Inherit curriculum from exam
+      course_id: (exam as any)?.course_id || undefined,
+      chapter_id: (exam as any)?.chapter_id || undefined,
+      topic_id: (exam as any)?.topic_id || undefined,
       options: ((data.type === "essay" || data.type === "matching") ? [] : data.options.map((o: any, idx: number) => ({
         option_text: o.text,
         is_correct: o.isCorrect,

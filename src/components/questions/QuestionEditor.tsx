@@ -745,7 +745,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             explanation: explanation || undefined,
             approved: true,
             passage_id: finalPassageId,
-            matching_pairs: matchingPairs
+            matching_pairs: matchingPairs,
+            // Inherit curriculum from exam
+            course_id: (exam as any)?.course_id || undefined,
+            chapter_id: (exam as any)?.chapter_id || undefined,
+            topic_id: (exam as any)?.topic_id || undefined,
         };
 
         try {
@@ -813,6 +817,10 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                 explanation: matchingQuestion.explanation?.trim() || explanation || undefined,
                 approved: true,
                 passage_id: finalPassageId,
+                // Inherit curriculum from exam
+                course_id: (exam as any)?.course_id || undefined,
+                chapter_id: (exam as any)?.chapter_id || undefined,
+                topic_id: (exam as any)?.topic_id || undefined,
             };
 
             if (matchingQuestion.image_preview && matchingQuestion.image_preview.startsWith('data:image')) {
@@ -939,7 +947,11 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     approved: true,
                     passage_id: finalPassageId,
                     options: (questionType === "multiple_choice" || questionType === "true_false" || questionType === "blank") ? optionsPayload : undefined,
-                    answer: questionType === "essay" ? (expectedAnswer?.trim() || undefined) : undefined
+                    answer: questionType === "essay" ? (expectedAnswer?.trim() || undefined) : undefined,
+                    // Inherit curriculum from exam if question doesn't already have it
+                    course_id: (exam as any)?.course_id || undefined,
+                    chapter_id: (exam as any)?.chapter_id || undefined,
+                    topic_id: (exam as any)?.topic_id || undefined,
                 };
 
                 // Use compressed image from preview (already base64)
