@@ -1201,6 +1201,30 @@ export default function ExamQuestionsViewPage() {
                 Fill All Missing ({Object.values(qualityMap).filter((q) => !q.is_complete).length})
               </Button>
             )}
+          {/* Inherit curriculum from exam */}
+          {exam?.course_id && sortedQuestions.length > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={async () => {
+                try {
+                  const result = await examApi.inheritCurriculum(examId);
+                  if (result?.updated_count > 0) {
+                    toast.success(result.message);
+                    fetchData();
+                  } else {
+                    toast.info("All questions already have curriculum assigned");
+                  }
+                } catch (err: any) {
+                  toast.error(err?.message || "Failed to inherit curriculum");
+                }
+              }}
+              className="h-8 text-teal-600 hover:text-teal-700 hover:bg-teal-50 border-teal-200"
+            >
+              <FolderOpen className="mr-1.5 h-3.5 w-3.5" />
+              Inherit Course to Questions
+            </Button>
+          )}
           {/* Bulk select & edit */}
           {sortedQuestions.length > 0 && (
             <>

@@ -1805,6 +1805,8 @@ export const examApi = {
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
+  inheritCurriculum: (id: number) =>
+    fetchApi<any>(`/exams/${id}/inherit-curriculum`, { method: "POST" }),
 
   // ============ EXAM ASSIGNMENTS ============
   getAssignments: (examId: number) => fetchApi<any>(`/exams/${examId}/assignments`),
