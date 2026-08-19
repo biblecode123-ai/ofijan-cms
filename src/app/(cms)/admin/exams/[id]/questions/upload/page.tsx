@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { questionApi, questionOptionApi, examQuestionApi } from "@/lib/api";
+import { questionApi, questionOptionApi, examQuestionApi, examApi } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -233,7 +233,15 @@ export default function ExcelUploadPage() {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [fileName, setFileName] = useState<string>("");
+  const [examData, setExamData] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Fetch exam to inherit course_id for imported questions
+  useEffect(() => {
+    if (examId) {
+      examApi.getById(examId).then((e) => setExamData(e)).catch(() => {});
+    }
+  }, [examId]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -279,6 +287,8 @@ export default function ExcelUploadPage() {
           explanation: q.explanation || undefined,
           points: q.points || 1,
           approved: true,
+          // Inherit curriculum from exam
+          course_id: examData?.course_id || undefined,
         };
 
         // Include topic name (auto-created on backend)
