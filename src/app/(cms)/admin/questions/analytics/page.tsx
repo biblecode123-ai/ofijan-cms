@@ -1,5 +1,3 @@
-"use client";
-
 import dynamic from "next/dynamic";
 
 // question-topic-analytics bundles recharts (~500KB) — keep it in its own chunk.
