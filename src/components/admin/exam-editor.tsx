@@ -265,12 +265,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   // Form completion progress
   const formProgress = useMemo(() => {
     let filled = 0;
-    let total = 5;
+    let total = 4;
     if (formData.exam_title.trim()) filled++;
     if (formData.category_id) filled++;
     if (formData.department_id && formData.department_id > 0) filled++;
     if (formData.total_time > 0) filled++;
-    if ((formData.passing_percentage ?? 0) >= 0) filled++;
     return Math.round((filled / total) * 100);
   }, [formData]);
 
