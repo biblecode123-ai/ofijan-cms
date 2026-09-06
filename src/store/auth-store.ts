@@ -217,6 +217,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         set({ user: null, isAuthenticated: false, isLoading: false });
       }
 
+      // Validate token by calling /user — if 401, the Sanctum token has
+      // expired and the user must re-login. This catches the case where all
+      // admin endpoints return 401 but handleAuthError doesn't trigger logout.
+      if (token && storedUser) {
+        fetch('/api/v1/user', {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        })
+          .then(res => {
+            if (res.status === 401) {
+              console.warn('[AuthStore] Token validation failed (401) — forcing logout');
+              localStorage.removeItem('user');
+              localStorage.removeItem('token');
+              localStorage.removeItem(TOKEN_BACKUP_KEY);
+              clearLoginTimestamp();
+              set({ user: null, isAuthenticated: false, isLoading: false });
+              if (typeof window !== 'undefined') window.location.href = '/login';
+            }
+          })
+          .catch(() => {
+            // Network error — don't force logout, the user might be offline
+          });
+      }
+
       // Only attach token expiry listener once - prevent duplicate listeners
       if (!window._authTokenListenerAttached) {
         window.addEventListener('auth:token-expired', () => {
