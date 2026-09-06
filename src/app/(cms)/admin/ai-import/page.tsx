@@ -129,7 +129,14 @@ export default function AIImportDashboardPage() {
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
-      formData.append("config", JSON.stringify(importConfig));
+      // Send individual fields that the Laravel backend expects
+      formData.append("import_mode", importConfig.import_mode === "extract" ? "extraction" : "generation");
+      formData.append("language", importConfig.language || "en");
+      formData.append("question_type", importConfig.question_type || "multiple_choice");
+      formData.append("department", importConfig.department || "");
+      formData.append("course", importConfig.course || "");
+      formData.append("chapter", importConfig.chapter || "");
+      formData.append("topic", importConfig.topic || "");
       const doc = await api.aiImport.upload(formData);
       toast.success(`"${selectedFile.name}" uploaded.`);
       setSelectedFile(null);

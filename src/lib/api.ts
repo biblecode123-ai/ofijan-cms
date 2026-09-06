@@ -3505,7 +3505,8 @@ async function fetchLocal<T>(endpoint: string, options: RequestInit = {}): Promi
 }
 
 // AI Import API - document upload, processing, and question extraction
-// Uses fetchLocal() to hit Next.js API routes directly instead of the Laravel proxy
+// Uses the Laravel backend via proxy — NOT local Next.js API routes.
+// The backend has full CRUD, queue-based processing, and database storage.
 export const aiImportApi = {
   getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
     const query = new URLSearchParams();
@@ -3514,33 +3515,29 @@ export const aiImportApi = {
     if (params?.status) query.append("status", params.status);
     if (params?.search) query.append("search", params.search);
     const qs = query.toString();
-    return fetchLocal<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
   },
-  getById: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}`),
+  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
   upload: (formData: FormData) => {
-    const token = getToken();
-    return fetchLocal<SourceDocument>("/ai-import/upload", {
+    return fetchApi<SourceDocument>("/ai-import/upload", {
       method: "POST",
       body: formData,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        Accept: "application/json",
-      },
     });
   },
-  process: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
-  preview: (id: number) => fetchLocal<ImportPreview>(`/ai-import/${id}/preview`),
-  import: (id: number, selectedIndices?: number[]) => fetchLocal<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
+  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number, selectedIndices?: number[]) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
     method: "POST",
     body: JSON.stringify({ selectedIndices }),
   }),
-  delete: (id: number) => fetchLocal<void>(`/ai-import/${id}`, { method: "DELETE" }),
+  retry: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/retry`, { method: "POST" }),
+  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
   getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.per_page) query.append("per_page", String(params.per_page));
     if (params?.search) query.append("search", params.search);
-    return fetchLocal<any>(`/ai-import/history?${query.toString()}`);
+    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
   },
 };
 
