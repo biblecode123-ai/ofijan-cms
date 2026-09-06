@@ -233,8 +233,6 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
-  '/tutors/marketplace',
-  '/tutors',
   '/login',
   '/register',
   '/auth/google',

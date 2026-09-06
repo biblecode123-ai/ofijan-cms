@@ -40,8 +40,6 @@ import {
   HelpCircle,
   ClipboardCheck,
   Crown,
-  HeartPulse,
-  Beaker,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -194,26 +192,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Business Intelligence",
-        items: [
-          { title: "Business Intelligence", href: "/admin/business-intelligence", icon: BarChart },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Tutor Marketplace",
-        items: [
-          { title: "Tutor Marketplace", href: "/admin/tutor-marketplace", icon: GraduationCap },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "AI Tools",
         items: [
           {
@@ -256,16 +234,6 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Settings",
             href: "/admin/settings",
             icon: Settings,
-          },
-          {
-            title: "API Health",
-            href: "/admin/health",
-            icon: HeartPulse,
-          },
-          {
-            title: "API Diagnostics",
-            href: "/admin/api-diagnostics",
-            icon: Beaker,
           },
         ],
       },

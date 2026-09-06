@@ -2878,6 +2878,8 @@ export interface StudyMaterial {
   title: string;
   description: string;
   type: 'blueprint' | 'short_note' | 'book' | 'other';
+  level?: 'department' | 'course' | 'chapter' | 'topic' | 'sub_topic';
+  status?: 'published' | 'draft' | 'archived';
   file_path: string;
   original_filename: string;
   file_extension: string;
@@ -3284,8 +3286,7 @@ export interface BlueprintCourse {
   weight_percentage: number;
   general_objective?: string;
   specific_objectives?: (string | { content: string; outcome: string; share: number })[];
-  credit_hours?: number;
-  course?: { id: number; name: string; code?: string };
+  course?: { id: number; name: string; code?: string; credit_hours?: number };
   item_distribution?: BlueprintItemDistribution;
   outcomes?: BlueprintOutcome[];
 }
