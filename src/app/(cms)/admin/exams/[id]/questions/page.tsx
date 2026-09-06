@@ -981,11 +981,11 @@ export default function ExamQuestionsViewPage() {
     : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
 
   // Sorting and Pagination logic
-  const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));
+  const sortedQuestions = [...questions].filter(Boolean).sort((a, b) => (a?.order_number || 0) - (b?.order_number || 0));
   // Precompute a question-id → index map so the render loop is O(1) per question instead of O(n²) findIndex
   const questionIndexMap = new Map<number, number>();
-  sortedQuestions.forEach((q, i) => {
-    questionIndexMap.set(q.question_id || q.question?.id || 0, i + 1);
+  sortedQuestions.filter(Boolean).forEach((q, i) => {
+    if (q) questionIndexMap.set(q.question_id || q.question?.id || 0, i + 1);
   });
   const totalPages = Math.ceil(sortedQuestions.length / itemsPerPage);
   const paginatedQuestions = sortedQuestions.slice(

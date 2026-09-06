@@ -363,9 +363,10 @@ export default function TeacherExamQuestionsViewPage() {
             <div className="space-y-4">
                 {questions.length > 0 ? (
                     questions
-                        .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
+                        .filter(Boolean)
+                        .sort((a, b) => (a?.order_number || 0) - (b?.order_number || 0))
                         .map((eq, index) => {
-                            const question = eq.question;
+                            const question = eq?.question;
                             if (!question) return null;
 
                             const qId = eq.question_id || question.id || 0;
