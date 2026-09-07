@@ -186,11 +186,7 @@ export default function ExamQuestionsViewPage() {
       const questionsPromise = (async () => {
         const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
         if (isAdminPath) {
-          try {
-            return await fetchApi<any>(`/exams/${examId}/questions`);
-          } catch {
-            return null;
-          }
+          return await fetchApi<any>(`/exams/${examId}/questions`);
         }
         // Teachers: try the teacher endpoint, fall back to the main one
         try {
@@ -219,7 +215,6 @@ export default function ExamQuestionsViewPage() {
 
       // Render the list as soon as the critical data lands — analytics fills in the badges after.
       setExam(questionsValue || { ...examData, exam_questions: [] });
-
       analyticsPromise.then((analyticsData) => {
         if (analyticsData?.questions) {
           const map: Record<number, QuestionAnalytics> = {};
