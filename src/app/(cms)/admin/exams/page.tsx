@@ -342,7 +342,6 @@ const [examStats, setExamStats] = useState<any>(null);
         created_by: user?.id ? Number(user.id) : undefined
       };
 
-      console.log("[AdminExams] Creating exam with data:", examData);
 
       await examApi.create(examData as any);
       toast.success("Exam created successfully!");

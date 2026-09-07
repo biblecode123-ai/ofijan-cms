@@ -33,7 +33,6 @@ function AIQuestionActions({ question }: { question: Question }) {
       
       if (response.success) {
         toast.success("Question improvement suggestion ready!");
-        console.log("AI Improvement:", response.content);
       } else {
         toast.error(response.error || "Failed to improve question");
       }
@@ -60,7 +59,6 @@ function AIQuestionActions({ question }: { question: Question }) {
       
       if (response.success) {
         toast.success("Similar questions generated!");
-        console.log("Generated Questions:", response.data);
       } else {
         toast.error(response.error || "Failed to generate similar questions");
       }

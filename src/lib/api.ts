@@ -39,13 +39,11 @@ async function fetchWithFallback(
   options: RequestInit,
   endpoint: string
 ): Promise<{ response: Response; backend: string }> {
-  console.log(`[API] Trying primary backend: ${primaryUrl}`);
   
   // Try primary backend first with timeout
   try {
     const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
-      console.log(`[API] Primary backend successful for ${endpoint}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
@@ -54,11 +52,9 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
-  console.log(`[API] Trying fallback backend: ${fallbackUrl}`);
   try {
     const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[API] Fallback backend successful for ${endpoint}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -261,7 +257,6 @@ export async function fetchApi<T>(
     console.error(`[API] Network error for ${endpoint}:`, networkError);
 
     if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
-      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
       await delay(RETRY_DELAY * (retryCount + 1));
       return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
     }
@@ -337,7 +332,6 @@ export async function fetchApi<T>(
           const baseDelay = RETRY_DELAY * Math.pow(2, retryCount); // 1s, 2s
           const jitter = Math.random() * 1000; // up to 1s jitter
           const waitMs = baseDelay + jitter;
-          console.log(`[API] Rate limited (429) on ${endpoint}, retrying in ${Math.round(waitMs)}ms (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
           await delay(waitMs);
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
@@ -352,7 +346,6 @@ export async function fetchApi<T>(
       case 524:
         // Gateway/timeout errors - retry
         if (retryCount < MAX_RETRIES) {
-          console.log(`[API] Gateway/timeout error ${response.status}, retrying ${endpoint}...`);
           await delay(RETRY_DELAY * (retryCount + 1));
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
@@ -780,7 +773,6 @@ export const userApi = {
     for (const ep of endpoints) {
       try {
         const result = await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
-        console.log(`[userApi.create] Succeeded on ${ep}`);
         return result;
       } catch (err: any) {
         console.warn(`[userApi.create] ${ep} failed:`, err.message || err);
@@ -3590,7 +3582,6 @@ export const visualizationApi = {
     } catch (err: any) {
       console.error("[Visualization] Batch generation failed:", err);
       // Fallback: generate individually if batch endpoint fails
-      console.log("[Visualization] Falling back to individual generation");
       const results = [];
       for (const questionId of questionIds) {
         try {

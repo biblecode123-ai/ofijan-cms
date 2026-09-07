@@ -198,7 +198,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // on a critical endpoint, but the backup still holds the valid token.
             const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
             if (backup) {
-              console.log('[AuthStore] Token missing, restoring from backup');
               localStorage.setItem('token', backup);
               // Refresh the cooldown timestamp so the listener can protect
               // this restored session from immediate follow-up 401s.
@@ -243,30 +242,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // Only attach token expiry listener once - prevent duplicate listeners
       if (!window._authTokenListenerAttached) {
         window.addEventListener('auth:token-expired', () => {
-          console.log('[AuthStore] auth:token-expired fired, cooldown check:',
-            isWithinPostLoginCooldown(),
-            'loginTs:', getLoginTimestamp(),
-            'now:', Date.now(),
-            'diff:', Date.now() - getLoginTimestamp(),
-            'token in LS:', !!localStorage.getItem('token'),
-            'user in LS:', !!localStorage.getItem('user'));
-
           if (isWithinPostLoginCooldown()) {
-            console.log(
-              '[AuthStore] Ignoring auth:token-expired — within post-login cooldown',
-              `(${Math.round((Date.now() - getLoginTimestamp()) / 1000)}s since login)`
-            );
             const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
             if (backup) {
               localStorage.setItem('token', backup);
-              console.log('[AuthStore] Restored token from backup (post-login cooldown)');
             }
             return;
           }
 
           const currentUser = localStorage.getItem("user");
           if (currentUser) {
-            console.log('[AuthStore] EXECUTING logout from auth:token-expired, redirecting to /login');
             localStorage.removeItem("user");
             localStorage.removeItem("token");
             localStorage.removeItem(TOKEN_BACKUP_KEY);

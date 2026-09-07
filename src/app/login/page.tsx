@@ -184,7 +184,6 @@ export default function LoginPage() {
       const userRole = getRobustRoleSlug(user);
       const redirectPath = getRedirectPath(userRole);
       
-      console.log('[Login] user:', user, 'userRole:', userRole, 'redirectPath:', redirectPath, 'token in localStorage:', !!localStorage.getItem('token'));
       window.location.href = redirectPath;
     } catch (error: any) {
       console.error("Login error:", error);

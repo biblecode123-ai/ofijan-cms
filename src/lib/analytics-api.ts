@@ -39,7 +39,6 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
   
   for (let attempt = 0; attempt <= retryCount; attempt++) {
     try {
-      console.log(`[Analytics] Fetching detailed analytics (attempt ${attempt + 1}/${retryCount + 1})`);
       
       const response = await fetchApi('/admin/detailed-analytics', {
         method: 'GET',
@@ -60,14 +59,12 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
           if (!successResponse.data) {
             throw new Error('Analytics data is empty');
           }
-          console.log('[Analytics] Successfully loaded analytics data');
           return successResponse.data;
         }
       }
       
       // Fallback: treat the response as data directly
       if (response && typeof response === 'object' && 'attempts' in response && 'categories' in response) {
-        console.log('[Analytics] Successfully loaded analytics data (direct format)');
         return response as AnalyticsData;
       }
       
@@ -89,7 +86,6 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
       
       // Wait before retrying (exponential backoff)
       const delay = Math.min(1000 * Math.pow(2, attempt), 5000);
-      console.log(`[Analytics] Retrying in ${delay}ms...`);
       await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
@@ -122,7 +118,6 @@ export async function getDetailedAnalyticsWithFallback(useFallback = false): Pro
     console.warn('[Analytics] Primary API failed:', error.message);
     
     if (useFallback) {
-      console.log('[Analytics] Using fallback mock data');
       return getMockAnalyticsData();
     }
     

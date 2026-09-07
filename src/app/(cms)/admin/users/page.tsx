@@ -395,11 +395,6 @@ export default function AdminUsersPage() {
     
     try {
       setIsCreating(true);
-      console.log("[CreateUser] Sending payload:", { 
-        ...payload, 
-        password: payload.password ? "***" : "(empty)",
-        password_confirmation: payload.password_confirmation ? "***" : "(empty)",
-      });
       await userApi.create(payload);
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);

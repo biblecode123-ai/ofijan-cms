@@ -219,7 +219,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
             setExam(examData);
             
             if (examData && examData.id === examId) {
-                console.log("Successfully loaded exam data");
             }
 
             // Fetch passages
@@ -284,7 +283,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         // Fetch Question Quality
                         fetchQuestionQuality(questionId);
 
-                        console.log("Successfully loaded question data for editing");
                     }
                 } catch (qErr: any) {
                     console.error("Failed to fetch question:", qErr);
@@ -947,7 +945,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     questionData.question_image = imagePreview;
                 }
                 
-                console.log('[QuestionEditor] Creating question with payload:', JSON.stringify(questionData, null, 2));
 
                 let savedQuestion;
                 if (isEditMode && questionId) {
@@ -959,12 +956,9 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                     const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
                     if (isAdminPath || userRole === 'admin' || userRole === 'encoder') {
                         // Admin and encoder use the standard API which internally handles the exam attachment
-                        console.log('[QuestionEditor] Using questionApi.create for admin/encoder');
                         savedQuestion = await questionApi.create(questionData);
-                        console.log('[QuestionEditor] Question created successfully:', savedQuestion);
                     } else {
                         // Teachers use teacher API
-                        console.log('[QuestionEditor] Using teacherApi.addQuestionsToExam for teacher');
                         const examQuestionData = {
                             questions: [{
                                 ...questionData,
@@ -972,7 +966,6 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                         };
                         const result = await teacherApi.addQuestionsToExam(examId, examQuestionData);
                         savedQuestion = Array.isArray(result) ? result[0] : result;
-                        console.log('[QuestionEditor] Question created via teacher API:', savedQuestion);
                     }
                 }
 
