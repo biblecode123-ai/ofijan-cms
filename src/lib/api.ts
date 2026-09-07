@@ -2665,6 +2665,9 @@ export const secureExamApi = {
 export const studentApi = {
   // Student Performance
   getMyPerformance: () => fetchApi<any>("/performance/me"),
+  // Admin/teacher: full performance profile for one student (role-checked server-side)
+  getStudentPerformance: (studentId: number | string) =>
+    fetchApi<any>(`/performance/student/${studentId}`),
   getPerformanceByTopic: (topicId?: number) => {
     const query = topicId ? `?topic_id=${topicId}` : "";
     return fetchApi<any>(`/performance/topics/search${query}`);

@@ -36,7 +36,9 @@ import {
   Type,
   Hash,
   Target,
+  Gamepad2,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
@@ -46,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { examModeApi, type ExamMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface ExamFormData {
@@ -61,6 +64,7 @@ interface ExamFormData {
   points_per_question?: number;
   is_active?: boolean;
   is_premium?: boolean;
+  allowed_modes?: string[];
 }
 
 interface ExamEditorProps {
@@ -85,8 +89,12 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
     is_premium: initialData?.is_premium ?? false,
+    // Explicit per-exam allowed attempt modes. Empty array = backend falls
+    // back to the category-derived defaults (legacy behavior).
+    allowed_modes: initialData?.allowed_modes || [],
   });
 
+  const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
@@ -104,6 +112,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     const fetchCategories = async () => {
       try {
         setLoadingCategories(true);
+        // Load the attempt-mode catalog for the Allowed Attempt Modes section
+        examModeApi
+          .getAll()
+          .then((modes) => setExamModes(Array.isArray(modes) ? modes : ((modes as any)?.data ?? [])))
+          .catch(() => setExamModes([]));
         const categoriesData = await categoryApi.getAll();
         let allCategories: ExamCategory[] = [];
         if (Array.isArray(categoriesData)) {
@@ -311,6 +324,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
         is_premium: formData.is_premium,
+        allowed_modes: formData.allowed_modes,
         questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
@@ -790,6 +804,46 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       style={{ width: `${formData.passing_percentage ?? 0}%` }}
                     />
                   </div>
+                </div>
+
+                <div className="h-px bg-slate-100" />
+
+                {/* Allowed Attempt Modes */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Gamepad2 className="h-4 w-4 text-purple-500" />
+                    <p className="text-sm font-semibold text-slate-700">Allowed Attempt Modes</p>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Students can only start this exam in the selected modes. Leave all unchecked to use the category defaults.
+                  </p>
+                  {examModes.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {examModes.map((mode) => {
+                        const checked = formData.allowed_modes?.includes(mode.name) ?? false;
+                        return (
+                          <label
+                            key={mode.id}
+                            className={cn(
+                              "flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-colors",
+                              checked ? "border-blue-300 bg-blue-50" : "border-slate-100 bg-slate-50 hover:border-slate-200"
+                            )}
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(v) => {
+                                const next = new Set(formData.allowed_modes ?? []);
+                                if (v) next.add(mode.name);
+                                else next.delete(mode.name);
+                                handleInputChange("allowed_modes", Array.from(next));
+                              }}
+                            />
+                            <span className="text-xs font-medium text-slate-700">{mode.name === "real_state" ? "Real Exam Mode" : `${mode.name.charAt(0).toUpperCase()}${mode.name.slice(1)} Mode`}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div className="h-px bg-slate-100" />
