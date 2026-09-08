@@ -67,7 +67,7 @@ export default function BlueprintValidation() {
           if (!comp.name) {
             validationErrors.push({ id: `comp-${areaIdx}-${compIdx}-name`, level: 'error', message: `Chapter in ${safeRender(area.name)} is missing a name.` });
           }
-          if (!comp.questions_count || comp.questions_count <= 0) {
+          if (!comp.question_count || comp.question_count <= 0) {
             validationErrors.push({ id: `comp-${areaIdx}-${compIdx}-count`, level: 'error', message: `Chapter ${safeRender(comp.name)} must have at least 1 question.` });
           }
           if (!comp.learning_domain) {

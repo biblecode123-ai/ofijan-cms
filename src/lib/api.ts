@@ -3301,6 +3301,9 @@ export interface BlueprintArea {
   description?: string;
   order_index?: number;
   weight_percentage?: number;
+  course_id?: number | null;
+  is_active?: boolean;
+  course?: { id: number; code?: string; name: string; slug?: string } | null;
   competencies?: BlueprintCompetency[];
 }
 
@@ -3309,9 +3312,15 @@ export interface BlueprintCompetency {
   blueprint_area_id?: number;
   name: string;
   description?: string;
-  questions_count?: number;
+  question_count?: number;
   learning_domain?: string;
   order_index?: number;
+  chapter_id?: number | null;
+  topic_id?: number | null;
+  sub_topic_id?: number | null;
+  chapter?: { id: number; course_id?: number; name: string } | null;
+  topic?: { id: number; chapter_id?: number; name: string } | null;
+  subTopic?: { id: number; topic_id?: number; name: string } | null;
 }
 
 export interface Blueprint {
@@ -4060,12 +4069,12 @@ export interface SubTopic {
 }
 
 export const curriculumApi = {
-  getCurriculum: (id: number) => fetchApi<any>(`/curriculums/${id}`),
-  getCourses: (curriculumId: number) => fetchApi<any>(`/curriculums/${curriculumId}/courses`),
-  getChapters: (courseId: number) => fetchApi<any>(`/courses/${courseId}/chapters`),
-  getChapterTopics: (chapterId: number) => fetchApi<any>(`/chapters/${chapterId}/topics`),
-  getSubTopics: (topicId: number) => fetchApi<any>(`/topics/${topicId}/subtopics`),
-  departmentCourses: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}/courses`),
+  getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
+  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
+  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
+  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
+  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
+  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
   createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
   createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
   updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),

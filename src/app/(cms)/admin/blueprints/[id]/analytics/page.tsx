@@ -52,7 +52,7 @@ export default function BlueprintAnalytics() {
   
   const totalCourses = areas.length;
   const totalChapters = competencies.length;
-  const totalQuestions = competencies.reduce((sum, c) => sum + (c.questions_count || 0), 0);
+  const totalQuestions = competencies.reduce((sum, c) => sum + (c.question_count || 0), 0);
 
   const domainCounts: Record<string, number> = {
     cognitive: 0,
@@ -63,7 +63,7 @@ export default function BlueprintAnalytics() {
   competencies.forEach(c => {
     const domain = (c.learning_domain || "cognitive").toLowerCase();
     if (domainCounts.hasOwnProperty(domain)) {
-      domainCounts[domain] += (c.questions_count || 0);
+      domainCounts[domain] += (c.question_count || 0);
     }
   });
 
@@ -151,7 +151,7 @@ export default function BlueprintAnalytics() {
           </CardHeader>
           <CardContent className="space-y-4">
             {areas.map((area) => {
-              const qCount = area.competencies?.reduce((sum, c) => sum + (c.questions_count || 0), 0) || 0;
+              const qCount = area.competencies?.reduce((sum, c) => sum + (c.question_count || 0), 0) || 0;
               const percentage = totalQuestions ? (qCount / totalQuestions) * 100 : 0;
               return (
                 <div key={area.id} className="flex items-center gap-3">
