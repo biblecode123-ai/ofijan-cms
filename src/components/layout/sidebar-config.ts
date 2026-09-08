@@ -40,6 +40,8 @@ import {
   HelpCircle,
   ClipboardCheck,
   Crown,
+  Flame,
+  Swords,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -89,6 +91,25 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Categories", href: "/admin/categories", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Quiz Engine",
+        items: [
+          {
+            title: "Quiz Engine",
+            href: "/admin/quizzes",
+            icon: ClipboardCheck,
+            children: [
+              { title: "Quizzes", href: "/admin/quizzes", icon: List },
+              { title: "Leagues", href: "/admin/leagues", icon: Swords },
+              { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Flame },
             ],
           },
         ],

@@ -64,10 +64,17 @@ export default function AdminQuizzesPage() {
       setLoading(true);
       setError(null);
       
-      // Fetch specifically all exams marked as daily_quizzes
-      const data = await examApi.getDailyQuizzes();
+      // Quizzes ARE exams in the 'quiz' category — the authoritative Quiz
+      // Engine has no /exams/daily-quizzes endpoint (404), so list all exams
+      // (including inactive) and filter to the quiz category client-side.
+      const data = await examApi.getAllNoPagination(true);
       let allQuizzes = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
       if (!Array.isArray(allQuizzes)) allQuizzes = [];
+      allQuizzes = allQuizzes.filter((q: any) => {
+        const cat = q?.category as any;
+        const catSlug = typeof cat === 'object' ? cat?.slug : null;
+        return catSlug === 'quiz' || catSlug === 'daily-quiz' || catSlug === 'weekly-quiz' || catSlug === 'monthly-quiz';
+      });
       
       // Apply search filter
       if (search) {

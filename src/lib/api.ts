@@ -4430,6 +4430,43 @@ export const adminPromoterApi = {
     fetchApi<any>("/admin/promoters/settings", { method: "PUT", body: JSON.stringify(settings) }),
 };
 
+// ============ QUIZ ENGINE ADMIN (leagues + streak milestones) ============
+// The backend exposes these at /api/v1/admin/* (canonical) with
+// /api/v1/quiz-engine/admin/* aliases kept for the CMS. Quizzes are exams in
+// the 'quiz' category — quiz CRUD itself lives in examApi.
+export const quizEngineAdminApi = {
+  // --- Leagues ---
+  getLeagues: () => fetchApi<any>("/quiz-engine/admin/leagues"),
+  createLeague: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+  updateLeague: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteLeague: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "DELETE" }),
+  getLeagueLeaderboard: (id: number, period = "all_time", limit = 50) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/leaderboard?period=${period}&limit=${limit}`),
+  getLeagueParticipants: (id: number, params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants${query}`);
+  },
+  addLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    }),
+  removeLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants/${studentId}`, { method: "DELETE" }),
+
+  // --- Streak milestones ---
+  getStreakMilestones: () => fetchApi<any>("/quiz-engine/admin/streak-milestones"),
+  createStreakMilestone: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/streak-milestones", { method: "POST", body: JSON.stringify(data) }),
+  updateStreakMilestone: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteStreakMilestone: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "DELETE" }),
+};
+
 export const studyAdminApi = {
   getAtRiskStudents: (params?: any) => {
     const query = params ? `?${new URLSearchParams(params).toString()}` : "";
