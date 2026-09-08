@@ -49,7 +49,8 @@ interface Department {
   name: string;
   college_id: number;
   college?: College;
-  category_id?: number;
+  exam_category_id?: number;
+  category_id?: number; // legacy alias from older API responses
   category?: ExamCategory;
   description?: string;
   exams_count?: number;
@@ -207,7 +208,7 @@ export default function AdminDepartmentsPage() {
           const payload: any = {
             name: dept?.name || "",
             college_id: dept?.college_id || 0,
-            category_id: parseInt(bulkCategoryId),
+            exam_category_id: parseInt(bulkCategoryId),
           };
           if (dept?.description) payload.description = dept.description;
           return departmentApi.update(id, payload);
@@ -225,7 +226,7 @@ export default function AdminDepartmentsPage() {
         setDepartments((prev) =>
           prev.map((d) =>
             selectedIds.has(d.id)
-              ? { ...d, category_id: newCategoryId, category: newCategory || d.category }
+              ? { ...d, exam_category_id: newCategoryId, category: newCategory || d.category }
               : d
           )
         );
@@ -262,7 +263,7 @@ export default function AdminDepartmentsPage() {
         description: formData.description
       };
       if (formData.category_id) {
-        payload.category_id = parseInt(formData.category_id);
+        payload.exam_category_id = parseInt(formData.category_id);
       }
       await departmentApi.create(payload);
 
@@ -303,8 +304,12 @@ export default function AdminDepartmentsPage() {
         name: formData.name,
         college_id: parseInt(formData.college_id),
       };
+      // exam_category_id is the backend's canonical field (was category_id,
+      // which the backend silently dropped — "success" without persisting).
       if (formData.category_id) {
-        payload.category_id = parseInt(formData.category_id);
+        payload.exam_category_id = parseInt(formData.category_id);
+      } else {
+        payload.exam_category_id = null; // explicit clear
       }
       if (formData.description) {
         payload.description = formData.description;
@@ -318,10 +323,10 @@ export default function AdminDepartmentsPage() {
                 ...d,
                 name: formData.name,
                 college_id: parseInt(formData.college_id),
-                category_id: formData.category_id ? parseInt(formData.category_id) : d.category_id,
+                exam_category_id: formData.category_id ? parseInt(formData.category_id) : undefined,
                 category: formData.category_id
                   ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.category
-                  : d.category,
+                  : undefined,
                 description: formData.description || d.description,
               }
             : d
@@ -385,7 +390,7 @@ export default function AdminDepartmentsPage() {
     setFormData({
       name: dept.name || "",
       college_id: dept.college_id?.toString() || "",
-      category_id: dept.category_id?.toString() || "",
+      category_id: dept.exam_category_id?.toString() || dept.category_id?.toString() || "",
       description: dept.description || "",
     });
     setIsEditOpen(true);
@@ -532,9 +537,10 @@ export default function AdminDepartmentsPage() {
             {(() => {
               const catName = item.category?.name || item.category?.category_name;
               if (catName) return safeRender(catName);
-              if (item.category_id) {
-                const found = examCategories.find((c) => c.id === item.category_id);
-                return safeRender(found?.name || found?.category_name || `#${item.category_id}`);
+              const catId = item.exam_category_id ?? item.category_id;
+              if (catId) {
+                const found = examCategories.find((c) => c.id === catId);
+                return safeRender(found?.name || found?.category_name || `#${catId}`);
               }
               return "-";
             })()}
