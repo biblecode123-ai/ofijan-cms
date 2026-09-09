@@ -41,9 +41,10 @@ export default function AdminExamsPage() {
   const { user } = useAuthStore();
   // Use centralized admin data context for consistent data
   const { exams, categories, stats, loading, error, refetch, dashboard } = useAdminExamsPage();
-  const [allExamsCount, setAllExamsCount] = useState(0);
-  const [allQuestionsCount, setAllQuestionsCount] = useState(0);
-const [examStats, setExamStats] = useState<any>(null);
+  // Removed duplicate state - using context data instead
+  // const [allExamsCount, setAllExamsCount] = useState(0);
+  // const [allQuestionsCount, setAllQuestionsCount] = useState(0);
+  // const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
@@ -88,24 +89,22 @@ const [examStats, setExamStats] = useState<any>(null);
     return result;
   }, [exams, searchQuery, categoryFilter]);
 
-  // Fetch departments for edit dialog
-  useEffect(() => {
-    const fetchDepartments = async () => {
+  // Fetch departments for edit dialog - lazy load only when dialog opens
+  const fetchDepartments = useCallback(async () => {
+    if (departments.length > 0) return; // Already loaded
+    try {
+      const data: any = await departmentApi.getAllSimple();
+      const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
+      setDepartments(list);
+    } catch {
       try {
-        const data: any = await departmentApi.getAllSimple();
-        const list = Array.isArray(data) ? data : (data?.data && Array.isArray(data.data) ? data.data : []);
-        setDepartments(list);
-      } catch {
-        try {
-          const fallback = await departmentApi.getAll();
-          setDepartments(Array.isArray(fallback) ? fallback : []);
-        } catch (fbErr) {
-          console.warn("Failed to fetch departments for edit dialog", fbErr);
-        }
+        const fallback = await departmentApi.getAll();
+        setDepartments(Array.isArray(fallback) ? fallback : []);
+      } catch (fbErr) {
+        console.warn("Failed to fetch departments for edit dialog", fbErr);
       }
-    };
-    fetchDepartments();
-  }, []);
+    }
+  }, [departments.length]);
 
   // Update pagination when filtered results change
   useEffect(() => {
@@ -122,66 +121,21 @@ const [examStats, setExamStats] = useState<any>(null);
     return filteredExams.slice(start, start + pagination.limit);
   }, [filteredExams, pagination.page, pagination.limit]);
 
-  // Fetch exam attempts for displayed exams.
-  // Depend on the stable list of IDs rather than the `paginatedExams` array
-  // reference, which is recreated on every render by the slice above and
-  // caused the effect (and its state updates) to fire repeatedly, blocking
-  // the main thread and triggering the INP warning.
-  const paginatedIds = paginatedExams.map(e => e.id).join(',');
+  // Fetch exam attempts for displayed exams - optimized with debouncing
+  const paginatedIds = useMemo(() => paginatedExams.map(e => e.id).join(','), [paginatedExams]);
   useEffect(() => {
     if (paginatedExams.length > 0) {
-      fetchExamAttempts(paginatedExams);
+      const timeoutId = setTimeout(() => {
+        fetchExamAttempts(paginatedExams);
+      }, 300); // Debounce to avoid rapid calls during pagination
+      return () => clearTimeout(timeoutId);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paginatedIds]);
 
-  // Keep the fetchExamAttempts function but use it with context data
-  const fetchExamStats = async () => {
-    try {
-      // Try the stats endpoint first
-      let stats = await examApi.getStatistics();
-
-      // If stats endpoint returns empty or wrong structure, calculate from all exams
-      if (!stats || (stats.total === undefined && allExamsCount > 0)) {
-        stats = { total: allExamsCount, active: 0 };
-      }
-
-      setExamStats(stats);
-    } catch (err) {
-      console.error("Failed to fetch exam stats:", err);
-      // Fallback: use the count from getAllNoPagination
-      setExamStats({ total: allExamsCount, active: 0 });
-    }
-  };
-
-  const fetchAllExamsCount = async () => {
-    try {
-      const allExams = await examApi.getAllNoPagination();
-      const count = Array.isArray(allExams) ? allExams.length : ((allExams as any)?.data?.length || 0);
-      setAllExamsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all exams count:", err);
-      // Try fetchApi directly as fallback
-      try {
-        const { fetchApi } = await import("@/lib/api");
-        const directData = await fetchApi<any[]>("/exams");
-        setAllExamsCount(Array.isArray(directData) ? directData.length : 0);
-      } catch (fallbackErr) {
-        setAllExamsCount(0);
-      }
-    }
-  };
-
-  const fetchAllQuestionsCount = async () => {
-    try {
-      const allQuestions = await questionApi.getAll();
-      const count = Array.isArray(allQuestions) ? allQuestions.length : ((allQuestions as any)?.data?.length || 0);
-      setAllQuestionsCount(count);
-    } catch (err) {
-      console.error("Failed to fetch all questions count:", err);
-      setAllQuestionsCount(0);
-    }
-  };
+  // Removed duplicate fetch functions - using context data instead
+  // const fetchExamStats = async () => { ... };
+  // const fetchAllExamsCount = async () => { ... };
+  // const fetchAllQuestionsCount = async () => { ... };
 
   const fetchExamAttempts = async (examList: Exam[]) => {
     try {
@@ -211,11 +165,7 @@ const [examStats, setExamStats] = useState<any>(null);
   };
 
   useEffect(() => {
-    // First fetch counts, then stats (since stats depends on count)
-    Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
-      fetchExamStats();
-    });
-    // Data comes from context via useAdminExamsPage()
+    // Only fetch from context - removed duplicate API calls
     refetch();
   }, []);
 
@@ -243,6 +193,8 @@ const [examStats, setExamStats] = useState<any>(null);
   const handleEdit = (exam: Exam) => {
     setEditingExam(exam);
     setIsEditDialogOpen(true);
+    // Lazy load departments when dialog opens
+    fetchDepartments();
   };
 
   const handleUpdateExam = async (e: React.FormEvent) => {
@@ -354,8 +306,6 @@ const [examStats, setExamStats] = useState<any>(null);
         total_time: 60,
       });
       refetch(); // Refresh context data after creation
-      fetchExamStats(); // Refresh local stats
-      fetchAllQuestionsCount(); // Refresh questions count
     } catch (err: any) {
       toast.error(err.message || "Failed to create exam");
     } finally {
