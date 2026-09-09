@@ -3337,10 +3337,8 @@ export interface Blueprint {
   themes?: BlueprintTheme[];
   themes_count?: number;
   areas?: BlueprintArea[];
-}
-
-export interface BlueprintCoverage {
-  blueprint: { id: number; academic_year_ec: string; published_date?: string; compiled_by?: string };
+}export interface BlueprintCoverage {
+  blueprint: { id: number; name?: string; academic_year_ec: string; published_date?: string; compiled_by?: string };
   total_items: number;
   themes: {
     id: number;
@@ -3358,7 +3356,29 @@ export interface BlueprintCoverage {
       outcomes_count: number;
     }[];
   }[];
+  /** Required-vs-available question inventory for the areas/competencies structure. */
+  areas: BlueprintCoverageArea[];
 }
+
+export interface BlueprintCoverageArea {
+  id: number;
+  name: string;
+  course_id: number | null;
+  weight_percentage: number | null;
+  is_active: boolean;
+  required_questions: number;
+  available_questions: number;
+  competencies: {
+    id: number;
+    name: string;
+    learning_domain: string | null;
+    required_questions: number;
+    available_questions: number;
+    available_approved: number;
+    explicit_links: number;
+  }[];
+}
+
 
 export const blueprintApi = {
   listByDepartment: (departmentId: number) =>

@@ -36,7 +36,8 @@ import {
   BookOpen, 
   Loader2, 
   CheckCircle2,
-  Info
+  Info,
+  Boxes
 } from "lucide-react";
 import { blueprintApi, curriculumApi, departmentApi, type Blueprint, type BlueprintArea, type BlueprintCompetency } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
@@ -303,6 +304,10 @@ export default function BlueprintStructureBuilder() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Map courses and chapters to the exit exam requirements.</p>
         </div>
+        <Button variant="outline" onClick={() => router.push(`/admin/blueprints/${blueprintId}/coverage`)} className="shrink-0">
+          <Boxes className="h-4 w-4 mr-2" />
+          Question Inventory
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
