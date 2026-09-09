@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
