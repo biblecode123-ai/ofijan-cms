@@ -25,7 +25,7 @@ export default async function AdminExamsPage() {
         title="Exams Management"
         columns={[]} // Re-use columns from previous implementation
         data={exams}
-        // ... other props
+        loading={false}
       />
     </div>
   );

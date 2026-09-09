@@ -54,6 +54,10 @@ export const ExamListClient = ({ initialExams, initialCategories, initialDashboa
     setSearchQuery("");
   };
 
+  const handlePageChange = (page: number) => {
+    setPagination(p => ({...p, page}));
+  };
+
   const handleDelete = async (exam: Exam) => {
     if (!confirm(`Are you sure you want to delete "${exam.exam_title}"?`)) return;
     try {

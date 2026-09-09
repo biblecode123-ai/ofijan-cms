@@ -192,7 +192,8 @@ export default function ExamQuestionsViewPage() {
         try {
           const teacherRes = await fetchApi<any>(`/teacher/exams/${examId}`);
           if (teacherRes && (teacherRes.exam_questions || teacherRes.questions)) {
-            return { ...teacherRes, exam_questions: teacherRes.exam_questions || teacherRes.questions || [] };
+            const q = teacherRes.exam_questions || teacherRes.questions || [];
+            return { ...teacherRes, exam_questions: q };
           }
           return null;
         } catch {
