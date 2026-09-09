@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { questionApi, topicApi, examApi, questionQualityApi, type Question, type Topic, type Exam, type QuestionQualityStatistics } from "@/lib/api";
 import { SafeHTML } from "@/components/ui/safe-html";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
@@ -33,7 +34,6 @@ function AIQuestionActions({ question }: { question: Question }) {
       
       if (response.success) {
         toast.success("Question improvement suggestion ready!");
-        console.log("AI Improvement:", response.content);
       } else {
         toast.error(response.error || "Failed to improve question");
       }
@@ -60,7 +60,6 @@ function AIQuestionActions({ question }: { question: Question }) {
       
       if (response.success) {
         toast.success("Similar questions generated!");
-        console.log("Generated Questions:", response.data);
       } else {
         toast.error(response.error || "Failed to generate similar questions");
       }
@@ -149,24 +148,19 @@ export default function AdminQuestionsPage() {
   });
 
   // Quality state
-  const [qualityStats, setQualityStats] = useState<QuestionQualityStatistics | null>(null);
   const [qualityFilters, setQualityFilters] = useState<string[]>([]);
-  const [qualityMap, setQualityMap] = useState<Record<number, string[]>>({});
-  const [qualityLoading, setQualityLoading] = useState(false);
 
-  const fetchQualityStats = async () => {
-    try {
-      const stats = await questionQualityApi.getStatistics();
-      setQualityStats(stats);
-    } catch (err) {
-      console.error("Failed to fetch quality stats:", err);
-    }
-  };
+  // React Query for quality stats - cached and deduplicated
+  const { data: qualityStats } = useQuery({
+    queryKey: ['quality-stats'],
+    queryFn: () => questionQualityApi.getStatistics(),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
 
-  const fetchQualityForQuestions = async (questionIds: number[]) => {
-    if (questionIds.length === 0) return;
-    setQualityLoading(true);
-    try {
+  // React Query for quality data - cached and only fetches once
+  const { data: qualityData } = useQuery({
+    queryKey: ['quality-data'],
+    queryFn: async () => {
       const result = await questionQualityApi.getAll({ page: 1, limit: 500 });
       const data = result?.data || result || [];
       const items = Array.isArray(data) ? data : [];
@@ -176,22 +170,25 @@ export default function AdminQuestionsPage() {
           map[item.question_id] = item.labels.map((l: any) => l.label || l);
         }
       }
-      setQualityMap(prev => ({ ...prev, ...map }));
-    } catch (err) {
-      console.error("Failed to fetch quality data:", err);
-    } finally {
-      setQualityLoading(false);
-    }
-  };
+      return map;
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
 
-  const fetchQuestions = async (page = 1, search = "") => {
-    try {
-      setLoading(true);
-      setError(null);
-      
+  const qualityMap = qualityData || {};
+
+  // React Query for questions - cached with proper pagination
+  const { data: questionsData, isLoading: questionsLoading, error: questionsError, refetch: refetchQuestions } = useQuery({
+    queryKey: ['questions', pagination.page, searchQuery, qualityFilters],
+    queryFn: async () => {
       let rawData: any[];
       try {
-        const result = await questionQualityApi.getAll({ search, quality: qualityFilters.length > 0 ? qualityFilters : undefined });
+        const result = await questionQualityApi.getAll({ 
+          search: searchQuery, 
+          quality: qualityFilters.length > 0 ? qualityFilters : undefined,
+          page: pagination.page,
+          limit: pagination.limit
+        });
         const responseData = result?.data || result;
         rawData = Array.isArray(responseData) ? responseData : [];
       } catch {
@@ -199,11 +196,11 @@ export default function AdminQuestionsPage() {
         rawData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
         if (!Array.isArray(rawData)) rawData = [];
 
-        if (search) {
+        if (searchQuery) {
           rawData = rawData.filter(
             (q: any) =>
-              q.question_text.toLowerCase().includes(search.toLowerCase()) ||
-              q.id.toString().includes(search)
+              q.question_text.toLowerCase().includes(searchQuery.toLowerCase()) ||
+              q.id.toString().includes(searchQuery)
           );
         }
       }
@@ -211,72 +208,63 @@ export default function AdminQuestionsPage() {
       const total = rawData.length;
       const totalPages = Math.ceil(total / pagination.limit);
       const paginatedData = rawData.slice(
-        (page - 1) * pagination.limit,
-        page * pagination.limit
+        (pagination.page - 1) * pagination.limit,
+        pagination.page * pagination.limit
       );
 
-      setQuestions(paginatedData);
+      return { questions: paginatedData, total, totalPages };
+    },
+    staleTime: 2 * 60 * 1000, // 2 minutes
+  });
 
-      const ids = paginatedData.map((q: any) => q.id).filter(Boolean);
-      if (ids.length > 0) {
-        fetchQualityForQuestions(ids);
-      }
-
-      setPagination({ page, limit: pagination.limit, total, totalPages });
-    } catch (err: any) {
-      console.error("Failed to fetch questions:", err);
-      setError(err?.message || "Failed to load questions. Please check your connection.");
-      setQuestions([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchExams = async () => {
-    try {
-      const data = await examApi.getAll();
-      setExams(data);
-    } catch (err) {
-      console.error("Failed to fetch exams:", err);
-    }
-  };
-
-  const fetchTopics = async () => {
-    try {
-      const data = await topicApi.getAll();
-      setTopics(data);
-    } catch (err) {
-      console.error("Failed to fetch topics:", err);
-    }
-  };
-
+  // Sync React Query data with state
   useEffect(() => {
-    fetchQuestions();
-    fetchTopics();
-    fetchExams();
-    fetchQualityStats();
+    if (questionsData) {
+      setQuestions(questionsData.questions);
+      setPagination(prev => ({ ...prev, total: questionsData.total, totalPages: questionsData.totalPages }));
+      setError(questionsError?.message || null);
+    }
+  }, [questionsData, questionsError]);
+
+  // React Query for exams - cached
+  const { data: examsData } = useQuery({
+    queryKey: ['exams'],
+    queryFn: () => examApi.getAll(),
+    staleTime: 10 * 60 * 1000, // Extended cache for exams
+  });
+
+  // React Query for topics - cached
+  const { data: topicsData } = useQuery({
+    queryKey: ['topics'],
+    queryFn: () => topicApi.getAll(),
+    staleTime: 10 * 60 * 1000, // Extended cache for topics
+  });
+
+  // Sync React Query data with state
+  useEffect(() => {
+    if (examsData) setExams(Array.isArray(examsData) ? examsData : []);
+    if (topicsData) setTopics(Array.isArray(topicsData) ? topicsData : []);
+  }, [examsData, topicsData]);
+
+  // Removed manual fetch calls - React Query handles caching and refetching
+  // useEffect(() => { ... }, []) is no longer needed
+
+  const handleSearch = useCallback((query: string) => {
+    setSearchQuery(query);
+    setPagination(prev => ({ ...prev, page: 1 })); // Reset to page 1 on search
   }, []);
 
-  useEffect(() => {
-    if (qualityFilters.length > 0 || searchQuery) {
-      fetchQuestions(1, searchQuery);
-    }
-  }, [qualityFilters]);
+  const handlePageChange = useCallback((page: number) => {
+    setPagination(prev => ({ ...prev, page }));
+  }, []);
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    fetchQuestions(1, query);
-  };
-
-  const handlePageChange = (page: number) => {
-    fetchQuestions(page, searchQuery);
-  };
+  const queryClient = useQueryClient();
 
   const handleApprove = async (question: Question) => {
     try {
       await questionApi.approve(question.id);
       toast.success("Question approved");
-      fetchQuestions(pagination.page, searchQuery);
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
     } catch (err) {
       toast.error("Failed to approve question");
     }
@@ -286,7 +274,7 @@ export default function AdminQuestionsPage() {
     try {
       await questionApi.reject(question.id);
       toast.success("Question rejected");
-      fetchQuestions(pagination.page, searchQuery);
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
     } catch (err) {
       toast.error("Failed to reject question");
     }
@@ -298,7 +286,7 @@ export default function AdminQuestionsPage() {
     try {
       await questionApi.delete(question.id);
       toast.success("Question deleted");
-      fetchQuestions(pagination.page, searchQuery);
+      queryClient.invalidateQueries({ queryKey: ['questions'] });
     } catch (err) {
       toast.error("Failed to delete question");
     }
@@ -454,7 +442,8 @@ export default function AdminQuestionsPage() {
     },
   ];
 
-  const getQuestionStats = () => {
+  // Memoized stats calculation to avoid recalculation on every render
+  const questionStats = useMemo(() => {
     const total = questions.length;
     const approved = questions.filter(q => q.status === 'approved').length;
     const pending = questions.filter(q => q.status === 'pending').length;
@@ -464,21 +453,20 @@ export default function AdminQuestionsPage() {
     const hard = questions.filter(q => q.difficulty === 'hard').length;
 
     return { total, approved, pending, rejected, easy, medium, hard };
-  };
+  }, [questions]);
 
-  const questionStats = getQuestionStats();
-
-  const statusPieData = [
+  // Memoized chart data to avoid recalculation
+  const statusPieData = useMemo(() => [
     { name: 'Approved', value: questionStats.approved, color: '#10B981' },
     { name: 'Pending', value: questionStats.pending, color: '#F59E0B' },
     { name: 'Rejected', value: questionStats.rejected, color: '#EF4444' },
-  ].filter(d => d.value > 0);
+  ].filter(d => d.value > 0), [questionStats]);
 
-  const difficultyBarData = [
+  const difficultyBarData = useMemo(() => [
     { name: 'Easy', value: questionStats.easy, fill: '#10B981' },
     { name: 'Medium', value: questionStats.medium, fill: '#F59E0B' },
     { name: 'Hard', value: questionStats.hard, fill: '#EF4444' },
-  ];
+  ], [questionStats]);
 
   const qualityFilterOptions = [
     { value: "missing_correct_answer", label: "Missing Correct Answer" },
@@ -653,7 +641,7 @@ export default function AdminQuestionsPage() {
         description="Manage question bank and approval"
         columns={columns}
         data={questions}
-        loading={loading}
+        loading={questionsLoading}
         error={error}
         pagination={pagination}
         onPageChange={handlePageChange}

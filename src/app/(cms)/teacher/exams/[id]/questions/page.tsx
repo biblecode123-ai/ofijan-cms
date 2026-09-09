@@ -65,8 +65,6 @@ export default function TeacherExamQuestionsViewPage() {
     const router = useRouter();
     const examId = Number(params.id);
 
-    console.log(`[Teacher Questions] Page loaded with params:`, params);
-    console.log(`[Teacher Questions] Parsed examId:`, examId, `Type: ${typeof examId}`);
 
     const [exam, setExam] = useState<ExamWithQuestions | null>(null);
     const [analytics, setAnalytics] = useState<Record<number, QuestionAnalytics>>({});
@@ -94,7 +92,6 @@ export default function TeacherExamQuestionsViewPage() {
                 return;
             }
             
-            console.log(`[Teacher Questions] Fetching data for exam ID: ${examId}`);
             
             // Try to get exam data with fallback for teacher role
             let examData: any = null;
@@ -103,7 +100,6 @@ export default function TeacherExamQuestionsViewPage() {
             try {
                 // Primary approach - try teacher-specific endpoint first
                 const examResult = await examApi.getQuestions(examId);
-                console.log(`[Teacher Questions] Primary API succeeded:`, examResult);
                 examData = { status: "fulfilled", value: examResult };
             } catch (primaryError) {
                 console.error(`[Teacher Questions] Primary API failed:`, primaryError);
@@ -111,7 +107,6 @@ export default function TeacherExamQuestionsViewPage() {
                 try {
                     // Fallback 1: Try teacher exam endpoint
                     const teacherExam = await examApi.getById(examId);
-                    console.log(`[Teacher Questions] Teacher exam API succeeded:`, teacherExam);
                     
                     // Try to get questions using teacher-friendly approach
                     try {
@@ -130,7 +125,6 @@ export default function TeacherExamQuestionsViewPage() {
                             }
                         };
                     } catch (questionError) {
-                        console.log(`[Teacher Questions] Questions fetch failed, using exam without questions:`, questionError);
                         examData = { 
                             status: "fulfilled", 
                             value: {
@@ -160,15 +154,11 @@ export default function TeacherExamQuestionsViewPage() {
                 analyticsData = await examApi.getQuestionAnalytics(examId);
                 analyticsData = { status: "fulfilled", value: analyticsData };
             } catch (analyticsError) {
-                console.log(`[Teacher Questions] Analytics failed (expected for teachers):`, analyticsError);
                 analyticsData = { status: "rejected", reason: analyticsError };
             }
 
-            console.log(`[Teacher Questions] Final exam data result:`, examData.status);
-            console.log(`[Teacher Questions] Final analytics result:`, analyticsData.status);
 
             if (examData.status === "fulfilled") {
-                console.log(`[Teacher Questions] Exam data loaded:`, examData.value);
                 setExam(examData.value);
             } else {
                 console.error(`[Teacher Questions] All exam data attempts failed:`, examData.reason);
@@ -176,14 +166,12 @@ export default function TeacherExamQuestionsViewPage() {
             }
 
             if (analyticsData.status === "fulfilled" && analyticsData.value?.questions) {
-                console.log(`[Teacher Questions] Analytics data loaded:`, analyticsData.value);
                 const map: Record<number, QuestionAnalytics> = {};
                 for (const q of analyticsData.value.questions) {
                     map[q.question_id] = q;
                 }
                 setAnalytics(map);
             } else {
-                console.log(`[Teacher Questions] Analytics data failed or empty, continuing without analytics`);
             }
         } catch (err: any) {
             console.error("[Teacher Questions] Failed to fetch exam questions:", err);
@@ -363,9 +351,10 @@ export default function TeacherExamQuestionsViewPage() {
             <div className="space-y-4">
                 {questions.length > 0 ? (
                     questions
-                        .sort((a, b) => (a.order_number || 0) - (b.order_number || 0))
+                        .filter(Boolean)
+                        .sort((a, b) => (a?.order_number || 0) - (b?.order_number || 0))
                         .map((eq, index) => {
-                            const question = eq.question;
+                            const question = eq?.question;
                             if (!question) return null;
 
                             const qId = eq.question_id || question.id || 0;

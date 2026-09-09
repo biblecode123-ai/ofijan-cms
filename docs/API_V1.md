@@ -34,7 +34,6 @@
    - [Settings](#settings)
    - [Media & Templates](#media--templates)
    - [Leaderboard](#leaderboard)
-   - [Tutor](#tutor)
    - [AI](#ai)
    - [Delta Sync](#delta-sync)
    - [Telegram](#telegram)
@@ -708,19 +707,6 @@ Paginated endpoints return results in `data` with pagination info in `meta`:
 
 ---
 
-### Tutor
-
-| Method | Endpoint | Auth | Description |
-|--------|----------|------|-------------|
-| `GET` | `/tutors/marketplace` | — | Marketplace listing |
-| `GET` | `/tutors` | — | List tutors |
-| `POST` | `/tutors/profile` | 🎓 | Create tutor profile |
-| `GET` | `/tutors/profile/{studentId}` | 🎓 | Get tutor profile |
-| `GET` | `/messages` | 🎓 | My messages |
-| `POST` | `/messages/send` | 🎓 | Send message |
-| `PUT` | `/messages/{id}/read` | 🎓 | Mark as read |
-
----
 
 ### AI
 

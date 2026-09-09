@@ -115,7 +115,6 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
-      console.log("[Colleges] Creating college with data:", formData);
       await collegeApi.create(formData);
 
       toast.success("College created successfully");
@@ -151,7 +150,6 @@ export default function AdminCollegesPage() {
       }
       setIsSubmitting(true);
 
-      console.log("[Colleges] Updating college ID:", selectedCollege.id, "with data:", formData);
       await collegeApi.update(selectedCollege.id, formData);
 
       toast.success("College updated successfully");
@@ -179,7 +177,6 @@ export default function AdminCollegesPage() {
     try {
       setIsSubmitting(true);
 
-      console.log("[Colleges] Deleting college ID:", selectedCollege.id);
       await collegeApi.delete(selectedCollege.id);
 
       toast.success("College deleted successfully");

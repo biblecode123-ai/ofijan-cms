@@ -40,13 +40,11 @@ async function fetchWithFallback(
   options: RequestInit,
   endpoint: string
 ): Promise<{ response: Response; backend: string }> {
-  console.log(`[API] Trying primary backend: ${primaryUrl}`);
   
   // Try primary backend first with timeout
   try {
     const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
-      console.log(`[API] Primary backend successful for ${endpoint}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
@@ -55,11 +53,9 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
-  console.log(`[API] Trying fallback backend: ${fallbackUrl}`);
   try {
     const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[API] Fallback backend successful for ${endpoint}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -263,7 +259,6 @@ export async function fetchApi<T>(
     console.error(`[API] Network error for ${endpoint}:`, networkError);
 
     if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
-      console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
       await delay(RETRY_DELAY * (retryCount + 1));
       return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
     }
@@ -356,7 +351,6 @@ export async function fetchApi<T>(
           const baseDelay = RETRY_DELAY * Math.pow(2, retryCount); // 1s, 2s
           const jitter = Math.random() * 1000; // up to 1s jitter
           const waitMs = baseDelay + jitter;
-          console.log(`[API] Rate limited (429) on ${endpoint}, retrying in ${Math.round(waitMs)}ms (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
           await delay(waitMs);
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
@@ -371,7 +365,6 @@ export async function fetchApi<T>(
       case 524:
         // Gateway/timeout errors - retry
         if (retryCount < MAX_RETRIES) {
-          console.log(`[API] Gateway/timeout error ${response.status}, retrying ${endpoint}...`);
           await delay(RETRY_DELAY * (retryCount + 1));
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
@@ -816,7 +809,6 @@ export const userApi = {
     for (const ep of endpoints) {
       try {
         const result = await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
-        console.log(`[userApi.create] Succeeded on ${ep}`);
         return result;
       } catch (err: any) {
         console.warn(`[userApi.create] ${ep} failed:`, err.message || err);
@@ -2818,6 +2810,9 @@ export const secureExamApi = {
 export const studentApi = {
   // Student Performance
   getMyPerformance: () => fetchApi<any>("/performance/me"),
+  // Admin/teacher: full performance profile for one student (role-checked server-side)
+  getStudentPerformance: (studentId: number | string) =>
+    fetchApi<any>(`/performance/student/${studentId}`),
   getPerformanceByTopic: (topicId?: number) => {
     const query = topicId ? `?topic_id=${topicId}` : "";
     return fetchApi<any>(`/performance/topics/search${query}`);
@@ -3023,6 +3018,8 @@ export interface StudyMaterial {
   title: string;
   description: string;
   type: 'blueprint' | 'short_note' | 'book' | 'other';
+  level?: 'department' | 'course' | 'chapter' | 'topic' | 'sub_topic';
+  status?: 'published' | 'draft' | 'archived';
   file_path: string;
   original_filename: string;
   file_extension: string;
@@ -3434,8 +3431,7 @@ export interface BlueprintCourse {
   weight_percentage: number;
   general_objective?: string;
   specific_objectives?: (string | { content: string; outcome: string; share: number })[];
-  credit_hours?: number;
-  course?: { id: number; name: string; code?: string };
+  course?: { id: number; name: string; code?: string; credit_hours?: number };
   item_distribution?: BlueprintItemDistribution;
   outcomes?: BlueprintOutcome[];
 }
@@ -3455,6 +3451,9 @@ export interface BlueprintArea {
   description?: string;
   order_index?: number;
   weight_percentage?: number;
+  course_id?: number | null;
+  is_active?: boolean;
+  course?: { id: number; code?: string; name: string; slug?: string } | null;
   competencies?: BlueprintCompetency[];
 }
 
@@ -3463,9 +3462,37 @@ export interface BlueprintCompetency {
   blueprint_area_id?: number;
   name: string;
   description?: string;
-  questions_count?: number;
+  question_count?: number;
   learning_domain?: string;
   order_index?: number;
+  chapter_id?: number | null;
+  topic_id?: number | null;
+  sub_topic_id?: number | null;
+  chapter?: { id: number; course_id?: number; name: string } | null;
+  topic?: { id: number; chapter_id?: number; name: string } | null;
+  subTopic?: { id: number; topic_id?: number; name: string } | null;
+}
+
+export interface BlueprintValidationIssue {
+  severity: "error" | "warning";
+  category: string;
+  message: string;
+  area_id?: number;
+  area_name?: string;
+  competency_id?: number;
+}
+
+export interface BlueprintValidation {
+  valid: boolean;
+  can_publish: boolean;
+  summary: {
+    errors: number;
+    warnings: number;
+    areas: number;
+    items: number;
+    weight_total: number;
+  };
+  issues: BlueprintValidationIssue[];
 }
 
 export interface Blueprint {
@@ -3482,10 +3509,8 @@ export interface Blueprint {
   themes?: BlueprintTheme[];
   themes_count?: number;
   areas?: BlueprintArea[];
-}
-
-export interface BlueprintCoverage {
-  blueprint: { id: number; academic_year_ec: string; published_date?: string; compiled_by?: string };
+}export interface BlueprintCoverage {
+  blueprint: { id: number; name?: string; academic_year_ec: string; published_date?: string; compiled_by?: string };
   total_items: number;
   themes: {
     id: number;
@@ -3503,7 +3528,29 @@ export interface BlueprintCoverage {
       outcomes_count: number;
     }[];
   }[];
+  /** Required-vs-available question inventory for the areas/competencies structure. */
+  areas: BlueprintCoverageArea[];
 }
+
+export interface BlueprintCoverageArea {
+  id: number;
+  name: string;
+  course_id: number | null;
+  weight_percentage: number | null;
+  is_active: boolean;
+  required_questions: number;
+  available_questions: number;
+  competencies: {
+    id: number;
+    name: string;
+    learning_domain: string | null;
+    required_questions: number;
+    available_questions: number;
+    available_approved: number;
+    explicit_links: number;
+  }[];
+}
+
 
 export const blueprintApi = {
   listByDepartment: (departmentId: number) =>
@@ -3532,6 +3579,9 @@ export const blueprintApi = {
 
   coverage: (id: number) =>
     fetchApi<BlueprintCoverage>(`/blueprints/${id}/coverage`),
+
+  validate: (id: number) =>
+    fetchApi<BlueprintValidation>(`/blueprints/${id}/validate`),
 
   // Theme CRUD
   createTheme: (data: Partial<BlueprintTheme>) =>
@@ -3654,7 +3704,8 @@ async function fetchLocal<T>(endpoint: string, options: RequestInit = {}): Promi
 }
 
 // AI Import API - document upload, processing, and question extraction
-// Uses fetchLocal() to hit Next.js API routes directly instead of the Laravel proxy
+// Uses the Laravel backend via proxy — NOT local Next.js API routes.
+// The backend has full CRUD, queue-based processing, and database storage.
 export const aiImportApi = {
   getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
     const query = new URLSearchParams();
@@ -3663,33 +3714,29 @@ export const aiImportApi = {
     if (params?.status) query.append("status", params.status);
     if (params?.search) query.append("search", params.search);
     const qs = query.toString();
-    return fetchLocal<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
   },
-  getById: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}`),
+  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
   upload: (formData: FormData) => {
-    const token = getToken();
-    return fetchLocal<SourceDocument>("/ai-import/upload", {
+    return fetchApi<SourceDocument>("/ai-import/upload", {
       method: "POST",
       body: formData,
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        Accept: "application/json",
-      },
     });
   },
-  process: (id: number) => fetchLocal<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
-  preview: (id: number) => fetchLocal<ImportPreview>(`/ai-import/${id}/preview`),
-  import: (id: number, selectedIndices?: number[]) => fetchLocal<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
+  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number, selectedIndices?: number[]) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
     method: "POST",
     body: JSON.stringify({ selectedIndices }),
   }),
-  delete: (id: number) => fetchLocal<void>(`/ai-import/${id}`, { method: "DELETE" }),
+  retry: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/retry`, { method: "POST" }),
+  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
   getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
     if (params?.per_page) query.append("per_page", String(params.per_page));
     if (params?.search) query.append("search", params.search);
-    return fetchLocal<any>(`/ai-import/history?${query.toString()}`);
+    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
   },
 };
 
@@ -3742,7 +3789,6 @@ export const visualizationApi = {
     } catch (err: any) {
       console.error("[Visualization] Batch generation failed:", err);
       // Fallback: generate individually if batch endpoint fails
-      console.log("[Visualization] Falling back to individual generation");
       const results = [];
       for (const questionId of questionIds) {
         try {
@@ -4218,12 +4264,12 @@ export interface SubTopic {
 }
 
 export const curriculumApi = {
-  getCurriculum: (id: number) => fetchApi<any>(`/curriculums/${id}`),
-  getCourses: (curriculumId: number) => fetchApi<any>(`/curriculums/${curriculumId}/courses`),
-  getChapters: (courseId: number) => fetchApi<any>(`/courses/${courseId}/chapters`),
-  getChapterTopics: (chapterId: number) => fetchApi<any>(`/chapters/${chapterId}/topics`),
-  getSubTopics: (topicId: number) => fetchApi<any>(`/topics/${topicId}/subtopics`),
-  departmentCourses: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}/courses`),
+  getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
+  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
+  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
+  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
+  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
+  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
   createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
   createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
   updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -4601,6 +4647,43 @@ export const adminPromoterApi = {
   getSettings: () => fetchApi<PromoterSettings>("/admin/promoters/settings"),
   updateSettings: (settings: Partial<PromoterSettings>) =>
     fetchApi<any>("/admin/promoters/settings", { method: "PUT", body: JSON.stringify(settings) }),
+};
+
+// ============ QUIZ ENGINE ADMIN (leagues + streak milestones) ============
+// The backend exposes these at /api/v1/admin/* (canonical) with
+// /api/v1/quiz-engine/admin/* aliases kept for the CMS. Quizzes are exams in
+// the 'quiz' category — quiz CRUD itself lives in examApi.
+export const quizEngineAdminApi = {
+  // --- Leagues ---
+  getLeagues: () => fetchApi<any>("/quiz-engine/admin/leagues"),
+  createLeague: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+  updateLeague: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteLeague: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "DELETE" }),
+  getLeagueLeaderboard: (id: number, period = "all_time", limit = 50) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/leaderboard?period=${period}&limit=${limit}`),
+  getLeagueParticipants: (id: number, params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants${query}`);
+  },
+  addLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    }),
+  removeLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants/${studentId}`, { method: "DELETE" }),
+
+  // --- Streak milestones ---
+  getStreakMilestones: () => fetchApi<any>("/quiz-engine/admin/streak-milestones"),
+  createStreakMilestone: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/streak-milestones", { method: "POST", body: JSON.stringify(data) }),
+  updateStreakMilestone: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteStreakMilestone: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "DELETE" }),
 };
 
 export const studyAdminApi = {

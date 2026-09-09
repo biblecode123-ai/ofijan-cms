@@ -199,7 +199,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             // on a critical endpoint, but the backup still holds the valid token.
             const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
             if (backup) {
-              console.log('[AuthStore] Token missing, restoring from backup');
               localStorage.setItem('token', backup);
               // Refresh the cooldown timestamp so the listener can protect
               // this restored session from immediate follow-up 401s.
@@ -216,6 +215,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
       } else {
         set({ user: null, isAuthenticated: false, isLoading: false });
+      }
+
+      // Validate token by calling /user — if 401, the Sanctum token has
+      // expired and the user must re-login. This catches the case where all
+      // admin endpoints return 401 but handleAuthError doesn't trigger logout.
+      if (token && storedUser) {
+        fetch('/api/v1/user', {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        })
+          .then(res => {
+            if (res.status === 401) {
+              console.warn('[AuthStore] Token validation failed (401) — forcing logout');
+              localStorage.removeItem('user');
+              localStorage.removeItem('token');
+              localStorage.removeItem(TOKEN_BACKUP_KEY);
+              clearLoginTimestamp();
+              set({ user: null, isAuthenticated: false, isLoading: false });
+              if (typeof window !== 'undefined') window.location.href = '/login';
+            }
+          })
+          .catch(() => {
+            // Network error — don't force logout, the user might be offline
+          });
       }
 
       // Only attach token expiry listener once - prevent duplicate listeners
@@ -236,30 +258,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
         // Listen for token expiry events from api.ts - only redirect when token truly expires
         window.addEventListener('auth:token-expired', () => {
-          console.log('[AuthStore] auth:token-expired fired, cooldown check:',
-            isWithinPostLoginCooldown(),
-            'loginTs:', getLoginTimestamp(),
-            'now:', Date.now(),
-            'diff:', Date.now() - getLoginTimestamp(),
-            'token in LS:', !!localStorage.getItem('token'),
-            'user in LS:', !!localStorage.getItem('user'));
-
           if (isWithinPostLoginCooldown()) {
-            console.log(
-              '[AuthStore] Ignoring auth:token-expired — within post-login cooldown',
-              `(${Math.round((Date.now() - getLoginTimestamp()) / 1000)}s since login)`
-            );
             const backup = localStorage.getItem(TOKEN_BACKUP_KEY);
             if (backup) {
               localStorage.setItem('token', backup);
-              console.log('[AuthStore] Restored token from backup (post-login cooldown)');
             }
             return;
           }
 
           const currentUser = localStorage.getItem("user");
           if (currentUser) {
-            console.log('[AuthStore] EXECUTING logout from auth:token-expired, redirecting to /login');
             localStorage.removeItem("user");
             localStorage.removeItem("token");
             localStorage.removeItem("refresh_token");

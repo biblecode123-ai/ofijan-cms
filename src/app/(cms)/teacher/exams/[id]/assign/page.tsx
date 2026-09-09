@@ -111,7 +111,6 @@ export default function TeacherExamAssignPage() {
                 const assignmentsData = await examApi.getAssignments(examId);
                 assignments = Array.isArray((assignmentsData as any)?.data) ? (assignmentsData as any).data : (Array.isArray(assignmentsData) ? assignmentsData : []);
             } catch (assignError) {
-                console.log("No existing assignments found");
             }
 
             // Merge students with assignment status

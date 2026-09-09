@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, courseApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,9 +29,18 @@ import {
   Calendar,
   Sparkles,
   Zap,
+  Info,
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  Type,
+  Hash,
+  Target,
+  Gamepad2,
   AlertTriangle,
   X,
 } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   Select,
@@ -41,6 +50,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { examModeApi, type ExamMode } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface ExamFormData {
@@ -48,7 +58,6 @@ interface ExamFormData {
   description?: string;
   category_id: number;
   department_id?: number;
-  course_id?: number;
   password?: string;
   total_time: number;
   shuffle_questions?: boolean;
@@ -56,8 +65,8 @@ interface ExamFormData {
   passing_percentage?: number;
   points_per_question?: number;
   is_active?: boolean;
-  audience?: 'public' | 'premium' | 'tutorial';
-  // Quiz-specific fields (only shown when the selected category is Quiz)
+  is_premium?: boolean;
+  allowed_modes?: string[];
   active_from?: string | null;
   active_until?: string | null;
   league_id?: number | null;
@@ -72,14 +81,13 @@ interface ExamEditorProps {
 export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
-  // Structured backend error for inline display (e.g. CATEGORY_CONVERSION_BLOCKED)
+  // Inline, dismissible error panel state (backend validation surfacing)
   const [submitError, setSubmitError] = useState<{ title: string; message: string; fields?: string[] } | null>(null);
   const [formData, setFormData] = useState<ExamFormData>({
     exam_title: initialData?.exam_title || "",
     description: initialData?.description || "",
     category_id: initialData?.category_id || 0,
     department_id: initialData?.department_id || 0,
-    course_id: initialData?.course_id || 0,
     password: initialData?.password || "",
     total_time: initialData?.total_time || 60,
     shuffle_questions: initialData?.shuffle_questions || false,
@@ -87,45 +95,21 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     passing_percentage: initialData?.passing_percentage || 50,
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
-    audience: initialData?.audience || (initialData?.is_premium ? 'premium' : 'public'),
+    is_premium: initialData?.is_premium ?? false,
+    // Explicit per-exam allowed attempt modes. Empty array = backend falls
+    // back to the category-derived defaults (legacy behavior).
+    allowed_modes: initialData?.allowed_modes || [],
     active_from: initialData?.active_from || null,
     active_until: initialData?.active_until || null,
     league_id: initialData?.league_id || null,
   });
 
+  const [examModes, setExamModes] = useState<ExamMode[]>([]);
   const [categories, setCategories] = useState<ExamCategory[]>([]);
   const [allDepartments, setAllDepartments] = useState<Department[]>([]);
-  const [allCourses, setAllCourses] = useState<any[]>([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
   const [loadingDepartments, setLoadingDepartments] = useState(false);
-  const [loadingCourses, setLoadingCourses] = useState(false);
 
-  // Leagues for Quiz availability (only fetched when a Quiz category is picked)
-  const [leagues, setLeagues] = useState<League[]>([]);
-  const [loadingLeagues, setLoadingLeagues] = useState(false);
-
-  useEffect(() => {
-    if (!isQuizCategory(formData.category_id)) return;
-    let cancelled = false;
-    setLoadingLeagues(true);
-    adminLeagueApi
-      .getLeagues()
-      .then((res) => {
-        if (cancelled) return;
-        const list = Array.isArray(res) ? res : (res as any)?.data || [];
-        setLeagues(list);
-      })
-      .catch((err) => {
-        console.error("[ExamEditor] Failed to load leagues:", err);
-      })
-      .finally(() => !cancelled && setLoadingLeagues(false));
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.category_id, categories]);
-
-  // Topics for creating exam from topic
   const [topics, setTopics] = useState<any[]>([]);
   const [isTopicDialogOpen, setIsTopicDialogOpen] = useState(false);
   const [topicSearchQuery, setTopicSearchQuery] = useState("");
@@ -133,11 +117,37 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   const [topicQuestions, setTopicQuestions] = useState<any[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
 
-  // Fetch categories on mount
+  // Leagues for Quiz availability (only fetched when a Quiz category is picked)
+  const [leagues, setLeagues] = useState<League[]>([]);
+  const [loadingLeagues, setLoadingLeagues] = useState(false);
+  useEffect(() => {
+    if (!isQuizCategory(formData.category_id)) return;
+    let cancelled = false;
+    setLoadingLeagues(true);
+    adminLeagueApi
+      .getLeagues()
+      .then((res: any) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : ((res?.data ?? res?.leagues ?? []) as League[]);
+        setLeagues(list);
+      })
+      .catch((err) => console.error("[ExamEditor] Failed to load leagues:", err))
+      .finally(() => !cancelled && setLoadingLeagues(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.category_id]);
+
+  // Fetch categories
   useEffect(() => {
     const fetchCategories = async () => {
       try {
         setLoadingCategories(true);
+        // Load the attempt-mode catalog for the Allowed Attempt Modes section
+        examModeApi
+          .getAll()
+          .then((modes) => setExamModes(Array.isArray(modes) ? modes : ((modes as any)?.data ?? [])))
+          .catch(() => setExamModes([]));
         const categoriesData = await categoryApi.getAll();
         let allCategories: ExamCategory[] = [];
         if (Array.isArray(categoriesData)) {
@@ -166,7 +176,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       try {
         setLoadingDepartments(true);
         let departmentsData: Department[] = [];
-
         try {
           const simpleData = await departmentApi.getAllSimple();
           if (Array.isArray(simpleData)) {
@@ -175,7 +184,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             departmentsData = (simpleData as any).data;
           }
         } catch {}
-
         if (departmentsData.length === 0) {
           try {
             const paginatedData = await departmentApi.getAll();
@@ -188,15 +196,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
             console.error("[Exam Editor] Department fetch failed:", err.message);
           }
         }
-
-        // Filter departments matching the selected exam category. The backend
-        // exposes this as exam_category_id (category_id is never returned), so
-        // checking both keeps older cached payloads working.
-        const filtered = departmentsData.filter((d: Department) => {
-          const deptCatId = d.exam_category_id ?? d.category_id;
-          return deptCatId && Number(deptCatId) === Number(formData.category_id);
-        });
-
+        const filtered = departmentsData.filter((d: Department) =>
+          d.category_id && Number(d.category_id) === Number(formData.category_id)
+        );
         setAllDepartments(filtered);
       } catch (err: any) {
         console.error("[Exam Editor] Unexpected error fetching departments:", err.message);
@@ -208,53 +210,20 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     fetchDepartmentsForCategory();
   }, [formData.category_id]);
 
-  // Reset department when category changes
   useEffect(() => {
     if (formData.department_id && allDepartments.length > 0 && formData.category_id) {
       const stillValid = allDepartments.some((d) => d.id === formData.department_id);
       if (!stillValid) {
-        setFormData((prev) => ({ ...prev, department_id: 0, course_id: 0 }));
+        setFormData((prev) => ({ ...prev, department_id: 0 }));
       }
     }
   }, [allDepartments, formData.category_id]);
 
-  // Load courses when department changes
-  useEffect(() => {
-    const fetchCourses = async () => {
-      if (!formData.department_id) {
-        setAllCourses([]);
-        return;
-      }
-      try {
-        setLoadingCourses(true);
-        const res: any = await courseApi.getByDepartment(Number(formData.department_id));
-        const list = Array.isArray(res) ? res : (res as any)?.data || [];
-        setAllCourses(list);
-      } catch (err) {
-        console.error("Failed to load courses:", err);
-        setAllCourses([]);
-      } finally {
-        setLoadingCourses(false);
-      }
-    };
-    fetchCourses();
-  }, [formData.department_id]);
-
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
-    // A change to any field the backend complained about clears the inline error.
-    if (submitError?.fields?.includes(field)) {
-      setSubmitError(null);
-    }
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
-      // Reset department when category changes
       if (field === "category_id") {
         next.department_id = 0;
-        next.course_id = 0;
-      }
-      // Reset course when department changes
-      if (field === "department_id") {
-        next.course_id = 0;
       }
       return next;
     });
@@ -277,7 +246,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     const cat = categories.find((c: ExamCategory) => c.id === categoryId);
     if (!cat) return false;
     const name = cat.name || cat.category_name || "";
-    const slug = cat.slug || "";
+    const slug = (cat as any).slug || "";
     return slug.toLowerCase() === "quiz" || name.toLowerCase().includes("quiz");
   };
 
@@ -297,7 +266,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
   };
 
-  // Datepicker state for Academic Year (stored as "YYYY/YYYY+1")
   const [academicYearDate, setAcademicYearDate] = useState<string>(() => {
     const ay = initialData?.academic_year;
     if (ay && typeof ay === "string") {
@@ -318,7 +286,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     }
   };
 
-  // Fetch topics with questions for "Create from Topic" feature
   const fetchTopics = async () => {
     try {
       setLoadingTopics(true);
@@ -346,14 +313,12 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       const questions = await topicApi.getQuestions(topic.topic_id || topic.id);
       const questionsList = questions?.questions || questions?.data || questions || [];
       setTopicQuestions(questionsList);
-
       setFormData((prev) => ({
         ...prev,
         exam_title: `${topic.topic_name || topic.name} Exam`,
         category_id: topic.category_id || prev.category_id,
         description: `Exam created from topic: ${topic.topic_name || topic.name} (${questionsList.length} questions)`,
       }));
-
       toast.success(`Selected topic with ${questionsList.length} questions`);
       setIsTopicDialogOpen(false);
     } catch (err) {
@@ -366,9 +331,18 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   const basePath = `/${role}`;
 
-  // Map a structured backend rejection to a human title + detail + fields.
-  // error_code values come from the backend (ExamCategoryRules etc.);
-  // field names come from Laravel's 422 errors map.
+  // Form completion progress
+  const formProgress = useMemo(() => {
+    let filled = 0;
+    let total = 4;
+    if (formData.exam_title.trim()) filled++;
+    if (formData.category_id) filled++;
+    if (formData.department_id && formData.department_id > 0) filled++;
+    if (formData.total_time > 0) filled++;
+    return Math.round((filled / total) * 100);
+  }, [formData]);
+
+  // Backend rejection → clear, actionable inline message (§ ApiError contract).
   const describeSubmitError = (err: any): { title: string; message: string; fields?: string[] } => {
     const status = err instanceof ApiError ? err.status : undefined;
     const code = err instanceof ApiError ? err.errorCode : undefined;
@@ -397,31 +371,13 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!formData.exam_title.trim()) {
-      toast.error("Please enter an exam title");
-      return;
-    }
-
-    if (!formData.category_id) {
-      toast.error("Please select an exam category");
-      return;
-    }
-
-
-
+    if (!formData.exam_title.trim()) { toast.error("Please enter an exam title"); return; }
+    if (!formData.category_id) { toast.error("Please select an exam category"); return; }
+    if (!formData.department_id || formData.department_id === 0) { toast.error("Please select a department"); return; }
     const timeLimit = Number(formData.total_time);
-    if (!timeLimit || timeLimit < 1) {
-      toast.error("Time limit must be at least 1 minute");
-      return;
-    }
-
+    if (!timeLimit || timeLimit < 1) { toast.error("Time limit must be at least 1 minute"); return; }
     const passingMark = Number(formData.passing_percentage);
-    if (passingMark < 0 || passingMark > 100) {
-      toast.error("Passing mark must be between 0 and 100");
-      return;
-    }
-
+    if (passingMark < 0 || passingMark > 100) { toast.error("Passing mark must be between 0 and 100"); return; }
     if (isRealExamCategory(formData.category_id) && !formData.password?.trim()) {
       toast.error("Password is required for Real Exam category.");
       return;
@@ -429,71 +385,55 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
     try {
       setLoading(true);
-
-      const questions =
-        topicQuestions.length > 0
-          ? topicQuestions.map((q: any) => ({
-              question_text: q.question_text,
-              question_type: q.question_type || "multiple_choice",
-              points: q.points || 1,
-              explanation: q.explanation || "",
-              options:
-                q.options?.map((opt: any) => ({
-                  option_text: opt.option_text,
-                  is_correct: opt.is_correct,
-                })) || [],
-            }))
-          : [];
+      const questions = topicQuestions.length > 0
+        ? topicQuestions.map((q: any) => ({
+            question_text: q.question_text,
+            question_type: q.question_type || "multiple_choice",
+            points: q.points || 1,
+            explanation: q.explanation || "",
+            options: q.options?.map((opt: any) => ({ option_text: opt.option_text, is_correct: opt.is_correct })) || [],
+          }))
+        : [];
 
       const examData = {
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: Number(formData.category_id),
-        department_id: formData.department_id ? Number(formData.department_id) : null,
-        course_id: formData.course_id ? Number(formData.course_id) : null,
+        department_id: Number(formData.department_id),
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
         passing_percentage: formData.passing_percentage,
         points_per_question: formData.points_per_question,
         is_active: formData.is_active,
-        audience: formData.audience,
-        // Quiz-specific fields are sent regardless of category; the backend only
-        // interprets them for the 'quiz' category, so non-quiz exams are unaffected.
-        active_from: isQuizCategory(formData.category_id) ? toIsoOrNull(formData.active_from || "") : null,
-        active_until: isQuizCategory(formData.category_id) ? toIsoOrNull(formData.active_until || "") : null,
+        is_premium: formData.is_premium,
+        allowed_modes: formData.allowed_modes,
+        // Quiz-category availability window + league competition (nulls for
+        // non-quiz categories; the backend enforces the rules).
+        active_from: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_from as any) || "") : null,
+        active_until: isQuizCategory(formData.category_id) ? toIsoOrNull((formData.active_until as any) || "") : null,
         league_id: isQuizCategory(formData.category_id) ? (formData.league_id || null) : null,
-        questions: questions,
+        questions,
         topic_id: selectedTopic?.topic_id || selectedTopic?.id || undefined,
       };
 
       let res;
       if (isEditing && initialData?.id) {
-        if (role === "teacher") {
-          res = await teacherApi.updateExam(initialData.id, examData);
-        } else if (role === "encoder") {
-          res = await encoderApi.updateExam(initialData.id, examData);
-        } else {
-          res = await examApi.update(initialData.id, examData);
-        }
+        if (role === "teacher") res = await teacherApi.updateExam(initialData.id, examData);
+        else if (role === "encoder") res = await encoderApi.updateExam(initialData.id, examData);
+        else res = await examApi.update(initialData.id, examData);
         toast.success("Exam updated successfully!");
       } else {
-        if (role === "teacher") {
-          res = await teacherApi.createExam(examData);
-        } else if (role === "encoder") {
-          res = await encoderApi.createExam(examData);
-        } else {
-          res = await examApi.create(examData);
-        }
+        if (role === "teacher") res = await teacherApi.createExam(examData);
+        else if (role === "encoder") res = await encoderApi.createExam(examData);
+        else res = await examApi.create(examData);
         toast.success(`Exam created successfully! ${questions.length > 0 ? `(${questions.length} questions added)` : ""}`);
       }
 
       const targetExamId = isEditing ? initialData?.id : res?.id;
       if (targetExamId && (role === "admin" || role === "encoder")) {
         try {
-          await examApi.saveExamSettings(targetExamId, {
-            shuffle_questions: !!formData.shuffle_questions,
-          });
+          await examApi.saveExamSettings(targetExamId, { shuffle_questions: !!formData.shuffle_questions });
         } catch (settingsErr) {
           console.error("Failed to save shuffle settings", settingsErr);
           toast.warning("Exam saved but failed to save shuffle settings.");
@@ -501,11 +441,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       }
 
       if (res?.id) {
-        if (role === "encoder") {
-          router.push(`${basePath}/exams`);
-        } else {
-          router.push(`${basePath}/exams/${res.id}/questions`);
-        }
+        if (role === "encoder") router.push(`${basePath}/exams`);
+        else router.push(`${basePath}/exams/${res.id}/questions`);
       } else {
         router.push(`${basePath}/exams`);
       }
@@ -519,521 +456,649 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
-        <div className="flex items-center gap-4">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => router.push(`${basePath}/exams`)}
-            className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
-              <Layout className="h-3 w-3" />
-              Content Management
-              <ChevronRight className="h-3 w-3" />
-              Exams
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-indigo-50/30">
+      <div className="max-w-7xl mx-auto space-y-6 p-4 md:p-8">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => router.push(`${basePath}/exams`)}
+              className="rounded-2xl hover:bg-slate-100 h-11 w-11"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </Button>
+            <div>
+              <div className="flex items-center gap-2 text-xs font-bold text-indigo-500 uppercase tracking-widest mb-1">
+                <Layout className="h-3 w-3" />
+                Content Management
+                <ChevronRight className="h-3 w-3" />
+                Exams
+                <ChevronRight className="h-3 w-3" />
+                <span className="text-slate-400">{isEditing ? "Edit" : "Create"}</span>
+              </div>
+              <h1 className="text-3xl font-extrabold text-slate-900">
+                {isEditing ? "Edit Exam" : "Create New Exam"}
+              </h1>
+              <p className="text-slate-500 text-sm mt-1">
+                {isEditing ? "Update the exam configuration below" : "Set up a new exam with all the required details"}
+              </p>
             </div>
-            <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">
-              {isEditing ? "Edit Exam" : "Create New Exam"}
-            </h1>
           </div>
-        </div>
-        <div className="flex items-center gap-3">
-          {!isEditing && (
+          <div className="flex items-center gap-3">
+            {!isEditing && (
+              <Button
+                variant="outline"
+                onClick={handleOpenTopicDialog}
+                disabled={loadingTopics}
+                className="rounded-2xl border-indigo-200 text-indigo-600 hover:bg-indigo-50 font-semibold"
+              >
+                {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
+                Create from Topic
+              </Button>
+            )}
             <Button
               variant="outline"
-              onClick={handleOpenTopicDialog}
-              disabled={loadingTopics}
-              className="rounded-2xl border-indigo-200 dark:border-indigo-800 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/30"
+              onClick={() => router.push(`${basePath}/exams`)}
+              className="rounded-2xl font-semibold"
             >
-              {loadingTopics ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <BookOpen className="h-4 w-4 mr-2" />}
-              Create from Topic
+              Cancel
             </Button>
-          )}
-          <Button
-            variant="outline"
-            onClick={() => router.push(`${basePath}/exams`)}
-            className="rounded-2xl border-slate-200 dark:border-slate-800"
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            form="exam-editor-form"
-            disabled={loading}
-            className="rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white shadow-lg shadow-indigo-500/25 border-none px-8 font-bold"
-          >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
-            {isEditing ? "Save Changes" : "Create Exam"}
-          </Button>
-        </div>
-      </div>
-
-      {/* Audience Dropdown */}
-      <div className="bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-5 rounded-2xl border border-white/20 shadow-xl shadow-indigo-500/5 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div
-            className={cn(
-              "p-3 rounded-xl transition-colors",
-              formData.audience === 'tutorial'
-                ? "bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400"
-                : formData.audience === 'premium'
-                ? "bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400"
-                : "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400"
-            )}
-          >
-            {formData.audience === 'tutorial' ? <GraduationCap className="h-6 w-6" /> : formData.audience === 'premium' ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
-          </div>
-          <div>
-            <p className={cn("font-bold text-lg", formData.audience === 'tutorial' ? "text-purple-700 dark:text-purple-300" : formData.audience === 'premium' ? "text-amber-700 dark:text-amber-300" : "text-emerald-700 dark:text-emerald-300")}>
-              {formData.audience === 'tutorial' ? "Tutorial Exam" : formData.audience === 'premium' ? "Premium Exam" : "Public Exam"}
-            </p>
-            <p className={cn("text-sm", formData.audience === 'tutorial' ? "text-purple-600/70 dark:text-purple-400/60" : formData.audience === 'premium' ? "text-amber-600/70 dark:text-amber-400/60" : "text-emerald-600/70 dark:text-emerald-400/60")}>
-              {formData.audience === 'tutorial' ? "Exclusive to Tutorial students" : formData.audience === 'premium' ? "Requires Premium or Tutorial subscription" : "Accessible to all students"}
-            </p>
+            <Button
+              type="submit"
+              form="exam-editor-form"
+              disabled={loading}
+              className="rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-500/25 px-8 font-bold"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Save className="h-4 w-4 mr-2" />}
+              {isEditing ? "Save Changes" : "Create Exam"}
+            </Button>
           </div>
         </div>
-        <div className="flex items-center gap-3 w-48">
-          <Select
-            value={formData.audience}
-            onValueChange={(val) => handleInputChange("audience", val)}
-          >
-            <SelectTrigger className="rounded-xl h-12 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-              <SelectValue placeholder="Select Audience" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="public">Public</SelectItem>
-              <SelectItem value="premium">Premium</SelectItem>
-              <SelectItem value="tutorial">Tutorial</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
 
-      <form
-        id="exam-editor-form"
-        onSubmit={handleSubmit}
-        className="grid grid-cols-1 lg:grid-cols-3 gap-8"
-      >
-        {/* Main Form */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Structured backend rejection (e.g. blocked category conversion) */}
+        {/* Progress Bar */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-semibold text-slate-600">Form Completion</span>
+            <span className={cn("text-sm font-bold", formProgress === 100 ? "text-emerald-600" : "text-indigo-600")}>
+              {formProgress}%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={cn("h-full rounded-full transition-all duration-500", formProgress === 100 ? "bg-emerald-500" : "bg-indigo-500")}
+              style={{ width: `${formProgress}%` }}
+            />
+          </div>
+          <div className="flex gap-4 mt-3 text-xs text-slate-500">
+            <span className={cn("flex items-center gap-1", formData.exam_title && "text-emerald-600 font-semibold")}>
+              {formData.exam_title ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
+              Title
+            </span>
+            <span className={cn("flex items-center gap-1", formData.category_id && "text-emerald-600 font-semibold")}>
+              {formData.category_id ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
+              Category
+            </span>
+            <span className={cn("flex items-center gap-1", formData.department_id && formData.department_id > 0 && "text-emerald-600 font-semibold")}>
+              {formData.department_id && formData.department_id > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
+              Department
+            </span>
+            <span className={cn("flex items-center gap-1", formData.total_time > 0 && "text-emerald-600 font-semibold")}>
+              {formData.total_time > 0 ? <CheckCircle2 className="h-3 w-3" /> : <div className="h-3 w-3 rounded-full border-2 border-slate-300" />}
+              Time
+            </span>
+          </div>
+        </div>
+
+        {/* Premium/Free Toggle */}
+        <div className={cn(
+          "rounded-2xl border p-5 flex items-center justify-between gap-4 transition-all",
+          formData.is_premium
+            ? "bg-gradient-to-r from-amber-50 to-orange-50 border-amber-200"
+            : "bg-gradient-to-r from-emerald-50 to-green-50 border-emerald-200"
+        )}>
+          <div className="flex items-center gap-4">
+            <div className={cn(
+              "p-3 rounded-xl",
+              formData.is_premium ? "bg-amber-100 text-amber-600" : "bg-emerald-100 text-emerald-600"
+            )}>
+              {formData.is_premium ? <Crown className="h-6 w-6" /> : <Zap className="h-6 w-6" />}
+            </div>
+            <div>
+              <p className={cn("font-bold text-lg", formData.is_premium ? "text-amber-700" : "text-emerald-700")}>
+                {formData.is_premium ? "Premium Exam" : "Free Exam"}
+              </p>
+              <p className={cn("text-sm", formData.is_premium ? "text-amber-600/70" : "text-emerald-600/70")}>
+                {formData.is_premium ? "Requires paid subscription to access" : "Accessible to all students for free"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className={cn("text-sm font-semibold", !formData.is_premium ? "text-emerald-600" : "text-slate-400")}>Free</span>
+            <Switch
+              id="is_premium"
+              checked={!!formData.is_premium}
+              onCheckedChange={(checked) => handleInputChange("is_premium", checked)}
+              className="data-[state=checked]:bg-amber-500"
+            />
+            <span className={cn("text-sm font-semibold", formData.is_premium ? "text-amber-600" : "text-slate-400")}>Premium</span>
+          </div>
+        </div>
+
+        <form id="exam-editor-form" onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-5 gap-8">
+          {/* Inline backend-validation error panel (§ ApiError contract) */}
           {submitError && (
             <div
               role="alert"
-              className="flex items-start gap-3 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50/80 dark:bg-red-950/30 backdrop-blur-xl p-5"
+              className="lg:col-span-5 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50/90 dark:bg-red-950/40 p-4 shadow-sm"
             >
-              <div className="p-2 rounded-xl bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 shrink-0">
-                <AlertTriangle className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
+              <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
                 <p className="text-sm font-bold text-red-800 dark:text-red-200">{submitError.title}</p>
-                <p className="text-sm text-red-700 dark:text-red-300 mt-0.5 break-words">{submitError.message}</p>
+                <p className="text-sm text-red-700 dark:text-red-300 mt-0.5">{submitError.message}</p>
                 {submitError.fields && submitError.fields.length > 0 && (
-                  <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-2">
-                    Affected: {submitError.fields.map((f) => f.replace(/_/g, " ")).join(", ")}
-                  </p>
+                  <p className="text-xs text-red-500 mt-1">Affected fields: {submitError.fields.join(", ")}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setSubmitError(null)}
-                className="p-1 rounded-lg text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 shrink-0"
+                className="rounded-lg p-1 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-600"
                 aria-label="Dismiss error"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           )}
-
-          {/* Exam Details */}
-          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2rem] overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                  <FileText className="h-5 w-5" />
+          {/* Main Form — 3 columns */}
+          <div className="lg:col-span-3 space-y-6">
+            {/* Exam Details */}
+            <Card className="border border-slate-200 shadow-sm overflow-hidden">
+              <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-lg font-bold text-slate-900">Exam Details</CardTitle>
+                    <CardDescription className="text-slate-500 text-sm">Basic information and classification</CardDescription>
+                  </div>
                 </div>
-                <div>
-                  <CardTitle className="text-xl font-bold text-slate-900 dark:text-slate-50">Exam Details</CardTitle>
-                  <CardDescription className="text-slate-500 dark:text-slate-400 text-sm">
-                    Basic information and classification
-                  </CardDescription>
+              </CardHeader>
+              <CardContent className="p-6 space-y-5">
+                {/* Exam Title */}
+                <div className="space-y-2">
+                  <Label htmlFor="exam_title" className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                    <Type className="h-4 w-4 text-indigo-500" />
+                    Exam Title
+                    <span className="text-red-400">*</span>
+                  </Label>
+                  <Input
+                    id="exam_title"
+                    placeholder="e.g. Higher Education Entrance Math 2024"
+                    value={formData.exam_title}
+                    onChange={(e) => handleInputChange("exam_title", e.target.value)}
+                    className="h-12 text-base border-slate-200 focus:border-indigo-400 focus:ring-indigo-400/20"
+                    required
+                  />
                 </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-6">
-              {/* Exam Title */}
-              <div className="grid gap-3">
-                <Label htmlFor="exam_title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">
-                  Exam Title
-                </Label>
-                <Input
-                  id="exam_title"
-                  placeholder="e.g. Higher Education Entrance Math 2024"
-                  value={formData.exam_title}
-                  onChange={(e) => handleInputChange("exam_title", e.target.value)}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
-                  required
-                />
-              </div>
 
-              {/* Category — First */}
-              <div className="grid gap-3">
-                <Label htmlFor="category" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
-                  <Building2 className="h-4 w-4 text-indigo-500" />
-                  Exam Category (Level)
-                  <span className="text-red-400">*</span>
-                </Label>
-                <Select
-                  value={formData.category_id ? String(formData.category_id) : ""}
-                  onValueChange={(val) => handleInputChange("category_id", Number(val))}
-                >
-                  <SelectTrigger
-                    className={`rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 ${
-                      submitError?.fields?.includes("category_id") ? "border-red-400 dark:border-red-700 ring-1 ring-red-300" : ""
-                    }`}
-                  >
-                    <SelectValue placeholder={loadingCategories ? "Loading categories..." : "Select a category"} />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    {categories.map((cat: ExamCategory) => (
-                      <SelectItem key={cat.id} value={String(cat.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {cat.name || cat.category_name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {selectedCategory && (
-                  <p className="text-xs text-slate-400 ml-1">
-                    Selected: <span className="font-medium text-indigo-500">{selectedCategory.name || selectedCategory.category_name}</span>
-                  </p>
-                )}
-              </div>
+                {/* Category + Department in grid */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Category */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <Building2 className="h-4 w-4 text-indigo-500" />
+                      Exam Category
+                      <span className="text-red-400">*</span>
+                    </Label>
+                    <Select
+                      value={formData.category_id ? String(formData.category_id) : ""}
+                      onValueChange={(val) => {
+                        setSubmitError((prev) =>
+                          prev?.fields?.includes("category_id") ? { ...prev, fields: prev.fields.filter((f) => f !== "category_id") } : prev
+                        );
+                        handleInputChange("category_id", Number(val));
+                      }}
+                    >
+                      <SelectTrigger
+                        className={cn(
+                          "h-12 border-slate-200 focus:border-indigo-400",
+                          submitError?.fields?.includes("category_id") && "border-red-400 ring-2 ring-red-400/30"
+                        )}
+                      >
+                        <SelectValue placeholder={loadingCategories ? "Loading..." : "Select category"} />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {categories.map((cat: ExamCategory) => (
+                          <SelectItem key={cat.id} value={String(cat.id)}>
+                            {cat.name || cat.category_name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {selectedCategory && (
+                      <p className="text-xs text-indigo-500 font-medium flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" />
+                        {selectedCategory.name || selectedCategory.category_name}
+                      </p>
+                    )}
+                  </div>
 
-              {/* Department — Second, filtered by category */}
-              <div className="grid gap-3">
-                <Label htmlFor="department" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
-                  <GraduationCap className="h-4 w-4 text-indigo-500" />
-                  Department
-                </Label>
-                <Select
-                  value={formData.department_id ? String(formData.department_id) : formData.category_id ? "none" : ""}
-                  onValueChange={(val) => handleInputChange("department_id", val === "none" ? 0 : Number(val))}
-                  disabled={!formData.category_id}
-                >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                    <SelectValue
-                      placeholder={
-                        !formData.category_id
-                          ? "Select a category first"
-                          : "Optional — pick a department or leave as None"
-                      }
+                  {/* Department */}
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <GraduationCap className="h-4 w-4 text-indigo-500" />
+                      Department
+                      <span className="text-red-400">*</span>
+                    </Label>
+                    <Select
+                      value={formData.department_id ? String(formData.department_id) : ""}
+                      onValueChange={(val) => handleInputChange("department_id", Number(val))}
+                      disabled={!formData.category_id || loadingDepartments}
+                    >
+                      <SelectTrigger className="h-12 border-slate-200 focus:border-indigo-400">
+                        <SelectValue
+                          placeholder={
+                            !formData.category_id
+                              ? "Select category first"
+                              : loadingDepartments
+                                ? "Loading..."
+                                : "Select department"
+                          }
+                        />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-xl">
+                        {allDepartments.length === 0 && !loadingDepartments && formData.category_id ? (
+                          <SelectItem value="none" disabled>
+                            No departments for this category
+                          </SelectItem>
+                        ) : (
+                          allDepartments.map((dept: Department) => (
+                            <SelectItem key={dept.id} value={String(dept.id)}>
+                              {dept.name}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                    {!formData.category_id && (
+                      <p className="text-xs text-amber-600 flex items-center gap-1">
+                        <AlertCircle className="h-3 w-3" />
+                        Select category first
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Academic Year + Password */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-indigo-500" />
+                      Academic Year
+                    </Label>
+                    <Input
+                      type="date"
+                      value={academicYearDate}
+                      onChange={handleAcademicYearDateChange}
+                      className="h-12 border-slate-200 focus:border-indigo-400"
                     />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
-                      None (no department)
-                    </SelectItem>
-                    {allDepartments.map((dept: Department) => (
-                      <SelectItem key={dept.id} value={String(dept.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {dept.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!formData.category_id && (
-                  <p className="text-xs text-amber-500 ml-1 flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" />
-                    Select an exam category to see available departments
-                  </p>
-                )}
-                {formData.category_id && allDepartments.length === 0 && !loadingDepartments && (
-                  <p className="text-xs text-slate-400 ml-1">
-                    No departments linked to this category — that's fine, department is optional.
-                  </p>
-                )}
-              </div>
+                    {formData.academic_year && (
+                      <p className="text-xs text-indigo-500 font-medium">{formData.academic_year}</p>
+                    )}
+                  </div>
 
-              {/* Course — Third, filtered by department */}
-              <div className="grid gap-3">
-                <Label htmlFor="course" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
-                  <BookOpen className="h-4 w-4 text-indigo-500" />
-                  Course
-                </Label>
-                <Select
-                  value={formData.course_id ? String(formData.course_id) : formData.department_id ? "none" : ""}
-                  onValueChange={(val) => handleInputChange("course_id", val === "none" ? 0 : Number(val))}
-                  disabled={!formData.department_id}
-                >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                    <SelectValue
-                      placeholder={
-                        !formData.department_id
-                          ? "Select a department first"
-                          : loadingCourses
-                          ? "Loading courses..."
-                          : "Optional — pick a course"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                    <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
-                      None (no course)
-                    </SelectItem>
-                    {allCourses.map((course: any) => (
-                      <SelectItem key={course.id} value={String(course.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                        {course.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!formData.department_id && (
-                  <p className="text-xs text-amber-500 ml-1 flex items-center gap-1">
-                    <Sparkles className="h-3 w-3" />
-                    Select a department to see available courses
-                  </p>
-                )}
-                {formData.department_id && allCourses.length === 0 && !loadingCourses && (
-                  <p className="text-xs text-slate-400 ml-1">
-                    No courses for this department — that's fine, course is optional.
-                  </p>
-                )}
-              </div>
-
-              {/* Academic Year */}
-              <div className="grid gap-3">
-                <Label htmlFor="academic_year" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
-                  <Calendar className="h-4 w-4 text-indigo-500" />
-                  Academic Year
-                </Label>
-                <Input
-                  id="academic_year"
-                  type="date"
-                  value={academicYearDate}
-                  onChange={handleAcademicYearDateChange}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 transition-all font-medium"
-                />
-                {formData.academic_year && (
-                  <p className="text-xs text-slate-400 ml-1 flex items-center gap-1">
-                    <Calendar className="h-3 w-3" />
-                    Academic Year: <span className="font-medium text-indigo-500">{formData.academic_year}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Description */}
-              <div className="grid gap-3">
-                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">
-                  Internal Description / Notes
-                </Label>
-                <Textarea
-                  id="description"
-                  placeholder="Enter context or internal notes for other staff..."
-                  value={formData.description}
-                  onChange={(e) => handleInputChange("description", e.target.value)}
-                  rows={3}
-                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Sidebar Settings */}
-        <div className="space-y-6">
-          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2rem] overflow-hidden">
-            <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
-                  <Settings className="h-5 w-5" />
+                  {isRealExamCategory(formData.category_id) && (
+                    <div className="space-y-2">
+                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-amber-500" />
+                        Exam Password
+                        <span className="text-red-400">*</span>
+                      </Label>
+                      <Input
+                        type="password"
+                        placeholder="Required for Real Exam"
+                        value={formData.password}
+                        onChange={(e) => handleInputChange("password", e.target.value)}
+                        className="h-12 border-slate-200 focus:border-indigo-400"
+                        required
+                      />
+                    </div>
+                  )}
                 </div>
-                <CardTitle className="text-xl font-bold text-slate-900 dark:text-slate-50">Settings</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-6">
-              {/* Time Limit */}
-              <div className="grid gap-3 pt-2">
-                <Label htmlFor="total_time" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-indigo-500" />
-                  Time Limit (minutes)
-                </Label>
-                <Input
-                  id="total_time"
-                  type="number"
-                  min={1}
-                  value={formData.total_time}
-                  onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
-                />
-              </div>
 
-              {/* Passing Mark */}
-              <div className="grid gap-3">
-                <Label htmlFor="passing_percentage" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">
-                  Passing Mark (%)
-                </Label>
-                <Input
-                  id="passing_percentage"
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={formData.passing_percentage}
-                  onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
-                />
-              </div>
+                {/* Description */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700">
+                    Internal Description / Notes
+                  </Label>
+                  <Textarea
+                    placeholder="Enter context or internal notes for other staff..."
+                    value={formData.description}
+                    onChange={(e) => handleInputChange("description", e.target.value)}
+                    rows={3}
+                    className="border-slate-200 focus:border-indigo-400 resize-none"
+                  />
+                </div>
+              </CardContent>
+            </Card>
 
-              <div className="h-px bg-slate-100 dark:bg-slate-800" />
+            {/* Live Preview */}
+            <Card className="border border-slate-200 shadow-sm overflow-hidden">
+              <CardHeader className="bg-slate-50 border-b border-slate-100 py-4 px-6">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-violet-100 text-violet-600">
+                    <Eye className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-lg font-bold text-slate-900">Live Preview</CardTitle>
+                    <CardDescription className="text-slate-500 text-sm">How students will see this exam</CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-6">
+                <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1">
+                      <h3 className="font-bold text-slate-900 text-lg">
+                        {formData.exam_title || "Untitled Exam"}
+                      </h3>
+                      {formData.description && (
+                        <p className="text-sm text-slate-500 mt-1 line-clamp-2">{formData.description}</p>
+                      )}
+                    </div>
+                    <div className={cn(
+                      "px-3 py-1 rounded-full text-xs font-bold",
+                      formData.is_premium ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
+                    )}>
+                      {formData.is_premium ? "Premium" : "Free"}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4 text-sm text-slate-500">
+                    {selectedCategory && (
+                      <span className="flex items-center gap-1">
+                        <Building2 className="h-3.5 w-3.5" />
+                        {selectedCategory.name || selectedCategory.category_name}
+                      </span>
+                    )}
+                    <span className="flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" />
+                      {formData.total_time} min
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Target className="h-3.5 w-3.5" />
+                      Pass: {formData.passing_percentage}%
+                    </span>
+                    {formData.shuffle_questions && (
+                      <span className="flex items-center gap-1">
+                        <Shuffle className="h-3.5 w-3.5" />
+                        Shuffled
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                    <span className={cn(
+                      "flex items-center gap-1 text-xs font-semibold",
+                      formData.is_active ? "text-emerald-600" : "text-slate-400"
+                    )}>
+                      <div className={cn("h-2 w-2 rounded-full", formData.is_active ? "bg-emerald-500" : "bg-slate-300")} />
+                      {formData.is_active ? "Active" : "Draft"}
+                    </span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
 
-              {/* ── Quiz Availability (only for Quiz category) ── */}
-              {isQuizCategory(formData.category_id) && (
-                <div className="space-y-4 pt-1">
+          {/* Sidebar Settings — 2 columns */}
+          <div className="lg:col-span-2 space-y-6">
+            <Card className="border border-slate-200 shadow-sm overflow-hidden sticky top-24">
+              <CardHeader className="bg-slate-50 border-b border-slate-100 py-5 px-6">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-indigo-100 text-indigo-600">
+                    <Settings className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-lg font-bold text-slate-900">Settings</CardTitle>
+                    <CardDescription className="text-slate-500 text-sm">Exam rules and behavior</CardDescription>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-6 space-y-5">
+                {/* Time Limit */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-indigo-500" />
+                    Time Limit (minutes)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      min={1}
+                      value={formData.total_time}
+                      onChange={(e) => handleInputChange("total_time", Number(e.target.value))}
+                      className="h-12 text-lg font-bold border-slate-200 focus:border-indigo-400 pr-12"
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm text-slate-400 font-medium">min</span>
+                  </div>
+                  <div className="flex gap-2">
+                    {[30, 60, 90, 120].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => handleInputChange("total_time", t)}
+                        className={cn(
+                          "px-3 py-1 rounded-lg text-xs font-semibold border transition",
+                          formData.total_time === t
+                            ? "bg-indigo-100 border-indigo-300 text-indigo-700"
+                            : "bg-white border-slate-200 text-slate-500 hover:border-slate-300"
+                        )}
+                      >
+                        {t}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Passing Mark */}
+                <div className="space-y-2">
+                  <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                    <Target className="h-4 w-4 text-indigo-500" />
+                    Passing Mark (%)
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={formData.passing_percentage}
+                      onChange={(e) => handleInputChange("passing_percentage", Number(e.target.value))}
+                      className="h-12 text-lg font-bold border-slate-200 focus:border-indigo-400 pr-12"
+                    />
+                    <span className="absolute right-4 top-1/2 -translate-y-1/2 text-lg text-slate-400 font-bold">%</span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all",
+                        (formData.passing_percentage ?? 0) >= 70 ? "bg-emerald-500" : (formData.passing_percentage ?? 0) >= 50 ? "bg-amber-500" : "bg-red-500"
+                      )}
+                      style={{ width: `${formData.passing_percentage ?? 0}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="h-px bg-slate-100" />
+
+                {/* Allowed Attempt Modes */}
+                <div className="space-y-2">
                   <div className="flex items-center gap-2">
-                    <div className="p-2 rounded-xl bg-amber-100/80 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400">
-                      <Calendar className="h-4 w-4" />
+                    <Gamepad2 className="h-4 w-4 text-purple-500" />
+                    <p className="text-sm font-semibold text-slate-700">Allowed Attempt Modes</p>
+                  </div>
+                  <p className="text-xs text-slate-400">
+                    Students can only start this exam in the selected modes. Leave all unchecked to use the category defaults.
+                  </p>
+                  {examModes.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      {examModes.map((mode) => {
+                        const checked = formData.allowed_modes?.includes(mode.name) ?? false;
+                        return (
+                          <label
+                            key={mode.id}
+                            className={cn(
+                              "flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer transition-colors",
+                              checked ? "border-blue-300 bg-blue-50" : "border-slate-100 bg-slate-50 hover:border-slate-200"
+                            )}
+                          >
+                            <Checkbox
+                              checked={checked}
+                              onCheckedChange={(v) => {
+                                const next = new Set(formData.allowed_modes ?? []);
+                                if (v) next.add(mode.name);
+                                else next.delete(mode.name);
+                                handleInputChange("allowed_modes", Array.from(next));
+                              }}
+                            />
+                            <span className="text-xs font-medium text-slate-700">{mode.name === "real_state" ? "Real Exam Mode" : `${mode.name.charAt(0).toUpperCase()}${mode.name.slice(1)} Mode`}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="h-px bg-slate-100" />
+
+                {/* Toggles */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <div className="flex items-center gap-3">
+                      <Shuffle className="h-4 w-4 text-indigo-500" />
+                      <div>
+                        <p className="text-sm font-semibold text-slate-700">Shuffle Questions</p>
+                        <p className="text-xs text-slate-400">Randomize question order</p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={!!formData.shuffle_questions}
+                      onCheckedChange={(checked) => handleInputChange("shuffle_questions", checked)}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <div className="flex items-center gap-3">
+                      <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                      <div>
+                        <p className="text-sm font-semibold text-slate-700">Active Status</p>
+                        <p className="text-xs text-slate-400">Make exam visible to students</p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={!!formData.is_active}
+                      onCheckedChange={(checked) => handleInputChange("is_active", checked)}
+                    />
+                  </div>
+                </div>
+              </CardContent>
+              <CardFooter className="p-6 bg-slate-50 border-t border-slate-100">
+                <div className="w-full flex items-center justify-between">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Status</span>
+                  <span className={cn(
+                    "flex items-center gap-1.5 text-xs font-bold",
+                    formData.is_active ? "text-emerald-600" : "text-slate-400"
+                  )}>
+                    <div className={cn("h-2 w-2 rounded-full", formData.is_active ? "bg-emerald-500 animate-pulse" : "bg-slate-300")} />
+                    {formData.is_active ? "Ready to Publish" : "Draft Mode"}
+                  </span>
+                </div>
+              </CardFooter>
+            </Card>
+
+            {/* Quiz Configuration — availability window + league competition.
+                Only rendered when the selected category is a Quiz (slug/name),
+                matching the backend's server-side rules. */}
+            {isQuizCategory(formData.category_id) && (
+              <Card className="border border-purple-200 shadow-sm overflow-hidden">
+                <CardHeader className="bg-purple-50 border-b border-purple-100 py-5 px-6">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 rounded-xl bg-purple-100 text-purple-600">
+                      <Gamepad2 className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-sm font-bold text-slate-800 dark:text-slate-200">Quiz Availability</p>
-                      <p className="text-xs text-slate-400">Students can only start within this window (server time)</p>
+                      <CardTitle className="text-lg font-bold text-slate-900">Quiz Configuration</CardTitle>
+                      <CardDescription className="text-slate-500 text-sm">
+                        Gaming Mode only · 1 attempt · no retry (enforced by the backend)
+                      </CardDescription>
                     </div>
                   </div>
-
-                  <div className="grid gap-3">
-                    <Label htmlFor="active_from" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Active From
-                    </Label>
-                    <Input
-                      id="active_from"
-                      type="datetime-local"
-                      value={toLocalInputValue(formData.active_from)}
-                      onChange={(e) => handleInputChange("active_from", e.target.value || null)}
-                      className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
-                    />
+                </CardHeader>
+                <CardContent className="p-6 space-y-5">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-purple-500" />
+                        Available From
+                      </Label>
+                      <Input
+                        type="datetime-local"
+                        value={toLocalInputValue(formData.active_from as any)}
+                        onChange={(e) => handleInputChange("active_from", e.target.value ? new Date(e.target.value).toISOString() : null)}
+                        className="h-11 border-slate-200 focus:border-purple-400"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-purple-500" />
+                        Available Until
+                      </Label>
+                      <Input
+                        type="datetime-local"
+                        value={toLocalInputValue(formData.active_until as any)}
+                        onChange={(e) => handleInputChange("active_until", e.target.value ? new Date(e.target.value).toISOString() : null)}
+                        className="h-11 border-slate-200 focus:border-purple-400"
+                      />
+                    </div>
                   </div>
-
-                  <div className="grid gap-3">
-                    <Label htmlFor="active_until" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      Active Until
-                    </Label>
-                    <Input
-                      id="active_until"
-                      type="datetime-local"
-                      value={toLocalInputValue(formData.active_until)}
-                      onChange={(e) => handleInputChange("active_until", e.target.value || null)}
-                      className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
-                    />
-                  </div>
-
-                  <div className="grid gap-3">
-                    <Label htmlFor="league_id" className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                      League <span className="font-normal text-slate-400">(optional)</span>
+                  <div className="space-y-2">
+                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-purple-500" />
+                      League Competition
                     </Label>
                     <Select
                       value={formData.league_id ? String(formData.league_id) : "none"}
                       onValueChange={(val) => handleInputChange("league_id", val === "none" ? null : Number(val))}
-                      disabled={loadingLeagues}
                     >
-                      <SelectTrigger className="rounded-2xl h-12 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
-                        <SelectValue placeholder={loadingLeagues ? "Loading leagues..." : "No league"} />
+                      <SelectTrigger className="h-11 border-slate-200 focus:border-purple-400">
+                        <SelectValue placeholder={loadingLeagues ? "Loading leagues..." : "Select a league (optional)"} />
                       </SelectTrigger>
-                      <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
-                        <SelectItem value="none" className="rounded-xl my-1 text-slate-400">
-                          No league
-                        </SelectItem>
-                        {leagues.map((lg) => (
-                          <SelectItem key={lg.id} value={String(lg.id)} className="rounded-xl my-1 focus:bg-indigo-50 dark:focus:bg-indigo-900/30">
-                            {lg.icon ? `${lg.icon} ` : ""}{lg.name}
+                      <SelectContent className="rounded-xl">
+                        <SelectItem value="none">No league</SelectItem>
+                        {leagues.map((league) => (
+                          <SelectItem key={league.id} value={String(league.id)}>
+                            {league.name}
                           </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-slate-400">
-                      Correct answers earn points in this league's leaderboard (students must be members).
+                      The quiz competes in this league&apos;s existing leaderboard and XP system.
                     </p>
                   </div>
-
-                  <div className="h-px bg-slate-100 dark:bg-slate-800" />
-                </div>
-              )}
-
-              {/* Password — only for Real Exam */}
-              {isRealExamCategory(formData.category_id) && (
-                <div className="grid gap-3">
-                  <Label htmlFor="password" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 flex items-center justify-between">
-                    Exam Password
-                    <ShieldCheck className="h-4 w-4 text-indigo-500" />
-                  </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="Secure password..."
-                    value={formData.password}
-                    onChange={(e) => handleInputChange("password", e.target.value)}
-                    className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500"
-                    required
-                  />
-                </div>
-              )}
-
-              <div className="h-px bg-slate-100 dark:bg-slate-800" />
-
-              {/* Toggle switches */}
-              <div className="space-y-4">
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Shuffle className="h-4 w-4 text-indigo-500" />
-                    <Label htmlFor="shuffle_questions" className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                      Shuffle Questions
-                    </Label>
-                  </div>
-                  <Switch
-                    id="shuffle_questions"
-                    checked={!!formData.shuffle_questions}
-                    onCheckedChange={(checked) => handleInputChange("shuffle_questions", checked)}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                    <Label htmlFor="is_active" className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                      Active Status
-                    </Label>
-                  </div>
-                  <Switch
-                    id="is_active"
-                    checked={!!formData.is_active}
-                    onCheckedChange={(checked) => handleInputChange("is_active", checked)}
-                  />
-                </div>
-              </div>
-            </CardContent>
-            <CardFooter className="p-8 bg-slate-50/50 dark:bg-slate-800/20 border-t border-slate-100/50 dark:border-slate-800">
-              <div className="w-full">
-                <div className="flex justify-between text-xs font-bold text-slate-500 uppercase tracking-widest">
-                  <span>Status</span>
-                  <span className="text-emerald-500 flex items-center gap-1">
-                    <div className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                    Ready
-                  </span>
-                </div>
-              </div>
-            </CardFooter>
-          </Card>
-        </div>
-      </form>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </form>
+      </div>
 
       {/* Topic Selection Dialog */}
       <Dialog open={isTopicDialogOpen} onOpenChange={setIsTopicDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-2xl max-h-[80vh] overflow-y-auto rounded-3xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex items-center gap-2 text-xl">
               <BookOpen className="h-5 w-5 text-indigo-500" />
               Create Exam from Topic
             </DialogTitle>
@@ -1041,7 +1106,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               Select a topic with questions to create an exam. The exam will be pre-filled with all questions from the selected topic.
             </DialogDescription>
           </DialogHeader>
-
           <div className="space-y-4 py-4">
             <div className="relative">
               <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
@@ -1049,10 +1113,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 placeholder="Search topics by name..."
                 value={topicSearchQuery}
                 onChange={(e) => setTopicSearchQuery(e.target.value)}
-                className="pl-10 rounded-xl"
+                className="pl-10 rounded-xl h-12"
               />
             </div>
-
             <div className="space-y-2 max-h-[400px] overflow-y-auto">
               {loadingTopics ? (
                 <div className="flex items-center justify-center py-8">
@@ -1069,39 +1132,31 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                 topics
                   .filter((t) =>
                     topicSearchQuery
-                      ? (t.topic_name || t.name || "")
-                          .toLowerCase()
-                          .includes(topicSearchQuery.toLowerCase())
+                      ? (t.topic_name || t.name || "").toLowerCase().includes(topicSearchQuery.toLowerCase())
                       : true
                   )
                   .map((topic) => (
                     <div
                       key={topic.topic_id || topic.id}
-                      className="p-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-700 hover:bg-indigo-50/50 dark:hover:bg-indigo-900/20 transition-all cursor-pointer"
+                      className="p-4 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 transition-all cursor-pointer"
                       onClick={() => handleSelectTopic(topic)}
                     >
                       <div className="flex items-center justify-between">
                         <div className="flex-1">
-                          <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-                            {topic.topic_name || topic.name}
-                          </h4>
+                          <h4 className="font-semibold text-slate-900">{topic.topic_name || topic.name}</h4>
                           <div className="flex items-center gap-3 mt-1 text-sm text-slate-500">
                             <span className="flex items-center gap-1">
                               <FileText className="h-3.5 w-3.5" />
                               {topic.total_questions || 0} questions
                             </span>
                             {topic.category_name && (
-                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-xs">
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-xs">
                                 {topic.category_name}
                               </span>
                             )}
                           </div>
                         </div>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="rounded-lg border-indigo-200 text-indigo-600 hover:bg-indigo-50"
-                        >
+                        <Button size="sm" variant="outline" className="rounded-lg border-indigo-200 text-indigo-600 hover:bg-indigo-50">
                           <Plus className="h-4 w-4 mr-1" />
                           Select
                         </Button>
@@ -1111,7 +1166,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
               )}
             </div>
           </div>
-
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsTopicDialogOpen(false)} className="rounded-xl">
               Cancel

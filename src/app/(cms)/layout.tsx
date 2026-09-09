@@ -90,7 +90,6 @@ export default function CMSLayout({
     if (isAuthenticated && isAuthPath) {
       const redirectPath = getRedirectPath(userRole);
       if (!isRedirectRecent(redirectPath)) {
-        console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
         redirectRef.current = { lastTime: now, target: redirectPath };
         router.replace(redirectPath);
       }
@@ -111,7 +110,6 @@ export default function CMSLayout({
         const backup = localStorage.getItem('token_last_successful');
         const storedUser = localStorage.getItem('user');
         if (backup && storedUser) {
-          console.log('[Auth] Token missing but backup+user exist — restoring session');
           localStorage.setItem('token', backup);
           // Refresh the cooldown timestamp so the listener can protect this
           // restored session from immediate follow-up 401s.
@@ -131,7 +129,6 @@ export default function CMSLayout({
 
       const loginTarget = '/login';
       if (typeof window !== 'undefined' && !window.location.pathname.includes('/login') && !isRedirectRecent(loginTarget)) {
-        console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
         redirectRef.current = { lastTime: now, target: loginTarget };
         window.location.href = loginTarget;
       }
@@ -151,7 +148,6 @@ export default function CMSLayout({
       !hasPasswordChanged(user.id)
     ) {
       if (!isRedirectRecent("/change-password")) {
-        console.log(`[Auth] User must change password, redirecting from ${pathname}`);
         redirectRef.current = { lastTime: now, target: "/change-password" };
         router.push("/change-password");
       }
@@ -162,7 +158,6 @@ export default function CMSLayout({
     if (isAuthenticated && userRole && !hasAccessToRoute(userRole, pathname)) {
       const redirectPath = getRedirectPath(userRole);
       if (!isRedirectRecent(redirectPath)) {
-        console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
         redirectRef.current = { lastTime: now, target: redirectPath };
         router.replace(redirectPath);
       }

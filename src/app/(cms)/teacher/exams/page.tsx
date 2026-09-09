@@ -86,7 +86,6 @@ export default function TeacherExamsPage() {
     async function fetchExams() {
         try {
             setLoading(true);
-            console.log('[Teacher Exams] Fetching teacher exams...');
             
             let allExams: Exam[] = [];
             let teacherExams: Exam[] = [];
@@ -95,11 +94,9 @@ export default function TeacherExamsPage() {
             // Try primary endpoint: /teacher/exams
             try {
                 const res = await teacherApi.getExams(1, 50);
-                console.log('[Teacher Exams] API response:', res);
                 
                 const list = res.data ?? res.exams ?? res ?? [];
                 teacherExams = Array.isArray(list) ? list : [];
-                console.log('[Teacher Exams] Teacher exams loaded:', teacherExams.length);
             } catch (primaryErr: any) {
                 console.warn('[Teacher Exams] Primary endpoint failed:', primaryErr);
                 fetchError = primaryErr;
@@ -108,9 +105,7 @@ export default function TeacherExamsPage() {
                 // This endpoint does NOT filter by is_active on the backend,
                 // so it returns the complete exam set.
                 try {
-                    console.log('[Teacher Exams] Trying fallback: examApi.getAllNoPagination()');
                     allExams = (await examApi.getAllNoPagination()) as any;
-                    console.log('[Teacher Exams] Fallback all-exams loaded:', allExams.length);
                     
                     // Filter exams to this teacher's own
                     const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -119,7 +114,6 @@ export default function TeacherExamsPage() {
                     teacherExams = allExams.filter((exam: any) =>
                         exam.creator_id === userId || exam.teacher_id === userId
                     );
-                    console.log('[Teacher Exams] Fallback teacher-exams filtered:', teacherExams.length);
                 } catch (fallbackErr: any) {
                     console.error('[Teacher Exams] Fallback also failed:', fallbackErr);
                 }
@@ -133,7 +127,6 @@ export default function TeacherExamsPage() {
                 toast.error("Failed to load exams. Please check your connection and try again.");
             } else if (fetchError && teacherExams.length > 0) {
                 // Used fallback successfully
-                console.log('[Teacher Exams] Used fallback endpoint successfully');
             }
         } catch (err: any) {
             console.error("[Teacher Exams] Unexpected error:", err);
@@ -147,9 +140,7 @@ export default function TeacherExamsPage() {
     async function handleDelete(id: number) {
         if (!confirm("Are you sure you want to delete this exam? This action cannot be undone.")) return;
         try {
-            console.log(`[Teacher Exams] Deleting exam ${id}`);
             await teacherApi.deleteExam(id);
-            console.log(`[Teacher Exams] Exam ${id} deleted successfully`);
             toast.success("Exam deleted successfully");
             setExams((prev) => prev.filter((e) => e.id !== id));
         } catch (err: any) {

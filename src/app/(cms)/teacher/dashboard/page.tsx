@@ -137,29 +137,12 @@ export default function TeacherDashboard() {
             
             // Categories are fetched separately in fetchCategories()
 
-            console.log("Processed Dashboard Data:", {
-                dashboardData,
-                dashboardDataType: typeof dashboardData,
-                dashboardDataKeys: dashboardData ? Object.keys(dashboardData) : 'null',
-                totalExams: exams?.length || 0,
-                totalQuestions: dashboardData?.total_questions || 0,
-                totalCategories: categories?.length || 0
-            });
-
             // Calculate stats from real data
             const totalExams = Array.isArray(exams) ? exams.length : 0;
             const totalQuestions = dashboardData?.total_questions || 0;
             const monthlyParticipants = dashboardData?.monthly_participants || dashboardData?.total_students || 0;
             const activeExams = Array.isArray(exams) ? exams.filter((e: any) => e.is_active).length : 0;
             const recentExams = Array.isArray(exams) ? exams.slice(0, 5) : [];
-
-            console.log("Final Stats to Set:", {
-                total_exams: totalExams,
-                total_questions: totalQuestions,
-                monthly_participants: monthlyParticipants,
-                active_exams: activeExams,
-                recent_exams: recentExams
-            });
 
             setStats({
                 total_exams: totalExams,
@@ -198,7 +181,6 @@ export default function TeacherDashboard() {
         try {
             // Use public categories endpoint since teacher endpoint doesn't support GET
             const res = await examApi.getPublicCategories();
-            console.log("Categories API Response:", res);
             
             // Handle different response formats
             let allCategories: any[] = [];
@@ -217,12 +199,10 @@ export default function TeacherDashboard() {
                 }
             }
             
-            console.log("Parsed categories:", allCategories);
             
             // Use all available categories instead of filtering for "Real Exam" only
             if (allCategories.length > 0) {
                 setCategories(allCategories);
-                console.log("Setting categories from database:", allCategories);
             } else {
                 console.warn("No categories found in database - please create categories in admin panel");
                 setCategories([]);
@@ -273,7 +253,6 @@ export default function TeacherDashboard() {
                     
                     if (existingTopic) {
                         topicId = existingTopic.id;
-                        console.log(`[Teacher Dashboard] Found existing topic: ${trimmedTopicName} with ID: ${topicId}`);
                     } else {
                         // Use the first available category from the fetched categories
                         const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
@@ -285,7 +264,6 @@ export default function TeacherDashboard() {
                             is_active: true
                         });
                         topicId = topicRes.id;
-                        console.log(`[Teacher Dashboard] Created topic: ${trimmedTopicName} with ID: ${topicId}`);
                     }
                 } catch (topicError: any) {
                     console.error("[Teacher Dashboard] Topic creation failed:", topicError);
@@ -312,15 +290,6 @@ export default function TeacherDashboard() {
                 exam_id: Number(questionForm.exam_id),
                 topic_id: finalTopicId,
             };
-
-            console.log("[Teacher Dashboard] Creating question with data:", questionData);
-            console.log("[Teacher Dashboard] Validation check:", {
-                hasTopicId: !!(topicId && topicId > 0),
-                topicIdValue: topicId,
-                hasExamId: !!questionForm.exam_id,
-                examIdValue: questionForm.exam_id,
-                topicName: questionForm.topic_name
-            });
 
             // Additional validation before API call
             if (!questionForm.exam_id || questionForm.exam_id === 0) {
@@ -599,7 +568,6 @@ export default function TeacherDashboard() {
                                         
                                         if (existingTopic) {
                                             questionData.topic_id = existingTopic.id;
-                                            console.log(`[Excel Upload] Found existing topic: ${trimmedTopic} with ID: ${existingTopic.id}`);
                                         } else {
                                             // Use the first available category from the fetched categories
                                             const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
@@ -612,7 +580,6 @@ export default function TeacherDashboard() {
                                             });
                                             questionData.topic_id = topicRes.id;
                                             newlyCreatedTopicId = topicRes.id; // Mark as newly created
-                                            console.log(`[Excel Upload] Created topic: ${trimmedTopic} with ID: ${topicRes.id}`);
                                         }
                                     }
                                 } catch (topicError: any) {
@@ -639,9 +606,7 @@ export default function TeacherDashboard() {
                             // If question creation failed and we created a new topic for this row, delete it to prevent 0-question topics
                             if (newlyCreatedTopicId) {
                                 try {
-                                    console.log(`[Excel Upload] Question creation failed for row ${i + 2}, deleting orphaned topic ${newlyCreatedTopicId}`);
                                     await topicApi.delete(newlyCreatedTopicId);
-                                    console.log(`[Excel Upload] Successfully deleted orphaned topic ${newlyCreatedTopicId}`);
                                 } catch (deleteError: any) {
                                     console.error(`[Excel Upload] Failed to delete orphaned topic ${newlyCreatedTopicId}:`, deleteError);
                                 }

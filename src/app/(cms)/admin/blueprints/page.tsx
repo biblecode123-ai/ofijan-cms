@@ -345,7 +345,7 @@ export default function AdminBlueprintsPage() {
   // ── Form States ──────────────────────────────────────────
   const [bpForm, setBpForm] = useState({ academic_year_ec: "", published_date: "", compiled_by: "" });
   const [themeForm, setThemeForm] = useState({ name: "", theme_share_percentage: "" });
-  const [courseForm, setCourseForm] = useState({ course_id: "", weight_percentage: "", credit_hours: "3" });
+  const [courseForm, setCourseForm] = useState({ course_id: "", weight_percentage: "" });
   const [distForm, setDistForm] = useState({ cognitive_items: "", attitude_items: "", psychomotor_items: "" });
   const [objectivesForm, setObjectivesForm] = useState({ general_objective: "", specific_objectives: "" });
   const [structuredObjectives, setStructuredObjectives] = useState<{ content: string; outcome: string; share: number }[]>([]);
@@ -517,7 +517,7 @@ export default function AdminBlueprintsPage() {
     bp.themes?.reduce((sum, t) => sum + (Number(t.theme_share_percentage) || 0), 0) ?? 0;
 
   const themeCredits = (theme: BlueprintTheme) =>
-    theme.courses?.reduce((sum, c) => sum + (c.credit_hours || 3), 0) ?? 0;
+    theme.courses?.reduce((sum, c) => sum + (c.course?.credit_hours ?? 3), 0) ?? 0;
 
   const themeItems = (theme: BlueprintTheme) =>
     theme.courses?.reduce((sum, c) => sum + (c.item_distribution?.total_items || 0), 0) ?? 0;
@@ -769,11 +769,10 @@ export default function AdminBlueprintsPage() {
         blueprint_theme_id: selectedTheme.id,
         course_id: Number(courseForm.course_id),
         weight_percentage: Number(courseForm.weight_percentage),
-        credit_hours: Number(courseForm.credit_hours) || 3,
       });
       toast.success("Course added");
       setIsCreateCourseOpen(false);
-      setCourseForm({ course_id: "", weight_percentage: "", credit_hours: "3" });
+      setCourseForm({ course_id: "", weight_percentage: "" });
       loadBlueprints();
     } catch { toast.error("Failed to add course"); }
     setSubmitting(false);
@@ -786,7 +785,6 @@ export default function AdminBlueprintsPage() {
       await blueprintApi.updateCourse(selectedCourse.id, {
         course_id: Number(courseForm.course_id),
         weight_percentage: Number(courseForm.weight_percentage),
-        credit_hours: Number(courseForm.credit_hours) || 3,
       });
       toast.success("Course updated");
       setIsEditCourseOpen(false);
@@ -1649,7 +1647,7 @@ export default function AdminBlueprintsPage() {
                                         size="sm"
                                         variant="ghost"
                                         className="h-7 text-xs rounded-lg"
-                                        onClick={() => { setCourseForm({ course_id: "", weight_percentage: "", credit_hours: "3" }); setSelectedTheme(theme); setIsCreateCourseOpen(true); }}
+                                        onClick={() => { setCourseForm({ course_id: "", weight_percentage: "" }); setSelectedTheme(theme); setIsCreateCourseOpen(true); }}
                                       >
                                         <Plus className="h-3 w-3 mr-1" /> Add Course
                                       </Button>
@@ -1699,7 +1697,7 @@ export default function AdminBlueprintsPage() {
                                               <tbody className="divide-y divide-slate-100">
                                                 {filteredCourses.map((bc) => {
                                                 const dist = bc.item_distribution;
-                                                const proportion = tCred > 0 ? ((bc.credit_hours || 3) / tCred) : 0;
+                                                const proportion = tCred > 0 ? ((bc.course?.credit_hours ?? 3) / tCred) : 0;
                                                 const propPct = (proportion * Number(theme.theme_share_percentage)).toFixed(1);
                                                 return (
                                                   <tr key={bc.id} className="hover:bg-slate-50/70 transition-colors group">
@@ -1718,7 +1716,7 @@ export default function AdminBlueprintsPage() {
                                                         </div>
                                                       </div>
                                                     </td>
-                                                    <td className="text-center px-3 py-3 font-medium text-slate-700">{bc.credit_hours || 3}</td>
+                                                    <td className="text-center px-3 py-3 font-medium text-slate-700">{bc.course?.credit_hours ?? 3}</td>
                                                     <td className="text-center px-3 py-3">
                                                       <span className="text-xs font-bold text-indigo-600">{propPct}%</span>
                                                     </td>
@@ -1749,7 +1747,7 @@ export default function AdminBlueprintsPage() {
                                                           <FileText className="h-3.5 w-3.5 text-green-500" />
                                                         </button>
                                                         <button
-                                                          onClick={() => { setSelectedCourse(bc); setCourseForm({ course_id: String(bc.course_id), weight_percentage: String(bc.weight_percentage), credit_hours: String(bc.credit_hours || 3) }); setSelectedTheme(theme); setIsEditCourseOpen(true); }}
+                                                          onClick={() => { setSelectedCourse(bc); setCourseForm({ course_id: String(bc.course_id), weight_percentage: String(bc.weight_percentage) }); setSelectedTheme(theme); setIsEditCourseOpen(true); }}
                                                           className="p-1.5 hover:bg-violet-50 rounded-lg transition-colors"
                                                         >
                                                           <Pencil className="h-3.5 w-3.5 text-slate-400 hover:text-violet-600" />
@@ -1968,7 +1966,6 @@ export default function AdminBlueprintsPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1.5"><Label>Weight % *</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} placeholder="e.g. 25" className="rounded-xl border-slate-200" /></div>
-              <div className="grid gap-1.5"><Label>Credit Hours</Label><Input type="number" min="1" max="10" value={courseForm.credit_hours} onChange={(e) => setCourseForm({ ...courseForm, credit_hours: e.target.value })} className="rounded-xl border-slate-200" /></div>
             </div>
           </div>
           <DialogFooter className="gap-2">
@@ -1999,7 +1996,6 @@ export default function AdminBlueprintsPage() {
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-1.5"><Label>Weight %</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} className="rounded-xl border-slate-200" /></div>
-              <div className="grid gap-1.5"><Label>Credit Hours</Label><Input type="number" min="1" max="10" value={courseForm.credit_hours} onChange={(e) => setCourseForm({ ...courseForm, credit_hours: e.target.value })} className="rounded-xl border-slate-200" /></div>
             </div>
           </div>
           <DialogFooter className="gap-2">

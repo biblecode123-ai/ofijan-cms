@@ -82,7 +82,7 @@ export default function BlueprintExplorer() {
         rows.push([
           area.name || "",
           comp.name || "",
-          (comp.questions_count || 0).toString(),
+          (comp.question_count || 0).toString(),
           comp.learning_domain || "",
           (area.weight_percentage || 0).toString(),
         ]);
@@ -118,7 +118,7 @@ export default function BlueprintExplorer() {
         rows.push([
           area.name || "",
           comp.name || "",
-          (comp.questions_count || 0).toString(),
+          (comp.question_count || 0).toString(),
           comp.learning_domain || "",
           (area.weight_percentage || 0).toString(),
         ]);
@@ -237,7 +237,7 @@ export default function BlueprintExplorer() {
                     <div className="flex items-center gap-4">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs text-slate-500">Questions:</span>
-                        <span className="text-xs font-bold text-slate-900">{comp.questions_count || 0}</span>
+                        <span className="text-xs font-bold text-slate-900">{comp.question_count || 0}</span>
                       </div>
                       <Badge variant="secondary" className="text-[10px] px-2 py-0 capitalize">
                         {comp.learning_domain || "Cognitive"}

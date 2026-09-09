@@ -36,7 +36,9 @@ import {
   BookOpen, 
   Loader2, 
   CheckCircle2,
-  Info
+  Info,
+  Boxes,
+  ShieldCheck
 } from "lucide-react";
 import { blueprintApi, curriculumApi, departmentApi, type Blueprint, type BlueprintArea, type BlueprintCompetency } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
@@ -109,6 +111,7 @@ export default function BlueprintStructureBuilder() {
       ]);
       setBlueprint(bpRes as any);
       setDepartments(extractArray(deptRes));
+      await loadCoursesForDepartment((bpRes as any)?.department_id);
       await loadBlueprintItems();
     } catch (err: any) {
       setError(err?.message || "Failed to load blueprint data.");
@@ -127,15 +130,21 @@ export default function BlueprintStructureBuilder() {
       const currentBp = bpData.find((b: any) => b.id === blueprintId);
       
       if (currentBp?.areas) {
+        // Keep blueprint.areas fresh so duplicate-area detection uses live data
+        setBlueprint((prev: any) => (prev ? { ...prev, areas: currentBp.areas } : prev));
         currentBp.areas.forEach((area: any) => {
           area.competencies?.forEach((comp: any) => {
             flattenedItems.push({
               id: comp.id,
               area_id: area.id,
-              area_name: area.name,
+              area_name: area.course?.name || area.name,
+              course_id: area.course_id ?? null,
               comp_id: comp.id,
-              comp_name: comp.name,
-              question_count: comp.questions_count || 0,
+              comp_name: comp.chapter?.name || comp.name,
+              chapter_id: comp.chapter_id ?? null,
+              topic_id: comp.topic_id ?? null,
+              sub_topic_id: comp.sub_topic_id ?? null,
+              question_count: comp.question_count || 0,
               learning_domain: comp.learning_domain || "Not Set",
               weight: area.weight_percentage || 0,
               notes: comp.description || "",
@@ -151,51 +160,70 @@ export default function BlueprintStructureBuilder() {
     }
   };
 
+  const loadCoursesForDepartment = async (departmentId?: number | null) => {
+    if (!departmentId) return;
+    try {
+      const res = await curriculumApi.getCourses(departmentId);
+      setCourses(extractArray(res));
+    } catch {
+      setCourses([]);
+    }
+  };
+
+  const loadChaptersForCourse = async (courseId: string) => {
+    setChapters([]);
+    if (!courseId) return;
+    try {
+      const res = await curriculumApi.getChapters(parseInt(courseId));
+      setChapters(extractArray(res));
+    } catch {
+      setChapters([]);
+    }
+  };
+
   const handleCourseChange = async (courseId: string) => {
     setSelectedCourseId(courseId);
     setSelectedChapterId("");
-    setChapters([]);
-    if (courseId) {
-      try {
-        const res = await curriculumApi.getChapters(parseInt(courseId));
-        setChapters(extractArray(res));
-      } catch {
-        setChapters([]);
-      }
-    }
+    setItemFormData((prev) => ({ ...prev, course_id: courseId, chapter_id: "" }));
+    await loadChaptersForCourse(courseId);
   };
 
   const handleChapterChange = (chapterId: string) => {
     setSelectedChapterId(chapterId);
+    setItemFormData((prev) => ({ ...prev, chapter_id: chapterId }));
   };
 
   const handleSaveItem = async () => {
-    if (!selectedCourseId || !selectedChapterId || !itemFormData.question_count) {
-      toast.error("Course, Chapter, and Question Count are required.");
-      return;
-    }
+      // Dialog and inline form share these values via both state holders
+      const courseIdStr = selectedCourseId || itemFormData.course_id;
+      const chapterIdStr = selectedChapterId || itemFormData.chapter_id;
+      if (!courseIdStr || !chapterIdStr || !itemFormData.question_count) {
+        toast.error("Course, Chapter, and Question Count are required.");
+        return;
+      }
 
     try {
       setIsSubmitting(true);
       
-      // Find or Create Area
-      let targetArea = blueprint?.areas?.find((a: any) => a.name === selectedCourseId);
+      // Find or create the area keyed by its real course reference (never by name)
+      const courseIdNum = parseInt(courseIdStr);
+      const chapterIdNum = parseInt(chapterIdStr);
+      let targetArea = blueprint?.areas?.find((a: any) => a.course_id === courseIdNum);
       if (!targetArea) {
         targetArea = await blueprintApi.createArea({
           blueprint_id: blueprintId,
-          name: selectedCourseId,
+          course_id: courseIdNum,
           weight_percentage: parseInt(itemFormData.weight_percentage || "0"),
           order_index: (blueprint?.areas?.length || 0) + 1,
         });
       }
 
-      const payload = {
+      const payload: Record<string, unknown> = {
         blueprint_area_id: targetArea.id,
-        name: selectedChapterId,
+        chapter_id: chapterIdNum,
         question_count: parseInt(itemFormData.question_count),
-        learning_domain: itemFormData.learning_domain,
+        ...(itemFormData.learning_domain ? { learning_domain: itemFormData.learning_domain } : {}),
         description: itemFormData.notes,
-        order_index: 1,
       };
 
       if (selectedItem?.compId) {
@@ -234,14 +262,19 @@ export default function BlueprintStructureBuilder() {
     if (item) {
       setSelectedItem({ areaId: item.area_id, compId: item.comp_id });
       setItemFormData({
-        course_id: item.area_name, chapter_id: item.comp_name,
+        course_id: item.course_id?.toString() ?? "",
+        chapter_id: item.chapter_id?.toString() ?? "",
         question_count: item.question_count.toString(),
         learning_domain: item.learning_domain,
         weight_percentage: item.weight.toString(),
         notes: item.notes,
       });
+      loadChaptersForCourse(item.course_id?.toString() ?? "");
     } else {
       setSelectedItem(null);
+      setSelectedCourseId("");
+      setSelectedChapterId("");
+      setChapters([]);
       setItemFormData({ course_id: "", chapter_id: "", question_count: "", learning_domain: "", weight_percentage: "", notes: "" });
     }
     setIsItemDialogOpen(true);
@@ -272,6 +305,14 @@ export default function BlueprintStructureBuilder() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Map courses and chapters to the exit exam requirements.</p>
         </div>
+        <Button variant="outline" onClick={() => router.push(`/admin/blueprints/${blueprintId}/validation`)} className="shrink-0">
+          <ShieldCheck className="h-4 w-4 mr-2" />
+          Validate
+        </Button>
+        <Button variant="outline" onClick={() => router.push(`/admin/blueprints/${blueprintId}/coverage`)} className="shrink-0">
+          <Boxes className="h-4 w-4 mr-2" />
+          Question Inventory
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -371,16 +412,18 @@ export default function BlueprintStructureBuilder() {
             data={items}
             columns={columns}
             loading={itemsLoading}
-            onAdd={() => { setSelectedItem(null); setItemFormData({ course_id: "", chapter_id: "", question_count: "", learning_domain: "", weight_percentage: "", notes: "" }); setIsItemDialogOpen(true); }}
+            onAdd={() => { setSelectedItem(null); setSelectedCourseId(""); setSelectedChapterId(""); setChapters([]); setItemFormData({ course_id: "", chapter_id: "", question_count: "", learning_domain: "", weight_percentage: "", notes: "" }); setIsItemDialogOpen(true); }}
             onEdit={(item) => {
               setSelectedItem({ areaId: item.area_id, compId: item.comp_id });
               setItemFormData({
-                course_id: item.area_name, chapter_id: item.comp_name,
+                course_id: item.course_id?.toString() ?? "",
+                chapter_id: item.chapter_id?.toString() ?? "",
                 question_count: item.question_count.toString(),
                 learning_domain: item.learning_domain,
                 weight_percentage: item.weight.toString(),
                 notes: item.notes,
               });
+              loadChaptersForCourse(item.course_id?.toString() ?? "");
               setIsItemDialogOpen(true);
             }}
             onDelete={(item) => {
@@ -412,7 +455,7 @@ export default function BlueprintStructureBuilder() {
               </div>
               <div className="grid gap-2">
                 <Label>Chapter</Label>
-                <Select value={itemFormData.chapter_id} onValueChange={handleChapterChange} disabled={!selectedCourseId}>
+                <Select value={itemFormData.chapter_id} onValueChange={handleChapterChange} disabled={!(selectedCourseId || itemFormData.course_id)}>
                   <SelectTrigger><SelectValue placeholder="Select Chapter" /></SelectTrigger>
                   <SelectContent>
                     {chapters.map((ch) => <SelectItem key={ch.id} value={ch.id.toString()}>{ch.name}</SelectItem>)}

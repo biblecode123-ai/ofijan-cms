@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { DeleteButton } from "@/components/ui/DeleteButton";
 import {
   Loader2,
   Plus,
@@ -136,11 +137,14 @@ const ActionButton = memo(function ActionButton({
         ))}
         {onDelete && (
           <DropdownMenuItem
-            onClick={() => onDelete(item)}
-            className="text-red-600"
+            className="p-0"
+            onSelect={(e) => e.preventDefault()}
           >
-            <Trash2 className="h-4 w-4 mr-2" />
-            Delete
+            <DeleteButton
+              onDelete={() => onDelete(item)}
+              label="Delete"
+              className="w-full justify-start text-red-600 bg-transparent hover:bg-red-50 hover:text-red-700"
+            />
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>

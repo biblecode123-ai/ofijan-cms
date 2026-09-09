@@ -40,9 +40,8 @@ import {
   HelpCircle,
   ClipboardCheck,
   Crown,
-  HeartPulse,
-  Beaker,
-  Shield,
+  Flame,
+  Swords,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -82,17 +81,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "League Management",
-        items: [
-          { title: "Leagues & Participants", href: "/admin/leagues", icon: Shield },
-          { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Zap },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "Exam Management",
         items: [
           {
@@ -103,6 +91,25 @@ export const adminSidebarConfig: SidebarConfig = [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
               { title: "Categories", href: "/admin/categories", icon: List },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    groups: [
+      {
+        title: "Quiz Engine",
+        items: [
+          {
+            title: "Quiz Engine",
+            href: "/admin/quizzes",
+            icon: ClipboardCheck,
+            children: [
+              { title: "Quizzes", href: "/admin/quizzes", icon: List },
+              { title: "Leagues", href: "/admin/leagues", icon: Swords },
+              { title: "Streak Milestones", href: "/admin/streak-milestones", icon: Flame },
             ],
           },
         ],
@@ -215,26 +222,6 @@ export const adminSidebarConfig: SidebarConfig = [
   {
     groups: [
       {
-        title: "Business Intelligence",
-        items: [
-          { title: "Business Intelligence", href: "/admin/business-intelligence", icon: BarChart },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
-        title: "Tutor Marketplace",
-        items: [
-          { title: "Tutor Marketplace", href: "/admin/tutor-marketplace", icon: GraduationCap },
-        ],
-      },
-    ],
-  },
-  {
-    groups: [
-      {
         title: "AI Tools",
         items: [
           {
@@ -277,16 +264,6 @@ export const adminSidebarConfig: SidebarConfig = [
             title: "Settings",
             href: "/admin/settings",
             icon: Settings,
-          },
-          {
-            title: "API Health",
-            href: "/admin/health",
-            icon: HeartPulse,
-          },
-          {
-            title: "API Diagnostics",
-            href: "/admin/api-diagnostics",
-            icon: Beaker,
           },
           {
             title: "API Probe",

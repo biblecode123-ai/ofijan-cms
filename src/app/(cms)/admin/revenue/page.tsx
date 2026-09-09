@@ -58,9 +58,6 @@ export default function RevenuePage() {
         planApi.getSubscriptionPlans().catch(() => null),
       ]);
 
-      console.log('[Revenue] API Response - Revenue:', revenueResponse);
-      console.log('[Revenue] API Response - Premium Users:', premiumUsersResponse);
-      console.log('[Revenue] API Response - Plans:', plansResponse);
 
       // Handle revenue response with standardized format
       if (revenueResponse) {
@@ -93,7 +90,6 @@ export default function RevenuePage() {
         } else if (pr.data?.plans && Array.isArray(pr.data.plans)) {
           plans = pr.data.plans;
         }
-        console.log("[Revenue] Extracted Plans:", plans.length, plans);
         setSubscriptionPlans(plans);
       }
 
@@ -112,7 +108,6 @@ export default function RevenuePage() {
         
         // Filter to only premium users
         const premiumOnlyUsers = users.filter((u: any) => u.is_premium === true || u.is_premium === 1 || u.is_premium === '1');
-        console.log("[Revenue] Extracted Premium Users:", premiumOnlyUsers.length);
         setPremiumUsers(premiumOnlyUsers);
       }
 
@@ -137,7 +132,6 @@ export default function RevenuePage() {
 
   // Calculate revenue by plan - simplified for 2-plan system (Free: 0 ETB, Premium: 200 ETB/year)
   const calculateRevenueByPlan = () => {
-    console.log("[Revenue] Calculating with Premium Users:", premiumUsers.length, "Plans:", subscriptionPlans.length);
 
     if (!subscriptionPlans.length) {
       // If no plans from API, use default 2-plan structure

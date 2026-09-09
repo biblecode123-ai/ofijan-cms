@@ -312,8 +312,6 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
-  '/tutors/marketplace',
-  '/tutors',
   '/login',
   '/register',
   // Silent token refresh: the refresh POST carries its own refresh-token
