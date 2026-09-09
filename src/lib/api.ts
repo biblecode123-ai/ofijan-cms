@@ -3323,6 +3323,28 @@ export interface BlueprintCompetency {
   subTopic?: { id: number; topic_id?: number; name: string } | null;
 }
 
+export interface BlueprintValidationIssue {
+  severity: "error" | "warning";
+  category: string;
+  message: string;
+  area_id?: number;
+  area_name?: string;
+  competency_id?: number;
+}
+
+export interface BlueprintValidation {
+  valid: boolean;
+  can_publish: boolean;
+  summary: {
+    errors: number;
+    warnings: number;
+    areas: number;
+    items: number;
+    weight_total: number;
+  };
+  issues: BlueprintValidationIssue[];
+}
+
 export interface Blueprint {
   id: number;
   name?: string;
@@ -3407,6 +3429,9 @@ export const blueprintApi = {
 
   coverage: (id: number) =>
     fetchApi<BlueprintCoverage>(`/blueprints/${id}/coverage`),
+
+  validate: (id: number) =>
+    fetchApi<BlueprintValidation>(`/blueprints/${id}/validate`),
 
   // Theme CRUD
   createTheme: (data: Partial<BlueprintTheme>) =>

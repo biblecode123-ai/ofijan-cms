@@ -192,7 +192,7 @@ export default function AdminQuestionsPage() {
         const responseData = result?.data || result;
         rawData = Array.isArray(responseData) ? responseData : [];
       } catch {
-        const data = await questionApi.getAll({ page: pagination.page, limit: pagination.limit });
+        const data = await questionApi.getAll();
         rawData = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
         if (!Array.isArray(rawData)) rawData = [];
 
