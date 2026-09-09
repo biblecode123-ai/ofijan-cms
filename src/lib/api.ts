@@ -2481,6 +2481,25 @@ export const adminApi = {
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
 
+  // Tutorial Package — derived from existing subscriptions/payments (no separate store)
+  getTutorialStudents: (params?: {
+    page?: number;
+    per_page?: number;
+    department_id?: number;
+    search?: string;
+    status?: "active" | "pending" | "expired" | "all";
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.append("page", String(params.page));
+    if (params?.per_page) sp.append("per_page", String(params.per_page));
+    if (params?.department_id) sp.append("department_id", String(params.department_id));
+    if (params?.search) sp.append("search", params.search);
+    if (params?.status && params.status !== "all") sp.append("status", params.status);
+    const q = sp.toString();
+    return fetchApi<any>(`/admin/tutorial-students${q ? `?${q}` : ""}`);
+  },
+  getTutorialStudentsAnalytics: () => fetchApi<any>("/admin/tutorial-students/analytics"),
+
   // Admin Analytics APIs (New)
   getAnalyticsDashboard: () => fetchApi<any>("/admin/analytics/dashboard"),
   getAnalyticsExams: (params?: { start_date?: string; end_date?: string }) => {
