@@ -4241,18 +4241,22 @@ export const curriculumApi = {
 
 // ============ SHORT NOTES API ============
 
-export interface ShortNoteAsset {
+/**
+ * A "related material" attached to a short note. The backend has a
+ * one-payload-per-material contract (study_materials), so attachments are
+ * separate short_note rows sharing the same curriculum target.
+ */
+export interface ShortNoteAttachment {
   id: number;
-  short_note_id: number;
-  file_path: string;
-  original_filename: string;
-  file_extension: string;
-  file_size: number;
-  type?: string;
-  title?: string;
-  url?: string;
-  language_code?: string;
-  is_default?: boolean;
+  title: string;
+  material_type?: string;
+  material_url?: string;
+  file_path?: string;
+  original_filename?: string;
+  file_size?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
   created_at: string;
 }
 
@@ -4288,22 +4292,33 @@ export const shortNoteApi = {
     });
   },
   delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
-  getAssets: (id: number) => fetchApi<any>(`/study-materials/${id}/assets`),
-  addAsset: (id: number, data: any) => {
+  /**
+   * Related attachments: short_note materials sharing the note's curriculum
+   * target (backend filters by type + course; caller narrows to chapter).
+   */
+  getAttachments: (courseId: number) =>
+    fetchApi<any>(`/study-materials?type=short_note&course_id=${courseId}`),
+  createAttachment: (data: FormData) => {
     const token = getToken();
-    return fetch(`${API_URL}/study-materials/${id}/assets`, {
+    return fetch(`${API_URL}/study-materials`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: data,
     }).then(async (res) => {
-      if (!res.ok) throw new Error("Failed to add asset");
-      const result = await res.json();
-      return result.data || result;
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to add attachment", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
     });
   },
-  deleteAsset: (id: number, assetId: number) => fetchApi<void>(`/study-materials/${id}/assets/${assetId}`, { method: "DELETE" }),
+  deleteAttachment: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
 };
 
 // ============ STUDY ADMIN API ============

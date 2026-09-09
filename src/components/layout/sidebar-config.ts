@@ -115,6 +115,15 @@ export const adminSidebarConfig: SidebarConfig = [
         title: "Study Management",
         items: [
           { title: "Study Management", href: "/admin/study-plans", icon: Calendar },
+          {
+            title: "Short Notes",
+            href: "/admin/short-notes",
+            icon: BookMarked,
+            children: [
+              { title: "Browse Short Notes", href: "/admin/short-notes", icon: List },
+              { title: "Create Short Note", href: "/admin/short-notes/create", icon: PlusCircle },
+            ],
+          },
         ],
       },
     ],
