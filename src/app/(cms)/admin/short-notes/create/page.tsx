@@ -44,6 +44,7 @@ interface Department { id: number; name: string; }
 interface Course { id: number; name: string; code?: string; }
 interface Chapter { id: number; name: string; order_index?: number; }
 interface TopicItem { id: number; name?: string; topic_name?: string; }
+interface SubTopicItem { id: number; name?: string; sub_topic_name?: string; }
 
 // Normalise any API response shape into a flat array
 const extractArray = (res: any): any[] => {
@@ -112,6 +113,7 @@ export default function CreateShortNotePage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
+  const [subTopics, setSubTopics] = useState<SubTopicItem[]>([]);
   const [pageLoading, setPageLoading] = useState(true);
 
   const [selectedDeptId, setSelectedDeptId] = useState("");
@@ -151,10 +153,11 @@ export default function CreateShortNotePage() {
   const loadCourses = async (deptId: string) => {
     if (!deptId) { setCourses([]); return; }
     try {
-      // Try department-filtered endpoint first; fall back to full list
+      // Backend-filtered courses for the department (authoritative hierarchy);
+      // fall back to the full list + client-side filter if the route is unavailable.
       let res: any;
       try {
-        res = await proxyGet(`/api/curriculum/courses?department_id=${deptId}`);
+        res = await proxyGet(`/api/curriculum/department/${deptId}/courses`);
       } catch {
         res = await proxyGet("/api/curriculum/courses");
       }
@@ -192,6 +195,17 @@ export default function CreateShortNotePage() {
     }
   };
 
+  const loadSubTopics = async (topicId: string) => {
+    if (!topicId) { setSubTopics([]); return; }
+    try {
+      const res = await proxyGet(`/api/curriculum/subtopics/topic/${topicId}`);
+      setSubTopics(extractArray(res));
+    } catch (err) {
+      console.error("Failed to load sub-topics:", err);
+      setSubTopics([]);
+    }
+  };
+
   // ── Change handlers ─────────────────────────────────────────────────────────
 
   const handleDepartmentChange = (value: string) => {
@@ -203,6 +217,7 @@ export default function CreateShortNotePage() {
     setCourses([]);
     setChapters([]);
     setTopics([]);
+    setSubTopics([]);
     if (value) loadCourses(value);
     if (errors.department_id) setErrors((prev) => ({ ...prev, department_id: "" }));
   };
@@ -214,6 +229,7 @@ export default function CreateShortNotePage() {
     setSelectedSubTopicId("");
     setChapters([]);
     setTopics([]);
+    setSubTopics([]);
   };
 
   const handleCourseChange = (value: string) => {
@@ -223,6 +239,7 @@ export default function CreateShortNotePage() {
     setSelectedSubTopicId("");
     setChapters([]);
     setTopics([]);
+    setSubTopics([]);
     if (value && (level === "chapter" || level === "topic" || level === "sub_topic")) {
       loadChapters(value);
     }
@@ -234,6 +251,7 @@ export default function CreateShortNotePage() {
     setSelectedTopicId("");
     setSelectedSubTopicId("");
     setTopics([]);
+    setSubTopics([]);
     if (value && (level === "topic" || level === "sub_topic")) {
       loadTopics(value);
     }
@@ -242,6 +260,8 @@ export default function CreateShortNotePage() {
   const handleTopicChange = (value: string) => {
     setSelectedTopicId(value);
     setSelectedSubTopicId("");
+    setSubTopics([]);
+    if (value) loadSubTopics(value);
   };
 
   // ── Asset management ────────────────────────────────────────────────────────
@@ -270,6 +290,8 @@ export default function CreateShortNotePage() {
     if (!selectedDeptId) newErrors.department_id = "Department is required";
     if (!selectedCourseId) newErrors.course_id = "Course is required";
     if (!title.trim()) newErrors.title = "Title is required";
+    if (level === "topic" && !selectedTopicId) newErrors.topic_id = "Topic is required for topic-level notes";
+    if (level === "sub_topic" && !selectedSubTopicId) newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
     if (assets.length === 0) newErrors.assets = "At least one asset is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -283,30 +305,45 @@ export default function CreateShortNotePage() {
     }
     try {
       setIsSubmitting(true);
-      const formData = new FormData();
-      formData.append("title", title.trim());
-      formData.append("description", description);
-      formData.append("level", level);
-      formData.append("status", status);
-      formData.append("audience", audience);
-      audienceUserIds.forEach((id) => formData.append("audience_user_ids[]", String(id)));
-      formData.append("department_id", selectedDeptId);
-      formData.append("course_id", selectedCourseId);
-      if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
-      if (selectedTopicId) formData.append("topic_id", selectedTopicId);
-      if (selectedSubTopicId && selectedSubTopicId !== "none") formData.append("sub_topic_id", selectedSubTopicId);
+      // The backend stores one study_material per uploaded payload (audit:
+      // StudyMaterialController + materialService contract). Multiple assets
+      // create multiple short_note materials sharing the same curriculum
+      // target — never a fabricated multi-asset table.
+      const baseFields: Array<[string, string]> = [
+        ["title", title.trim()],
+        ["description", description],
+        ["type", "short_note"],
+        ["level", level],
+        ["status", status],
+        ["audience", audience],
+        ["department_id", selectedDeptId],
+        ["course_id", selectedCourseId],
+      ];
+      if (selectedChapterId) baseFields.push(["chapter_id", selectedChapterId]);
+      if (selectedTopicId) baseFields.push(["topic_id", selectedTopicId]);
+      if (selectedSubTopicId && selectedSubTopicId !== "none") baseFields.push(["sub_topic_id", selectedSubTopicId]);
+      audienceUserIds.forEach((id) => baseFields.push(["audience_user_ids[]", String(id)]));
 
-      assets.forEach((asset, idx) => {
-        formData.append(`assets[${idx}][language_code]`, asset.language_code);
-        formData.append(`assets[${idx}][type]`, asset.type);
-        formData.append(`assets[${idx}][title]`, asset.title);
-        formData.append(`assets[${idx}][is_default]`, asset.is_default ? "1" : "0");
-        if (asset.file) formData.append(`assets[${idx}][file]`, asset.file);
-        if (asset.url) formData.append(`assets[${idx}][url]`, asset.url);
-      });
+      let created = 0;
+      for (const asset of assets) {
+        const formData = new FormData();
+        baseFields.forEach(([k, v]) => formData.append(k, v));
+        const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${asset.language_code})`);
+        formData.append("material_type", asset.type);
+        formData.append("is_active", "1");
+        if (asset.file) formData.append("file", asset.file);
+        if (asset.url) formData.append("material_url", asset.url);
+        if (!asset.file && !asset.url) continue; // nothing to store for this asset
+        if (assetTitle !== title.trim()) formData.append("title", assetTitle);
 
-      await shortNoteApi.create(formData);
-      toast.success("Short note created successfully!");
+        await shortNoteApi.create(formData);
+        created++;
+      }
+
+      if (created === 0) {
+        throw new Error("No asset had a file or link to store.");
+      }
+      toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
       router.push("/admin/short-notes");
     } catch (err: any) {
       toast.error(err.message || "Failed to create short note");
@@ -477,6 +514,11 @@ export default function CreateShortNotePage() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">None</SelectItem>
+                        {subTopics.map((st) => (
+                          <SelectItem key={st.id} value={st.id.toString()}>
+                            {st.sub_topic_name || st.name || `Sub Topic #${st.id}`}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

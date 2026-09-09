@@ -41,6 +41,9 @@ interface ShortNoteItem {
   updated_at: string;
   department?: { id: number; name: string };
   course?: { id: number; name: string };
+  chapter?: { id: number; name: string };
+  topic?: { id: number; topic_name?: string; name?: string };
+  subTopic?: { id: number; name: string };
 }
 
 interface Department {
@@ -191,6 +194,27 @@ export default function AdminShortNotesPage() {
           <Bookmark className="h-3.5 w-3.5 text-slate-400" />
           <span className="text-sm text-slate-700">{item.course?.name || "-"}</span>
         </div>
+      ),
+    },
+    {
+      key: "chapter",
+      header: "Chapter",
+      render: (item) => (
+        <span className="text-sm text-slate-700">{item.chapter?.name || "-"}</span>
+      ),
+    },
+    {
+      key: "topic",
+      header: "Topic",
+      render: (item) => (
+        <span className="text-sm text-slate-700">{item.topic?.topic_name || item.topic?.name || "-"}</span>
+      ),
+    },
+    {
+      key: "sub_topic",
+      header: "Subtopic",
+      render: (item) => (
+        <span className="text-sm text-slate-700">{item.subTopic?.name || "-"}</span>
       ),
     },
     {

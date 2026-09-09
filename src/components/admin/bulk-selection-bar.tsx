@@ -55,6 +55,12 @@ export interface BulkSelectionBarProps {
   /** Visual accent — matches the page's bulk-bar color. */
   tone?: "indigo" | "purple";
   applyLabel?: string;
+  /**
+   * Overrides how a chosen value renders in the change summary — used when a
+   * field's option is a sentinel (e.g. "__set__") and the real text lives in a
+   * separate input on the page.
+   */
+  valueDisplay?: Record<string, string | undefined>;
 }
 
 const TONES = {
@@ -89,6 +95,7 @@ export function BulkSelectionBar({
   isApplying = false,
   tone = "indigo",
   applyLabel = "Apply Changes",
+  valueDisplay,
 }: BulkSelectionBarProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const t = TONES[tone];
@@ -115,14 +122,15 @@ export function BulkSelectionBar({
       if (opt?.isClear) {
         lines.push({ text: `${field.label}: Clear`, destructive: true });
       } else {
+        const display = valueDisplay?.[field.key] ?? opt?.label ?? value;
         lines.push({
-          text: `${field.label}: Set to ${opt?.label || value}`,
+          text: `${field.label}: Set to ${display}`,
           destructive: false,
         });
       }
     }
     return lines;
-  }, [fields, values]);
+  }, [fields, values, valueDisplay]);
 
   if (selectedCount === 0) return null;
 

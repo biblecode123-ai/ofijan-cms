@@ -196,6 +196,28 @@ export const resetAuthErrorDispatch = () => { resetAuthErrorState(); };
  */
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/**
+ * Error carrying structured backend validation data so UIs can render
+ * field-level messages instead of a flat toast string. Message text is
+ * identical to the previous plain-Error throws (non-breaking).
+ */
+export class ApiError extends Error {
+  status: number;
+  errorCode?: string;
+  errors?: Record<string, string[]>;
+
+  constructor(
+    message: string,
+    opts: { status: number; errorCode?: string; errors?: Record<string, string[]> } = { status: 0 }
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = opts.status;
+    this.errorCode = opts.errorCode;
+    this.errors = opts.errors;
+  }
+}
+
 export async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -316,13 +338,17 @@ export async function fetchApi<T>(
               `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
             )
             .join(' | ');
-          throw new Error(`Validation failed: ${validationMessages}`);
+          throw new ApiError(`Validation failed: ${validationMessages}`, {
+            status: 422,
+            errorCode: errorData.error_code,
+            errors: errorData.errors,
+          });
         }
         // Also check for success=false format
         if (errorData.success === false && errorData.message) {
-          throw new Error(errorData.message);
+          throw new ApiError(errorData.message, { status: 422, errorCode: errorData.error_code });
         }
-        throw new Error(errorData.message || "Validation failed");
+        throw new ApiError(errorData.message || "Validation failed", { status: 422, errorCode: errorData.error_code });
 
       case 429:
         // Rate limited — retry with exponential backoff + jitter

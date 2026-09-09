@@ -87,6 +87,13 @@ const [examStats, setExamStats] = useState<any>(null);
   const [bulkCategoryId, setBulkCategoryId] = useState<string>("keep");
   const [bulkActive, setBulkActive] = useState<"keep" | "true" | "false">("keep");
   const [bulkAudience, setBulkAudience] = useState<"keep" | "public" | "premium" | "tutorial">("keep");
+  const [bulkTotalTime, setBulkTotalTime] = useState<string>("keep");
+  const [bulkDescription, setBulkDescription] = useState<string>("keep");
+  const [bulkPassword, setBulkPassword] = useState<string>("keep");
+  // Free-text values for the Description/Password "Set…" options; shown only
+  // while their select is on the "__set__" sentinel and applied on confirm.
+  const [bulkDescriptionText, setBulkDescriptionText] = useState("");
+  const [bulkPasswordText, setBulkPasswordText] = useState("");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   // Create exam dialog state
@@ -364,14 +371,40 @@ const [examStats, setExamStats] = useState<any>(null);
     const categoryId = values.category_id ?? "keep";
     const active = values.is_active ?? "keep";
     const audience = values.audience ?? "keep";
+    const totalTime = values.total_time ?? "keep";
+    // The Description/Password selects use a "__set__" sentinel that resolves
+    // to the free-text entered in the input shown below the bar.
+    const descriptionRaw = values.description ?? "keep";
+    const passwordRaw = values.password ?? "keep";
+    const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw;
+    const password = passwordRaw === "__set__" ? bulkPasswordText : passwordRaw;
 
     if (
       departmentId === "keep" &&
       categoryId === "keep" &&
       active === "keep" &&
-      audience === "keep"
+      audience === "keep" &&
+      totalTime === "keep" &&
+      descriptionRaw === "keep" &&
+      passwordRaw === "keep"
     ) {
       toast.error("Select at least one field to change");
+      return;
+    }
+
+    // Validate the numeric/dangerous fields up front so one bad input doesn't
+    // produce seven failed API calls.
+    const parsedTotalTime = totalTime === "keep" ? null : Number(totalTime);
+    if (totalTime !== "keep" && (!Number.isFinite(parsedTotalTime) || (parsedTotalTime as number) < 1)) {
+      toast.error("Total time must be a number of at least 1 minute");
+      return;
+    }
+    if (descriptionRaw === "__set__" && bulkDescriptionText.trim() === "") {
+      toast.error("Enter the description text to set");
+      return;
+    }
+    if (passwordRaw === "__set__" && bulkPasswordText.trim() === "") {
+      toast.error("Enter the password to set");
       return;
     }
 
@@ -404,6 +437,9 @@ const [examStats, setExamStats] = useState<any>(null);
             category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
             is_active: active === "keep" ? exam?.is_active : active === "true",
             audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
+            total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
+            description: description === "keep" ? exam?.description : description,
+            password: password === "keep" ? exam?.password : password,
           };
           return examApi.update(id, payload);
         })
@@ -439,6 +475,11 @@ const [examStats, setExamStats] = useState<any>(null);
     setBulkCategoryId("keep");
     setBulkActive("keep");
     setBulkAudience("keep");
+    setBulkTotalTime("keep");
+    setBulkDescription("keep");
+    setBulkPassword("keep");
+    setBulkDescriptionText("");
+    setBulkPasswordText("");
   };
 
   // Field config for the shared BulkSelectionBar.
@@ -473,6 +514,35 @@ const [examStats, setExamStats] = useState<any>(null);
         { value: "public", label: "Public" },
         { value: "premium", label: "Premium" },
         { value: "tutorial", label: "Tutorial" },
+      ],
+    },
+    {
+      key: "total_time",
+      label: "Total Time (min)",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [1, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180].map((m) => ({
+        value: String(m),
+        label: `${m} minutes`,
+      })),
+    },
+    {
+      key: "description",
+      label: "Description",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "__set__", label: "Set description…" },
+        { value: "", label: "Clear description", isClear: true },
+      ],
+    },
+    {
+      key: "password",
+      label: "Password",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "__set__", label: "Set password…" },
       ],
     },
   ];
@@ -806,7 +876,8 @@ const [examStats, setExamStats] = useState<any>(null);
         )}
       </div>
 
-      {/* Bulk Editor — shared bar: department, category, status, audience */}
+      {/* Bulk Editor — shared bar: department, category, status, audience,
+          total time, description, and password. */}
       <BulkSelectionBar
         selectedCount={selectedIds.size}
         noun="exam"
@@ -816,17 +887,58 @@ const [examStats, setExamStats] = useState<any>(null);
           category_id: bulkCategoryId,
           is_active: bulkActive,
           audience: bulkAudience,
+          total_time: bulkTotalTime,
+          description: bulkDescription,
+          password: bulkPassword,
+        }}
+        valueDisplay={{
+          description: bulkDescription === "__set__" ? (bulkDescriptionText || "…") : undefined,
+          password: bulkPassword === "__set__" ? (bulkPasswordText ? "•".repeat(bulkPasswordText.length) : "…") : undefined,
         }}
         onValueChange={(key, value) => {
           if (key === "department_id") setBulkDepartmentId(value);
           else if (key === "category_id") setBulkCategoryId(value);
           else if (key === "is_active") setBulkActive(value as "keep" | "true" | "false");
           else if (key === "audience") setBulkAudience(value as "keep" | "public" | "premium" | "tutorial");
+          else if (key === "total_time") setBulkTotalTime(value);
+          else if (key === "description") setBulkDescription(value);
+          else if (key === "password") setBulkPassword(value);
         }}
         onApply={handleBulkUpdate}
         onClear={resetBulkFields}
         isApplying={isBulkUpdating}
       />
+
+      {/* Free-text inputs for the Description/Password "Set…" options — they
+          appear only while the matching select is on "Set…" so the admin can
+          type the exact value before confirming. */}
+      {selectedIds.size > 0 && bulkDescription === "__set__" && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
+          <Label htmlFor="bulk_description_text" className="text-xs font-medium text-indigo-700">
+            Description to set
+          </Label>
+          <Input
+            id="bulk_description_text"
+            placeholder="Enter description text…"
+            value={bulkDescriptionText}
+            onChange={(e) => setBulkDescriptionText(e.target.value)}
+          />
+        </div>
+      )}
+      {selectedIds.size > 0 && bulkPassword === "__set__" && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
+          <Label htmlFor="bulk_password_text" className="text-xs font-medium text-indigo-700">
+            Password to set
+          </Label>
+          <Input
+            id="bulk_password_text"
+            type="password"
+            placeholder="Enter password…"
+            value={bulkPasswordText}
+            onChange={(e) => setBulkPasswordText(e.target.value)}
+          />
+        </div>
+      )}
 
       <div ref={examsTableRef} className="scroll-mt-4">
       <AdminDataTable
@@ -845,6 +957,13 @@ const [examStats, setExamStats] = useState<any>(null);
         addLabel="Create Exam"
         onEdit={handleEdit}
         onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
+        actions={[
+          {
+            label: "Full Edit",
+            icon: Edit,
+            onClick: (exam) => requestAnimationFrame(() => router.push(`/admin/exams/${exam.id}/edit`)),
+          },
+        ]}
         onDelete={handleDelete}
         emptyMessage="No exams found matching your filters"
       />

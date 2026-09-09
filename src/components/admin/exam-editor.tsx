@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, courseApi, ExamCategory, League, collegeApi, departmentApi, College, Department } from "@/lib/api";
+import { categoryApi, examApi, topicApi, questionApi, adminApi, teacherApi, encoderApi, adminLeagueApi, courseApi, ExamCategory, League, collegeApi, departmentApi, College, Department, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,6 +29,8 @@ import {
   Calendar,
   Sparkles,
   Zap,
+  AlertTriangle,
+  X,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -70,6 +72,8 @@ interface ExamEditorProps {
 export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  // Structured backend error for inline display (e.g. CATEGORY_CONVERSION_BLOCKED)
+  const [submitError, setSubmitError] = useState<{ title: string; message: string; fields?: string[] } | null>(null);
   const [formData, setFormData] = useState<ExamFormData>({
     exam_title: initialData?.exam_title || "",
     description: initialData?.description || "",
@@ -237,6 +241,10 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   }, [formData.department_id]);
 
   const handleInputChange = (field: keyof ExamFormData, value: any) => {
+    // A change to any field the backend complained about clears the inline error.
+    if (submitError?.fields?.includes(field)) {
+      setSubmitError(null);
+    }
     setFormData((prev) => {
       const next = { ...prev, [field]: value };
       // Reset department when category changes
@@ -358,6 +366,35 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
   const basePath = `/${role}`;
 
+  // Map a structured backend rejection to a human title + detail + fields.
+  // error_code values come from the backend (ExamCategoryRules etc.);
+  // field names come from Laravel's 422 errors map.
+  const describeSubmitError = (err: any): { title: string; message: string; fields?: string[] } => {
+    const status = err instanceof ApiError ? err.status : undefined;
+    const code = err instanceof ApiError ? err.errorCode : undefined;
+    const fieldErrors = err instanceof ApiError ? err.errors : undefined;
+    const fields = fieldErrors ? Object.keys(fieldErrors) : undefined;
+
+    if (code === "CATEGORY_CONVERSION_BLOCKED") {
+      return {
+        title: "Category change not allowed",
+        message: err.message,
+        fields: ["category_id"],
+      };
+    }
+
+    // Category mode rules (quiz = gaming only, real exam = real exam mode only)
+    if (status === 422 && fields?.includes("allowed_modes")) {
+      return { title: "Invalid mode for this category", message: err.message, fields };
+    }
+
+    if (status === 422 && fields && fields.length > 0) {
+      return { title: "Please fix the highlighted fields", message: err.message, fields };
+    }
+
+    return { title: `Failed to ${isEditing ? "update" : "create"} exam`, message: err.message || "Something went wrong." };
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -473,7 +510,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         router.push(`${basePath}/exams`);
       }
     } catch (err: any) {
-      toast.error(err.message || `Failed to ${isEditing ? "update" : "create"} exam`);
+      const described = describeSubmitError(err);
+      setSubmitError(described);
+      toast.error(`${described.title}: ${described.message}`);
     } finally {
       setLoading(false);
     }
@@ -583,6 +622,35 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       >
         {/* Main Form */}
         <div className="lg:col-span-2 space-y-6">
+          {/* Structured backend rejection (e.g. blocked category conversion) */}
+          {submitError && (
+            <div
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl border border-red-200 dark:border-red-900/50 bg-red-50/80 dark:bg-red-950/30 backdrop-blur-xl p-5"
+            >
+              <div className="p-2 rounded-xl bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 shrink-0">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-red-800 dark:text-red-200">{submitError.title}</p>
+                <p className="text-sm text-red-700 dark:text-red-300 mt-0.5 break-words">{submitError.message}</p>
+                {submitError.fields && submitError.fields.length > 0 && (
+                  <p className="text-xs text-red-600/80 dark:text-red-400/80 mt-2">
+                    Affected: {submitError.fields.map((f) => f.replace(/_/g, " ")).join(", ")}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubmitError(null)}
+                className="p-1 rounded-lg text-red-500 hover:bg-red-100 dark:hover:bg-red-900/40 shrink-0"
+                aria-label="Dismiss error"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           {/* Exam Details */}
           <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2rem] overflow-hidden">
             <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-6 px-8">
@@ -625,7 +693,11 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                   value={formData.category_id ? String(formData.category_id) : ""}
                   onValueChange={(val) => handleInputChange("category_id", Number(val))}
                 >
-                  <SelectTrigger className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500">
+                  <SelectTrigger
+                    className={`rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 ${
+                      submitError?.fields?.includes("category_id") ? "border-red-400 dark:border-red-700 ring-1 ring-red-300" : ""
+                    }`}
+                  >
                     <SelectValue placeholder={loadingCategories ? "Loading categories..." : "Select a category"} />
                   </SelectTrigger>
                   <SelectContent className="rounded-2xl border-slate-200 dark:border-slate-800 shadow-2xl backdrop-blur-xl bg-white/95 dark:bg-slate-900/95">
