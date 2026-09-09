@@ -305,7 +305,7 @@ export default function BlueprintStructureBuilder() {
           </h1>
           <p className="text-sm text-slate-500 mt-1">Map courses and chapters to the exit exam requirements.</p>
         </div>
-        <Button variant="outline" onClick={() => router.push(`/admin/blueprints/${blueprintId}/validate`)} className="shrink-0">
+        <Button variant="outline" onClick={() => router.push(`/admin/blueprints/${blueprintId}/validation`)} className="shrink-0">
           <ShieldCheck className="h-4 w-4 mr-2" />
           Validate
         </Button>
