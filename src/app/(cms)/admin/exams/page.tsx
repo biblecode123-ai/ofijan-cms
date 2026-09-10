@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
 import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
 import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
 import { safeRender } from "@/lib/utils/safe-render";
@@ -33,7 +34,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
@@ -94,6 +95,13 @@ const [examStats, setExamStats] = useState<any>(null);
   // while their select is on the "__set__" sentinel and applied on confirm.
   const [bulkDescriptionText, setBulkDescriptionText] = useState("");
   const [bulkPasswordText, setBulkPasswordText] = useState("");
+  // Extended bulk-edit fields: academic year (free text via "__set__"),
+  // passing percentage, points per question, and question shuffle order.
+  const [bulkAcademicYear, setBulkAcademicYear] = useState<string>("keep");
+  const [bulkAcademicYearText, setBulkAcademicYearText] = useState("");
+  const [bulkPassingPct, setBulkPassingPct] = useState<string>("keep");
+  const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
+  const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   // Create exam dialog state
@@ -135,6 +143,13 @@ const [examStats, setExamStats] = useState<any>(null);
 
   // Scroll target for the "Jump to largest gap" action — the exam table below.
   const examsTableRef = useRef<HTMLDivElement>(null);
+
+  // Lightweight client-side duplicate scan over the loaded exam list — drives
+  // the warning banner that routes admins to the dedicated cleanup page.
+  // Normalization is precomputed inside the helper, so this stays cheap even
+  // for the full ~300-exam corpus.
+  const duplicateGroups = useMemo(() => findDuplicateGroups(exams), [exams]);
+  const duplicateRemovable = useMemo(() => countRemovableExams(duplicateGroups), [duplicateGroups]);
 
   // Select the bucket the JumpToGapButton flagged and scroll the table into
   // view so the follow-up work (building out thin exams) starts immediately.
@@ -378,6 +393,11 @@ const [examStats, setExamStats] = useState<any>(null);
     const passwordRaw = values.password ?? "keep";
     const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw;
     const password = passwordRaw === "__set__" ? bulkPasswordText : passwordRaw;
+    const academicYearRaw = values.academic_year ?? "keep";
+    const academicYear = academicYearRaw === "__set__" ? bulkAcademicYearText : academicYearRaw;
+    const passingPct = values.passing_percentage ?? "keep";
+    const pointsPerQ = values.points_per_question ?? "keep";
+    const shuffle = values.shuffle_questions ?? "keep";
 
     if (
       departmentId === "keep" &&
@@ -386,7 +406,11 @@ const [examStats, setExamStats] = useState<any>(null);
       audience === "keep" &&
       totalTime === "keep" &&
       descriptionRaw === "keep" &&
-      passwordRaw === "keep"
+      passwordRaw === "keep" &&
+      academicYearRaw === "keep" &&
+      passingPct === "keep" &&
+      pointsPerQ === "keep" &&
+      shuffle === "keep"
     ) {
       toast.error("Select at least one field to change");
       return;
@@ -397,6 +421,20 @@ const [examStats, setExamStats] = useState<any>(null);
     const parsedTotalTime = totalTime === "keep" ? null : Number(totalTime);
     if (totalTime !== "keep" && (!Number.isFinite(parsedTotalTime) || (parsedTotalTime as number) < 1)) {
       toast.error("Total time must be a number of at least 1 minute");
+      return;
+    }
+    const parsedPassing = passingPct === "keep" ? null : Number(passingPct);
+    if (passingPct !== "keep" && (!Number.isFinite(parsedPassing) || (parsedPassing as number) < 0 || (parsedPassing as number) > 100)) {
+      toast.error("Passing percentage must be between 0 and 100");
+      return;
+    }
+    const parsedPoints = pointsPerQ === "keep" ? null : Number(pointsPerQ);
+    if (pointsPerQ !== "keep" && (!Number.isFinite(parsedPoints) || (parsedPoints as number) < 0)) {
+      toast.error("Points per question must be a non-negative number");
+      return;
+    }
+    if (academicYearRaw === "__set__" && bulkAcademicYearText.trim() === "") {
+      toast.error("Enter the academic year to set");
       return;
     }
     if (descriptionRaw === "__set__" && bulkDescriptionText.trim() === "") {
@@ -440,6 +478,10 @@ const [examStats, setExamStats] = useState<any>(null);
             total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
             description: description === "keep" ? exam?.description : description,
             password: password === "keep" ? exam?.password : password,
+            academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
+            passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
+            points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
+            shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
           };
           return examApi.update(id, payload);
         })
@@ -480,6 +522,11 @@ const [examStats, setExamStats] = useState<any>(null);
     setBulkPassword("keep");
     setBulkDescriptionText("");
     setBulkPasswordText("");
+    setBulkAcademicYear("keep");
+    setBulkAcademicYearText("");
+    setBulkPassingPct("keep");
+    setBulkPointsPerQ("keep");
+    setBulkShuffle("keep");
   };
 
   // Field config for the shared BulkSelectionBar.
@@ -534,6 +581,40 @@ const [examStats, setExamStats] = useState<any>(null);
       options: [
         { value: "__set__", label: "Set description…" },
         { value: "", label: "Clear description", isClear: true },
+      ],
+    },
+    {
+      key: "academic_year",
+      label: "Academic Year",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "__set__", label: "Set academic year…" },
+        { value: "", label: "Clear academic year", isClear: true },
+      ],
+    },
+    {
+      key: "passing_percentage",
+      label: "Passing %",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [40, 50, 60, 70, 75, 80, 90].map((p) => ({ value: String(p), label: `${p}%` })),
+    },
+    {
+      key: "points_per_question",
+      label: "Points / Question",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [0.5, 1, 2, 3, 5].map((p) => ({ value: String(p), label: `${p} pts` })),
+    },
+    {
+      key: "shuffle_questions",
+      label: "Question Order",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "true", label: "Shuffle questions" },
+        { value: "false", label: "Fixed order" },
       ],
     },
     {
@@ -798,6 +879,30 @@ const [examStats, setExamStats] = useState<any>(null);
 
   return (
     <div className="space-y-6 min-w-0 max-w-full">
+      {/* Duplicates warning — only rendered when the scan finds duplicate groups */}
+      {duplicateGroups.length > 0 && (
+        <button
+          type="button"
+          onClick={() => requestAnimationFrame(() => router.push("/admin/exams/duplicates"))}
+          className="w-full flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-left transition-colors hover:bg-amber-100"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-amber-900">
+                {duplicateGroups.length} duplicate group{duplicateGroups.length === 1 ? "" : "s"} detected —{" "}
+                {duplicateRemovable} removable exam{duplicateRemovable === 1 ? "" : "s"}
+              </p>
+              <p className="text-xs text-amber-700 truncate">
+                Example: &ldquo;{safeRender(duplicateGroups[0].exams[0].exam_title)}&rdquo; appears{" "}
+                {duplicateGroups[0].exams.length} times. Review and clean them up.
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 text-amber-600 shrink-0" />
+        </button>
+      )}
+
       {/* Question-Count Distribution Chart */}
       <QuestionCountBarChart
         buckets={questionBucketData}
@@ -877,7 +982,8 @@ const [examStats, setExamStats] = useState<any>(null);
       </div>
 
       {/* Bulk Editor — shared bar: department, category, status, audience,
-          total time, description, and password. */}
+          total time, description, password, academic year, passing %, points,
+          and question order. */}
       <BulkSelectionBar
         selectedCount={selectedIds.size}
         noun="exam"
@@ -890,10 +996,15 @@ const [examStats, setExamStats] = useState<any>(null);
           total_time: bulkTotalTime,
           description: bulkDescription,
           password: bulkPassword,
+          academic_year: bulkAcademicYear,
+          passing_percentage: bulkPassingPct,
+          points_per_question: bulkPointsPerQ,
+          shuffle_questions: bulkShuffle,
         }}
         valueDisplay={{
           description: bulkDescription === "__set__" ? (bulkDescriptionText || "…") : undefined,
           password: bulkPassword === "__set__" ? (bulkPasswordText ? "•".repeat(bulkPasswordText.length) : "…") : undefined,
+          academic_year: bulkAcademicYear === "__set__" ? (bulkAcademicYearText || "…") : undefined,
         }}
         onValueChange={(key, value) => {
           if (key === "department_id") setBulkDepartmentId(value);
@@ -903,6 +1014,10 @@ const [examStats, setExamStats] = useState<any>(null);
           else if (key === "total_time") setBulkTotalTime(value);
           else if (key === "description") setBulkDescription(value);
           else if (key === "password") setBulkPassword(value);
+          else if (key === "academic_year") setBulkAcademicYear(value);
+          else if (key === "passing_percentage") setBulkPassingPct(value);
+          else if (key === "points_per_question") setBulkPointsPerQ(value);
+          else if (key === "shuffle_questions") setBulkShuffle(value as "keep" | "true" | "false");
         }}
         onApply={handleBulkUpdate}
         onClear={resetBulkFields}
@@ -922,6 +1037,19 @@ const [examStats, setExamStats] = useState<any>(null);
             placeholder="Enter description text…"
             value={bulkDescriptionText}
             onChange={(e) => setBulkDescriptionText(e.target.value)}
+          />
+        </div>
+      )}
+      {selectedIds.size > 0 && bulkAcademicYear === "__set__" && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
+          <Label htmlFor="bulk_academic_year_text" className="text-xs font-medium text-indigo-700">
+            Academic year to set
+          </Label>
+          <Input
+            id="bulk_academic_year_text"
+            placeholder="e.g. 2017 E.C."
+            value={bulkAcademicYearText}
+            onChange={(e) => setBulkAcademicYearText(e.target.value)}
           />
         </div>
       )}
