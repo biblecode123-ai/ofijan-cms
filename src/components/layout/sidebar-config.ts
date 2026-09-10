@@ -42,6 +42,7 @@ import {
   Crown,
   Flame,
   Swords,
+  Copy,
 } from "lucide-react";
 
 import { SidebarConfig } from "./sidebar-types";
@@ -90,6 +91,7 @@ export const adminSidebarConfig: SidebarConfig = [
             children: [
               { title: "Browse Exams", href: "/admin/exams", icon: List },
               { title: "Create Exam", href: "/admin/exams/create", icon: PlusCircle },
+              { title: "Duplicate Cleanup", href: "/admin/exams/duplicates", icon: Copy },
               { title: "Categories", href: "/admin/categories", icon: List },
             ],
           },
