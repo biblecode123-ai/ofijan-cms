@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { examApi, examQuestionApi, questionApi, type Exam, type ExamQuestionReference } from "@/lib/api";
+import { examApi, examQuestionApi, questionApi, type Exam, type ExamQuestionReference, type ExamWithQuestions } from "@/lib/api";
 import {
   findDuplicateGroups,
   countRemovableExams,
@@ -11,7 +11,7 @@ import {
   findJunkReasons,
   type DuplicateGroup,
 } from "@/lib/exam-duplicates";
-import { planExamMerge } from "@/lib/question-merge";
+import { planExamMerge, type ExamMergePlan } from "@/lib/question-merge";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,6 +67,73 @@ function saveIgnoreList(ids: number[]) {
   } catch {
     // localStorage unavailable (private mode etc.) — ignoring just won't persist
   }
+}
+
+/**
+ * Dry-run merge plan for one donor exam, prefetched when a confirm dialog
+ * opens so the admin sees EXACTLY which questions will move vs drop.
+ */
+type DonorPreview =
+  | { status: "loading" }
+  | { status: "error" }
+  | { status: "ready"; plan: ExamMergePlan; texts: Record<number, string> };
+
+/**
+ * One donor row inside a confirm dialog: title/id plus its prefetched plan —
+ * unique questions (listed, moved into the keep exam) vs identical copies
+ * (struck through, deleted with the donor).
+ */
+function DonorPreviewRow({ exam, preview }: { exam: Exam; preview?: DonorPreview }) {
+  return (
+    <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-red-900 font-medium truncate">{safeRender(exam.exam_title)}</span>
+        <span className="text-red-500 shrink-0">#{exam.id}</span>
+      </div>
+      {preview?.status === "loading" && (
+        <p className="mt-1.5 text-xs text-slate-500 flex items-center gap-1.5">
+          <Loader2 className="h-3 w-3 animate-spin" /> Checking questions against the keep exam…
+        </p>
+      )}
+      {preview?.status === "error" && (
+        <p className="mt-1.5 text-xs text-amber-700">
+          Couldn't load the merge plan — unique questions will still be checked at execution time.
+        </p>
+      )}
+      {preview?.status === "ready" && (
+        <div className="mt-2 space-y-1.5">
+          <div className="flex items-center gap-2 flex-wrap text-xs">
+            <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-700">
+              {preview.plan.moveQuestionIds.length} unique → move into keep
+            </Badge>
+            <Badge variant="outline" className="border-slate-300 bg-white text-slate-500">
+              {preview.plan.duplicateQuestionIds.length} identical → drop
+            </Badge>
+          </div>
+          {(preview.plan.moveQuestionIds.length > 0 || preview.plan.duplicateQuestionIds.length > 0) && (
+            <div className="max-h-32 overflow-y-auto rounded border border-red-100 bg-white divide-y divide-slate-100">
+              {preview.plan.moveQuestionIds.map((qid) => (
+                <div key={`m-${qid}`} className="px-2 py-1 text-xs text-slate-700 flex gap-1.5">
+                  <span aria-hidden className="text-emerald-600 font-semibold shrink-0">+</span>
+                  <span className="truncate">
+                    {preview.texts[qid]?.trim() || `Question #${qid}`}
+                  </span>
+                </div>
+              ))}
+              {preview.plan.duplicateQuestionIds.map((qid) => (
+                <div key={`d-${qid}`} className="px-2 py-1 text-xs text-slate-400 flex gap-1.5">
+                  <span aria-hidden className="shrink-0">=</span>
+                  <span className="truncate line-through">
+                    {preview.texts[qid]?.trim() || `Question #${qid}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 interface ServerReport {
@@ -135,6 +202,9 @@ export default function ExamDuplicatesPage() {
   // Server-side report (null ⇒ client-scan fallback mode).
   const [serverReport, setServerReport] = useState<ServerReport | null>(null);
   const [reportSource, setReportSource] = useState<"server" | "client" | null>(null);
+
+  // Dry-run merge plans per donor exam, prefetched when a confirm dialog opens.
+  const [previews, setPreviews] = useState<Record<number, DonorPreview>>({});
 
   useEffect(() => {
     setIgnoredIds(new Set(loadIgnoreList()));
@@ -223,6 +293,28 @@ export default function ExamDuplicatesPage() {
   const allDecided = groups.length > 0 && groups.every((g) => keptIds[g.key] != null);
   const groupsDecided = groups.filter((g) => keptIds[g.key] != null).length;
 
+  // Prefetch dry-run plans when a confirm dialog opens — group dialog first.
+  useEffect(() => {
+    if (!groupConfirm) return;
+    const keepId = keptIds[groupConfirm.key] ?? pickKeepExam(groupConfirm.exams).id;
+    for (const donor of groupConfirm.exams) {
+      if (donor.id !== keepId) void loadDonorPreview(keepId, donor.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [groupConfirm]);
+
+  // Prefetch dry-run plans for the bulk dialog's donors once it opens.
+  useEffect(() => {
+    if (!bulkConfirmOpen) return;
+    for (const donor of allPendingDeletions) {
+      const group = groups.find((g) => g.exams.some((e) => e.id === donor.id));
+      if (!group) continue;
+      const keepId = keptIds[group.key] ?? pickKeepExam(group.exams).id;
+      void loadDonorPreview(keepId, donor.id);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bulkConfirmOpen]);
+
   const toggleIgnore = (examId: number) => {
     const wasIgnored = ignoredIds.has(examId);
     // Optimistic update in both modes; server mode also persists to the
@@ -247,6 +339,39 @@ export default function ExamDuplicatesPage() {
             return next;
           });
         });
+    }
+  };
+
+  /** Cache of keep-exam question fetches within one preview pass. */
+  const keepQuestionsCacheRef = useRef<Map<number, ExamWithQuestions | null>>(new Map());
+
+  /**
+   * Prefetch the dry-run merge plan for one donor (its questions vs the keep
+   * exam's), caching the keep side. Errors resolve to status "error" — the
+   * row then just says execution will re-check, never blocking the flow.
+   */
+  const loadDonorPreview = async (keepId: number, donorId: number): Promise<void> => {
+    setPreviews((prev) => ({ ...prev, [donorId]: { status: "loading" } }));
+    try {
+      // null = a previously failed fetch is cached too, so one bad keep
+      // response doesn't trigger a retry storm across many donors.
+      const cached = keepQuestionsCacheRef.current.get(keepId);
+      let keepExam: ExamWithQuestions | null;
+      if (cached !== undefined) {
+        keepExam = cached;
+      } else {
+        keepExam = await examApi.getQuestions(keepId).catch(() => null);
+        keepQuestionsCacheRef.current.set(keepId, keepExam);
+      }
+      const donorExam = await examApi.getQuestions(donorId).catch(() => null);
+      const plan = planExamMerge(keepExam?.exam_questions, donorExam?.exam_questions);
+      const texts: Record<number, string> = {};
+      for (const ref of donorExam?.exam_questions ?? []) {
+        texts[ref.question_id] = ref.question?.question_text ?? "";
+      }
+      setPreviews((prev) => ({ ...prev, [donorId]: { status: "ready", plan, texts } }));
+    } catch {
+      setPreviews((prev) => ({ ...prev, [donorId]: { status: "error" } }));
     }
   };
 
@@ -755,23 +880,17 @@ export default function ExamDuplicatesPage() {
                 <DialogDescription>
                   Keeps <strong>#{keptIds[groupConfirm.key] ?? pickKeepExam(groupConfirm.exams).id}</strong> and
                   permanently deletes the other {groupConfirm.exams.length - 1} exam
-                  {groupConfirm.exams.length - 1 === 1 ? "" : "s"} below. Unique questions from the deleted
-                  exams are merged into the kept exam first — identical copies are skipped. This cannot be
-                  undone.
+                  {groupConfirm.exams.length - 1 === 1 ? "" : "s"} below. Each donor's exact merge plan is
+                  previewed first: unique questions (+) move into the keep exam, identical copies (=) are
+                  dropped. This cannot be undone.
                 </DialogDescription>
               </DialogHeader>
-              <div className="space-y-2 py-2 max-h-60 overflow-y-auto">
+              <div className="space-y-2 py-2 max-h-80 overflow-y-auto">
                 {groupConfirm.exams
                   .filter((e) => e.id !== (keptIds[groupConfirm.key] ?? pickKeepExam(groupConfirm.exams).id))
                   .sort(compareKeep)
                   .map((e) => (
-                    <div
-                      key={e.id}
-                      className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm"
-                    >
-                      <span className="text-red-900 font-medium truncate">{safeRender(e.exam_title)}</span>
-                      <span className="text-red-500 shrink-0">#{e.id}</span>
-                    </div>
+                    <DonorPreviewRow key={e.id} exam={e} preview={previews[e.id]} />
                   ))}
               </div>
               <DialogFooter>
@@ -800,20 +919,14 @@ export default function ExamDuplicatesPage() {
             <DialogTitle>Clean up all duplicate groups?</DialogTitle>
             <DialogDescription>
               Permanently deletes {allPendingDeletions.length} duplicate exam
-              {allPendingDeletions.length === 1 ? "" : "s"}, keeping your chosen exam in each group. Unique
-              questions from the deleted exams are merged into their keep exams first. This cannot be
-              undone.
+              {allPendingDeletions.length === 1 ? "" : "s"}, keeping your chosen exam in each group. Each
+              donor's merge plan is previewed below: (+) questions move into their keep exam, (=) identical
+              copies are dropped. This cannot be undone.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 py-2 max-h-60 overflow-y-auto">
+          <div className="space-y-2 py-2 max-h-80 overflow-y-auto">
             {allPendingDeletions.map((e) => (
-              <div
-                key={e.id}
-                className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm"
-              >
-                <span className="text-red-900 font-medium truncate">{safeRender(e.exam_title)}</span>
-                <span className="text-red-500 shrink-0">#{e.id}</span>
-              </div>
+              <DonorPreviewRow key={e.id} exam={e} preview={previews[e.id]} />
             ))}
           </div>
           <DialogFooter>

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
+import { CurriculumTree } from "@/components/short-notes/curriculum-tree";
 import {
   ArrowLeft,
   Bookmark,
@@ -373,38 +374,47 @@ export default function CreateShortNotePage() {
     );
   }
 
-  return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
-      <div className="flex items-center gap-4">
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => router.push("/admin/short-notes")}
-          className="rounded-2xl hover:bg-slate-100 shrink-0"
-        >
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Bookmark className="h-6 w-6 text-amber-500" />
-            Create Short Note
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Create a short note linked to your curriculum structure.
-          </p>
-        </div>
-      </div>
+  // Resolve names for the tree
+  const deptName = departments.find(d => d.id.toString() === selectedDeptId)?.name;
+  const courseName = courses.find(c => c.id.toString() === selectedCourseId)?.name;
+  const chapterName = chapters.find(c => c.id.toString() === selectedChapterId)?.name;
+  const topicName = topics.find(t => t.id.toString() === selectedTopicId)?.topic_name || topics.find(t => t.id.toString() === selectedTopicId)?.name;
+  const subtopicName = subTopics.find(s => s.id.toString() === selectedSubTopicId)?.name;
 
-      <form onSubmit={handleSubmit} className="space-y-8">
-        {/* ── Curriculum Location ─────────────────────────────────────────── */}
-        <Card className="border-t-4 border-t-amber-500">
-          <CardHeader>
-            <CardTitle>Curriculum Location</CardTitle>
-            <CardDescription>
-              Select where this short note belongs in the curriculum hierarchy.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+  return (
+    <div className="sn-surface min-h-screen">
+      <div className="max-w-6xl mx-auto px-6 py-8 pb-16">
+        {/* Page Header */}
+        <div className="sn-page-header">
+          <button
+            type="button"
+            onClick={() => router.push("/admin/short-notes")}
+            className="w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-600 hover:bg-white/80 transition-colors"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="sn-page-title">Create Short Note</h1>
+            <p className="sn-page-subtitle">
+              Link study materials to your curriculum hierarchy.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <div className="sn-form-grid">
+            {/* Left: Form */}
+            <div className="space-y-6">
+              {/* ── Curriculum Location ─────────────────────────────────────── */}
+              <div className="sn-card p-6">
+                <div className="flex items-start gap-3 mb-5">
+                  <div className="sn-accent-bar h-5 mt-0.5" />
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-800">Curriculum Location</h2>
+                    <p className="text-sm text-slate-500 mt-0.5">Where this note lives in the hierarchy.</p>
+                  </div>
+                </div>
+                <div className="space-y-4 ml-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Department */}
               <div className="grid gap-2">
@@ -532,16 +542,19 @@ export default function CreateShortNotePage() {
                 )}
               </div>
             )}
-          </CardContent>
-        </Card>
+                </div>
+              </div>
 
-        {/* ── Note Details ────────────────────────────────────────────────── */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Note Details</CardTitle>
-            <CardDescription>Basic information about this short note.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+              {/* ── Note Details ────────────────────────────────────────────── */}
+              <div className="sn-card p-6">
+                <div className="flex items-start gap-3 mb-5">
+                  <div className="sn-accent-bar h-5 mt-0.5" />
+                  <div>
+                    <h2 className="text-base font-semibold text-slate-800">Note Details</h2>
+                    <p className="text-sm text-slate-500 mt-0.5">Basic information about this note.</p>
+                  </div>
+                </div>
+                <div className="space-y-4 ml-4">
             <div className="grid gap-2">
               <Label htmlFor="title">Title <span className="text-destructive">*</span></Label>
               <Input
@@ -576,22 +589,25 @@ export default function CreateShortNotePage() {
                 </SelectContent>
               </Select>
             </div>
-          </CardContent>
-        </Card>
+                </div>
+              </div>
 
-        {/* ── Assets ─────────────────────────────────────────────────────── */}
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Assets</CardTitle>
-              <CardDescription>Attach files in multiple languages. A file upload is required for each asset.</CardDescription>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={addAsset}>
-              <Plus className="h-4 w-4 mr-1" />
-              Add Asset
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-4">
+              {/* ── Assets ─────────────────────────────────────────────────── */}
+              <div className="sn-card p-6">
+                <div className="flex items-start justify-between mb-5">
+                  <div className="flex items-start gap-3">
+                    <div className="sn-accent-bar h-5 mt-0.5" />
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-800">Assets</h2>
+                      <p className="text-sm text-slate-500 mt-0.5">Attach files in multiple languages. A file upload is required.</p>
+                    </div>
+                  </div>
+                  <button type="button" onClick={addAsset} className="sn-btn-ghost text-sm shrink-0">
+                    <Plus className="h-4 w-4 mr-1.5" />
+                    Add Asset
+                  </button>
+                </div>
+                <div className="space-y-4 ml-4">
             {errors.assets && (
               <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700">
                 <AlertCircle className="h-4 w-4 shrink-0" />
@@ -607,7 +623,7 @@ export default function CreateShortNotePage() {
             )}
 
             {assets.map((asset, idx) => (
-              <div key={idx} className="p-4 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
+              <div key={idx} className="sn-asset space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Badge variant="outline" className="bg-white font-mono">#{idx + 1}</Badge>
@@ -725,23 +741,38 @@ export default function CreateShortNotePage() {
                 )}
               </div>
             ))}
-          </CardContent>
-        </Card>
+                </div>
+              </div>
 
-        {/* ── Actions ─────────────────────────────────────────────────────── */}
-        <div className="flex items-center justify-end gap-3">
-          <Button type="button" variant="outline" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting} className="bg-amber-500 hover:bg-amber-600 text-white">
-            {isSubmitting ? (
-              <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Creating...</>
-            ) : (
-              <><Check className="h-4 w-4 mr-2" />Create Short Note</>
-            )}
-          </Button>
-        </div>
-      </form>
+              {/* ── Actions ─────────────────────────────────────────────────── */}
+              <div className="flex items-center justify-end gap-3 pt-2">
+                <button type="button" className="sn-btn-ghost" onClick={() => router.push("/admin/short-notes")} disabled={isSubmitting}>
+                  Cancel
+                </button>
+                <button type="submit" className="sn-btn-primary" disabled={isSubmitting}>
+                  {isSubmitting ? (
+                    <><Loader2 className="h-4 w-4 animate-spin" />Creating...</>
+                  ) : (
+                    <><Check className="h-4 w-4" />Create Short Note</>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Curriculum Tree */}
+            <div className="hidden lg:block sticky top-8">
+              <CurriculumTree
+                department={deptName}
+                course={courseName}
+                chapter={chapterName}
+                topic={topicName}
+                subtopic={subtopicName}
+                level={level}
+              />
+            </div>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
