@@ -358,7 +358,8 @@ export default function EditShortNotePage() {
       // Media replacement on the note itself (file wins over URL)
       if (payloadFile) {
         formData.append("file", payloadFile);
-      } else if (payloadUrl.trim() && payloadUrl.trim() !== (note?.material_url || "")) {
+      }
+      if (payloadUrl.trim() && payloadUrl.trim() !== (note?.material_url || "")) {
         formData.append("material_url", payloadUrl.trim());
       }
       if (payloadType) formData.append("material_type", payloadType);
@@ -370,7 +371,7 @@ export default function EditShortNotePage() {
       }
 
       for (const att of newAttachments) {
-        if (!att.file && !att.url.trim()) continue;
+        if (!att.file) continue; // Backend requires a file upload
         const attFormData = new FormData();
         attFormData.append("type", "short_note");
         attFormData.append("title", att.title.trim() || title.trim());
@@ -382,8 +383,8 @@ export default function EditShortNotePage() {
         if (selectedTopicId) attFormData.append("topic_id", selectedTopicId);
         if (selectedSubTopicId) attFormData.append("sub_topic_id", selectedSubTopicId);
         if (att.type) attFormData.append("material_type", att.type);
-        if (att.file) attFormData.append("file", att.file);
-        else attFormData.append("material_url", att.url.trim());
+        attFormData.append("file", att.file);
+        if (att.url.trim()) attFormData.append("material_url", att.url.trim());
         await shortNoteApi.createAttachment(attFormData).catch((err) => {
           toast.error(err?.message || `Failed to add attachment "${att.title || att.type}"`);
         });

@@ -433,11 +433,34 @@ export async function fetchApi<T>(
 }
 
 /**
+ * Simple in-memory cache for fetchAllPages results.
+ * Keyed by endpoint string, entries expire after TTL milliseconds.
+ */
+const _fetchAllPagesCache = new Map<string, { data: any; expiresAt: number }>();
+const _fetchAllPagesInflight = new Map<string, Promise<any>>();
+const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+/**
  * Fetch all pages of a paginated endpoint with retry logic.
  * The backend ignores per_page param, so we must fetch each page sequentially.
  * Returns a flat array of all items across all pages.
+ * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
  */
-export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
+export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, cacheTTL: number = DEFAULT_CACHE_TTL): Promise<T[]> {
+  // Return cached result if still valid
+  if (cacheTTL > 0) {
+    const cached = _fetchAllPagesCache.get(endpoint);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T[];
+    }
+  }
+
+  // Deduplicate concurrent calls for the same endpoint
+  const inflight = _fetchAllPagesInflight.get(endpoint);
+  if (inflight) {
+    return inflight as Promise<T[]>;
+  }
+
   const token = getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -446,89 +469,103 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50):
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const fetchRaw = async (pageNum: number): Promise<any> => {
-    const sep = endpoint.includes('?') ? '&' : '?';
-    const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
-    const response = await fetch(url, { headers });
-    if (!response.ok) {
-      // Include the backend's error message (e.g. "A database error occurred")
-      // so callers can show WHY the fetch failed instead of only the status.
-      let detail = `Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`;
-      try {
-        const errBody = await response.json();
-        if (errBody?.message) detail += ` — ${errBody.message}`;
-      } catch {
-        // non-JSON error body — keep the status-only message
+  // Wrap entire fetch in a deduplication promise
+  const fetchPromise = (async () => {
+    const fetchRaw = async (pageNum: number): Promise<any> => {
+      const sep = endpoint.includes('?') ? '&' : '?';
+      const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
+      const response = await fetch(url, { headers });
+      if (!response.ok) {
+        // Include the backend's error message (e.g. "A database error occurred")
+        // so callers can show WHY the fetch failed instead of only the status.
+        let detail = `Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`;
+        try {
+          const errBody = await response.json();
+          if (errBody?.message) detail += ` — ${errBody.message}`;
+        } catch {
+          // non-JSON error body — keep the status-only message
+        }
+        throw new Error(detail);
       }
-      throw new Error(detail);
-    }
-    return await response.json();
-  };
+      return await response.json();
+    };
 
-  try {
-    const firstData = await fetchRaw(1);
-    
-    // Check if response is paginated (Laravel common formats)
-    const paginationMeta = firstData.meta?.pagination;
-    const isPaginated = (firstData.meta && firstData.meta.last_page) || 
-                        (paginationMeta && paginationMeta.total_pages) ||
-                        (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
-                        (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
-    
-    if (!isPaginated) {
-      // Not paginated - return data directly
-      if (firstData.data && Array.isArray(firstData.data)) return firstData.data;
-      if (Array.isArray(firstData)) return firstData;
-      return firstData.data || firstData;
-    }
+    try {
+      const firstData = await fetchRaw(1);
+      
+      // Check if response is paginated (Laravel common formats)
+      const paginationMeta = firstData.meta?.pagination;
+      const isPaginated = (firstData.meta && firstData.meta.last_page) || 
+                          (paginationMeta && paginationMeta.total_pages) ||
+                          (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
+                          (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
+      
+      if (!isPaginated) {
+        // Not paginated - return data directly
+        const result = firstData.data && Array.isArray(firstData.data) ? firstData.data
+          : Array.isArray(firstData) ? firstData
+          : firstData.data || firstData;
+        if (cacheTTL > 0 && Array.isArray(result)) {
+          _fetchAllPagesCache.set(endpoint, { data: result, expiresAt: Date.now() + cacheTTL });
+        }
+        return result;
+      }
 
-    // Paginated response - collect first page items
-    const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
-    const lastPage = Math.min(
-      firstData.meta?.last_page || 
-      paginationMeta?.total_pages ||
-      firstData.last_page || 
-      firstData.pagination?.total_pages || 
-      1, 
-      maxPages
-    );
-    
-    // Fetch remaining pages sequentially with a 1000ms delay between
-    // each page to avoid overwhelming the backend and hitting rate limits.
-    // Laravel's default rate limiter is 60 req/min (1 req/sec). At 300ms
-    // between pages (3.3 req/sec) the crawl immediately triggers 429.
-    for (let page = 2; page <= lastPage; page++) {
-      try {
-        // Throttle — at least 1000ms between pages
-        await delay(1000);
+      // Paginated response - collect first page items
+      const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
+      const lastPage = Math.min(
+        firstData.meta?.last_page || 
+        paginationMeta?.total_pages ||
+        firstData.last_page || 
+        firstData.pagination?.total_pages || 
+        1, 
+        maxPages
+      );
+      
+      // Fetch remaining pages sequentially with a 1000ms delay between
+      // each page to avoid overwhelming the backend and hitting rate limits.
+      // Laravel's default rate limiter is 60 req/min (1 req/sec). At 300ms
+      // between pages (3.3 req/sec) the crawl immediately triggers 429.
+      for (let page = 2; page <= lastPage; page++) {
+        try {
+          // Throttle — at least 1000ms between pages
+          await delay(1000);
 
-        const sep = endpoint.includes('?') ? '&' : '?';
-        const url = `${API_URL}${endpoint}${sep}page=${page}`;
-        const resp = await fetch(url, { headers });
-        if (!resp.ok) {
-          // On 429, abort the page crawl entirely — the rate limit will
-          // only get worse if we keep paging.
-          if (resp.status === 429) {
-            console.warn(`[API] Rate limited on page ${page}, stopping page crawl (got ${allItems.length} items)`);
-            break;
+          const sep = endpoint.includes('?') ? '&' : '?';
+          const url = `${API_URL}${endpoint}${sep}page=${page}`;
+          const resp = await fetch(url, { headers });
+          if (!resp.ok) {
+            // On 429, abort the page crawl entirely — the rate limit will
+            // only get worse if we keep paging.
+            if (resp.status === 429) {
+              console.warn(`[API] Rate limited on page ${page}, stopping page crawl (got ${allItems.length} items)`);
+              break;
+            }
+            throw new Error(`Page ${page} failed: ${resp.status}`);
           }
-          throw new Error(`Page ${page} failed: ${resp.status}`);
+          const pageData = await resp.json();
+          const items = pageData.data || pageData;
+          if (Array.isArray(items)) {
+            allItems.push(...items);
+          }
+        } catch (e) {
+          console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
         }
-        const pageData = await resp.json();
-        const items = pageData.data || pageData;
-        if (Array.isArray(items)) {
-          allItems.push(...items);
-        }
-      } catch (e) {
-        console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
       }
-    }
 
-    return allItems;
-  } catch (error) {
-    console.error(`[API] Failed to fetch all pages for ${endpoint}:`, error);
-    throw error;
-  }
+      if (cacheTTL > 0) {
+        _fetchAllPagesCache.set(endpoint, { data: allItems, expiresAt: Date.now() + cacheTTL });
+      }
+      return allItems;
+    } catch (error) {
+      console.error(`[API] Failed to fetch all pages for ${endpoint}:`, error);
+      throw error;
+    }
+  })();
+
+  _fetchAllPagesInflight.set(endpoint, fetchPromise);
+  fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
+  return fetchPromise;
 }
 
 // ============ AUTHENTICATION ============

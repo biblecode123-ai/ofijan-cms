@@ -292,7 +292,14 @@ export default function CreateShortNotePage() {
     if (!title.trim()) newErrors.title = "Title is required";
     if (level === "topic" && !selectedTopicId) newErrors.topic_id = "Topic is required for topic-level notes";
     if (level === "sub_topic" && !selectedSubTopicId) newErrors.sub_topic_id = "Sub topic is required for sub-topic-level notes";
-    if (assets.length === 0) newErrors.assets = "At least one asset is required";
+    if (assets.length === 0) {
+      newErrors.assets = "At least one asset with a file is required";
+    } else {
+      const assetsWithoutFile = assets.filter(a => !a.file);
+      if (assetsWithoutFile.length > 0) {
+        newErrors.assets = "Each asset must have a file uploaded (URL-only assets are not yet supported by the backend)";
+      }
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -326,14 +333,14 @@ export default function CreateShortNotePage() {
 
       let created = 0;
       for (const asset of assets) {
+        if (!asset.file) continue; // Backend requires a file upload
         const formData = new FormData();
         baseFields.forEach(([k, v]) => formData.append(k, v));
         const assetTitle = asset.title.trim() || (assets.length === 1 ? title.trim() : `${title.trim()} (${asset.language_code})`);
         formData.append("material_type", asset.type);
         formData.append("is_active", "1");
-        if (asset.file) formData.append("file", asset.file);
+        formData.append("file", asset.file);
         if (asset.url) formData.append("material_url", asset.url);
-        if (!asset.file && !asset.url) continue; // nothing to store for this asset
         if (assetTitle !== title.trim()) formData.append("title", assetTitle);
 
         await shortNoteApi.create(formData);
@@ -341,7 +348,7 @@ export default function CreateShortNotePage() {
       }
 
       if (created === 0) {
-        throw new Error("No asset had a file or link to store.");
+        throw new Error("No asset had a file uploaded. Please attach a file for each asset.");
       }
       toast.success(created > 1 ? `${created} short notes created successfully!` : "Short note created successfully!");
       router.push("/admin/short-notes");
@@ -577,7 +584,7 @@ export default function CreateShortNotePage() {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>Assets</CardTitle>
-              <CardDescription>Attach files or links in multiple languages.</CardDescription>
+              <CardDescription>Attach files in multiple languages. A file upload is required for each asset.</CardDescription>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={addAsset}>
               <Plus className="h-4 w-4 mr-1" />
