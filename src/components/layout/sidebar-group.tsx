@@ -27,7 +27,7 @@ export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
             href={item.href}
             icon={item.icon}
             badge={item.badge}
-            children={item.children}
+            subItems={item.children}
             searchQuery={searchQuery}
           />
         ))}

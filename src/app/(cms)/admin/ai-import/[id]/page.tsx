@@ -63,6 +63,14 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
     setIsMounted(true);
   }, []);
 
+  // Hooks must run unconditionally on every render — this effect previously sat
+  // below the `!isMounted` early return, making the hook count vary between
+  // renders (React error 300) and tripping react-hooks/rules-of-hooks.
+  useEffect(() => {
+    loadDocument();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resolvedParams.id]);
+
   if (!isMounted) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -70,8 +78,6 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
       </div>
     );
   }
-
-  useEffect(() => { loadDocument(); }, [resolvedParams.id]);
 
   const loadDocument = async () => {
     setLoading(true);

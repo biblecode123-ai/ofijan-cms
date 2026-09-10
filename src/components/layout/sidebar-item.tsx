@@ -11,7 +11,8 @@ interface SidebarItemProps {
   href: string;
   icon: LucideIcon;
   badge?: string | number;
-  children?: {
+  /** Nested nav entries. Named subItems (not React's reserved `children` prop). */
+  subItems?: {
     title: string;
     href: string;
     icon: LucideIcon;
@@ -56,14 +57,14 @@ export function SidebarItem({
   href,
   icon: Icon,
   badge,
-  children,
+  subItems,
   searchQuery: propSearchQuery,
 }: SidebarItemProps) {
   const pathname = usePathname();
   const { collapsedSet, toggleCollapsed, searchQuery: ctxSearchQuery } = useContext(OpenItemContext);
   const searchQuery = propSearchQuery ?? ctxSearchQuery;
   
-  const hasChildren = children && children.length > 0;
+  const hasChildren = subItems && subItems.length > 0;
   
   // Check if this item or any child matches search
   const matchesSearch = useMemo(() => {
@@ -71,13 +72,13 @@ export function SidebarItem({
     const q = searchQuery.toLowerCase();
     if (title.toLowerCase().includes(q)) return true;
     if (hasChildren) {
-      return children!.some(child => child.title.toLowerCase().includes(q));
+      return subItems!.some(child => child.title.toLowerCase().includes(q));
     }
     return false;
-  }, [searchQuery, title, hasChildren, children]);
+  }, [searchQuery, title, hasChildren, subItems]);
 
-  const isActive = pathname === href || (hasChildren && children!.some(child => pathname === child.href));
-  const isChildActive = hasChildren && children!.some(child => pathname.startsWith(child.href));
+  const isActive = pathname === href || (hasChildren && subItems!.some(child => pathname === child.href));
+  const isChildActive = hasChildren && subItems!.some(child => pathname.startsWith(child.href));
 
   // Auto-expand if searching and matches
   const isExpanded = hasChildren && (searchQuery ? matchesSearch : !collapsedSet.has(href));
@@ -141,9 +142,9 @@ export function SidebarItem({
               {/* Connecting line top dot */}
               <div className="absolute left-0 top-[18px] -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-white/[0.06]" />
               
-              {children.map((child, childIdx) => {
+              {subItems.map((child, childIdx) => {
                 const isChildItemActive = pathname === child.href;
-                const isLastChild = childIdx === children.length - 1;
+                const isLastChild = childIdx === subItems.length - 1;
                 return (
                   <Link
                     key={child.href}
