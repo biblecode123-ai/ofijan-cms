@@ -29,7 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2 } from "lucide-react";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion } from "lucide-react";
 import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
@@ -58,6 +58,12 @@ interface Department {
   category?: ExamCategory;
   description?: string;
   exams_count?: number;
+  total_exams?: number;
+  exam_count?: number;
+  questions_count?: number;
+  question_count?: number;
+  total_questions?: number;
+  exam_questions_count?: number;
   created_at?: string;
 }
 
@@ -520,7 +526,7 @@ export default function AdminDepartmentsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <Table className="min-w-[860px]">
+              <Table className="min-w-[960px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50/50">
                     <TableHead className="w-12">
@@ -536,6 +542,7 @@ export default function AdminDepartmentsPage() {
                     <TableHead className="font-semibold text-slate-700">College</TableHead>
                     <TableHead className="font-semibold text-slate-700">Exam Category</TableHead>
                     <TableHead className="font-semibold text-slate-700">Exams</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Questions</TableHead>
                     <TableHead className="font-semibold text-slate-700">Created</TableHead>
                     <TableHead className="w-20">Actions</TableHead>
                   </TableRow>
@@ -583,7 +590,15 @@ export default function AdminDepartmentsPage() {
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <BookOpen className="h-4 w-4 text-blue-500" />
-                          <span className="font-semibold text-slate-900">{item.exams_count ?? 0}</span>
+                          <span className="font-semibold text-slate-900">{item.exams_count ?? item.total_exams ?? item.exam_count ?? 0}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <FileQuestion className="h-4 w-4 text-purple-500" />
+                          <span className="font-semibold text-slate-900">
+                            {item.questions_count ?? item.question_count ?? item.total_questions ?? item.exam_questions_count ?? 0}
+                          </span>
                         </div>
                       </TableCell>
                       <TableCell>
