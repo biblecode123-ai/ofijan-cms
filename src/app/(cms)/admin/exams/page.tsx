@@ -391,10 +391,10 @@ const [examStats, setExamStats] = useState<any>(null);
     // to the free-text entered in the input shown below the bar.
     const descriptionRaw = values.description ?? "keep";
     const passwordRaw = values.password ?? "keep";
-    const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw;
+    const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw === "__clear__" ? "" : descriptionRaw;
     const password = passwordRaw === "__set__" ? bulkPasswordText : passwordRaw;
     const academicYearRaw = values.academic_year ?? "keep";
-    const academicYear = academicYearRaw === "__set__" ? bulkAcademicYearText : academicYearRaw;
+    const academicYear = academicYearRaw === "__set__" ? bulkAcademicYearText : academicYearRaw === "__clear__" ? "" : academicYearRaw;
     const passingPct = values.passing_percentage ?? "keep";
     const pointsPerQ = values.points_per_question ?? "keep";
     const shuffle = values.shuffle_questions ?? "keep";
@@ -580,7 +580,7 @@ const [examStats, setExamStats] = useState<any>(null);
       keepLabel: "Don't change",
       options: [
         { value: "__set__", label: "Set description…" },
-        { value: "", label: "Clear description", isClear: true },
+        { value: "__clear__", label: "Clear description", isClear: true },
       ],
     },
     {
@@ -590,7 +590,7 @@ const [examStats, setExamStats] = useState<any>(null);
       keepLabel: "Don't change",
       options: [
         { value: "__set__", label: "Set academic year…" },
-        { value: "", label: "Clear academic year", isClear: true },
+        { value: "__clear__", label: "Clear academic year", isClear: true },
       ],
     },
     {

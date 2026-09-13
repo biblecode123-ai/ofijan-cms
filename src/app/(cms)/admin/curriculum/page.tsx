@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -300,6 +300,11 @@ export default function CurriculumPage() {
   const [form, setForm] = useState<Record<string, any>>({});
   const [clientPage, setClientPage] = useState(1);
 
+  // Backfilled course counts for departments whose list payload omits
+  // `courses_count`/`total_courses`, so "No courses" labels are accurate.
+  const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
+  const deptCountsFetchedRef = useRef<Set<number>>(new Set());
+
   const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
   const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
 
@@ -343,6 +348,40 @@ export default function CurriculumPage() {
   useEffect(() => {
     setClientPage(1);
   }, [search, level, path]);
+
+  // Backfill course counts for departments at the root level when the list
+  // response doesn't include a count field.
+  useEffect(() => {
+    if (level !== "department" || items.length === 0) return;
+    let cancelled = false;
+    const pendingIds = items
+      .map((d: any) => d.id)
+      .filter((id: number) => {
+        const d = items.find((x: any) => x.id === id);
+        if (d.courses_count != null || d.total_courses != null) return false;
+        if (deptCountsFetchedRef.current.has(id)) return false;
+        deptCountsFetchedRef.current.add(id);
+        return true;
+      });
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pendingIds.length && !cancelled) {
+        const id = pendingIds[cursor++];
+        try {
+          const res: any = await courseApi.getByDepartment(id);
+          const data = res?.data ?? res;
+          const count = Array.isArray(data) ? data.length : 0;
+          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: count }));
+        } catch {
+          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: 0 }));
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingIds.length) }, worker));
+    return () => { cancelled = true; };
+  }, [level, items]);
 
   const drillDown = (item: any) => {
     const nl = NEXT_LEVEL[level];
@@ -782,7 +821,8 @@ export default function CurriculumPage() {
                 {paginatedItems.map((dept: any, idx: number) => {
                   const gradient = DEPARTMENT_GRADIENTS[idx % DEPARTMENT_GRADIENTS.length];
                   const iconStyle = DEPARTMENT_ICON_COLORS[idx % DEPARTMENT_ICON_COLORS.length];
-                  const courseCount = dept.courses_count || dept.total_courses || 0;
+                  const knownCount = dept.courses_count ?? dept.total_courses ?? deptCourseCounts[dept.id];
+                  const hasKnownCount = typeof knownCount === "number";
                   return (
                     <button
                       key={dept.id}
@@ -804,8 +844,14 @@ export default function CurriculumPage() {
                           {dept.description || dept.department_description || "Academic department"}
                         </p>
                         <div className="flex items-center gap-2 flex-wrap">
-                          {courseCount > 0 && (
-                            <StatBadge icon={BookOpen} label="courses" value={courseCount} color="blue" />
+                          {hasKnownCount && knownCount > 0 && (
+                            <StatBadge icon={BookOpen} label="courses" value={knownCount} color="blue" />
+                          )}
+                          {hasKnownCount && knownCount === 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600">
+                              <AlertTriangle className="h-3 w-3" />
+                              No courses
+                            </span>
                           )}
                           {dept.is_active !== false && (
                             <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />

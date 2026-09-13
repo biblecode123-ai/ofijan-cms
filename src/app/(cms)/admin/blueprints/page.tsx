@@ -303,12 +303,12 @@ export default function AdminBlueprintsPage() {
   const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
   const [deptPage, setDeptPage] = useState(1);
   const [showDeleted, setShowDeleted] = useState(false);
-  const [sortField, setSortField] = useState<'name' | 'college' | 'created_at' | null>(null);
+  const [sortField, setSortField] = useState<'name' | 'college' | 'created_at' | 'blueprint' | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const PER_PAGE = 15;
 
   // Toggle sort on a column — reset to asc if clicking a new column, toggle direction if same
-  const toggleSort = useCallback((field: 'name' | 'college' | 'created_at') => {
+  const toggleSort = useCallback((field: 'name' | 'college' | 'created_at' | 'blueprint') => {
     setSortField((prev) => {
       if (prev === field) {
         setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -321,6 +321,9 @@ export default function AdminBlueprintsPage() {
   }, []);
   const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
   const [deptCountsLoading, setDeptCountsLoading] = useState<Record<number, boolean>>({});
+  const [deptBlueprintCounts, setDeptBlueprintCounts] = useState<Record<number, number>>({});
+  const [deptBlueprintLoading, setDeptBlueprintLoading] = useState<Record<number, boolean>>({});
+  const bpCountsRef = useRef<Map<number, number>>(new Map());
   const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
   const [loading, setLoading] = useState(false);
   const [expandedBlueprint, setExpandedBlueprint] = useState<number | null>(null);
@@ -358,18 +361,51 @@ export default function AdminBlueprintsPage() {
   const themeRefs = useRef<Map<number, HTMLDivElement>>(new Map());
 
   // ── Load All Departments & Colleges ─────────────────────
+  // Load how many blueprints each department has (used for sorting + stats).
+  // Fetched lazily per-department with limited concurrency, deduped by ref.
+  const loadBlueprintCounts = useCallback(async (depts: Department[]) => {
+    const ids = depts.filter((d: any) => !d.deleted_at).map((d) => d.id);
+    const pending = ids.filter((id) => !bpCountsRef.current.has(id));
+    if (pending.length === 0) return;
+    pending.forEach((id) => setDeptBlueprintLoading((prev) => ({ ...prev, [id]: true })));
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pending.length) {
+        const id = pending[cursor++];
+        try {
+          const res: any = await blueprintApi.listByDepartment(id);
+          const data = res?.data ?? res;
+          const count = Array.isArray(data) ? data.length : 0;
+          bpCountsRef.current.set(id, count);
+          setDeptBlueprintCounts((prev) => ({ ...prev, [id]: count }));
+        } catch {
+          bpCountsRef.current.set(id, 0);
+          setDeptBlueprintCounts((prev) => ({ ...prev, [id]: 0 }));
+        } finally {
+          setDeptBlueprintLoading((prev) => ({ ...prev, [id]: false }));
+        }
+        // Gentle stagger to stay under backend rate limits.
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pending.length) }, worker));
+  }, []);
+
   const loadDepartments = useCallback(async () => {
     setDeptLoading(true);
     try {
       const items = await departmentApi.getAll();
-      setDepartments(Array.isArray(items) ? items : []);
-      setDeptTotal(Array.isArray(items) ? items.length : 0);
+      const arr = Array.isArray(items) ? items : [];
+      setDepartments(arr);
+      setDeptTotal(arr.length);
+      loadBlueprintCounts(arr);
     } catch (err: any) {
       toast.error(err?.message || "Failed to load departments");
     } finally {
       setDeptLoading(false);
     }
-  }, []);
+  }, [loadBlueprintCounts]);
 
   useEffect(() => { loadDepartments(); }, []);
 
@@ -388,6 +424,18 @@ export default function AdminBlueprintsPage() {
   const deletedCount = useMemo(() => {
     return departments.filter((d) => isDeleted(d)).length;
   }, [departments]);
+
+  // Blueprint coverage stats across active (non-deleted) departments
+  const activeDepartments = useMemo(
+    () => departments.filter((d) => !isDeleted(d)),
+    [departments]
+  );
+  const activeDeptCount = activeDepartments.length;
+  const deptsWithBlueprint = useMemo(
+    () => activeDepartments.filter((d) => (deptBlueprintCounts[d.id] ?? 0) > 0).length,
+    [activeDepartments, deptBlueprintCounts]
+  );
+  const deptsWithoutBlueprint = Math.max(0, activeDeptCount - deptsWithBlueprint);
 
   // Client-side search + college filter + soft-delete toggle
   const filteredDeps = useMemo(() => {
@@ -411,9 +459,20 @@ export default function AdminBlueprintsPage() {
     setDeptPage(1);
   }, [deptSearch, collegeFilter, showDeleted]);
 
-  // Sort filtered results by the active sort field
+  // Sort filtered results by the active sort field.
+  // When no column sort is active, departments WITH blueprints come first,
+  // then departments without (each group ordered alphabetically by name).
   const sortedDeps = useMemo(() => {
-    if (!sortField) return filteredDeps;
+    if (!sortField) {
+      const grouped = [...filteredDeps];
+      grouped.sort((a, b) => {
+        const ca = deptBlueprintCounts[a.id] ?? 0;
+        const cb = deptBlueprintCounts[b.id] ?? 0;
+        if ((ca > 0) !== (cb > 0)) return ca > 0 ? -1 : 1;
+        return (a.name || '').localeCompare(b.name || '');
+      });
+      return grouped;
+    }
     const sorted = [...filteredDeps];
     sorted.sort((a, b) => {
       let cmp = 0;
@@ -424,6 +483,12 @@ export default function AdminBlueprintsPage() {
         case 'college':
           cmp = getCollegeName(a as Department).localeCompare(getCollegeName(b as Department));
           break;
+        case 'blueprint': {
+          const ca = deptBlueprintCounts[a.id] ?? 0;
+          const cb = deptBlueprintCounts[b.id] ?? 0;
+          cmp = ca - cb;
+          break;
+        }
         case 'created_at': {
           const da = a.created_at ? new Date(a.created_at).getTime() : 0;
           const db = b.created_at ? new Date(b.created_at).getTime() : 0;
@@ -434,7 +499,7 @@ export default function AdminBlueprintsPage() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return sorted;
-  }, [filteredDeps, sortField, sortDir, colleges]);
+  }, [filteredDeps, sortField, sortDir, colleges, deptBlueprintCounts]);
 
   // Paginate sorted results
   const totalPages = Math.max(1, Math.ceil(sortedDeps.length / PER_PAGE));
@@ -851,6 +916,13 @@ export default function AdminBlueprintsPage() {
           description="Select a department to manage its exam blueprint structure and item distribution."
         />
 
+        {/* Blueprint coverage stats */}
+        <div className="flex flex-wrap items-center gap-3">
+          <StatPill label="Departments" value={activeDeptCount} color="indigo" />
+          <StatPill label="With Blueprint" value={deptsWithBlueprint} color="emerald" />
+          <StatPill label="No Blueprint" value={deptsWithoutBlueprint} color="amber" />
+        </div>
+
         {/* Search + College Filter + Count bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="relative flex-1">
@@ -1033,6 +1105,23 @@ export default function AdminBlueprintsPage() {
                         )}
                       </div>
                     </th>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-32 cursor-pointer select-none" onClick={() => toggleSort('blueprint')}>
+                      <div className="flex items-center gap-2 group">
+                        <Layers className="h-3 w-3 text-slate-400" />
+                        <span className={cn(sortField === 'blueprint' && 'text-indigo-600')}>Blueprint</span>
+                        <ArrowUpDown className={cn(
+                          "h-3 w-3 transition-all",
+                          sortField === 'blueprint'
+                            ? "text-indigo-500"
+                            : "text-slate-300 group-hover:text-slate-500"
+                        )} />
+                        {sortField === 'blueprint' && (
+                          <span className="text-[9px] font-mono text-indigo-400">
+                            {sortDir === 'asc' ? '▲' : '▼'}
+                          </span>
+                        )}
+                      </div>
+                    </th>
                     <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36 cursor-pointer select-none" onClick={() => toggleSort('created_at')}>
                       <div className="flex items-center gap-2 group">
                         <CalendarDays className="h-3 w-3 text-slate-400" />
@@ -1116,6 +1205,24 @@ export default function AdminBlueprintsPage() {
                             </button>
                           </td>
                           <td className="px-5 py-4">
+                            {isDeleted(dept) ? (
+                              <span className="text-sm text-slate-300">—</span>
+                            ) : deptBlueprintLoading[dept.id] || deptBlueprintCounts[dept.id] === undefined ? (
+                              <Skeleton className="h-5 w-24 rounded-full" />
+                            ) : (deptBlueprintCounts[dept.id] ?? 0) > 0 ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                <Layers className="h-3 w-3" />
+                                <span>Blueprint</span>
+                                <span className="font-mono">{deptBlueprintCounts[dept.id]}</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+                                <X className="h-3 w-3" />
+                                No Blueprint
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-5 py-4">
                             <div className="flex items-center gap-2">
                               <CalendarDays className="h-3 w-3 text-slate-300 shrink-0" />
                               <span className="text-sm text-slate-500">
@@ -1145,7 +1252,7 @@ export default function AdminBlueprintsPage() {
                         {/* Expanded Detail Row */}
                         {isExpanded && (
                           <tr className="bg-slate-50/60">
-                            <td colSpan={5} className="px-5 py-0">
+                            <td colSpan={6} className="px-5 py-0">
                               <div className="animate-in slide-in-from-top-1 duration-200 overflow-hidden">
                                 <div className="py-4 border-t border-indigo-100">
                                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
