@@ -26,7 +26,6 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { SectionHeader } from "@/components/admin/section-header";
 import {
   Building2,
   BookOpen,
@@ -41,8 +40,6 @@ import {
   Layers,
   BookMarked,
   ArrowLeft,
-  Globe,
-  Library,
   Hash,
   Clock,
   CheckCircle2,
@@ -55,24 +52,6 @@ import {
 } from "lucide-react";
 
 // ─── Constants ──────────────────────────────────────────
-
-const GRADES_NEEDING_REGION = ["Grade 6", "Grade 7", "Grade 8"];
-
-const REGIONS = [
-  "Addis Ababa",
-  "Afar",
-  "Amhara",
-  "Benishangul-Gumuz",
-  "Central Ethiopia",
-  "Dire Dawa",
-  "Gambela",
-  "Harari",
-  "Oromia",
-  "Sidama",
-  "South Ethiopia",
-  "South West Ethiopia",
-  "Tigray",
-];
 
 type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
 
@@ -113,7 +92,7 @@ let cachedExamCategories: ExamCategory[] | null = null;
 
 const ROUTE_FETCHERS: Record<
   string,
-  (parentId: number, page: number, region?: string) => Promise<{ items: any[]; total: number }>
+  (parentId: number, page: number) => Promise<{ items: any[]; total: number }>
 > = {
   department: async () => {
     if (cachedDepartments) return { items: cachedDepartments, total: cachedDepartments.length };
@@ -122,8 +101,8 @@ const ROUTE_FETCHERS: Record<
     cachedDepartments = items;
     return { items, total: items.length };
   },
-  course: async (parentId, page, region) => {
-    const res = await courseApi.getAll({ department_id: parentId, per_page: 20, region });
+  course: async (parentId, page) => {
+    const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });
     const data = res?.data || res || [];
     return {
       items: Array.isArray(data) ? data : [],
@@ -227,10 +206,6 @@ function StatBadge({ icon: Icon, label, value, color = "slate" }: { icon: any; l
 // ─── Main Page ──────────────────────────────────────────
 
 export default function CurriculumPage() {
-  const [selectedDepartment, setSelectedDepartment] = useState<any>(null);
-  const [selectedRegion, setSelectedRegion] = useState<string | null>(null);
-  const [showRegionGate, setShowRegionGate] = useState(false);
-
   const [level, setLevel] = useState<LevelType>("department");
   const [items, setItems] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -241,18 +216,7 @@ export default function CurriculumPage() {
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
 
-  const canBrowse = !showRegionGate;
-
-  const resetSelection = () => {
-    setSelectedDepartment(null);
-    setSelectedRegion(null);
-    setShowRegionGate(false);
-    setPath([]);
-    setLevel("department");
-    setSearch("");
-    setError(null);
-    setActiveCategoryId(null);
-  };
+  const canBrowse = true;
 
   const [path, setPath] = useState<PathNode[]>([]);
 
@@ -271,15 +235,15 @@ export default function CurriculumPage() {
   const ITEMS_PER_PAGE = level === "department" ? 12 : level === "course" ? 8 : 10;
 
   const fetchItems = useCallback(
-    async (lvl: LevelType, parentId?: number, pg = 1, region?: string) => {
+    async (lvl: LevelType, parentId?: number, pg = 1) => {
       setLoading(true);
       setError(null);
       try {
         const fetcher = ROUTE_FETCHERS[lvl];
         if (!fetcher) return;
         const { items: data, total: t } = parentId
-          ? await fetcher(parentId, pg, region)
-          : await fetcher(0, pg, region);
+          ? await fetcher(parentId, pg)
+          : await fetcher(0, pg);
         setItems(data);
         setTotal(t);
         setPage(pg);
@@ -299,11 +263,9 @@ export default function CurriculumPage() {
   );
 
   useEffect(() => {
-    if (showRegionGate) return;
     const parentId = path.length > 0 ? path[path.length - 1].id : undefined;
-    fetchItems(level, parentId, 1, selectedRegion || undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [level, path, fetchItems, showRegionGate, selectedRegion]);
+    fetchItems(level, parentId, 1);
+  }, [level, path, fetchItems]);
 
   useEffect(() => {
     setClientPage(1);
@@ -364,12 +326,6 @@ export default function CurriculumPage() {
     const nl = NEXT_LEVEL[level];
     if (!nl) return;
 
-    if (level === "department" && GRADES_NEEDING_REGION.includes(item.name)) {
-      setSelectedDepartment(item);
-      setShowRegionGate(true);
-      return;
-    }
-
     setPath((prev) => [...prev, { level, id: item.id, name: item.name || item.topic_name || item.title }]);
     setLevel(nl);
     setSearch("");
@@ -398,7 +354,7 @@ export default function CurriculumPage() {
   const retry = () => {
     // Invalidate the module-level cache so a retry re-fetches from the backend.
     if (level === "department") cachedDepartments = null;
-    fetchItems(level, currentParentId, 1, selectedRegion || undefined);
+    fetchItems(level, currentParentId, 1);
   };
 
   const openCreate = () => {
@@ -474,7 +430,7 @@ export default function CurriculumPage() {
         }
       }
       setDialog({ open: false, mode: "create", level: "department" });
-      fetchItems(level, currentParentId, 1, selectedRegion || undefined);
+      fetchItems(level, currentParentId, 1);
     } catch (err: any) {
       toast.error(err?.message || "Failed to save");
     }
@@ -498,7 +454,7 @@ export default function CurriculumPage() {
           break;
       }
       toast.success(`${LEVEL_META[level].label} deleted`);
-      fetchItems(level, currentParentId, 1, selectedRegion || undefined);
+      fetchItems(level, currentParentId, 1);
     } catch (err: any) {
       toast.error("Failed to delete");
     }
@@ -511,12 +467,28 @@ export default function CurriculumPage() {
 
   // ─── Filtering & Pagination ──────────────────────────
 
+  // Departments with courses first (leaning on courses_count / total_courses
+  // from the payload or the backfilled deptCourseCounts), then alphabetically.
+  const sortedItems = useMemo(() => {
+    if (level !== "department") return items;
+    const hasCourses = (d: any) => {
+      const c = d.courses_count ?? d.total_courses ?? deptCourseCounts[d.id];
+      return typeof c === "number" && c > 0;
+    };
+    return [...items].sort((a: any, b: any) => {
+      const ac = hasCourses(a) ? 1 : 0;
+      const bc = hasCourses(b) ? 1 : 0;
+      if (ac !== bc) return bc - ac;
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+  }, [items, level, deptCourseCounts]);
+
   const filteredItems = useMemo(() => {
-    let list = items;
+    let list = sortedItems;
     if (level === "department" && activeCategoryId !== null) {
       // The backend links departments to exam categories via exam_category_id
       // (category_id is a deprecated alias some payloads still carry).
-      list = items.filter((d: any) => (d.exam_category_id ?? d.category_id) === activeCategoryId);
+      list = sortedItems.filter((d: any) => (d.exam_category_id ?? d.category_id) === activeCategoryId);
     }
     if (!search) return list;
     const s = search.toLowerCase();
@@ -525,7 +497,7 @@ export default function CurriculumPage() {
       const code = (item.code || "").toLowerCase();
       return name.includes(s) || code.includes(s);
     });
-  }, [items, search, activeCategoryId, level]);
+  }, [sortedItems, search, activeCategoryId, level]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
   const safeClientPage = Math.min(clientPage, totalPages);
@@ -818,84 +790,9 @@ export default function CurriculumPage() {
     <div className="min-h-screen pb-20">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-        {/* ─── Region Selection Gate ───────────────────── */}
-        {showRegionGate && selectedDepartment && (
-          <div className="pt-6 pb-4">
-            <div className="flex items-center gap-3 mb-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() => { setShowRegionGate(false); setSelectedDepartment(null); }}
-                className="h-9 w-9 rounded-xl hover:bg-slate-100"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </Button>
-              <SectionHeader
-                icon={Globe}
-                iconClassName="bg-amber-50 text-amber-600"
-                title={`Select Region — ${selectedDepartment.name}`}
-                description="Choose a regional variant for this grade-level curriculum"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-6">
-              {REGIONS.map((region) => (
-                <button
-                  key={region}
-                  onClick={() => {
-                    setSelectedRegion(region);
-                    setShowRegionGate(false);
-                    setPath([{ level: "department", id: selectedDepartment.id, name: selectedDepartment.name }]);
-                    setLevel("course");
-                  }}
-                  className="group relative flex items-center gap-4 p-5 rounded-2xl bg-white border-2 border-slate-100 hover:border-amber-300 hover:shadow-lg hover:shadow-amber-100/50 hover:-translate-y-0.5 transition-all duration-200 text-left overflow-hidden"
-                >
-                  <div className="absolute inset-0 bg-gradient-to-br from-amber-50/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-                  <div className="relative h-12 w-12 rounded-xl bg-amber-50 group-hover:bg-amber-100 flex items-center justify-center shrink-0 transition-colors">
-                    <Globe className="h-6 w-6 text-amber-600" />
-                  </div>
-                  <div className="relative">
-                    <p className="font-bold text-base text-slate-800">{region}</p>
-                    <p className="text-xs text-slate-400 mt-0.5">Click to browse curriculum</p>
-                  </div>
-                  <ChevronRight className="relative ml-auto h-5 w-5 text-slate-300 group-hover:text-amber-500 group-hover:translate-x-1 transition-all" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* ─── Main Curriculum Browser ─────────────────── */}
         {canBrowse && (
           <>
-            {/* ── Selection banner ─────────────────────── */}
-            {selectedDepartment && (
-              <div className="mt-6 mb-4">
-                <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-gradient-to-r from-indigo-50/80 to-purple-50/80 border border-indigo-100/80">
-                  <div className="h-9 w-9 rounded-lg bg-indigo-100 flex items-center justify-center shrink-0">
-                    <Library className="h-4 w-4 text-indigo-600" />
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-indigo-800">{selectedDepartment.name}</span>
-                    {selectedRegion && (
-                      <>
-                        <span className="text-indigo-300">/</span>
-                        <Globe className="h-3.5 w-3.5 text-amber-500" />
-                        <span className="text-sm font-semibold text-amber-700">{selectedRegion}</span>
-                      </>
-                    )}
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={resetSelection}
-                    className="ml-auto h-7 px-3 rounded-lg text-xs font-bold text-indigo-400 hover:text-indigo-700 hover:bg-indigo-100/50"
-                  >
-                    <X className="h-3.5 w-3.5 mr-1" />
-                    Change
-                  </Button>
-                </div>
-              </div>
-            )}
 
             {/* ── Back button (deeper than root) ───────── */}
             {path.length > 0 && (
