@@ -79,6 +79,24 @@ const TONES = {
 } as const;
 
 /**
+ * Radix Select throws "A <Select.Item /> must have a value prop that is not an
+ * empty string" (and crashes the page's error boundary) if any <SelectItem />
+ * is rendered with value="". Drop such options defensively — page configs
+ * should use a non-empty sentinel (e.g. "__clear__") instead of "".
+ */
+function sanitizeOptions(field: BulkField): BulkFieldOption[] {
+  return field.options.filter((opt) => {
+    if (opt.value === "") {
+      console.warn(
+        `[BulkSelectionBar] Option "${opt.label}" for field "${field.key}" has an empty value and was skipped. Use a non-empty sentinel like "__clear__".`
+      );
+      return false;
+    }
+    return true;
+  });
+}
+
+/**
  * Reusable bulk-editor bar shared by the exams and departments admin pages.
  * Renders the selected-count header, one Select per configured field (each
  * defaulting to "Don't change"), an Apply button that opens a confirmation
@@ -154,19 +172,21 @@ export function BulkSelectionBar({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {fields.map((field) => {
             const keep = field.keepValue ?? "keep";
+            const selected = values[field.key] ?? keep;
+            const options = sanitizeOptions(field);
+            // Radix Select rejects a controlled value of "" — fall back to the
+            // keep option so the placeholder renders instead of throwing.
+            const safeValue = selected === "" ? keep : selected;
             return (
               <div key={field.key} className="space-y-1">
                 <Label className={`text-xs font-medium ${t.label}`}>{field.label}</Label>
-                <Select
-                  value={values[field.key] ?? keep}
-                  onValueChange={(v) => onValueChange(field.key, v)}
-                >
+                <Select value={safeValue} onValueChange={(v) => onValueChange(field.key, v)}>
                   <SelectTrigger className="w-full bg-white">
                     <SelectValue placeholder={field.keepLabel ?? "Don't change"} />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={keep}>{field.keepLabel ?? "Don't change"}</SelectItem>
-                    {field.options.map((opt) => (
+                    {options.map((opt) => (
                       <SelectItem key={opt.value} value={opt.value}>
                         {opt.label}
                       </SelectItem>
