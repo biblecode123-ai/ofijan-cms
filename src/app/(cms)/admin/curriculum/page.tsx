@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi } from "@/lib/api";
+import type { ExamCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -49,6 +50,7 @@ import {
   RefreshCw,
   Check,
   Sparkles,
+  Tag,
   X,
 } from "lucide-react";
 
@@ -107,6 +109,7 @@ const LEVEL_ACCENTS: Record<LevelType, string> = {
 // ─── Caching & API ─────────────────────────────────────
 
 let cachedDepartments: any[] | null = null;
+let cachedExamCategories: ExamCategory[] | null = null;
 
 const ROUTE_FETCHERS: Record<
   string,
@@ -235,6 +238,8 @@ export default function CurriculumPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
 
   const canBrowse = !showRegionGate;
 
@@ -246,6 +251,7 @@ export default function CurriculumPage() {
     setLevel("department");
     setSearch("");
     setError(null);
+    setActiveCategoryId(null);
   };
 
   const [path, setPath] = useState<PathNode[]>([]);
@@ -301,7 +307,24 @@ export default function CurriculumPage() {
 
   useEffect(() => {
     setClientPage(1);
-  }, [search, level, path]);
+  }, [search, level, path, activeCategoryId]);
+
+  // Fetch the exam categories once so the department-level tab bar can
+  // filter departments by their exam_category_id.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        if (!cachedExamCategories) cachedExamCategories = await categoryApi.getAll();
+        if (!cancelled) setExamCategories(cachedExamCategories || []);
+      } catch (err) {
+        console.error("[Curriculum] Failed to load exam categories:", err);
+        if (!cancelled) setExamCategories([]);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, []);
 
   // Backfill course counts for departments at the root level when the list
   // response doesn't include a count field.
@@ -489,14 +512,20 @@ export default function CurriculumPage() {
   // ─── Filtering & Pagination ──────────────────────────
 
   const filteredItems = useMemo(() => {
-    if (!search) return items;
+    let list = items;
+    if (level === "department" && activeCategoryId !== null) {
+      // The backend links departments to exam categories via exam_category_id
+      // (category_id is a deprecated alias some payloads still carry).
+      list = items.filter((d: any) => (d.exam_category_id ?? d.category_id) === activeCategoryId);
+    }
+    if (!search) return list;
     const s = search.toLowerCase();
-    return items.filter((item) => {
+    return list.filter((item) => {
       const name = (item.name || item.topic_name || item.title || "").toLowerCase();
       const code = (item.code || "").toLowerCase();
       return name.includes(s) || code.includes(s);
     });
-  }, [items, search]);
+  }, [items, search, activeCategoryId, level]);
 
   const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
   const safeClientPage = Math.min(clientPage, totalPages);
@@ -973,6 +1002,41 @@ export default function CurriculumPage() {
                 })}
               </div>
             </div>
+
+            {/* ── Exam Category tabs (department level) ── */}
+            {level === "department" && examCategories.length > 0 && (
+              <div className="mt-4 px-4 py-3 bg-white rounded-2xl border border-slate-200/70 shadow-sm flex items-center gap-2 overflow-x-auto">
+                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400 pr-1 shrink-0">
+                  <Tag className="h-3.5 w-3.5" />
+                  Exam Category
+                </span>
+                <button
+                  onClick={() => setActiveCategoryId(null)}
+                  className={cn(
+                    "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
+                    activeCategoryId === null
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                      : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                  )}
+                >
+                  All Departments
+                </button>
+                {examCategories.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setActiveCategoryId(c.id)}
+                    className={cn(
+                      "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
+                      activeCategoryId === c.id
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                        : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                    )}
+                  >
+                    {c.name || c.category_name || `Category #${c.id}`}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* ── Error panel ───────────────────────────── */}
             {error && !loading && (
