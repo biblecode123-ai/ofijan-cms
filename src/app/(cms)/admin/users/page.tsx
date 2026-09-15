@@ -63,7 +63,10 @@ import {
   Copy,
   Check,
   Lock,
-  RotateCcw
+  RotateCcw,
+  BadgeCheck,
+  BadgeX,
+  Send
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
@@ -90,6 +93,9 @@ const UserRow = memo(({
 }) => {
   const role = getRobustRoleSlug(user);
   const isActive = user.is_active !== false;
+  // Status fields are absent on older backend payloads — undefined falls back to "—".
+  const emailVerified = user.email_verified;
+  const telegramLinked = user.telegram_linked;
   
   const getRoleColor = (role: string) => {
     switch (role) {
@@ -145,6 +151,33 @@ const UserRow = memo(({
             {isActive ? "Active" : "Inactive"}
           </span>
         </div>
+      </TableCell>
+      <TableCell className="py-3 px-4 hidden lg:table-cell">
+        {emailVerified === undefined ? (
+          <span className="text-xs text-slate-400">—</span>
+        ) : emailVerified ? (
+          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50 font-medium px-2 py-0 gap-1">
+            <BadgeCheck className="w-3 h-3" />
+            Verified
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 font-medium px-2 py-0 gap-1">
+            <BadgeX className="w-3 h-3" />
+            Unverified
+          </Badge>
+        )}
+      </TableCell>
+      <TableCell className="py-3 px-4 hidden lg:table-cell">
+        {telegramLinked === undefined ? (
+          <span className="text-xs text-slate-400">—</span>
+        ) : telegramLinked ? (
+          <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-100 hover:bg-sky-50 font-medium px-2 py-0 gap-1">
+            <Send className="w-3 h-3" />
+            Telegram
+          </Badge>
+        ) : (
+          <span className="text-xs text-slate-400">Not linked</span>
+        )}
       </TableCell>
       <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
         <DropdownMenu>
@@ -204,6 +237,8 @@ const TableSkeleton = memo(({ rows = 5 }: { rows?: number }) => (
             <Skeleton className="h-3 w-12" />
           </div>
         </TableCell>
+        <TableCell className="py-3 px-4 hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden lg:table-cell"><Skeleton className="h-3 w-14" /></TableCell>
         <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
       </TableRow>
     ))}
@@ -594,6 +629,8 @@ export default function AdminUsersPage() {
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Role</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Plan</TableHead>
                 <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden md:table-cell">Status</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden lg:table-cell">Email</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 hidden lg:table-cell">Telegram</TableHead>
                 <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4 sticky right-0 bg-slate-50/50 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
                   <span className="sr-only md:not-sr-only">Actions</span>
                 </TableHead>
