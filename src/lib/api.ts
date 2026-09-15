@@ -2713,6 +2713,97 @@ export const adminApi = {
     if (params?.period) query.append("period", params.period);
     return fetchApi<any>(`/admin/analytics/revenue${query.toString() ? `?${query.toString()}` : ""}`);
   },
+
+  // Student Engagement & Activity Analytics (derived from domain records)
+  getEngagementOverview: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.period) query.append("period", params.period);
+    if (params?.start_date) query.append("start_date", params.start_date);
+    if (params?.end_date) query.append("end_date", params.end_date);
+    if (params?.university_id) query.append("university_id", String(params.university_id));
+    if (params?.department_id) query.append("department_id", String(params.department_id));
+    return fetchApi<any>(`/admin/analytics/student-engagement/overview${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementDepartments: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    search?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    page?: number;
+    per_page?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/departments${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementUniversities: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    department_id?: number;
+    search?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    page?: number;
+    per_page?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/universities${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementTrend: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/trend${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementFeatures: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/features${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  /** Single-call dashboard payload (overview + trend + features) — keeps the page to one request per filter change. */
+  getEngagementBreakdown: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/breakdown${query.toString() ? `?${query.toString()}` : ""}`);
+  },
 } as const;
 
 // ============ ENCODER DASHBOARD ============
