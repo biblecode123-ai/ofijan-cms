@@ -501,7 +501,7 @@ export default function AdminUsersPage() {
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{stat.label}</p>
-              <p className="text-xl font-bold text-slate-900 leading-tight truncate">
+              <p className="font-mono text-xl font-semibold text-slate-900 leading-tight truncate tabular-nums">
                 {stat.value.toLocaleString()}
               </p>
             </div>

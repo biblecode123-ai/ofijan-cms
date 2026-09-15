@@ -67,6 +67,15 @@
     --ring: 252 59% 60%;
     /* #594fb6 - Brand purple */
     --radius: 0.5rem;
+
+    /* Census language (ink-on-paper report). Interaction keeps the brand
+       purple; surfaces, rules and focus rings carry the census palette:
+       paper #FAF9F6, ink #1C1917, stamp green #166534, dried red #9F1239. */
+    --census-paper: 40 20% 97%;
+    --census-ink: 20 14.3% 9.2%;
+    --census-stamp: 142 72% 24%;
+    --census-dried: 346 55% 35%;
+    --ring-census: 142 72% 24%;
   }
 
   .dark {
@@ -105,6 +114,13 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 252 59% 70%;
     /* Lighter purple for dark mode */
+
+    /* Census language in dark mode: same hues, raised luminance. */
+    --census-paper: 20 5.9% 10%;
+    --census-ink: 40 20% 97%;
+    --census-stamp: 142 55% 45%;
+    --census-dried: 346 55% 60%;
+    --ring-census: 142 55% 45%;
   }
 }
 
@@ -115,6 +131,17 @@
 
   body {
     @apply bg-background text-foreground;
+  }
+
+  /* Ledger figures: every numeral CMS-wide renders with tabular (fixed-width)
+     figures so columns of numbers align vertically, as on a ledger sheet. */
+  .tabular-nums,
+  [class*="tabular-nums"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    font-variant-numeric: tabular-nums;
   }
 }
 

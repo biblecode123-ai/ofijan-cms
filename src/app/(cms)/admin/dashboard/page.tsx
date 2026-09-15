@@ -261,7 +261,7 @@ const StatMetricCard = memo(
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">
                 {title}
               </p>
-              <p className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              <p className="font-mono text-2xl font-semibold text-slate-900 tracking-tight tabular-nums">
                 {value}
               </p>
               {change !== undefined && (
@@ -270,13 +270,12 @@ const StatMetricCard = memo(
                     <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                   ) : isNegative ? (
                     <ArrowDownRight className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                  ) : null}
-                  <span
+                  ) : null}                  <span
                     className={cn(
-                      "font-semibold",
+                      "font-mono font-semibold tabular-nums",
                       isPositive ? "text-emerald-600" : isNegative ? "text-red-600" : "text-slate-400"
-                    )}
-                  >
+                    )
+                  }>
                     {isPositive ? "+" : ""}
                     {change}%
                   </span>
