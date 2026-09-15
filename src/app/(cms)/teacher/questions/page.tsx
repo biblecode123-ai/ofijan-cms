@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { questionApi, topicApi, examApi, questionQualityApi, type Question, type Topic } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
+import MathText from "@/components/ui/math-text";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
@@ -190,7 +191,7 @@ export default function TeacherQuestionsPage() {
         const hasIssues = labels.length > 0 && !labels.includes("Complete");
         return (
           <div className={`max-w-md truncate font-medium ${hasIssues ? "border-l-2 border-red-300 pl-2 text-red-900" : "text-slate-900"}`}>
-            {q.question_text}
+            <MathText>{q.question_text}</MathText>
           </div>
         );
       },
