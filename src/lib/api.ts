@@ -786,6 +786,10 @@ export interface User {
   must_change_password: boolean;
   created_at: string;
   updated_at: string;
+  /** Email verification + Telegram connection status (Phase C) — absent on older payloads. */
+  email_verified?: boolean;
+  telegram_linked?: boolean;
+  telegram_username?: string | null;
 }
 
 export const userApi = {
