@@ -25,6 +25,7 @@ import {
   ScrollText,
   Activity,
   Terminal,
+  ClipboardCheck,
 } from "lucide-react";
 
 const STATUS_MAP: Record<string, { label: string; variant: string; }> = {
@@ -173,9 +174,14 @@ export default function AIImportDetailPage({ params }: { params: Promise<{ id: s
             </Button>
           )}
           {(document.status === "processed" || document.status === "extracted") && (
-            <Button onClick={() => router.push(`/admin/ai-import/preview?documentId=${document.id}`)} variant="outline" size="sm" className="h-8 text-xs">
-              <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
-            </Button>
+            <>
+              <Button onClick={() => router.push(`/admin/ai-import/review?documentId=${document.id}`)} variant="outline" size="sm" className="h-8 text-xs">
+                <ClipboardCheck className="h-3.5 w-3.5 mr-1.5" /> Review questions
+              </Button>
+              <Button onClick={() => router.push(`/admin/ai-import/preview?documentId=${document.id}`)} variant="outline" size="sm" className="h-8 text-xs">
+                <Eye className="h-3.5 w-3.5 mr-1.5" /> Preview
+              </Button>
+            </>
           )}
           {canImport && (
             <Button onClick={handleImport} disabled={importing} size="sm" className="h-8 text-xs">
