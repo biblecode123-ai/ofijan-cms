@@ -6,6 +6,7 @@ import { examApi, questionApi, examQuestionApi, topicApi, teacherApi, type ExamW
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import MathText from "@/components/ui/math-text";
 import {
     Dialog,
     DialogContent,
@@ -381,7 +382,7 @@ export default function TeacherExamQuestionsViewPage() {
                                             </span>
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-sm font-semibold text-slate-900 leading-relaxed">
-                                                    {question.question_text}
+                                                    <MathText>{question.question_text}</MathText>
                                                 </p>
                                                 <div className="flex flex-wrap items-center gap-2 mt-1.5">
                                                     {question.topic && (
@@ -467,7 +468,7 @@ export default function TeacherExamQuestionsViewPage() {
                                                         <span className={cn(
                                                             opt.is_correct ? "text-green-800 font-medium" : "text-slate-600"
                                                         )}>
-                                                            {opt.option_text}
+                                                            <MathText>{opt.option_text}</MathText>
                                                         </span>
                                                         {opt.is_correct && (
                                                             <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">
@@ -601,7 +602,7 @@ export default function TeacherExamQuestionsViewPage() {
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <p className="text-sm font-medium text-slate-900 line-clamp-2">
-                                                {q.question_text}
+                                                <MathText>{q.question_text}</MathText>
                                             </p>
                                             <div className="flex items-center gap-2 mt-1">
                                                 <Badge variant="outline" className="text-[10px] capitalize py-0 h-4">

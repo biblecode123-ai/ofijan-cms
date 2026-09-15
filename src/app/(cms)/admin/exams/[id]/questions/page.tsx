@@ -7,6 +7,7 @@ import dynamic from "next/dynamic";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import MathText from "@/components/ui/math-text";
 import {
   Dialog,
   DialogContent,
@@ -1384,7 +1385,7 @@ export default function ExamQuestionsViewPage() {
                                     {bulkSelectedIds.includes(qId) && <Check className="h-2.5 w-2.5 text-white" />}
                                   </button>
                                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 mt-0.5">{globalIndex}</span>
-                                  <p className="text-sm text-slate-800">{question.question_text}</p>
+                                  <p className="text-sm text-slate-800"><MathText>{question.question_text}</MathText></p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {qualityMap[qId] && !qualityMap[qId].is_complete && (
@@ -1399,7 +1400,7 @@ export default function ExamQuestionsViewPage() {
                               </div>
                               {correctOption && (
                                 <div className="ml-7 flex items-center gap-1.5 text-[11px] text-green-700 font-medium">
-                                  <CheckCircle2 className="h-3 w-3" /> Answer: {correctOption.option_text}
+                                  <CheckCircle2 className="h-3 w-3" /> Answer: <MathText>{correctOption.option_text}</MathText>
                                 </div>
                               )}
                                {/* Quality labels for matching */}
@@ -1469,7 +1470,7 @@ export default function ExamQuestionsViewPage() {
                               <div key={optIdx} className="flex items-start justify-between gap-2.5 p-2.5 rounded-lg border border-slate-100 bg-white shadow-sm hover:border-slate-300 transition-colors">
                                 <div className="flex items-start gap-2.5">
                                   <span className="flex h-5 w-5 items-center justify-center shrink-0 rounded text-[11px] font-bold bg-slate-100 text-slate-600">{String.fromCharCode(65 + optIdx)}</span>
-                                  <span className="text-sm text-slate-700">{opt.option_text}</span>
+                                  <span className="text-sm text-slate-700"><MathText>{opt.option_text}</MathText></span>
                                 </div>
                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50 shrink-0" onClick={() => handleDeleteOption(group.items, opt.option_text)}><Trash2 className="h-3 w-3" /></Button>
                               </div>
@@ -1497,7 +1498,7 @@ export default function ExamQuestionsViewPage() {
                                 </button>
                                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">{globalIndex}</span>
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900 leading-relaxed">{question.question_text}</p>
+                                  <p className="text-sm font-semibold text-slate-900 leading-relaxed"><MathText>{question.question_text}</MathText></p>
                                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
                                     {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-slate-500"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
                                     {(question as any).course && (
@@ -1584,7 +1585,7 @@ export default function ExamQuestionsViewPage() {
                                 {question.options.map((opt: QuestionOption, optIdx: number) => (
                                   <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-slate-50 border border-transparent")}>
                                     {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">{String.fromCharCode(65 + optIdx)}</span>}
-                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-slate-600")}>{opt.option_text}</span>
+                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-slate-600")}><MathText>{opt.option_text}</MathText></span>
                                     {opt.is_correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
                                   </div>
                                 ))}
@@ -1701,7 +1702,7 @@ export default function ExamQuestionsViewPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-slate-900 line-clamp-2">
-                        {q.question_text}
+                        <MathText>{q.question_text}</MathText>
                       </p>
                       <div className="flex items-center gap-2 mt-1">
                         <Badge variant="outline" className="text-[10px] capitalize">
