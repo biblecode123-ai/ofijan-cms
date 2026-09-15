@@ -70,6 +70,8 @@ interface ExamFormData {
   active_from?: string | null;
   active_until?: string | null;
   league_id?: number | null;
+  watermark_enabled?: boolean;
+  watermark_text?: string;
 }
 
 interface ExamEditorProps {
@@ -96,6 +98,8 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     points_per_question: initialData?.points_per_question || 1,
     is_active: initialData?.is_active ?? true,
     is_premium: initialData?.is_premium ?? false,
+    watermark_enabled: initialData?.real_exam_settings?.watermark_enabled ?? true,
+    watermark_text: initialData?.real_exam_settings?.watermark_text || "OFIJAN PROTECTED EXAM",
     // Explicit per-exam allowed attempt modes. Empty array = backend falls
     // back to the category-derived defaults (legacy behavior).
     allowed_modes: initialData?.allowed_modes || [],
@@ -433,10 +437,16 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
       const targetExamId = isEditing ? initialData?.id : res?.id;
       if (targetExamId && (role === "admin" || role === "encoder")) {
         try {
-          await examApi.saveExamSettings(targetExamId, { shuffle_questions: !!formData.shuffle_questions });
+          await examApi.saveExamSettings(targetExamId, {
+            shuffle_questions: !!formData.shuffle_questions,
+            real_exam_settings: {
+              watermark_enabled: !!formData.watermark_enabled,
+              watermark_text: (formData.watermark_text || "").trim() || "OFIJAN PROTECTED EXAM",
+            },
+          });
         } catch (settingsErr) {
-          console.error("Failed to save shuffle settings", settingsErr);
-          toast.warning("Exam saved but failed to save shuffle settings.");
+          console.error("Failed to save exam settings", settingsErr);
+          toast.warning("Exam saved but failed to save protection settings.");
         }
       }
 
@@ -1001,6 +1011,35 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
                       onCheckedChange={(checked) => handleInputChange("is_active", checked)}
                     />
                   </div>
+
+                  <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
+                    <div className="flex items-center gap-3">
+                      <ShieldCheck className="h-4 w-4 text-indigo-500" />
+                      <div>
+                        <p className="text-sm font-semibold text-slate-700">Watermark Exam Content</p>
+                        <p className="text-xs text-slate-400">Identity stamp deters screenshots — copies stay traceable</p>
+                      </div>
+                    </div>
+                    <Switch
+                      checked={!!formData.watermark_enabled}
+                      onCheckedChange={(checked) => handleInputChange("watermark_enabled", checked)}
+                    />
+                  </div>
+
+                  {formData.watermark_enabled && (
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                      <label className="text-xs font-medium text-slate-500 mb-1.5 block">Watermark text</label>
+                      <Input
+                        value={formData.watermark_text || ""}
+                        onChange={(e) => handleInputChange("watermark_text", e.target.value)}
+                        maxLength={100}
+                        placeholder="OFIJAN PROTECTED EXAM"
+                      />
+                      <p className="text-xs text-slate-400 mt-1.5">
+                        Shown on every tile over the exam, alongside the student&apos;s name and attempt ID.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </CardContent>
               <CardFooter className="p-6 bg-slate-50 border-t border-slate-100">

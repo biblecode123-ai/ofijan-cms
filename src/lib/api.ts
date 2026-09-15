@@ -1922,6 +1922,11 @@ export const examApi = {
   saveExamSettings: (id: number, data: {
     shuffle_questions?: boolean;
     question_shuffle_seed?: number | null;
+    // Real-exam protection subset (merged server-side over stored config).
+    real_exam_settings?: {
+      watermark_enabled?: boolean;
+      watermark_text?: string;
+    };
   }) => fetchApi<any>(`/exams/${id}/settings`, { 
     method: "PATCH", 
     body: JSON.stringify(data) 
@@ -3451,8 +3456,20 @@ export const studyPlanApi = {
     const endpoints = ["/admin/study/analytics", "/admin/study/statistics", "/admin/study-plans/statistics", "/study-plans/statistics"];
     for (const ep of endpoints) {
       try {
-        const res = await fetchApi<StudyPlanAnalytics>(ep);
-        if (res) return res;
+        const res = await fetchApi<StudyPlanAnalytics & { kpi?: Record<string, number> }>(ep);
+        if (res) {
+          // Hosted backend nests the headline numbers under `kpi` and calls the
+          // completion field `completion_rate`; flatten + alias so the CMS cards
+          // (which read the flat StudyPlanAnalytics shape) light up.
+          if (res.kpi && typeof res.kpi === "object") {
+            return {
+              ...res,
+              ...res.kpi,
+              average_completion_rate: res.kpi.completion_rate ?? (res as any).average_completion_rate,
+            } as StudyPlanAnalytics;
+          }
+          return res;
+        }
       } catch { /* try next */ }
     }
     return null as any;
