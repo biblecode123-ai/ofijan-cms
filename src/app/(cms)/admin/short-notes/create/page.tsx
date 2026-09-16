@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { getToken, shortNoteApi } from "@/lib/api";
+import { getToken, shortNoteApi, chapterApi, courseApi, topicApi, subtopicApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -154,20 +154,8 @@ export default function CreateShortNotePage() {
   const loadCourses = async (deptId: string) => {
     if (!deptId) { setCourses([]); return; }
     try {
-      // Backend-filtered courses for the department (authoritative hierarchy);
-      // fall back to the full list + client-side filter if the route is unavailable.
-      let res: any;
-      try {
-        res = await proxyGet(`/api/curriculum/department/${deptId}/courses`);
-      } catch {
-        res = await proxyGet("/api/curriculum/courses");
-      }
-      const all = extractArray(res);
-      // Client-side filter if backend doesn't filter by department_id
-      const filtered = all.filter(
-        (c: any) => !deptId || String(c.department_id) === deptId || all.length <= 50
-      );
-      setCourses(filtered.length > 0 ? filtered : all);
+      const courses = await courseApi.getByDepartment(Number(deptId));
+      setCourses(courses);
     } catch (err) {
       console.error("Failed to load courses:", err);
       setCourses([]);
@@ -177,8 +165,8 @@ export default function CreateShortNotePage() {
   const loadChapters = async (courseId: string) => {
     if (!courseId) { setChapters([]); return; }
     try {
-      const res = await proxyGet(`/api/curriculum/chapters/course/${courseId}`);
-      setChapters(extractArray(res));
+      const res = await chapterApi.getByCourse(Number(courseId));
+      setChapters(res);
     } catch (err) {
       console.error("Failed to load chapters:", err);
       setChapters([]);
@@ -188,8 +176,8 @@ export default function CreateShortNotePage() {
   const loadTopics = async (chapterId: string) => {
     if (!chapterId) { setTopics([]); return; }
     try {
-      const res = await proxyGet(`/api/curriculum/topics/chapter/${chapterId}`);
-      setTopics(extractArray(res));
+      const res = await topicApi.getByChapter(Number(chapterId));
+      setTopics(res);
     } catch (err) {
       console.error("Failed to load topics:", err);
       setTopics([]);
@@ -199,8 +187,8 @@ export default function CreateShortNotePage() {
   const loadSubTopics = async (topicId: string) => {
     if (!topicId) { setSubTopics([]); return; }
     try {
-      const res = await proxyGet(`/api/curriculum/subtopics/topic/${topicId}`);
-      setSubTopics(extractArray(res));
+      const res = await subtopicApi.getByTopic(Number(topicId));
+      setSubTopics(res);
     } catch (err) {
       console.error("Failed to load sub-topics:", err);
       setSubTopics([]);
