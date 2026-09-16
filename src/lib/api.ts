@@ -3909,6 +3909,7 @@ export const aiImportApi = {
       validation_status?: string;
       review_status?: string;
       duplicate_status?: string;
+      import_status?: string;
       source_page?: number;
       q?: string;
       missing?: "answer" | "explanation" | "metadata";
@@ -3920,6 +3921,7 @@ export const aiImportApi = {
     if (params?.validation_status) query.append("validation_status", params.validation_status);
     if (params?.review_status) query.append("review_status", params.review_status);
     if (params?.duplicate_status) query.append("duplicate_status", params.duplicate_status);
+    if (params?.import_status) query.append("import_status", params.import_status);
     if (params?.source_page) query.append("source_page", String(params.source_page));
     if (params?.q) query.append("q", params.q);
     if (params?.missing) query.append("missing", params.missing);

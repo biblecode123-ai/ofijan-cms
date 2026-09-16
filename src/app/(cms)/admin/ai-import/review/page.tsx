@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { aiImportApi, courseApi, chapterApi, topicApi, subtopicApi, departmentApi } from "@/lib/api";
-import type { ImportItem } from "@/lib/api";
+import { aiImportApi, courseApi, chapterApi, topicApi, subtopicApi, departmentApi, examApi } from "@/lib/api";
+import type { ImportItem, Exam } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,6 +24,7 @@ import {
   Stamp,
   Ban,
   Copy,
+  Link2,
 } from "lucide-react";
 
 /* ============================ types ============================ */
@@ -124,12 +125,38 @@ function ImportReviewPage() {
   const [importBusy, setImportBusy] = useState(false);
   const [importResult, setImportResult] = useState<{ imported: number; skipped: number; failed: number; replaced: number } | null>(null);
 
+  // attach-to-exam flow
+  const [attachBarOpen, setAttachBarOpen] = useState(false);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [examsLoaded, setExamsLoaded] = useState(false);
+  const [attachExamId, setAttachExamId] = useState<string>("");
+  const [attachBusy, setAttachBusy] = useState(false);
+  const [attachResult, setAttachResult] = useState<{ added: number; total: number; examTitle: string } | null>(null);
+
   // blueprint dimension lists (shared across cards)
   const [departments, setDepartments] = useState<{ id: number; name: string }[]>([]);
   const [courses, setCourses] = useState<{ id: number; name: string }[]>([]);
   const [chapters, setChapters] = useState<{ id: number; name: string }[]>([]);
   const [topics, setTopics] = useState<{ id: number; name: string }[]>([]);
   const [subtopics, setSubtopics] = useState<{ id: number; name: string }[]>([]);
+
+  // exam list for the attach flow (lazy: fetched the first time the attach rail opens)
+  useEffect(() => {
+    if (!attachBarOpen || examsLoaded) return;
+    let cancelled = false;
+    examApi
+      .getAllNoPagination()
+      .then((rows) => {
+        if (cancelled) return;
+        const list = [...rows].sort((a, b) => (b.id ?? 0) - (a.id ?? 0));
+        setExams(list);
+        setExamsLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Could not load exams — reopen the attach panel to retry.");
+      });
+    return () => { cancelled = true; };
+  }, [attachBarOpen, examsLoaded]);
 
   /* Debounce search input into committed filters. */
   useEffect(() => {
@@ -342,6 +369,67 @@ function ImportReviewPage() {
     }
   };
 
+  const collectImportedItems = async () => {
+    if (!documentId) return [] as ImportItem[];
+    const docId: number = documentId;
+    const out: ImportItem[] = [];
+    let p = 1;
+    while (p <= 10) {
+      const res: any = await aiImportApi.getItems(docId, { page: p, per_page: 200, import_status: "imported" });
+      const rows: ImportItem[] = Array.isArray(res?.data) ? res.data : [];
+      out.push(...rows);
+      const last = res?.meta?.pagination?.total_pages ?? 1;
+      if (p >= last || rows.length === 0) break;
+      p++;
+    }
+    return out;
+  };
+
+  const attachToExam = async () => {
+    if (!documentId || !attachExamId) return;
+    setAttachBusy(true);
+    try {
+      // Resolve item id -> imported question id for the chosen scope.
+      const qidByItem = new Map<number, number>();
+      if (selected.size > 0) {
+        // explicit scope: questions imported from the selected items
+        const chosen = items.filter((i) => selected.has(i.id) && i.imported_question_id);
+        for (const i of chosen) qidByItem.set(i.id, i.imported_question_id as number);
+        if (qidByItem.size < selected.size) {
+          // some selected items sit outside the current page — resolve from the full imported set
+          const imported = await collectImportedItems();
+          for (const it of imported) {
+            if (it.imported_question_id && selected.has(it.id) && !qidByItem.has(it.id)) {
+              qidByItem.set(it.id, it.imported_question_id);
+            }
+          }
+        }
+        if (qidByItem.size === 0) {
+          toast.error("None of the selected items are imported yet. Run the import first.");
+          return;
+        }
+      } else {
+        // default scope: every question this document has imported
+        const imported = await collectImportedItems();
+        for (const it of imported) if (it.imported_question_id) qidByItem.set(it.id, it.imported_question_id);
+        if (qidByItem.size === 0) {
+          toast.error("Nothing imported yet for this document — approve and import first.");
+          return;
+        }
+      }
+      const qids = [...new Set(qidByItem.values())];
+      const exam = exams.find((e) => String(e.id) === attachExamId);
+      const res = await examApi.batchAddQuestionsToExam(Number(attachExamId), qids);
+      const added = res?.added_count ?? 0;
+      setAttachResult({ added, total: qids.length, examTitle: exam?.exam_title ?? `Exam #${attachExamId}` });
+      toast.success(added > 0 ? `Attached ${added} question${added === 1 ? "" : "s"} to ${exam?.exam_title ?? "exam"}` : "All selected questions were already in that exam");
+    } catch (err: any) {
+      toast.error(err?.message || "Attach failed");
+    } finally {
+      setAttachBusy(false);
+    }
+  };
+
   /* ---------------- render ---------------- */
 
   if (!documentId) {
@@ -361,6 +449,7 @@ function ImportReviewPage() {
 
   const approvedCount = stats?.approved ?? 0;
   const pendingCount = stats?.pending ?? 0;
+  const importedCount = stats?.imported ?? 0;
 
   return (
     <div className="space-y-6">
@@ -491,6 +580,16 @@ function ImportReviewPage() {
             <FileText className="mr-1.5 h-3.5 w-3.5" />
             Import approved ({approvedCount})
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-8 font-mono text-[11px] uppercase tracking-[0.12em]"
+            disabled={importedCount === 0 || attachBusy}
+            onClick={() => { setAttachBarOpen((v) => !v); setImportBarOpen(false); }}
+          >
+            <Link2 className="mr-1.5 h-3.5 w-3.5" />
+            Attach to exam
+          </Button>
         </div>
 
         {importBarOpen && (
@@ -516,6 +615,39 @@ function ImportReviewPage() {
             </div>
           </div>
         )}
+
+        {attachBarOpen && (
+          <div className="flex w-full flex-wrap items-center gap-3 border-t border-stone-200 pt-3">
+            <span className="text-sm text-stone-700">Exam:</span>
+            <Select value={attachExamId} onValueChange={(v: string) => setAttachExamId(v)}>
+              <SelectTrigger className="h-8 w-64 text-xs">
+                <SelectValue placeholder={examsLoaded ? "Choose an exam…" : "Loading exams…"} />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {exams.map((e) => (
+                  <SelectItem key={e.id} value={String(e.id)}>
+                    #{e.id} · {e.exam_title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className="text-xs text-stone-500">
+              {selected.size > 0 ? `Scope: ${selected.size} selected item${selected.size === 1 ? "" : "s"}` : "Scope: every imported question from this document"}
+            </span>
+            <div className="ml-auto flex gap-2">
+              <Button variant="ghost" size="sm" className="h-8" onClick={() => setAttachBarOpen(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                className="h-8 bg-census-stamp text-white hover:bg-census-stamp/90"
+                disabled={attachBusy || !attachExamId}
+                onClick={attachToExam}
+              >
+                {attachBusy ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Link2 className="mr-1.5 h-3.5 w-3.5" />}
+                Attach
+              </Button>
+            </div>
+          </div>
+        )}
       </div>
 
       {importResult && (
@@ -524,6 +656,13 @@ function ImportReviewPage() {
           <span className="mr-6">Skipped {importResult.skipped}</span>
           <span className="mr-6">Failed {importResult.failed}</span>
           {importResult.replaced > 0 && <span>Replaced {importResult.replaced}</span>}
+        </div>
+      )}
+
+      {attachResult && (
+        <div className="border border-stone-200 bg-white p-4 font-mono text-sm text-stone-800">
+          <span className="mr-6 text-census-stamp">Attached {attachResult.added} of {attachResult.total}</span>
+          <span>→ {attachResult.examTitle}</span>
         </div>
       )}
 
