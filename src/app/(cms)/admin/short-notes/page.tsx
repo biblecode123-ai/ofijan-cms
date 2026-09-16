@@ -287,60 +287,24 @@ export default function AdminShortNotesPage() {
     }
   };
 
-  // ---------- Columns ----------
-  const noteColumns: Column<ShortNoteItem>[] = [
+  const courseColumns: Column<Course>[] = [
     {
-      key: "title",
-      header: "Title",
-      render: (item) => (
-        <div className="flex flex-col">
-          <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
-          {item.description && (
-            <span className="text-xs text-slate-500 line-clamp-1 max-w-xs">{safeRender(item.description)}</span>
-          )}
-        </div>
-      ),
+      key: "code",
+      header: "Code",
+      render: (item) => <span className="font-mono text-xs text-slate-500">{safeRender(item.code || "-")}</span>,
     },
     {
-      key: "chapter",
-      header: "Chapter",
-      render: (item) => <span className="text-sm text-slate-700">{item.chapter?.name || "-"}</span>,
+      key: "name",
+      header: "Course Name",
+      render: (item) => <span className="font-semibold text-slate-900">{safeRender(item.name)}</span>,
     },
     {
-      key: "level",
-      header: "Level",
+      key: "notes_count",
+      header: "Short Notes",
       render: (item) => (
-        <Badge variant="outline" className={
-          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
-          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
-          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
-          "bg-emerald-50 text-emerald-700 border-emerald-200"
-        }>
-          <Layers className="h-3 w-3 mr-1" />
-          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
+        <Badge variant="secondary">
+          {(courseCounts[item.id] ?? 0)}
         </Badge>
-      ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      render: (item) => (
-        item.status === "published"
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
-          : item.status === "draft"
-          ? <Badge variant="secondary">Draft</Badge>
-          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (item) => (
-        <span className="text-xs text-slate-500">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
-            year: 'numeric', month: 'short', day: 'numeric'
-          }) : "-"}
-        </span>
       ),
     },
   ];
@@ -531,11 +495,11 @@ export default function AdminShortNotesPage() {
           {/* LEVEL 2 — Courses */}
           {selectedDept && !selectedCourse && !generalBucket && (
             <div className="space-y-4">
-              {/* General bucket: notes in this department without a course */}
+              {/* General bucket button */}
               {generalCount > 0 && (
                 <button
                   onClick={() => setGeneralBucket(true)}
-                  className="group w-full text-left rounded-xl border border-amber-200 bg-amber-50/50 p-4 hover:border-amber-300 hover:shadow-md transition-all"
+                  className="group w-full text-left rounded-xl border border-amber-200 bg-amber-50/50 p-4 hover:border-amber-300 hover:shadow-md transition-all mb-4"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -554,78 +518,14 @@ export default function AdminShortNotesPage() {
                 </button>
               )}
 
-              {courses.length === 0 ? (
-                generalCount > 0 ? null : (
-                  <Card className="p-10 text-center">
-                    <BookOpen className="h-8 w-8 text-slate-300 mx-auto mb-3" />
-                    <p className="font-medium text-slate-700">No courses in this department.</p>
-                    <p className="text-sm text-slate-500 mt-1">Courses must be linked to the department before notes can be added.</p>
-                  </Card>
-                )
-              ) : (
-                <div className="space-y-6">
-                  {coursesWithNotes.length > 0 && (
-                    <div>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">With short notes</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {coursesWithNotes.map((course) => (
-                          <button
-                            key={course.id}
-                            onClick={() => setSelectedCourse(course)}
-                            className="group text-left rounded-xl border border-slate-200 bg-white p-4 hover:border-amber-300 hover:shadow-md transition-all"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="h-10 w-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
-                                  <BookOpen className="h-5 w-5 text-blue-600" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-semibold text-slate-900 truncate">
-                                    {course.code ? `${course.code} — ` : ""}{course.name}
-                                  </p>
-                                  <p className="text-xs text-slate-500">
-                                    {(courseCounts[course.id] ?? 0)} short note{(courseCounts[course.id] ?? 0) === 1 ? "" : "s"}
-                                  </p>
-                                </div>
-                              </div>
-                              <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-amber-500 shrink-0" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {coursesWithoutNotes.length > 0 && (
-                    <div>
-                      <p className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">No short notes yet</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        {coursesWithoutNotes.map((course) => (
-                          <button
-                            key={course.id}
-                            onClick={() => setSelectedCourse(course)}
-                            className="group text-left rounded-xl border border-slate-100 bg-slate-50/60 p-4 hover:border-slate-300 transition-all"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="h-10 w-10 rounded-xl bg-slate-100 flex items-center justify-center shrink-0">
-                                  <BookOpen className="h-5 w-5 text-slate-400" />
-                                </div>
-                                <div className="min-w-0">
-                                  <p className="font-medium text-slate-600 truncate">
-                                    {course.code ? `${course.code} — ` : ""}{course.name}
-                                  </p>
-                                  <p className="text-xs text-slate-400">0 short notes</p>
-                                </div>
-                              </div>
-                              <ChevronRight className="h-4 w-4 text-slate-300 shrink-0" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+              <AdminDataTable<Course>
+                title={`${selectedDept.name} — Courses`}
+                data={courses}
+                columns={courseColumns}
+                loading={loading}
+                onView={(item) => setSelectedCourse(item)}
+                emptyMessage="No courses in this department."
+              />
             </div>
           )}
 
