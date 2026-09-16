@@ -137,8 +137,8 @@ export default function AdminPaymentDetailPage() {
   if (!detail) {
     return (
       <div className="max-w-4xl mx-auto flex flex-col items-center justify-center h-96 gap-4">
-        <AlertTriangle className="h-12 w-12 text-slate-300" />
-        <p className="text-slate-900 font-bold text-lg">Payment request not found</p>
+        <AlertTriangle className="h-12 w-12 text-[#D6D3D1]" />
+        <p className="text-census-ink font-bold text-lg">Payment request not found</p>
         <Button variant="outline" onClick={() => router.push("/admin/payments")}>
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Payments
         </Button>
@@ -157,7 +157,7 @@ export default function AdminPaymentDetailPage() {
           variant="ghost"
           size="sm"
           onClick={() => router.push("/admin/payments")}
-          className="text-slate-500 hover:text-slate-700 -ml-2"
+          className="text-[#78716C] hover:text-[#44403C] -ml-2"
         >
           <ArrowLeft className="h-4 w-4 mr-1.5" /> Back to Payments
         </Button>
@@ -170,86 +170,86 @@ export default function AdminPaymentDetailPage() {
         {/* Left Column — Student & Payment Info */}
         <div className="lg:col-span-2 space-y-6">
           {/* Student Information */}
-          <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-sm">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <User className="h-5 w-5 text-[#594fb6]" /> Student Information
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Name</p>
-                  <p className="text-sm font-semibold text-slate-900">{student?.name || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Name</p>
+                  <p className="text-sm font-semibold text-census-ink">{student?.name || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Email</p>
-                  <p className="text-sm text-slate-700">{student?.email || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Email</p>
+                  <p className="text-sm text-[#44403C]">{student?.email || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Department</p>
-                  <p className="text-sm text-slate-700">{safeRender(student?.department) || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Department</p>
+                  <p className="text-sm text-[#44403C]">{safeRender(student?.department) || "—"}</p>
                 </div>
               </div>
             </CardContent>
           </Card>
 
           {/* Payment Information */}
-          <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-sm">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <CreditCard className="h-5 w-5 text-[#594fb6]" /> Payment Information
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4 space-y-4">
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Plan</p>
-                  <p className="text-sm font-semibold text-slate-900">{plan?.name || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Plan</p>
+                  <p className="text-sm font-semibold text-census-ink">{plan?.name || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Amount</p>
-                  <p className="text-lg font-extrabold text-slate-900">
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Amount</p>
+                  <p className="text-lg font-extrabold text-census-ink">
                     {new Intl.NumberFormat("en-ET", { style: "currency", currency: "ETB", minimumFractionDigits: 0 }).format(payment.amount)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Duration</p>
-                  <p className="text-sm text-slate-700">{plan?.duration_days || "—"} days</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Duration</p>
+                  <p className="text-sm text-[#44403C]">{plan?.duration_days || "—"} days</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment Method</p>
-                  <p className="text-sm font-medium text-slate-700">{payment.payment_method || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Payment Method</p>
+                  <p className="text-sm font-medium text-[#44403C]">{payment.payment_method || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Transaction ID</p>
-                  <p className="text-sm font-mono font-bold text-slate-900">{payment.transaction_id || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Transaction ID</p>
+                  <p className="text-sm font-mono font-bold text-census-ink">{payment.transaction_id || "—"}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Payment Date</p>
-                  <p className="text-sm text-slate-700">{payment.payment_date || "—"}</p>
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">Payment Date</p>
+                  <p className="text-sm text-[#44403C]">{payment.payment_date || "—"}</p>
                 </div>
               </div>
               {payment.notes && (
-                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Student Notes</p>
-                  <p className="text-sm text-slate-700">{payment.notes}</p>
+                <div className="p-3 bg-stone-100/60 rounded-lg border border-stone-200/70">
+                  <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest mb-1">Student Notes</p>
+                  <p className="text-sm text-[#44403C]">{payment.notes}</p>
                 </div>
               )}
             </CardContent>
           </Card>
 
           {/* Receipt Viewer */}
-          <Card className="border-slate-200 shadow-sm">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-sm">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <Receipt className="h-5 w-5 text-[#594fb6]" /> Payment Receipt
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-4">
               {receipt?.screenshot_url ? (
                 <div className="space-y-2">
-                  <div className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden max-w-lg mx-auto">
+                  <div className="bg-stone-100/60 rounded-xl border border-stone-200 overflow-hidden max-w-lg mx-auto">
                     <img
                       src={receipt.screenshot_url}
                       alt="Payment Receipt"
@@ -271,7 +271,7 @@ export default function AdminPaymentDetailPage() {
                   </div>
                 </div>
               ) : (
-                <div className="p-8 text-center text-slate-400 bg-slate-50 rounded-xl">
+                <div className="p-8 text-center text-[#A8A29E] bg-stone-100/60 rounded-xl">
                   <Receipt className="h-12 w-12 mx-auto mb-2 opacity-30" />
                   <p className="text-sm">No receipt uploaded</p>
                 </div>
@@ -281,9 +281,9 @@ export default function AdminPaymentDetailPage() {
 
           {/* Audit Log */}
           {audit_log && audit_log.length > 0 && (
-            <Card className="border-slate-200 shadow-sm">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-sm">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <History className="h-5 w-5 text-[#594fb6]" /> Audit Trail
                 </CardTitle>
               </CardHeader>
@@ -293,8 +293,8 @@ export default function AdminPaymentDetailPage() {
                     <div key={idx} className="flex items-start gap-3 text-sm">
                       <div className="h-2 w-2 rounded-full bg-[#594fb6]/30 mt-1.5 shrink-0" />
                       <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-900">{log.event_label}</p>
-                        <p className="text-xs text-slate-500">
+                        <p className="font-medium text-census-ink">{log.event_label}</p>
+                        <p className="text-xs text-[#78716C]">
                           by {log.actor_name} · {log.timestamp || ""}
                         </p>
                       </div>
@@ -308,9 +308,9 @@ export default function AdminPaymentDetailPage() {
 
         {/* Right Column — Review Actions */}
         <div className="space-y-6">
-          <Card className="border-slate-200 shadow-sm sticky top-4">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-sm sticky top-4">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <CheckCircle2 className="h-5 w-5 text-[#594fb6]" /> Review Actions
               </CardTitle>
             </CardHeader>
@@ -357,14 +357,14 @@ export default function AdminPaymentDetailPage() {
               )}
 
               {!canAct && (
-                <div className="p-4 bg-slate-50 rounded-xl text-center">
-                  <p className="text-sm text-slate-500">
+                <div className="p-4 bg-stone-100/60 rounded-xl text-center">
+                  <p className="text-sm text-[#78716C]">
                     This request was already reviewed.
                   </p>
                   {payment.admin_note && (
-                    <div className="mt-2 p-2 bg-white rounded-lg border border-slate-200 text-xs text-left">
-                      <p className="font-bold text-slate-700 mb-1">Admin Notes:</p>
-                      <p className="text-slate-500">{payment.admin_note}</p>
+                    <div className="mt-2 p-2 bg-white rounded-lg border border-stone-200 text-xs text-left">
+                      <p className="font-bold text-[#44403C] mb-1">Admin Notes:</p>
+                      <p className="text-[#78716C]">{payment.admin_note}</p>
                     </div>
                   )}
                 </div>
@@ -405,12 +405,12 @@ export default function AdminPaymentDetailPage() {
                     {new Date(Date.now() + (plan?.duration_days || 30) * 86400000).toLocaleDateString()}).
                   </p>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-slate-700">Admin Notes (optional)</Label>
+                    <Label className="text-xs font-bold text-[#44403C]">Admin Notes (optional)</Label>
                     <Textarea
                       value={adminNotes}
                       onChange={(e) => setAdminNotes(e.target.value)}
                       placeholder="Add any notes about this approval..."
-                      className="h-20 text-sm rounded-lg border-slate-200"
+                      className="h-20 text-sm rounded-lg border-stone-200"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -442,11 +442,11 @@ export default function AdminPaymentDetailPage() {
                 <div className="space-y-3 p-4 bg-red-50 rounded-xl border border-red-200">
                   <p className="text-sm font-bold text-red-900">Reject Payment</p>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-slate-700">Rejection Reason</Label>
+                    <Label className="text-xs font-bold text-[#44403C]">Rejection Reason</Label>
                     <select
                       value={rejectionReason}
                       onChange={(e) => setRejectionReason(e.target.value)}
-                      className="w-full h-10 rounded-lg border border-slate-200 text-sm px-3 bg-white"
+                      className="w-full h-10 rounded-lg border border-stone-200 text-sm px-3 bg-white"
                     >
                       {REJECTION_REASONS.map((r) => (
                         <option key={r.value} value={r.value}>{r.label}</option>
@@ -454,12 +454,12 @@ export default function AdminPaymentDetailPage() {
                     </select>
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-slate-700">Admin Comment</Label>
+                    <Label className="text-xs font-bold text-[#44403C]">Admin Comment</Label>
                     <Textarea
                       value={adminNotes}
                       onChange={(e) => setAdminNotes(e.target.value)}
                       placeholder="Explain why this payment is being rejected..."
-                      className="h-20 text-sm rounded-lg border-slate-200"
+                      className="h-20 text-sm rounded-lg border-stone-200"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -494,12 +494,12 @@ export default function AdminPaymentDetailPage() {
                     Ask the student to upload a clearer receipt.
                   </p>
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-bold text-slate-700">Reason for re-upload</Label>
+                    <Label className="text-xs font-bold text-[#44403C]">Reason for re-upload</Label>
                     <Textarea
                       value={reUploadReason}
                       onChange={(e) => setReUploadReason(e.target.value)}
                       placeholder="e.g. Receipt is blurry, please upload a clearer image..."
-                      className="h-24 text-sm rounded-lg border-slate-200"
+                      className="h-24 text-sm rounded-lg border-stone-200"
                     />
                   </div>
                   <div className="flex gap-2">
@@ -527,24 +527,24 @@ export default function AdminPaymentDetailPage() {
               )}
 
               {/* Request Info */}
-              <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="pt-2 border-t border-stone-200/70 space-y-2">
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Request ID</span>
-                  <span className="font-mono font-bold text-slate-900">#{payment.id}</span>
+                  <span className="text-[#A8A29E]">Request ID</span>
+                  <span className="font-mono font-bold text-census-ink">#{payment.id}</span>
                 </div>
                 <div className="flex justify-between text-xs">
-                  <span className="text-slate-400">Submitted</span>
-                  <span className="text-slate-700">{payment.submitted_at || ""}</span>
+                  <span className="text-[#A8A29E]">Submitted</span>
+                  <span className="text-[#44403C]">{payment.submitted_at || ""}</span>
                 </div>
                 {admin_action && (
                   <>
                     <div className="flex justify-between text-xs">
-                      <span className="text-slate-400">Reviewed</span>
-                      <span className="text-slate-700">{admin_action.approved_at || ""}</span>
+                      <span className="text-[#A8A29E]">Reviewed</span>
+                      <span className="text-[#44403C]">{admin_action.approved_at || ""}</span>
                     </div>
                     <div className="flex justify-between text-xs">
-                      <span className="text-slate-400">Reviewer</span>
-                      <span className="text-slate-700">{admin_action.admin_name}</span>
+                      <span className="text-[#A8A29E]">Reviewer</span>
+                      <span className="text-[#44403C]">{admin_action.admin_name}</span>
                     </div>
                   </>
                 )}

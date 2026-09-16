@@ -69,7 +69,7 @@ const VisualizationPanel = dynamic(
     }),
   {
     ssr: false,
-    loading: () => <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100" />,
+    loading: () => <div className="h-10 w-full animate-pulse rounded-lg bg-stone-200/60" />,
   }
 );
 
@@ -112,7 +112,7 @@ function getDifficultyConfig(classification: string) {
     case "very difficult":
       return { label: "Very Difficult", color: "text-red-700 bg-red-50 border-red-200", bar: "bg-red-500" };
     default:
-      return { label: "No Data", color: "text-slate-500 bg-slate-50 border-slate-200", bar: "bg-slate-300" };
+      return { label: "No Data", color: "text-[#78716C] bg-stone-100/60 border-stone-200", bar: "bg-stone-300" };
   }
 }
 
@@ -1141,7 +1141,7 @@ export default function ExamQuestionsViewPage() {
         </div>
         <div className="text-center">
           <h3 className="text-lg font-semibold">Error Loading Exam</h3>
-          <p className="text-slate-500">{error || "Exam not found"}</p>
+          <p className="text-[#78716C]">{error || "Exam not found"}</p>
         </div>
         <Button onClick={() => router.back()}>Go Back</Button>
       </div>
@@ -1196,8 +1196,8 @@ export default function ExamQuestionsViewPage() {
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-900">{exam.exam_title}</h1>
-              <p className="text-slate-500">Manage questions for this exam</p>
+              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{exam.exam_title}</h1>
+              <p className="text-[#78716C]">Manage questions for this exam</p>
             </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -1308,7 +1308,7 @@ export default function ExamQuestionsViewPage() {
           {/* Bulk select & edit */}
           {sortedQuestions.length > 0 && (
             <>
-              <div className="h-5 w-px bg-slate-200" />
+              <div className="h-5 w-px bg-stone-200" />
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1317,7 +1317,7 @@ export default function ExamQuestionsViewPage() {
                     "h-8 rounded-md border px-2.5 text-xs font-medium transition-colors",
                     bulkSelectedIds.length === sortedQuestions.length && bulkSelectedIds.length > 0
                       ? "border-[#594fb6] bg-[#594fb6] text-white"
-                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                      : "border-stone-200 bg-white text-[#57534E] hover:bg-stone-100/60"
                   )}
                 >
                   {bulkSelectedIds.length > 0 ? `${bulkSelectedIds.length}/${sortedQuestions.length}` : "Select All"}
@@ -1356,19 +1356,19 @@ export default function ExamQuestionsViewPage() {
                 <div key={group.type + group.items[0]?.id} className="space-y-3">
                   <div className="flex flex-col gap-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      <span className="text-xs font-bold uppercase tracking-widest text-[#A8A29E]">
                         {group.type.replace(/_/g, ' ')}
                       </span>
-                      <div className="flex-1 h-px bg-slate-200" />
-                      <span className="text-xs text-slate-400">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
+                      <div className="flex-1 h-px bg-stone-200" />
+                      <span className="text-xs text-[#A8A29E]">{group.items.length} question{group.items.length !== 1 ? 's' : ''}</span>
                     </div>
 
                   </div>
                   
                   {group.type === 'matching' ? (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-white p-4 rounded-xl border border-stone-200 shadow-sm">
                       <div className="space-y-3">
-                        <h4 className="text-sm font-bold text-slate-700 border-b pb-2">Column A (Items)</h4>
+                        <h4 className="text-sm font-bold text-[#44403C] border-b pb-2">Column A (Items)</h4>
                         {group.items.map((eq, idx) => {
                           const question = eq.question;
                           if (!question) return null;
@@ -1378,14 +1378,14 @@ export default function ExamQuestionsViewPage() {
                           const correctOption = question.options?.find(o => o.is_correct);
 
                           return (
-                            <div key={eq.id} className={cn("flex flex-col gap-2 p-3 rounded-lg border border-slate-100 bg-slate-50 transition-colors hover:border-slate-300", isDeleting && "opacity-50 pointer-events-none")}>
+                            <div key={eq.id} className={cn("flex flex-col gap-2 p-3 rounded-lg border border-stone-200/70 bg-stone-100/60 transition-colors hover:border-stone-300", isDeleting && "opacity-50 pointer-events-none")}>
                               <div className="flex items-start justify-between gap-3">
                                 <div className="flex items-start gap-2 flex-1">
-                                  <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-4 w-4 items-center justify-center rounded border shrink-0 mt-0.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-slate-300 hover:border-[#594fb6]")}>
+                                  <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-4 w-4 items-center justify-center rounded border shrink-0 mt-0.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-stone-300 hover:border-[#594fb6]")}>
                                     {bulkSelectedIds.includes(qId) && <Check className="h-2.5 w-2.5 text-white" />}
                                   </button>
-                                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0 mt-0.5">{globalIndex}</span>
-                                  <p className="text-sm text-slate-800"><MathText>{question.question_text}</MathText></p>
+                                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-stone-200 text-[#44403C] text-[10px] font-bold shrink-0 mt-0.5">{globalIndex}</span>
+                                  <p className="text-sm text-census-ink"><MathText>{question.question_text}</MathText></p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                   {qualityMap[qId] && !qualityMap[qId].is_complete && (
@@ -1464,13 +1464,13 @@ export default function ExamQuestionsViewPage() {
                         })}
                       </div>
                       <div className="space-y-3">
-                        <h4 className="text-sm font-bold text-slate-700 border-b pb-2">Column B (Options)</h4>
+                        <h4 className="text-sm font-bold text-[#44403C] border-b pb-2">Column B (Options)</h4>
                         <div className="space-y-2">
                           {Array.from(new Map(group.items.flatMap(eq => eq.question?.options || []).map(opt => [opt.option_text, opt])).values()).map((opt: any, optIdx: number) => (
-                              <div key={optIdx} className="flex items-start justify-between gap-2.5 p-2.5 rounded-lg border border-slate-100 bg-white shadow-sm hover:border-slate-300 transition-colors">
+                              <div key={optIdx} className="flex items-start justify-between gap-2.5 p-2.5 rounded-lg border border-stone-200/70 bg-white shadow-sm hover:border-stone-300 transition-colors">
                                 <div className="flex items-start gap-2.5">
-                                  <span className="flex h-5 w-5 items-center justify-center shrink-0 rounded text-[11px] font-bold bg-slate-100 text-slate-600">{String.fromCharCode(65 + optIdx)}</span>
-                                  <span className="text-sm text-slate-700"><MathText>{opt.option_text}</MathText></span>
+                                  <span className="flex h-5 w-5 items-center justify-center shrink-0 rounded text-[11px] font-bold bg-stone-200/60 text-[#57534E]">{String.fromCharCode(65 + optIdx)}</span>
+                                  <span className="text-sm text-[#44403C]"><MathText>{opt.option_text}</MathText></span>
                                 </div>
                                 <Button variant="ghost" size="icon" className="h-6 w-6 text-red-600 hover:text-red-700 hover:bg-red-50 shrink-0" onClick={() => handleDeleteOption(group.items, opt.option_text)}><Trash2 className="h-3 w-3" /></Button>
                               </div>
@@ -1490,17 +1490,17 @@ export default function ExamQuestionsViewPage() {
                         const isDeleting = deletingId === eq.id;
                         const globalIndex = questionIndexMap.get(eq.question_id || question.id || 0) ?? 0;
                         return (
-                          <div key={eq.id} className={cn("rounded-xl border border-slate-200 bg-white shadow-sm transition-all hover:shadow-md", isDeleting && "opacity-50 pointer-events-none")}>
+                          <div key={eq.id} className={cn("rounded-xl border border-stone-200 bg-white shadow-sm transition-all hover:shadow-md", isDeleting && "opacity-50 pointer-events-none")}>
                             <div className="flex items-start justify-between gap-4 p-4 pb-3">
                               <div className="flex items-start gap-3 flex-1 min-w-0">
-                                <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-5 w-5 items-center justify-center rounded border shrink-0 mt-1.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-slate-300 hover:border-[#594fb6]")}>
+                                <button type="button" onClick={() => toggleBulkSelect(qId)} className={cn("flex h-5 w-5 items-center justify-center rounded border shrink-0 mt-1.5 transition-colors", bulkSelectedIds.includes(qId) ? "border-[#594fb6] bg-[#594fb6]" : "border-stone-300 hover:border-[#594fb6]")}>
                                   {bulkSelectedIds.includes(qId) && <Check className="h-3 w-3 text-white" />}
                                 </button>
                                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white text-sm font-bold flex-shrink-0 mt-0.5">{globalIndex}</span>
                                 <div className="flex-1 min-w-0">
-                                  <p className="text-sm font-semibold text-slate-900 leading-relaxed"><MathText>{question.question_text}</MathText></p>
+                                  <p className="text-sm font-semibold text-census-ink leading-relaxed"><MathText>{question.question_text}</MathText></p>
                                   <div className="flex flex-wrap items-center gap-2 mt-1.5">
-                                    {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-slate-500"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
+                                    {question.topic && (<span className="inline-flex items-center gap-1 text-xs text-[#78716C]"><BookOpen className="h-3 w-3" />{question.topic.topic_name}</span>)}
                                     {(question as any).course && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-teal-600 bg-teal-50 border-teal-200">
                                         <FolderOpen className="h-2.5 w-2.5 mr-0.5" />{(question as any).course.name}
@@ -1557,7 +1557,7 @@ export default function ExamQuestionsViewPage() {
                                       </Badge>
                                     )}
                                     {question.points != null && question.points > 0 && (
-                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-slate-600 bg-slate-50 border-slate-200">
+                                      <Badge variant="outline" className="text-[10px] py-0 h-5 font-medium text-[#57534E] bg-stone-100/60 border-stone-200">
                                         {question.points} pts
                                       </Badge>
                                     )}
@@ -1579,27 +1579,27 @@ export default function ExamQuestionsViewPage() {
                                 <Button variant="outline" size="sm" className="h-8 px-2.5 text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200" onClick={() => handleDeleteQuestion(eq.id, qId)} disabled={isDeleting}>{isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <><Trash2 className="h-3.5 w-3.5 mr-1" />Delete</>}</Button>
                               </div>
                             </div>
-                            {question.question_image && (<div className="px-4 pb-2"><div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-slate-200"><img src={question.question_image} alt="Question" className="h-full w-full object-contain" /></div></div>)}
+                            {question.question_image && (<div className="px-4 pb-2"><div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-stone-200"><img src={question.question_image} alt="Question" className="h-full w-full object-contain" /></div></div>)}
                             {question.options && question.options.length > 0 && (
                               <div className="px-4 pb-3"><div className="space-y-1.5">
                                 {question.options.map((opt: QuestionOption, optIdx: number) => (
-                                  <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-slate-50 border border-transparent")}>
-                                    {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-slate-300 text-[10px] font-medium text-slate-400">{String.fromCharCode(65 + optIdx)}</span>}
-                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-slate-600")}><MathText>{opt.option_text}</MathText></span>
+                                  <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-stone-100/60 border border-transparent")}>
+                                    {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-stone-300 text-[10px] font-medium text-[#A8A29E]">{String.fromCharCode(65 + optIdx)}</span>}
+                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-[#57534E]")}><MathText>{opt.option_text}</MathText></span>
                                     {opt.is_correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
                                   </div>
                                 ))}
                               </div></div>
                             )}
                             {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
-                            {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-slate-600"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
+                            {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-[#57534E]"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
                             <div className="px-4 pb-3">
                               <VisualizationPanel
                                 questionId={qId}
                                 compact={false}
                               />
                             </div>
-                            {a && a.total_attempts > 0 && (<div className="px-4 pb-3"><div className="flex items-center gap-3 text-[11px] text-slate-400"><Users className="h-3 w-3" /><span>{a.total_attempts} attempts</span><span>&#8226;</span><span className="text-green-600">{a.correct_answers} correct</span><span>&#8226;</span><span className="text-red-500">{a.wrong_answers} wrong</span>{a.skipped_answers > 0 && (<><span>&#8226;</span><span>{a.skipped_answers} skipped</span></>)}<div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden flex ml-1"><div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-slate-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} /></div></div></div>)}
+                            {a && a.total_attempts > 0 && (<div className="px-4 pb-3"><div className="flex items-center gap-3 text-[11px] text-[#A8A29E]"><Users className="h-3 w-3" /><span>{a.total_attempts} attempts</span><span>&#8226;</span><span className="text-green-600">{a.correct_answers} correct</span><span>&#8226;</span><span className="text-red-500">{a.wrong_answers} wrong</span>{a.skipped_answers > 0 && (<><span>&#8226;</span><span>{a.skipped_answers} skipped</span></>)}<div className="flex-1 h-1.5 rounded-full bg-stone-200/60 overflow-hidden flex ml-1"><div className="h-full bg-green-500" style={{ width: `${(a.correct_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-red-400" style={{ width: `${(a.wrong_answers / a.total_attempts) * 100}%` }} /><div className="h-full bg-stone-300" style={{ width: `${(a.skipped_answers / a.total_attempts) * 100}%` }} /></div></div></div>)}
                           </div>
                         );
                       })}
@@ -1609,8 +1609,8 @@ export default function ExamQuestionsViewPage() {
               ));
             })()}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="text-sm text-slate-500 font-medium">Showing <span className="text-slate-900">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-slate-900">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span> of <span className="text-slate-900">{sortedQuestions.length}</span> questions</div>
+              <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+                <div className="text-sm text-[#78716C] font-medium">Showing <span className="text-census-ink">{(currentPage - 1) * itemsPerPage + 1}</span> to <span className="text-census-ink">{Math.min(currentPage * itemsPerPage, sortedQuestions.length)}</span> of <span className="text-census-ink">{sortedQuestions.length}</span> questions</div>
                 <div className="flex items-center gap-2">
                   <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage - 1)} disabled={currentPage === 1} className="h-9 px-3"><ChevronLeft className="h-4 w-4 mr-1" />Previous</Button>
                   <div className="flex items-center gap-1">
@@ -1620,9 +1620,9 @@ export default function ExamQuestionsViewPage() {
                       else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
                       else pageNum = currentPage - 2 + i;
                       if (pageNum < 1 || pageNum > totalPages) return null;
-                      return (<Button key={pageNum} variant={currentPage === pageNum ? "default" : "outline"} size="sm" onClick={() => handlePageChange(pageNum)} className={cn("h-9 w-9 p-0 font-medium", currentPage === pageNum ? "bg-primary text-white" : "text-slate-600 hover:text-primary hover:border-primary")}>{pageNum}</Button>);
+                      return (<Button key={pageNum} variant={currentPage === pageNum ? "default" : "outline"} size="sm" onClick={() => handlePageChange(pageNum)} className={cn("h-9 w-9 p-0 font-medium", currentPage === pageNum ? "bg-primary text-white" : "text-[#57534E] hover:text-primary hover:border-primary")}>{pageNum}</Button>);
                     })}
-                    {totalPages > 5 && currentPage < totalPages - 2 && <span className="px-1 text-slate-400 text-sm">...</span>}
+                    {totalPages > 5 && currentPage < totalPages - 2 && <span className="px-1 text-[#A8A29E] text-sm">...</span>}
                   </div>
                   <Button variant="outline" size="sm" onClick={() => handlePageChange(currentPage + 1)} disabled={currentPage === totalPages} className="h-9 px-3">Next<ChevronRight className="h-4 w-4 ml-1" /></Button>
                 </div>
@@ -1632,8 +1632,8 @@ export default function ExamQuestionsViewPage() {
         ) : (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-10">
-              <FileQuestion className="h-10 w-10 text-slate-300 mb-4" />
-              <p className="text-slate-500 mb-4">No questions found for this exam.</p>
+              <FileQuestion className="h-10 w-10 text-[#D6D3D1] mb-4" />
+              <p className="text-[#78716C] mb-4">No questions found for this exam.</p>
               <Button onClick={() => router.push(`/admin/exams/${examId}/questions/create`)}><Plus className="mr-2 h-4 w-4" /> Add Your First Question</Button>
             </CardContent>
           </Card>
@@ -1653,9 +1653,9 @@ export default function ExamQuestionsViewPage() {
           <div className="flex-1 overflow-y-auto py-4">
             {/* Topic Selection */}
             <div className="mb-4">
-              <label className="text-sm font-medium text-slate-700 mb-2 block">Select Topic</label>
+              <label className="text-sm font-medium text-[#44403C] mb-2 block">Select Topic</label>
               <select
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 value={selectedTopicId || ""}
                 onChange={(e) => handleTopicChange(Number(e.target.value))}
               >
@@ -1672,11 +1672,11 @@ export default function ExamQuestionsViewPage() {
             {loadingTopicQuestions ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-primary" />
-                <span className="ml-2 text-slate-500">Loading questions...</span>
+                <span className="ml-2 text-[#78716C]">Loading questions...</span>
               </div>
             ) : topicQuestions.length > 0 ? (
               <div className="space-y-2">
-                <div className="text-sm text-slate-500 mb-2">
+                <div className="text-sm text-[#78716C] mb-2">
                   {topicQuestions.length} question(s) available for this topic
                 </div>
                 {topicQuestions.map((q) => (
@@ -1687,21 +1687,21 @@ export default function ExamQuestionsViewPage() {
                       "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all",
                       selectedQuestionIds.includes(q.id)
                         ? "border-[#594fb6] bg-[#594fb6]/5"
-                        : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                        : "border-stone-200 hover:border-stone-300 hover:bg-stone-100/60"
                     )}
                   >
                     <div className={cn(
                       "h-5 w-5 rounded border flex items-center justify-center flex-shrink-0 mt-0.5",
                       selectedQuestionIds.includes(q.id)
                         ? "bg-[#594fb6] border-[#594fb6]"
-                        : "border-slate-300"
+                        : "border-stone-300"
                     )}>
                       {selectedQuestionIds.includes(q.id) && (
                         <Check className="h-3.5 w-3.5 text-white" />
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 line-clamp-2">
+                      <p className="text-sm font-medium text-census-ink line-clamp-2">
                         <MathText>{q.question_text}</MathText>
                       </p>
                       <div className="flex items-center gap-2 mt-1">
@@ -1719,18 +1719,18 @@ export default function ExamQuestionsViewPage() {
                 ))}
               </div>
             ) : selectedTopicId ? (
-              <div className="text-center py-8 text-slate-500">
+              <div className="text-center py-8 text-[#78716C]">
                 No questions found for this topic
               </div>
             ) : (
-              <div className="text-center py-8 text-slate-500">
+              <div className="text-center py-8 text-[#78716C]">
                 Please select a topic to view questions
               </div>
             )}
           </div>
 
           <DialogFooter className="flex-row justify-between items-center">
-            <div className="text-sm text-slate-500">
+            <div className="text-sm text-[#78716C]">
               {selectedQuestionIds.length > 0 
                 ? `${selectedQuestionIds.length} question(s) selected`
                 : "No questions selected"
@@ -1770,29 +1770,29 @@ export default function ExamQuestionsViewPage() {
           </DialogHeader>
           
           <div className="py-4 space-y-4">
-            <div className="rounded-lg bg-slate-50 p-3 border border-slate-100">
-              <p className="text-sm font-medium text-slate-700 line-clamp-2">
+            <div className="rounded-lg bg-stone-100/60 p-3 border border-stone-200/70">
+              <p className="text-sm font-medium text-[#44403C] line-clamp-2">
                 {selectedShuffleQuestion?.text}
               </p>
             </div>
 
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <label className="text-sm font-medium text-slate-700">Shuffle Options</label>
-                <p className="text-xs text-slate-500">Randomize the order of choices</p>
+                <label className="text-sm font-medium text-[#44403C]">Shuffle Options</label>
+                <p className="text-xs text-[#78716C]">Randomize the order of choices</p>
               </div>
               <input
                 type="checkbox"
-                className="h-5 w-5 rounded border-slate-300 text-primary focus:ring-primary"
+                className="h-5 w-5 rounded border-stone-300 text-primary focus:ring-primary"
                 checked={shuffleRule.shuffle_options}
                 onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_options: e.target.checked })}
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700">Shuffle Strategy</label>
+              <label className="text-sm font-medium text-[#44403C]">Shuffle Strategy</label>
               <select
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 value={shuffleRule.shuffle_strategy}
                 onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_strategy: e.target.value as any })}
               >
@@ -1804,9 +1804,9 @@ export default function ExamQuestionsViewPage() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700">Admin Notes</label>
+              <label className="text-sm font-medium text-[#44403C]">Admin Notes</label>
               <textarea
-                className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="flex min-h-[80px] w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm ring-offset-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 placeholder="Optional notes about this shuffle rule..."
                 value={shuffleRule.shuffle_notes}
                 onChange={(e) => setShuffleRule({ ...shuffleRule, shuffle_notes: e.target.value })}
@@ -1855,12 +1855,12 @@ export default function ExamQuestionsViewPage() {
             {/* Progress bar */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-medium text-slate-700">Progress</span>
-                <span className="text-slate-500">
+                <span className="font-medium text-[#44403C]">Progress</span>
+                <span className="text-[#78716C]">
                   {fillProgress.current} / {fillProgress.total}
                 </span>
               </div>
-              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-2 rounded-full bg-stone-200/60 overflow-hidden">
                 <div
                   className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
                   style={{
@@ -1882,14 +1882,14 @@ export default function ExamQuestionsViewPage() {
                 <p className="text-2xl font-bold text-red-700">{fillProgress.errors}</p>
                 <p className="text-xs text-red-600 font-medium">Errors</p>
               </div>
-              <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 text-center">
-                <p className="text-2xl font-bold text-slate-700">{fillProgress.total - fillProgress.current}</p>
-                <p className="text-xs text-slate-600 font-medium">Remaining</p>
+              <div className="rounded-lg bg-stone-100/60 border border-stone-200 p-3 text-center">
+                <p className="text-2xl font-bold text-[#44403C]">{fillProgress.total - fillProgress.current}</p>
+                <p className="text-xs text-[#57534E] font-medium">Remaining</p>
               </div>
             </div>
 
             {fillingMissing && (
-              <div className="flex items-center gap-2 text-sm text-slate-500">
+              <div className="flex items-center gap-2 text-sm text-[#78716C]">
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
                 <span>Processing question {fillProgress.current} of {fillProgress.total}...</span>
               </div>
@@ -1943,14 +1943,14 @@ export default function ExamQuestionsViewPage() {
             {loadingEdit ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-violet-500" />
-                <span className="ml-2 text-sm text-slate-500">Loading question data...</span>
+                <span className="ml-2 text-sm text-[#78716C]">Loading question data...</span>
               </div>
             ) : (<>
             {/* Question Type */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Question Type</label>
+              <label className="text-sm font-medium text-[#44403C]">Question Type</label>
               <select
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                 value={editForm.question_type || ""}
                 onChange={(e) => setEditForm({ ...editForm, question_type: e.target.value })}
               >
@@ -1964,14 +1964,14 @@ export default function ExamQuestionsViewPage() {
 
             {/* Difficulty — auto-calculated from student performance */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Difficulty</label>
+              <label className="text-sm font-medium text-[#44403C]">Difficulty</label>
               {(() => {
                 const qId = editingQuestion?.id;
                 const a = qId ? analytics[qId] : undefined;
                 const calc = calculateDifficultyFromAnalytics(a);
                 if (!calc && a && a.total_attempts === 0) {
                   return (
-                    <p className="mb-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-[11px] text-slate-500">
+                    <p className="mb-2 rounded-lg border border-stone-200 bg-stone-100/60 p-3 text-[11px] text-[#78716C]">
                       No student attempts yet — difficulty will be calculated once students answer.
                     </p>
                   );
@@ -1999,15 +1999,15 @@ export default function ExamQuestionsViewPage() {
                         Apply
                       </Button>
                     </div>
-                    <p className="text-[10px] text-slate-400 mt-1.5">
+                    <p className="text-[10px] text-[#A8A29E] mt-1.5">
                       Fewer correct answers → harder question. Applied as:{" "}
-                      <span className="font-semibold text-slate-500">{calc.difficulty}</span>
+                      <span className="font-semibold text-[#78716C]">{calc.difficulty}</span>
                     </p>
                   </div>
                 );
               })()}
               <select
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                 value={editForm.difficulty || ""}
                 onChange={(e) => setEditForm({ ...editForm, difficulty: e.target.value })}
               >
@@ -2021,9 +2021,9 @@ export default function ExamQuestionsViewPage() {
             {/* Knowledge Domain + Bloom Level side by side */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Knowledge Domain</label>
+                <label className="text-sm font-medium text-[#44403C]">Knowledge Domain</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                   value={editForm.knowledge_domain || ""}
                   onChange={(e) => setEditForm({ ...editForm, knowledge_domain: e.target.value })}
                 >
@@ -2034,9 +2034,9 @@ export default function ExamQuestionsViewPage() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Bloom's Level</label>
+                <label className="text-sm font-medium text-[#44403C]">Bloom's Level</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                   value={editForm.bloom_level || ""}
                   onChange={(e) => setEditForm({ ...editForm, bloom_level: e.target.value })}
                 >
@@ -2049,16 +2049,16 @@ export default function ExamQuestionsViewPage() {
             </div>
 
             {/* Curriculum placement: Department → Course → Chapter → Topic → Subtopic */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+            <div className="rounded-xl border border-stone-200 bg-stone-100/60/60 p-3 space-y-3">
+              <p className="text-xs font-bold text-[#78716C] uppercase tracking-widest flex items-center gap-1.5">
                 <FolderOpen className="h-3.5 w-3.5" /> Curriculum Placement
               </p>
 
               {/* Department */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Department</label>
+                <label className="text-sm font-medium text-[#44403C]">Department</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                   value={editForm.department_id || ""}
                   onChange={(e) => handleDepartmentChange(e.target.value)}
                 >
@@ -2071,9 +2071,9 @@ export default function ExamQuestionsViewPage() {
 
               {/* Course */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Course</label>
+                <label className="text-sm font-medium text-[#44403C]">Course</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   value={editForm.course_id || ""}
                   onChange={(e) => handleCourseChange(e.target.value)}
                   disabled={!editForm.department_id}
@@ -2087,9 +2087,9 @@ export default function ExamQuestionsViewPage() {
 
               {/* Chapter */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Chapter</label>
+                <label className="text-sm font-medium text-[#44403C]">Chapter</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   value={editForm.chapter_id || ""}
                   onChange={(e) => handleChapterChange(e.target.value)}
                   disabled={!editForm.course_id}
@@ -2103,9 +2103,9 @@ export default function ExamQuestionsViewPage() {
 
               {/* Topic */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Topic</label>
+                <label className="text-sm font-medium text-[#44403C]">Topic</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   value={editForm.topic_id || ""}
                   onChange={(e) => handleMetadataTopicChange(e.target.value)}
                   disabled={!editForm.chapter_id && topicsList.length === 0}
@@ -2127,9 +2127,9 @@ export default function ExamQuestionsViewPage() {
 
               {/* Sub-topic */}
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Sub-topic</label>
+                <label className="text-sm font-medium text-[#44403C]">Sub-topic</label>
                 <select
-                  className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60 disabled:cursor-not-allowed"
                   value={editForm.sub_topic_id || ""}
                   onChange={(e) => handleMetadataSubTopicChange(e.target.value)}
                   disabled={!editForm.topic_id}
@@ -2221,10 +2221,10 @@ export default function ExamQuestionsViewPage() {
 
             {/* Points */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Points</label>
+              <label className="text-sm font-medium text-[#44403C]">Points</label>
               <input
                 type="number"
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                 placeholder="e.g. 5"
                 value={editForm.points || ""}
                 onChange={(e) => setEditForm({ ...editForm, points: e.target.value })}
@@ -2233,10 +2233,10 @@ export default function ExamQuestionsViewPage() {
 
             {/* Answer */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Correct Answer / Key</label>
+              <label className="text-sm font-medium text-[#44403C]">Correct Answer / Key</label>
               <input
                 type="text"
-                className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                 placeholder="Correct answer text"
                 value={editForm.answer || ""}
                 onChange={(e) => setEditForm({ ...editForm, answer: e.target.value })}
@@ -2245,9 +2245,9 @@ export default function ExamQuestionsViewPage() {
 
             {/* Explanation */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Explanation</label>
+              <label className="text-sm font-medium text-[#44403C]">Explanation</label>
               <textarea
-                className="flex min-h-[80px] w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                className="flex min-h-[80px] w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
                 placeholder="Explanation for the correct answer..."
                 value={editForm.explanation || ""}
                 onChange={(e) => setEditForm({ ...editForm, explanation: e.target.value })}
@@ -2297,8 +2297,8 @@ export default function ExamQuestionsViewPage() {
           <div className="space-y-4 py-2">
             {/* Question Type */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Difficulty</label>
-              <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.difficulty || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, difficulty: e.target.value }))}>
+              <label className="text-sm font-medium text-[#44403C]">Difficulty</label>
+              <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.difficulty || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, difficulty: e.target.value }))}>
                 <option value="">Don't change</option>
                 <option value="easy">Easy</option>
                 <option value="medium">Medium</option>
@@ -2308,15 +2308,15 @@ export default function ExamQuestionsViewPage() {
 n            {/* Knowledge Domain + Bloom Level */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Knowledge Domain</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.knowledge_domain || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, knowledge_domain: e.target.value }))}>
+                <label className="text-sm font-medium text-[#44403C]">Knowledge Domain</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.knowledge_domain || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, knowledge_domain: e.target.value }))}>
                   <option value="">Don't change</option>
                   {KNOWLEDGE_DOMAINS.map((d) => (<option key={d.value} value={d.value}>{d.label}</option>))}
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Bloom's Level</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.bloom_level || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, bloom_level: e.target.value }))}>
+                <label className="text-sm font-medium text-[#44403C]">Bloom's Level</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.bloom_level || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, bloom_level: e.target.value }))}>
                   <option value="">Don't change</option>
                   {BLOOM_LEVELS.map((b) => (<option key={b.value} value={b.value}>{b.label}</option>))}
                 </select>
@@ -2324,41 +2324,41 @@ export default function ExamQuestionsViewPage() {
             </div>
 
             {/* Curriculum placement */}
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
-              <p className="text-xs font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1.5">
+            <div className="rounded-xl border border-stone-200 bg-stone-100/60/60 p-3 space-y-3">
+              <p className="text-xs font-bold text-[#78716C] uppercase tracking-widest flex items-center gap-1.5">
                 <FolderOpen className="h-3.5 w-3.5" /> Curriculum Placement
               </p>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Department</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.department_id || ""} onChange={(e) => bulkHandleDepartmentChange(e.target.value)}>
+                <label className="text-sm font-medium text-[#44403C]">Department</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm" value={bulkEditForm.department_id || ""} onChange={(e) => bulkHandleDepartmentChange(e.target.value)}>
                   <option value="">Don't change</option>
                   {departments.map((d: any) => (<option key={d.id} value={d.id}>{d.name}</option>))}
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Course</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.course_id || ""} onChange={(e) => bulkHandleCourseChange(e.target.value)} disabled={!bulkEditForm.department_id}>
+                <label className="text-sm font-medium text-[#44403C]">Course</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.course_id || ""} onChange={(e) => bulkHandleCourseChange(e.target.value)} disabled={!bulkEditForm.department_id}>
                   <option value="">{bulkEditForm.department_id ? "Select course..." : "Select department first"}</option>
                   {bulkHierarchyCourses.map((c: any) => (<option key={c.id} value={c.id}>{c.name}</option>))}
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Chapter</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.chapter_id || ""} onChange={(e) => bulkHandleChapterChange(e.target.value)} disabled={!bulkEditForm.course_id}>
+                <label className="text-sm font-medium text-[#44403C]">Chapter</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.chapter_id || ""} onChange={(e) => bulkHandleChapterChange(e.target.value)} disabled={!bulkEditForm.course_id}>
                   <option value="">{bulkEditForm.course_id ? "Select chapter..." : "Select course first"}</option>
                   {bulkHierarchyChapters.map((ch: any) => (<option key={ch.id} value={ch.id}>{ch.name}</option>))}
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Topic</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.topic_id || ""} onChange={(e) => bulkHandleTopicChange(e.target.value)} disabled={!bulkEditForm.chapter_id && bulkTopicsList.length === 0}>
+                <label className="text-sm font-medium text-[#44403C]">Topic</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.topic_id || ""} onChange={(e) => bulkHandleTopicChange(e.target.value)} disabled={!bulkEditForm.chapter_id && bulkTopicsList.length === 0}>
                   <option value="">{bulkEditForm.chapter_id ? (bulkTopicsList.length === 0 ? "No topics" : "Select topic...") : (bulkTopicsList.length > 0 ? "Select topic... (all)" : "Select chapter first")}</option>
                   {bulkTopicsList.map((t) => (<option key={t.id} value={t.id}>{t.topic_name || t.name}</option>))}
                 </select>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium text-slate-700">Sub-topic</label>
-                <select className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.sub_topic_id || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, sub_topic_id: e.target.value }))} disabled={!bulkEditForm.topic_id}>
+                <label className="text-sm font-medium text-[#44403C]">Sub-topic</label>
+                <select className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm disabled:opacity-60" value={bulkEditForm.sub_topic_id || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, sub_topic_id: e.target.value }))} disabled={!bulkEditForm.topic_id}>
                   <option value="">{bulkEditForm.topic_id ? "Select sub-topic..." : "Select topic first"}</option>
                   {bulkHierarchySubtopics.map((s: any) => (<option key={s.id} value={s.id}>{s.name || s.topic_name || `Sub #${s.id}`}</option>))}
                 </select>
@@ -2367,8 +2367,8 @@ export default function ExamQuestionsViewPage() {
 
             {/* Points */}
             <div className="space-y-1.5">
-              <label className="text-sm font-medium text-slate-700">Points</label>
-              <input type="number" className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm" placeholder="Don't change" value={bulkEditForm.points || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, points: e.target.value }))} />
+              <label className="text-sm font-medium text-[#44403C]">Points</label>
+              <input type="number" className="flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm" placeholder="Don't change" value={bulkEditForm.points || ""} onChange={(e) => setBulkEditForm((p) => ({ ...p, points: e.target.value }))} />
             </div>
           </div>
 
@@ -2444,8 +2444,8 @@ export default function ExamQuestionsViewPage() {
             {duplicateResults?.duplicates?.length === 0 && (
               <div className="flex flex-col items-center justify-center py-8 text-center">
                 <CheckCircle2 className="h-10 w-10 text-emerald-400 mb-3" />
-                <p className="text-sm font-medium text-slate-700">No duplicates found!</p>
-                <p className="text-xs text-slate-500 mt-1">All questions in this exam are unique.</p>
+                <p className="text-sm font-medium text-[#44403C]">No duplicates found!</p>
+                <p className="text-xs text-[#78716C] mt-1">All questions in this exam are unique.</p>
               </div>
             )}
             {duplicateResults?.duplicates?.map((dup: any, idx: number) => (
@@ -2466,14 +2466,14 @@ export default function ExamQuestionsViewPage() {
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-md bg-white border border-slate-200 p-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Question A #{dup.question_a.id}</p>
-                    <p className="text-xs text-slate-700 line-clamp-3">{dup.question_a.text}</p>
+                  <div className="rounded-md bg-white border border-stone-200 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase mb-1">Question A #{dup.question_a.id}</p>
+                    <p className="text-xs text-[#44403C] line-clamp-3">{dup.question_a.text}</p>
                     <Badge variant="outline" className="text-[9px] mt-1 capitalize">{dup.question_a.type?.replace("_", " ")}</Badge>
                   </div>
-                  <div className="rounded-md bg-white border border-slate-200 p-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase mb-1">Question B #{dup.question_b.id}</p>
-                    <p className="text-xs text-slate-700 line-clamp-3">{dup.question_b.text}</p>
+                  <div className="rounded-md bg-white border border-stone-200 p-2">
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase mb-1">Question B #{dup.question_b.id}</p>
+                    <p className="text-xs text-[#44403C] line-clamp-3">{dup.question_b.text}</p>
                     <Badge variant="outline" className="text-[9px] mt-1 capitalize">{dup.question_b.type?.replace("_", " ")}</Badge>
                   </div>
                 </div>

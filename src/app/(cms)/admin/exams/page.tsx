@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
 import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
 import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
 import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
 import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
+import { ExamsByDepartment } from "@/components/admin/exams-by-department";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
@@ -17,6 +19,7 @@ import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -34,7 +37,7 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X } from "lucide-react";
 
 // recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
 const QuestionCountBarChart = dynamic(
@@ -70,6 +73,10 @@ const [examStats, setExamStats] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("all");
   // Question-count tabs — buckets based on how many questions each exam has
   const [questionTab, setQuestionTab] = useState<string>("all");
+  // Department clustering toggle — replaces the flat table with a grouped view.
+  const [groupByDepartment, setGroupByDepartment] = useState(false);
+  // Full question corpus for per-exam / per-department question-metadata stats.
+  const [questions, setQuestions] = useState<any[]>([]);
   const [questionCounts, setQuestionCounts] = useState<Record<number, number | null>>({});
   const [pagination, setPagination] = useState({
     page: 1,
@@ -103,6 +110,72 @@ const [examStats, setExamStats] = useState<any>(null);
   const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
   const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+
+  // Per-row quick actions: audience toggle + Academic Year quick edit.
+  const [togglingAudienceId, setTogglingAudienceId] = useState<number | null>(null);
+  const [yearEditId, setYearEditId] = useState<number | null>(null);
+  const [yearDraft, setYearDraft] = useState("");
+  // Edit-dialog academic year (date picker that derives "YYYY/YYYY+1").
+  const [editAcademicYearDate, setEditAcademicYearDate] = useState("");
+
+  // Replace the year token inside an exam title: "Exit Exam 2026" ->
+  // "Exit Exam 2018". Only the LAST plausible 4-digit year (1900-2099) is
+  // treated as the year, so question counts ("100 Questions") and part
+  // numbering ("Part 2") are never rewritten. No year found -> null.
+  const applyYearToTitle = (title: string, year: string): string | null => {
+    if (!title || !year.trim()) return null;
+    const tokenRe = /'?(\d{4})(?=\s|$|[^\d])/g;
+    let last: { index: number; length: number } | null = null;
+    for (const m of title.matchAll(tokenRe)) {
+      const n = Number(m[1]);
+      if (n >= 1900 && n <= 2099) last = { index: m.index ?? 0, length: m[0].length };
+    }
+    if (!last) return null;
+    return title.slice(0, last.index) + year + title.slice(last.index + last.length);
+  };
+  // Per-row audience toggle (public <-> premium) — optimistic flip with
+  // rollback handled by refetch on failure.
+  const toggleAudience = async (exam: Exam) => {
+    const current: Exam["audience"] = exam.audience || (exam.is_premium ? "premium" : "public");
+    if (current === "tutorial") {
+      toast.error("Tutorial exams are managed from the full edit dialog");
+      return;
+    }
+    const next: Exam["audience"] = current === "premium" ? "public" : "premium";
+    setTogglingAudienceId(exam.id);
+    try {
+      await examApi.update(exam.id, { audience: next } as any);
+      toast.success(`${exam.exam_title || "Exam"} → ${next === "premium" ? "Premium" : "Public"}`);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update audience");
+    } finally {
+      setTogglingAudienceId(null);
+    }
+  };
+
+  // Per-row Academic Year quick edit — updates the year and keeps the title's
+  // year token in sync ("Exit Exam 2026" -> "Exit Exam 2018").
+  const saveQuickYear = async (exam: Exam) => {
+    const value = yearDraft.trim();
+    if (!value) {
+      toast.error("Enter an academic year (e.g. 2017 or 2017/18)");
+      return;
+    }
+    const newTitle = applyYearToTitle(exam.exam_title || "", value);
+    try {
+      await examApi.update(exam.id, {
+        academic_year: value,
+        ...(newTitle ? { exam_title: newTitle } : {}),
+      } as any);
+      toast.success(newTitle ? `Year set to ${value} — title now "${newTitle}"` : `Academic year set to ${value}`);
+      setYearEditId(null);
+      setYearDraft("");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update academic year");
+    }
+  };
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -200,6 +273,21 @@ const [examStats, setExamStats] = useState<any>(null);
     };
     fetchDepartments();
   }, []);
+
+  // Fetch the question corpus once — powers the department-clustered view's
+  // per-exam question-metadata breakdown (explanation, answer, topic, …).
+  useEffect(() => {
+    questionApi
+      .getAll()
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data as any)?.data ?? [];
+        setQuestions(Array.isArray(list) ? list : []);
+      })
+      .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
+  }, []);
+
+  // Question stats grouped by exam id, recomputed when the corpus changes.
+  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
 
   // Update pagination when filtered results change
   useEffect(() => {
@@ -399,6 +487,7 @@ const [examStats, setExamStats] = useState<any>(null);
     const pointsPerQ = values.points_per_question ?? "keep";
     const shuffle = values.shuffle_questions ?? "keep";
 
+    const changingYear = academicYearRaw !== "keep";
     if (
       departmentId === "keep" &&
       categoryId === "keep" &&
@@ -407,7 +496,7 @@ const [examStats, setExamStats] = useState<any>(null);
       totalTime === "keep" &&
       descriptionRaw === "keep" &&
       passwordRaw === "keep" &&
-      academicYearRaw === "keep" &&
+      !changingYear &&
       passingPct === "keep" &&
       pointsPerQ === "keep" &&
       shuffle === "keep"
@@ -630,6 +719,8 @@ const [examStats, setExamStats] = useState<any>(null);
 
   const handleEdit = (exam: Exam) => {
     setEditingExam(exam);
+    const ay = exam.academic_year ? String(exam.academic_year).split("/")[0] : "";
+    setEditAcademicYearDate(ay && /^\d{4}$/.test(ay) ? `${ay}-09-01` : "");
     setIsEditDialogOpen(true);
   };
 
@@ -820,9 +911,83 @@ const [examStats, setExamStats] = useState<any>(null);
       header: "Audience",
       render: (e) => {
         const aud = e.audience || (e.is_premium ? 'premium' : 'public');
-        if (aud === 'tutorial') return <Badge variant="outline" className="bg-purple-100 text-purple-700 border-purple-200">Tutorial</Badge>;
-        if (aud === 'premium') return <Badge variant="outline" className="bg-amber-100 text-amber-700 border-amber-200">Premium</Badge>;
-        return <Badge variant="outline" className="bg-emerald-100 text-emerald-700 border-emerald-200">Public</Badge>;
+        const busy = togglingAudienceId === e.id;
+        if (aud === 'tutorial') {
+          return (
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="bg-purple-100 text-purple-700 border-purple-200">Tutorial</Badge>
+              <span className="text-[11px] text-slate-400">(edit)</span>
+            </div>
+          );
+        }
+        const isPremium = aud === 'premium';
+        return (
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={isPremium}
+              disabled={busy}
+              onCheckedChange={() => toggleAudience(e)}
+              aria-label={`Toggle ${isPremium ? "premium" : "public"} for exam ${e.id}`}
+            />
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+            ) : isPremium ? (
+              <Badge variant="outline" className="gap-1 bg-amber-100 text-amber-700 border-amber-200">
+                <Crown className="h-3 w-3" /> Premium
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="bg-emerald-100 text-emerald-700 border-emerald-200">Public</Badge>
+            )}
+          </div>
+        );
+      }
+    },
+    {
+      key: "academic_year",
+      header: "Academic Year",
+      render: (e) => {
+        if (yearEditId === e.id) {
+          return (
+            <div className="flex items-center gap-1">
+              <Input
+                autoFocus
+                value={yearDraft}
+                onChange={(ev) => setYearDraft(ev.target.value)}
+                onKeyDown={(ev) => {
+                  if (ev.key === "Enter") { ev.preventDefault(); saveQuickYear(e); }
+                  if (ev.key === "Escape") { setYearEditId(null); setYearDraft(""); }
+                }}
+                placeholder="e.g. 2017"
+                className="h-7 w-24 text-xs"
+              />
+              <button
+                onClick={() => saveQuickYear(e)}
+                aria-label="Save academic year"
+                className="rounded p-1 text-emerald-600 hover:bg-emerald-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => { setYearEditId(null); setYearDraft(""); }}
+                aria-label="Cancel academic year edit"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        }
+        const hasYear = !!(e.academic_year && String(e.academic_year).trim());
+        return (
+          <button
+            onClick={() => { setYearEditId(e.id); setYearDraft(e.academic_year ? String(e.academic_year) : ""); }}
+            title="Click to edit academic year"
+            className={`group inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm ${hasYear ? "text-slate-700" : "text-slate-400"} hover:bg-indigo-50 hover:text-indigo-700 transition-colors`}
+          >
+            <CalendarDays className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+            {hasYear ? safeRender(e.academic_year) : "— set —"}
+          </button>
+        );
       }
     },
     {
@@ -972,13 +1137,26 @@ const [examStats, setExamStats] = useState<any>(null);
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
-          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
+          {groupByDepartment
+            ? "Exams Clustered by Department"
+            : activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
         </h2>
-        {(searchQuery || categoryFilter) && (
-          <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
-            Clear Filters
+        <div className="flex items-center gap-2">
+          {(searchQuery || categoryFilter) && (
+            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
+              Clear Filters
+            </Button>
+          )}
+          <Button
+            variant={groupByDepartment ? "default" : "outline"}
+            size="sm"
+            onClick={() => setGroupByDepartment((v) => !v)}
+            className="shrink-0"
+          >
+            <Building2 className="h-4 w-4 mr-2" />
+            {groupByDepartment ? "Table View" : "Cluster by Dept"}
           </Button>
-        )}
+        </div>
       </div>
 
       {/* Bulk Editor — shared bar: department, category, status, audience,
@@ -1051,6 +1229,9 @@ const [examStats, setExamStats] = useState<any>(null);
             value={bulkAcademicYearText}
             onChange={(e) => setBulkAcademicYearText(e.target.value)}
           />
+          <p className="text-xs text-indigo-600/80">
+            Titles keep their year in sync — "Exit Exam 2026" becomes "Exit Exam {bulkAcademicYearText || "…"}".
+          </p>
         </div>
       )}
       {selectedIds.size > 0 && bulkPassword === "__set__" && (
@@ -1068,34 +1249,50 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       )}
 
-      <div ref={examsTableRef} className="scroll-mt-4">
-      <AdminDataTable
-        title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
-        description="Manage your exams and their questions"
-        columns={columns}
-        data={paginatedExams}
-        loading={typeof loading === 'object' && loading !== null ? (loading as any).isLoading : !!loading}
-        error={error.hasError ? error.message : null}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onSearch={handleSearch}
-        searchPlaceholder="Search exams..."
-        searchValue={searchQuery}
-        onAdd={() => requestAnimationFrame(() => router.push('/admin/exams/create'))}
-        addLabel="Create Exam"
-        onEdit={handleEdit}
-        onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
-        actions={[
-          {
-            label: "Full Edit",
-            icon: Edit,
-            onClick: (exam) => requestAnimationFrame(() => router.push(`/admin/exams/${exam.id}/edit`)),
-          },
-        ]}
-        onDelete={handleDelete}
-        emptyMessage="No exams found matching your filters"
-      />
-      </div>
+      {groupByDepartment ? (
+        <ExamsByDepartment
+          exams={exams}
+          departments={departments}
+          categories={Array.isArray(categories) ? categories : []}
+          activeCategoryId={activeTab === "all" ? null : Number(activeTab)}
+          questionStatsByExam={questionsByExam}
+          onOpenExam={(examId) => requestAnimationFrame(() => router.push(`/admin/exams/${examId}/questions`))}
+        />
+      ) : (
+        <div ref={examsTableRef} className="scroll-mt-4">
+          <AdminDataTable
+            title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
+            description="Manage your exams and their questions"
+            columns={columns}
+            data={paginatedExams}
+            loading={typeof loading === 'object' && loading !== null ? (loading as any).isLoading : !!loading}
+            error={error.hasError ? error.message : null}
+            pagination={pagination}
+            onPageChange={handlePageChange}
+            onSearch={handleSearch}
+            searchPlaceholder="Search exams..."
+            searchValue={searchQuery}
+            onAdd={() => requestAnimationFrame(() => router.push('/admin/exams/create'))}
+            addLabel="Create Exam"
+            onEdit={handleEdit}
+            onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
+            actions={[
+              {
+                label: "Full Edit",
+                icon: Edit,
+                onClick: (exam) => requestAnimationFrame(() => router.push(`/admin/exams/${exam.id}/edit`)),
+              },
+              {
+                label: "Edit Year",
+                icon: CalendarDays,
+                onClick: (exam) => { setYearEditId(exam.id); setYearDraft(exam.academic_year ? String(exam.academic_year) : ""); },
+              },
+            ]}
+            onDelete={handleDelete}
+            emptyMessage="No exams found matching your filters"
+          />
+        </div>
+      )}
 
       {/* Edit Exam Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
@@ -1201,6 +1398,40 @@ const [examStats, setExamStats] = useState<any>(null);
                     />
                   </div>
 
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_academic_year" className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-indigo-500" />
+                    Academic Year
+                  </Label>
+                  <Input
+                    id="edit_academic_year"
+                    type="date"
+                    value={editAcademicYearDate}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setEditAcademicYearDate(value);
+                      if (value) {
+                        const year = new Date(value).getFullYear();
+                        const ay = `${year}/${year + 1}`;
+                        const newTitle = applyYearToTitle(editingExam.exam_title || "", ay.split("/")[0]);
+                        setEditingExam((prev) => prev ? {
+                          ...prev,
+                          academic_year: ay,
+                          ...(newTitle ? { exam_title: newTitle } : {}),
+                        } : prev);
+                      } else {
+                        setEditingExam((prev) => prev ? { ...prev, academic_year: undefined } : prev);
+                      }
+                    }}
+                    className="h-10 border-slate-200 focus:border-indigo-400"
+                  />
+                  {editingExam.academic_year && (
+                    <p className="text-xs text-indigo-500 font-medium">
+                      {editingExam.academic_year}
+                      {applyYearToTitle(editingExam.exam_title || "", String(editingExam.academic_year).split("/")[0]) ? " — title updated to match" : ""}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   <input

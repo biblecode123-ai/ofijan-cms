@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,9 +30,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { toast } from "sonner";
-import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion } from "lucide-react";
-import { departmentApi, collegeApi, categoryApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
+import { buildQuestionStatsByExam, buildDepartmentQuestionSummaries, buildMetadataBreakdown, type QuestionStats } from "@/lib/exam-department-stats";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
 import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
@@ -68,11 +70,21 @@ interface Department {
 }
 
 export default function AdminDepartmentsPage() {
+  const router = useRouter();
   const [departments, setDepartments] = useState<Department[]>([]);
   const [colleges, setColleges] = useState<College[]>([]);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Full exam + question corpus for per-department question-metadata stats.
+  // Loaded once alongside departments so the detail panels don't fire an N+1
+  // request per exam.
+  const [exams, setExams] = useState<any[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
+
+  // Which department row is showing its per-exam detail panel.
+  const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -173,16 +185,33 @@ export default function AdminDepartmentsPage() {
       setExamCategories([]);
     }
 
-    // Departments table — slower crawl, loaded independently.
+    // Departments table — slower crawl, loaded independently. Exams and the
+    // question corpus are fetched in parallel so the detail panels can compute
+    // per-department question metadata (explanation / answer / topic / etc.).
     try {
-      const deps = extractArray(await departmentApi.getAll());
-      setDepartments(deps);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
+      const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
+        departmentApi.getAll(),
+        examApi.getAllNoPagination(),
+        questionApi.getAll(),
+      ]);
+
+      if (depsResult.status === "fulfilled") {
+        const deps = extractArray(depsResult.value);
+        setDepartments(deps);
+        setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
+      } else {
+        setDepartments([]);
+        const detail = depsResult.reason?.message || "Please check your connection or try again.";
+        setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
+      }
+
+      setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
+      setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
+      if (examsResult.status === "rejected") console.error("[Departments] Failed to fetch exams:", examsResult.reason);
+      if (questionsResult.status === "rejected") console.error("[Departments] Failed to fetch questions:", questionsResult.reason);
     } catch (err: any) {
       console.error("[Departments] Failed to fetch departments:", err);
       setDepartments([]);
-      // Surface the real backend error (e.g. "A database error occurred") so the
-      // admin knows exactly why the API failed instead of a generic message.
       const detail = err?.message || "Please check your connection or try again.";
       setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
     } finally {
@@ -228,6 +257,17 @@ export default function AdminDepartmentsPage() {
     (pagination.page - 1) * pagination.limit,
     pagination.page * pagination.limit
   );
+
+  // Per-department question-metadata summary, derived once from the full exam
+  // + question corpus so each expanded detail panel is a pure lookup.
+  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
+  const departmentSummaries = useMemo(
+    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
+    [departments, exams, questionsByExam]
+  );
+  // Only trust corpus-derived counts when the exam corpus actually loaded;
+  // otherwise fall back to whatever the /departments list reported.
+  const useCorpus = exams.length > 0;
 
   const handleBulkUpdate = async (values: Record<string, string>) => {
     const categoryId = values.category_id ?? "keep";
@@ -526,7 +566,7 @@ export default function AdminDepartmentsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <Table className="min-w-[960px]">
+              <Table className="min-w-[1200px]">
                 <TableHeader>
                   <TableRow className="bg-slate-50/50">
                     <TableHead className="w-12">
@@ -543,33 +583,47 @@ export default function AdminDepartmentsPage() {
                     <TableHead className="font-semibold text-slate-700">Exam Category</TableHead>
                     <TableHead className="font-semibold text-slate-700">Exams</TableHead>
                     <TableHead className="font-semibold text-slate-700">Questions</TableHead>
+                    <TableHead className="font-semibold text-slate-700">w/ Explanation</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Meta Data</TableHead>
                     <TableHead className="font-semibold text-slate-700">Created</TableHead>
-                    <TableHead className="w-20">Actions</TableHead>
+                    <TableHead className="w-28">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedDepartments.map((item) => (
-                    <TableRow key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                      <TableCell>
-                        <input
-                          type="checkbox"
-                          className="h-4 w-4 rounded border-slate-300"
-                          checked={selectedIds.has(item.id)}
-                          onChange={() => toggleSelection(item.id)}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <School className="h-4 w-4 text-slate-400" />
-                          <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
-                        </div>
-                      </TableCell>
+                  {paginatedDepartments.map((item) => {
+                    const summary = departmentSummaries[item.id];
+                    const computedExams = useCorpus
+                      ? (summary?.exams_count ?? 0)
+                      : (item.exams_count ?? item.total_exams ?? item.exam_count ?? 0);
+                    const computedQuestions = useCorpus
+                      ? (summary?.total_questions ?? 0)
+                      : (item.questions_count ?? item.question_count ?? item.total_questions ?? item.exam_questions_count ?? 0);
+                    const deptStats: QuestionStats | null = summary?.questions ?? null;
+                    const breakdown = deptStats ? buildMetadataBreakdown(deptStats) : [];
+                    const isExpanded = expandedDeptId === item.id;
+                    return (
+                      <React.Fragment key={item.id}>
+                        <TableRow className="hover:bg-slate-50/50 transition-colors">
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 rounded border-slate-300"
+                              checked={selectedIds.has(item.id)}
+                              onChange={() => toggleSelection(item.id)}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
+                          </TableCell>
+                          <TableCell>
+                            <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <School className="h-4 w-4 text-slate-400" />
+                              <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
+                            </div>
+                          </TableCell>
       <TableCell>
         <div className="flex items-center gap-2">
           <Tag className="h-4 w-4 text-purple-500" />
@@ -587,37 +641,150 @@ export default function AdminDepartmentsPage() {
           </span>
         </div>
       </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <BookOpen className="h-4 w-4 text-blue-500" />
-                          <span className="font-semibold text-slate-900">{item.exams_count ?? item.total_exams ?? item.exam_count ?? 0}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <FileQuestion className="h-4 w-4 text-purple-500" />
-                          <span className="font-semibold text-slate-900">
-                            {item.questions_count ?? item.question_count ?? item.total_questions ?? item.exam_questions_count ?? 0}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <span className="text-slate-500 text-sm">
-                          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1">
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
-                            <Edit className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
-                            <Trash2 className="h-4 w-4 text-red-500" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedDeptId(isExpanded ? null : item.id)}
+                              className="flex items-center gap-2 rounded-md hover:bg-blue-50 px-1.5 py-1 transition-colors"
+                              title="Show exams under this department"
+                            >
+                              <BookOpen className="h-4 w-4 text-blue-500" />
+                              <span className="font-semibold text-slate-900">{computedExams}</span>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                              )}
+                            </button>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <FileQuestion className="h-4 w-4 text-purple-500" />
+                              <span className="font-semibold text-slate-900">
+                                {computedQuestions}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <MessageSquareText className="h-4 w-4 text-emerald-500" />
+                              <span className="font-semibold text-slate-900">
+                                {useCorpus ? (summary?.questions.withExplanation ?? 0) : "—"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 text-amber-500" />
+                              <span className="font-semibold text-slate-900">
+                                {useCorpus ? (summary?.questions.withOtherMetadata ?? 0) : "—"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-slate-500 text-sm">
+                              {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => setExpandedDeptId(isExpanded ? null : item.id)}
+                                title="View exams and question metadata"
+                              >
+                                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
+                                <Trash2 className="h-4 w-4 text-red-500" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+
+                        {isExpanded && (
+                          <TableRow className="bg-slate-50/40 border-t-0">
+                            <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
+                              <div className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                                    <Layers className="h-4 w-4 text-[#594fb6]" />
+                                    Exams under {safeRender(item.name)}
+                                  </div>
+                                  <span className="text-xs text-slate-500">
+                                    {computedExams} exam{computedExams === 1 ? "" : "s"} • {computedQuestions} question{computedQuestions === 1 ? "" : "s"}
+                                  </span>
+                                </div>
+
+                                {breakdown.length > 0 && (
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                                    {breakdown.map((row) => (
+                                      <div
+                                        key={row.label}
+                                        className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                                      >
+                                        <div className="text-sm font-semibold text-slate-900">{row.count}</div>
+                                        <div className="text-[11px] text-slate-500 truncate">{row.label}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                  {summary && summary.exams.length > 0 ? (
+                                    <table className="min-w-full text-sm">
+                                      <thead>
+                                        <tr className="bg-slate-100/70 text-left text-xs uppercase tracking-wide text-slate-500">
+                                          <th className="px-3 py-2 font-semibold">Exam</th>
+                                          <th className="px-3 py-2 font-semibold text-right">Questions</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Explanation</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/o Explanation</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Answer</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Meta Data</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {summary.exams.map((ex) => (
+                                          <tr key={ex.exam_id} className="border-t border-slate-100 hover:bg-slate-50/60">
+                                            <td className="px-3 py-2">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  requestAnimationFrame(() => router.push(`/admin/exams/${ex.exam_id}/questions`))
+                                                }
+                                                className="flex items-center gap-1.5 text-left font-medium text-slate-800 hover:text-[#594fb6] hover:underline underline-offset-2"
+                                              >
+                                                {safeRender(ex.exam_title)}
+                                                <ExternalLink className="h-3 w-3 text-slate-400" />
+                                              </button>
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-semibold text-slate-900">{ex.questions.total}</td>
+                                            <td className="px-3 py-2 text-right text-emerald-600">{ex.questions.withExplanation}</td>
+                                            <td className="px-3 py-2 text-right text-red-500">{ex.questions.withoutExplanation}</td>
+                                            <td className="px-3 py-2 text-right text-slate-700">{ex.questions.withAnswer}</td>
+                                            <td className="px-3 py-2 text-right text-amber-600">{ex.questions.withOtherMetadata}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  ) : (
+                                    <div className="px-4 py-6 text-center text-sm text-slate-500">
+                                      No exams linked to this department yet.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>

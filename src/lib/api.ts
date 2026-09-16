@@ -442,7 +442,8 @@ const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Fetch all pages of a paginated endpoint with retry logic.
- * The backend ignores per_page param, so we must fetch each page sequentially.
+ * Pages are requested with per_page=100 (the backend cap) to cut the number of
+ * round-trips; endpoints that ignore per_page simply return their default page.
  * Returns a flat array of all items across all pages.
  * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
  */
@@ -473,7 +474,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   const fetchPromise = (async () => {
     const fetchRaw = async (pageNum: number): Promise<any> => {
       const sep = endpoint.includes('?') ? '&' : '?';
-      const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
+      const url = `${API_URL}${endpoint}${sep}page=${pageNum}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
       const response = await fetch(url, { headers });
       if (!response.ok) {
         // Include the backend's error message (e.g. "A database error occurred")
@@ -532,7 +533,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
           await delay(1000);
 
           const sep = endpoint.includes('?') ? '&' : '?';
-          const url = `${API_URL}${endpoint}${sep}page=${page}`;
+          const url = `${API_URL}${endpoint}${sep}page=${page}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
           const resp = await fetch(url, { headers });
           if (!resp.ok) {
             // On 429, abort the page crawl entirely — the rate limit will
@@ -566,6 +567,23 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   _fetchAllPagesInflight.set(endpoint, fetchPromise);
   fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
   return fetchPromise;
+}
+
+/**
+ * Drop cached fetchAllPages results so the next read sees a fresh list.
+ * Call after a mutation: without it, a just-edited row can keep rendering
+ * its pre-edit state for the whole cache TTL.
+ * @param match - only clear endpoints containing this substring (e.g. "/exams");
+ *                omit to clear everything.
+ */
+export function invalidateFetchAllPagesCache(match?: string): void {
+  if (!match) {
+    _fetchAllPagesCache.clear();
+    return;
+  }
+  for (const key of Array.from(_fetchAllPagesCache.keys())) {
+    if (key.includes(match)) _fetchAllPagesCache.delete(key);
+  }
 }
 
 // ============ AUTHENTICATION ============
@@ -1835,11 +1853,21 @@ export const examApi = {
     }
   },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
-  create: (data: Partial<Exam>) =>
-    fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<Exam>) =>
-    fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+  create: async (data: Partial<Exam>) => {
+    const created = await fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return created;
+  },
+  update: async (id: number, data: Partial<Exam>) => {
+    const updated = await fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return updated;
+  },
+  delete: async (id: number) => {
+    const res = await fetchApi<void>(`/exams/${id}`, { method: "DELETE" });
+    invalidateFetchAllPagesCache("/exams");
+    return res;
+  },
 
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
@@ -3899,6 +3927,57 @@ export const aiImportApi = {
   }),
   retry: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/retry`, { method: "POST" }),
   delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
+
+  // ===== Deterministic import review (PDF → questions, no AI required) =====
+  getItems: async (
+    id: number,
+    params?: {
+      page?: number;
+      per_page?: number;
+      validation_status?: string;
+      review_status?: string;
+      duplicate_status?: string;
+      import_status?: string;
+      source_page?: number;
+      q?: string;
+      missing?: "answer" | "explanation" | "metadata";
+    }
+  ) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.validation_status) query.append("validation_status", params.validation_status);
+    if (params?.review_status) query.append("review_status", params.review_status);
+    if (params?.duplicate_status) query.append("duplicate_status", params.duplicate_status);
+    if (params?.import_status) query.append("import_status", params.import_status);
+    if (params?.source_page) query.append("source_page", String(params.source_page));
+    if (params?.q) query.append("q", params.q);
+    if (params?.missing) query.append("missing", params.missing);
+    const qs = query.toString();
+    return fetchApi<any>(`/ai-import/${id}/items${qs ? `?${qs}` : ""}`);
+  },
+  updateItem: (itemId: number, data: Partial<ImportItemPatch>) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  approveItem: (itemId: number) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}/approve`, { method: "POST" }),
+  rejectItem: (itemId: number) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}/reject`, { method: "POST" }),
+  bulkApproveItems: (id: number, ids?: number[], validOnly = true) =>
+    fetchApi<{ approved: number; skipped: number }>(`/ai-import/${id}/items/bulk-approve`, {
+      method: "POST",
+      body: JSON.stringify({ ids, valid_only: validOnly }),
+    }),
+  importApproved: (
+    id: number,
+    opts?: { item_ids?: number[]; duplicate_actions?: Record<number, "skip" | "import" | "replace">; exam_id?: number; force?: boolean }
+  ) =>
+    fetchApi<{ imported: number; skipped: number; failed: number; replaced: number; document: SourceDocument }>(
+      `/ai-import/${id}/import-approved`,
+      { method: "POST", body: JSON.stringify(opts ?? {}) }
+    ),
   getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
     const query = new URLSearchParams();
     if (params?.page) query.append("page", String(params.page));
@@ -3907,6 +3986,55 @@ export const aiImportApi = {
     return fetchApi<any>(`/ai-import/history?${query.toString()}`);
   },
 };
+
+// Import item shapes for the deterministic review workflow
+export interface ImportItemOption {
+  text: string;
+  is_correct: boolean;
+}
+
+export interface ImportItem {
+  id: number;
+  document_id: number;
+  chunk_id?: number;
+  source_page?: number | null;
+  source_question_number?: number | null;
+  raw_text?: string | null;
+  question_text?: string | null;
+  options?: ImportItemOption[] | null;
+  answer_source?: string | null;
+  explanation?: string | null;
+  explanation_source?: string | null;
+  question_type: string;
+  difficulty?: string | null;
+  bloom_level?: string | null;
+  course_id?: number | null;
+  chapter_id?: number | null;
+  topic_id?: number | null;
+  sub_topic_id?: number | null;
+  mapping_status: string;
+  validation_status: string;
+  validation_errors?: string[] | null;
+  duplicate_status: string;
+  duplicate_of_question_id?: number | null;
+  review_status: string;
+  import_status: string;
+  imported_question_id?: number | null;
+  error_message?: string | null;
+}
+
+type ImportItemPatch = Partial<{
+  question_text: string | null;
+  options: ImportItemOption[] | null;
+  explanation: string | null;
+  question_type: string;
+  difficulty: string | null;
+  bloom_level: string | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+}>;
 
 // Visualization API
 export interface QuestionVisualizationData {
@@ -4476,6 +4604,25 @@ export interface ShortNoteAttachment {
 
 export const shortNoteApi = {
   getAll: () => fetchApi<any>("/study-materials?type=short_note"),
+  /** Backend-paginated list with drill-down filters (department → course). */
+  getPaginated: (params?: {
+    page?: number;
+    per_page?: number;
+    department_id?: number;
+    course_id?: number;
+    without_course?: boolean;
+    search?: string;
+  }) => {
+    const query = new URLSearchParams();
+    query.append("type", "short_note");
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.department_id) query.append("department_id", String(params.department_id));
+    if (params?.course_id) query.append("course_id", String(params.course_id));
+    if (params?.without_course) query.append("without_course", "1");
+    if (params?.search?.trim()) query.append("search", params.search.trim());
+    return fetchApi<any>(`/study-materials?${query.toString()}`);
+  },
   getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
   create: (data: any) => {
     const token = getToken();

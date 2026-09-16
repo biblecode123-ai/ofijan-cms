@@ -13,6 +13,7 @@ import {
   History,
   Terminal,
   BarChart3,
+  Palette,
   Settings,
   ChevronRight,
 } from "lucide-react";
@@ -98,6 +99,15 @@ const settingsSections = [
     href: "/admin/settings/bi",
     color: "text-teal-600",
     bg: "bg-teal-50",
+  },
+  {
+    id: "design-tokens",
+    title: "Design System",
+    description: "Census design language: palette, type scale and component states",
+    icon: Palette,
+    href: "/admin/settings/design-tokens",
+    color: "text-stone-700",
+    bg: "bg-stone-100",
   },
 ];
 

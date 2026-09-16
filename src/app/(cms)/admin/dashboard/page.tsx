@@ -205,20 +205,20 @@ const ReconciledBadge = memo(function ReconciledBadge({
       </span>
       {showTooltip && (
         <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 pointer-events-none">
-          <div className="bg-slate-900 text-white rounded-xl shadow-xl p-3 text-[11px] leading-relaxed">
+          <div className="bg-census-ink text-white rounded-xl shadow-xl p-3 text-[11px] leading-relaxed">
             <p className="font-bold text-amber-400 mb-1">
               Frontend Estimate
             </p>
-            <p className="text-slate-300">
+            <p className="text-[#D6D3D1]">
               The backend returned an inconsistent value for{' '}
               <span className="text-white font-medium">{field}</span>.
               This number was calculated from available subscription
               and payment data as a best-effort replacement.
             </p>
-            <p className="text-slate-400 mt-1.5 text-[10px]">
+            <p className="text-[#A8A29E] mt-1.5 text-[10px]">
               Fix the backend BI controller to remove this badge.
             </p>
-            <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-slate-900" />
+            <div className="absolute top-full left-1/2 -translate-x-1/2 border-4 border-transparent border-t-census-ink" />
           </div>
         </div>
       )}
@@ -249,7 +249,7 @@ const StatMetricCard = memo(
     const isNegative = change !== undefined && change < 0;
 
     return (
-      <Card className="group hover:shadow-md transition-all duration-200 border-slate-200/80 bg-white relative">
+      <Card className="group hover:shadow-md transition-all duration-200 border-stone-200 bg-white relative">
         <CardContent className="p-5">
           {reconciled && (
             <div className="absolute top-2 right-2">
@@ -258,10 +258,10 @@ const StatMetricCard = memo(
           )}
           <div className="flex items-start justify-between">
             <div className="space-y-1.5 min-w-0">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">
+              <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest truncate">
                 {title}
               </p>
-              <p className="text-2xl font-extrabold text-slate-900 tracking-tight">
+              <p className="font-mono text-2xl font-semibold text-census-ink tracking-tight tabular-nums">
                 {value}
               </p>
               {change !== undefined && (
@@ -270,21 +270,20 @@ const StatMetricCard = memo(
                     <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
                   ) : isNegative ? (
                     <ArrowDownRight className="h-3.5 w-3.5 text-red-600 shrink-0" />
-                  ) : null}
-                  <span
+                  ) : null}                  <span
                     className={cn(
-                      "font-semibold",
-                      isPositive ? "text-emerald-600" : isNegative ? "text-red-600" : "text-slate-400"
-                    )}
-                  >
+                      "font-mono font-semibold tabular-nums",
+                      isPositive ? "text-emerald-600" : isNegative ? "text-red-600" : "text-[#A8A29E]"
+                    )
+                  }>
                     {isPositive ? "+" : ""}
                     {change}%
                   </span>
-                  {subtitle && <span className="text-slate-400 truncate ml-1">{subtitle}</span>}
+                  {subtitle && <span className="text-[#A8A29E] truncate ml-1">{subtitle}</span>}
                 </div>
               )}
               {subtitle && change === undefined && (
-                <p className="text-xs text-slate-400 truncate">{subtitle}</p>
+                <p className="text-xs text-[#A8A29E] truncate">{subtitle}</p>
               )}
             </div>
             <div
@@ -317,7 +316,7 @@ function VerticalBarChart({
 }) {
   if (!data?.length) {
     return (
-      <div className="flex items-center justify-center h-48 text-sm text-slate-400">
+      <div className="flex items-center justify-center h-48 text-sm text-[#A8A29E]">
         No chart data available
       </div>
     );
@@ -334,7 +333,7 @@ function VerticalBarChart({
 
           return (
             <div key={index} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group">
-              <span className="text-[10px] font-bold text-slate-700 opacity-0 group-hover:opacity-100 transition-opacity">
+              <span className="text-[10px] font-bold text-[#44403C] opacity-0 group-hover:opacity-100 transition-opacity">
                 {formatCompactNumber(val)}
               </span>
               <div
@@ -345,7 +344,7 @@ function VerticalBarChart({
                 }}
                 title={`${item[xKey]}: ${val}`}
               />
-              <span className="text-[9px] font-medium text-slate-500 truncate w-full text-center leading-tight">
+              <span className="text-[9px] font-medium text-[#78716C] truncate w-full text-center leading-tight">
                 {item[xKey]}
               </span>
             </div>
@@ -369,7 +368,7 @@ function HorizontalBarChart({
 }) {
   if (!data?.length) {
     return (
-      <div className="flex items-center justify-center h-48 text-sm text-slate-400">
+      <div className="flex items-center justify-center h-48 text-sm text-[#A8A29E]">
         No ranking data available
       </div>
     );
@@ -385,10 +384,10 @@ function HorizontalBarChart({
 
         return (
           <div key={index} className="flex items-center gap-3 group">
-            <span className="text-xs font-medium text-slate-600 w-24 truncate text-right shrink-0">
+            <span className="text-xs font-medium text-[#57534E] w-24 truncate text-right shrink-0">
               {item[xKey]}
             </span>
-            <div className="flex-1 bg-slate-100/80 rounded-full h-5 overflow-hidden p-0.5">
+            <div className="flex-1 bg-stone-200/60/80 rounded-full h-5 overflow-hidden p-0.5">
               <div
                 className="h-full rounded-full transition-all duration-500 flex items-center justify-end pr-2.5 shadow-xs"
                 style={{
@@ -421,7 +420,7 @@ function PieDonutChart({
 }) {
   if (!data?.length) {
     return (
-      <div className="flex items-center justify-center h-48 text-sm text-slate-400">
+      <div className="flex items-center justify-center h-48 text-sm text-[#A8A29E]">
         No breakdown data available
       </div>
     );
@@ -483,11 +482,11 @@ function PieDonutChart({
           <div key={index} className="flex items-center justify-between text-xs gap-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: s.color }} />
-              <span className="text-slate-600 truncate max-w-[110px] font-medium">
+              <span className="text-[#57534E] truncate max-w-[110px] font-medium">
                 {s[labelKey]}
               </span>
             </div>
-            <span className="font-bold text-slate-900 shrink-0">
+            <span className="font-bold text-census-ink shrink-0">
               {Math.round(s.share * 100)}%
             </span>
           </div>
@@ -500,7 +499,7 @@ function PieDonutChart({
 function SubscriptionStatusBadge({ student }: { student: UserDirectoryItem }) {
   if (student.subscription_status !== "premium") {
     return (
-      <Badge variant="outline" className="text-slate-500 border-slate-200 text-[10px] font-medium">
+      <Badge variant="outline" className="text-[#78716C] border-stone-200 text-[10px] font-medium">
         Free
       </Badge>
     );
@@ -533,18 +532,18 @@ function SubscriptionStatusBadge({ student }: { student: UserDirectoryItem }) {
 
       {/* Hover Info Tooltip */}
       <div className="absolute z-50 bottom-full left-1/2 -translate-x-1/2 mb-2 w-56 opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-200">
-        <div className="bg-slate-900 text-white rounded-xl shadow-xl p-3 text-xs space-y-1">
+        <div className="bg-census-ink text-white rounded-xl shadow-xl p-3 text-xs space-y-1">
           <p className="font-bold text-amber-400 flex items-center gap-1">
             <Crown className="h-3.5 w-3.5" />
             {student.subscription_plan_name || "Premium"} Plan
           </p>
           {student.subscription_start_date && (
-            <p className="text-slate-300">
+            <p className="text-[#D6D3D1]">
               Started: {new Date(student.subscription_start_date).toLocaleDateString()}
             </p>
           )}
           {student.subscription_expiry_date && (
-            <p className="text-slate-300">
+            <p className="text-[#D6D3D1]">
               Expires: {new Date(student.subscription_expiry_date).toLocaleDateString()}
             </p>
           )}
@@ -558,7 +557,7 @@ function SubscriptionStatusBadge({ student }: { student: UserDirectoryItem }) {
               {daysLeft > 0 ? `${daysLeft} days remaining` : "Plan Expired"}
             </p>
           )}
-          <div className="absolute top-full left-1/2 -translate-x-1/2 border-6 border-transparent border-t-slate-900" />
+          <div className="absolute top-full left-1/2 -translate-x-1/2 border-6 border-transparent border-t-census-ink" />
         </div>
       </div>
     </div>
@@ -698,12 +697,12 @@ export default function AdminDashboardPage() {
 
   if (error && !hasAnyRealData && !isLoading) {
     return (
-      <div className="flex flex-col items-center justify-center h-96 gap-4 bg-white rounded-2xl border border-slate-200 p-8 shadow-xs">
+      <div className="flex flex-col items-center justify-center h-96 gap-4 bg-white rounded-2xl border border-stone-200 p-8 shadow-xs">
         <div className="p-4 bg-red-50 rounded-full">
           <AlertTriangle className="h-8 w-8 text-red-500" />
         </div>
-        <p className="text-slate-900 font-extrabold text-lg">Unable to load dashboard data</p>
-        <p className="text-slate-500 text-sm max-w-md text-center">
+        <p className="text-census-ink font-extrabold text-lg">Unable to load dashboard data</p>
+        <p className="text-[#78716C] text-sm max-w-md text-center">
           {error.message || "An unexpected error occurred while fetching metrics."}
         </p>
         <Button onClick={handleRefresh} variant="outline" size="sm" className="rounded-lg font-semibold">
@@ -732,13 +731,13 @@ export default function AdminDashboardPage() {
         <SectionHeader
           icon={BarChart3}
           iconClassName="bg-[#594fb6]/10 text-[#594fb6]"
-          title={<h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Executive Dashboard</h1>}
+          title={<h1 className="text-3xl font-bold tracking-tight text-census-ink">Executive Dashboard</h1>}
           description="Real-time analytics across students, exams, revenue, and platform operations."
           action={
             <div className="flex items-center gap-3">
               {formattedUpdatedAt && !isUsingFallback && (
-                <span className="text-xs text-slate-400 flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
-                  <Clock className="h-3.5 w-3.5 text-slate-400" /> Updated {formattedUpdatedAt}
+                <span className="text-xs text-[#A8A29E] flex items-center gap-1.5 bg-stone-100/60 px-3 py-1.5 rounded-lg border border-stone-200/70">
+                  <Clock className="h-3.5 w-3.5 text-[#A8A29E]" /> Updated {formattedUpdatedAt}
                 </span>
               )}
               {isUsingFallback && sectionLoading && (
@@ -752,7 +751,7 @@ export default function AdminDashboardPage() {
                 size="sm"
                 onClick={handleRefresh}
                 disabled={isRefetching}
-                className="border-slate-200 text-slate-700 bg-white h-9 px-4 rounded-xl font-semibold hover:bg-slate-50 shadow-2xs"
+                className="border-stone-200 text-[#44403C] bg-white h-9 px-4 rounded-xl font-semibold hover:bg-stone-100/60 shadow-2xs"
               >
                 <RefreshCw className={cn("h-4 w-4 mr-2 text-[#594fb6]", isRefetching && "animate-spin")} />
                 Refresh Data
@@ -767,7 +766,7 @@ export default function AdminDashboardPage() {
         <div className="flex items-center justify-between px-1">
           <div className="flex items-center gap-2">
             <Zap className="h-4 w-4 text-[#594fb6]" />
-            <h2 className="text-xs font-bold text-slate-400 uppercase tracking-widest">
+            <h2 className="text-xs font-bold text-[#A8A29E] uppercase tracking-widest">
               Core Platform Metrics
             </h2>
           </div>
@@ -775,7 +774,7 @@ export default function AdminDashboardPage() {
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-4">
           {isUsingFallback && sectionLoading?.summary ? (
             Array.from({ length: 7 }).map((_, i) => (
-              <Card key={i} className="p-5 border-slate-200/80">
+              <Card key={i} className="p-5 border-stone-200">
                 <Skeleton className="h-3 w-20 mb-3" />
                 <Skeleton className="h-8 w-16 mb-2" />
                 <Skeleton className="h-3 w-24" />
@@ -842,34 +841,34 @@ export default function AdminDashboardPage() {
 
       {/* INTERACTIVE TABS SECTION */}
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="bg-white border border-slate-200 rounded-xl p-1 shadow-xs overflow-x-auto">
+        <TabsList className="bg-white border border-stone-200 rounded-xl p-1 shadow-xs overflow-x-auto">
           <TabsTrigger
             value="overview"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <BookOpen className="h-3.5 w-3.5 mr-1.5" /> Exam Intelligence
           </TabsTrigger>
           <TabsTrigger
             value="students"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <GraduationCap className="h-3.5 w-3.5 mr-1.5" /> Student & Academic Analytics
           </TabsTrigger>
           <TabsTrigger
             value="revenue"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <DollarSign className="h-3.5 w-3.5 mr-1.5" /> Revenue & Subscriptions
           </TabsTrigger>
           <TabsTrigger
             value="marketing"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <TrendingUp className="h-3.5 w-3.5 mr-1.5" /> Marketing Channels
           </TabsTrigger>
           <TabsTrigger
             value="directory"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <Users className="h-3.5 w-3.5 mr-1.5" /> Student Directory
           </TabsTrigger>
@@ -878,9 +877,9 @@ export default function AdminDashboardPage() {
         {/* ─────── TAB 1: EXAM INTELLIGENCE ─────── */}
         <TabsContent value="overview" className="space-y-6 mt-0">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <Trophy className="h-5 w-5 text-[#594fb6]" /> Top Popular Exams by Attempts
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -906,9 +905,9 @@ export default function AdminDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <PieChart className="h-5 w-5 text-[#594fb6]" /> Category Share Distribution
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -935,30 +934,30 @@ export default function AdminDashboardPage() {
             </Card>
           </div>
 
-          <Card className="border-slate-200/80 shadow-xs">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-xs">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <Layers className="h-5 w-5 text-[#594fb6]" /> Category Performance Matrix
               </CardTitle>
             </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50/60">
-                    <TableRow className="hover:bg-transparent border-b-slate-100">
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">
+                  <TableHeader className="bg-stone-100/60/60">
+                    <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">
                         Category Name
                       </TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">
                         Exams Count
                       </TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">
                         Total Attempts
                       </TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">
                         Unique Students
                       </TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">
                         Relative Engagement
                       </TableHead>
                     </TableRow>
@@ -966,7 +965,7 @@ export default function AdminDashboardPage() {
                   <TableBody>
                     {!top_categories?.length ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="h-32 text-center text-slate-400">
+                        <TableCell colSpan={5} className="h-32 text-center text-[#A8A29E]">
                           No category metrics available
                         </TableCell>
                       </TableRow>
@@ -977,21 +976,21 @@ export default function AdminDashboardPage() {
                           1
                         );
                         return (
-                          <TableRow key={cat.id} className="hover:bg-slate-50/50 transition-colors">
-                            <TableCell className="py-3 px-4 font-semibold text-slate-900 text-sm">
+                          <TableRow key={cat.id} className="hover:bg-stone-100/60 transition-colors">
+                            <TableCell className="py-3 px-4 font-semibold text-census-ink text-sm">
                               {cat.name}
                             </TableCell>
-                            <TableCell className="py-3 px-4 font-medium text-slate-700">
+                            <TableCell className="py-3 px-4 font-medium text-[#44403C]">
                               {cat.total_exams}
                             </TableCell>
-                            <TableCell className="py-3 px-4 font-extrabold text-slate-900">
+                            <TableCell className="py-3 px-4 font-extrabold text-census-ink">
                               {formatCompactNumber(cat.total_attempts)}
                             </TableCell>
-                            <TableCell className="py-3 px-4 font-medium text-slate-600">
+                            <TableCell className="py-3 px-4 font-medium text-[#57534E]">
                               {formatCompactNumber(cat.unique_students)}
                             </TableCell>
                             <TableCell className="py-3 px-4">
-                              <div className="w-36 bg-slate-100 rounded-full h-2 overflow-hidden">
+                              <div className="w-36 bg-stone-200/60 rounded-full h-2 overflow-hidden">
                                 <div
                                   className="h-full rounded-full transition-all duration-300"
                                   style={{
@@ -1015,9 +1014,9 @@ export default function AdminDashboardPage() {
         {/* ─────── TAB 2: STUDENT & ACADEMIC ANALYTICS ─────── */}
         <TabsContent value="students" className="space-y-6 mt-0">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <TrendingUp className="h-5 w-5 text-[#594fb6]" /> User Growth Trajectory (Last 6 Months)
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1040,9 +1039,9 @@ export default function AdminDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <GraduationCap className="h-5 w-5 text-[#594fb6]" /> Top Academic Departments
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1069,9 +1068,9 @@ export default function AdminDashboardPage() {
             </Card>
           </div>
 
-          <Card className="border-slate-200/80 shadow-xs">
-            <CardHeader className="pb-3 border-b border-slate-100">
-              <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+          <Card className="border-stone-200 shadow-xs">
+            <CardHeader className="pb-3 border-b border-stone-200/70">
+              <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                 <Building2 className="h-5 w-5 text-[#594fb6]" /> University Adoption Portfolio
               </CardTitle>
               <CardDescription className="text-xs">
@@ -1088,24 +1087,24 @@ export default function AdminDashboardPage() {
                 (university_statistics?.by_relation?.slice(0, 8) || []).map((uni: any, idx: number) => (
                   <div
                     key={uni.university_id || idx}
-                    className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-100 hover:bg-slate-100/70 transition-colors"
+                    className="flex items-center justify-between p-3.5 rounded-xl bg-stone-100/60 border border-stone-200/70 hover:bg-stone-200/60/70 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className={cn("p-2 rounded-lg shrink-0", CHIP_BG[idx % 8])}>
                         <Building2 className={cn("h-4 w-4", CHIP_TX[idx % 8])} />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">{uni.name}</p>
-                        <p className="text-[10px] text-slate-400">
+                        <p className="text-xs font-bold text-census-ink truncate">{uni.name}</p>
+                        <p className="text-[10px] text-[#A8A29E]">
                           {uni.active_users} active · {uni.premium_users} premium
                         </p>
                       </div>
                     </div>
                     <div className="text-right shrink-0 ml-2">
-                      <p className="font-extrabold text-sm text-slate-900">
+                      <p className="font-extrabold text-sm text-census-ink">
                         {formatCompactNumber(uni.total_users)}
                       </p>
-                      <p className="text-[9px] text-slate-400 uppercase tracking-widest">Students</p>
+                      <p className="text-[9px] text-[#A8A29E] uppercase tracking-widest">Students</p>
                     </div>
                   </div>
                 ))
@@ -1156,9 +1155,9 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <BarChart3 className="h-5 w-5 text-[#594fb6]" /> Revenue Breakdown
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1167,15 +1166,15 @@ export default function AdminDashboardPage() {
               </CardHeader>
               <CardContent className="pt-4">
                 {/* Period Toggle */}
-                <div className="flex items-center gap-1 mb-4 bg-slate-100/80 rounded-lg p-0.5 w-fit">
+                <div className="flex items-center gap-1 mb-4 bg-stone-200/60/80 rounded-lg p-0.5 w-fit">
                   {(["daily", "weekly", "monthly"] as const).map((period) => (
                     <button
                       key={period}
                       onClick={() => setRevenueBreakdownPeriod(period)}
                       className={`px-3.5 py-1.5 text-xs font-bold rounded-md transition-all duration-150 ${
                         revenueBreakdownPeriod === period
-                          ? "bg-white text-slate-900 shadow-xs"
-                          : "text-slate-500 hover:text-slate-700"
+                          ? "bg-white text-census-ink shadow-xs"
+                          : "text-[#78716C] hover:text-[#44403C]"
                       }`}
                     >
                       {period === "daily" ? "Daily" : period === "weekly" ? "Weekly" : "Monthly"}
@@ -1198,15 +1197,15 @@ export default function AdminDashboardPage() {
                 />
 
                 {/* Legend / Summary */}
-                <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-100">
-                  <span className="text-[10px] font-medium text-slate-400 uppercase tracking-wider">
+                <div className="flex items-center justify-between mt-3 pt-3 border-t border-stone-200/70">
+                  <span className="text-[10px] font-medium text-[#A8A29E] uppercase tracking-wider">
                     {revenueBreakdownPeriod === "daily"
                       ? "Last 30 days"
                       : revenueBreakdownPeriod === "weekly"
                         ? "Last 12 weeks"
                         : "Last 12 months"}
                   </span>
-                  <span className="text-xs font-bold text-slate-700">
+                  <span className="text-xs font-bold text-[#44403C]">
                     Total: {formatCurrency(
                       (revenueBreakdownPeriod === "daily"
                         ? (revenue?.daily_revenue || []).reduce((s: number, d: { revenue: number }) => s + d.revenue, 0)
@@ -1220,9 +1219,9 @@ export default function AdminDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <PieChart className="h-5 w-5 text-[#594fb6]" /> Revenue Breakdown by Plan
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1241,7 +1240,7 @@ export default function AdminDashboardPage() {
                     size={190}
                   />
                 ) : (
-                  <div className="flex items-center justify-center h-48 text-sm text-slate-400">
+                  <div className="flex items-center justify-center h-48 text-sm text-[#A8A29E]">
                     No plan revenue metrics available
                   </div>
                 )}
@@ -1253,9 +1252,9 @@ export default function AdminDashboardPage() {
         {/* ─────── TAB 4: MARKETING CHANNELS ─────── */}
         <TabsContent value="marketing" className="space-y-6 mt-0">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <Globe className="h-5 w-5 text-[#594fb6]" /> Registration Acquisition Channels
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1274,17 +1273,17 @@ export default function AdminDashboardPage() {
                     size={190}
                   />
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-48 text-sm text-slate-400 gap-2">
-                    <Globe className="h-8 w-8 text-slate-300" />
+                  <div className="flex flex-col items-center justify-center h-48 text-sm text-[#A8A29E] gap-2">
+                    <Globe className="h-8 w-8 text-[#D6D3D1]" />
                     <p>No campaign attribution sources tracked yet.</p>
                   </div>
                 )}
               </CardContent>
             </Card>
 
-            <Card className="border-slate-200/80 shadow-xs">
-              <CardHeader className="pb-3 border-b border-slate-100">
-                <CardTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+            <Card className="border-stone-200 shadow-xs">
+              <CardHeader className="pb-3 border-b border-stone-200/70">
+                <CardTitle className="flex items-center gap-2 text-base font-bold text-census-ink">
                   <TrendingUp className="h-5 w-5 text-[#594fb6]" /> Channel Conversion Efficiency
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -1297,32 +1296,32 @@ export default function AdminDashboardPage() {
                     marketing.map((m: any, idx: number) => (
                       <div
                         key={m.source || idx}
-                        className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100"
+                        className="flex items-center justify-between p-3 rounded-xl bg-stone-100/60 border border-stone-200/70"
                       >
                         <div className="flex items-center gap-3">
                           <div className={cn("p-2 rounded-lg", CHIP_BG[idx % 6])}>
                             <Send className={cn("h-4 w-4", CHIP_TX[idx % 6])} />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-slate-900">{m.source}</p>
-                            <p className="text-[10px] text-slate-400">{m.total_users} total signups</p>
+                            <p className="text-xs font-bold text-census-ink">{m.source}</p>
+                            <p className="text-[10px] text-[#A8A29E]">{m.total_users} total signups</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-4 text-right">
                           <div>
-                            <p className="text-[10px] text-slate-400 uppercase tracking-widest">Premium</p>
-                            <p className="font-bold text-xs text-slate-900">{m.premium_users}</p>
+                            <p className="text-[10px] text-[#A8A29E] uppercase tracking-widest">Premium</p>
+                            <p className="font-bold text-xs text-census-ink">{m.premium_users}</p>
                           </div>
-                          <div className="w-px h-7 bg-slate-200" />
+                          <div className="w-px h-7 bg-stone-200" />
                           <div>
-                            <p className="text-[10px] text-slate-400 uppercase tracking-widest">Conversion</p>
+                            <p className="text-[10px] text-[#A8A29E] uppercase tracking-widest">Conversion</p>
                             <p className="font-extrabold text-xs text-emerald-600">{m.conversion_rate}%</p>
                           </div>
                         </div>
                       </div>
                     ))
                   ) : (
-                    <div className="flex items-center justify-center h-32 text-sm text-slate-400">
+                    <div className="flex items-center justify-center h-32 text-sm text-[#A8A29E]">
                       No channel attribution metrics available
                     </div>
                   )}
@@ -1335,14 +1334,14 @@ export default function AdminDashboardPage() {
         {/* ─────── TAB 5: STUDENT DIRECTORY DATABASE ─────── */}
         <TabsContent value="directory" className="space-y-4 mt-0">
           {/* SEARCH & FILTERS BAR */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-3 flex flex-col lg:flex-row items-center gap-3">
+          <div className="bg-white border border-stone-200 rounded-2xl shadow-xs p-3 flex flex-col lg:flex-row items-center gap-3">
             <div className="relative flex-1 w-full">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
               <Input
                 placeholder="Search students by name, email, or phone..."
                 value={directorySearch}
                 onChange={(e) => setDirectorySearch(e.target.value)}
-                className="pl-10 h-10 border-transparent bg-slate-50 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 rounded-xl text-sm"
+                className="pl-10 h-10 border-transparent bg-stone-100/60 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 rounded-xl text-sm"
               />
             </div>
             <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
@@ -1350,7 +1349,7 @@ export default function AdminDashboardPage() {
                 value={dirFilters.subscription || "all"}
                 onValueChange={(v) => handleFilterChange("subscription", v)}
               >
-                <SelectTrigger className="h-10 w-[130px] border-slate-100 bg-slate-50 rounded-xl text-xs font-semibold">
+                <SelectTrigger className="h-10 w-[130px] border-stone-200/70 bg-stone-100/60 rounded-xl text-xs font-semibold">
                   <SelectValue placeholder="Subscription" />
                 </SelectTrigger>
                 <SelectContent className="rounded-xl">
@@ -1364,14 +1363,14 @@ export default function AdminDashboardPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-10 text-xs text-slate-500 rounded-xl font-medium"
+                  className="h-10 text-xs text-[#78716C] rounded-xl font-medium"
                   onClick={handleResetFilters}
                 >
                   <Filter className="h-3.5 w-3.5 mr-1.5" /> Clear Filters
                 </Button>
               )}
 
-              <div className="h-6 w-px bg-slate-200 mx-1 hidden lg:block" />
+              <div className="h-6 w-px bg-stone-200 mx-1 hidden lg:block" />
 
               <PageSizeSelector
                 value={dirPageSize}
@@ -1384,7 +1383,7 @@ export default function AdminDashboardPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="h-10 text-xs font-bold rounded-xl border-slate-200"
+                className="h-10 text-xs font-bold rounded-xl border-stone-200"
                 onClick={handleExportCsv}
                 disabled={!directoryData?.data?.length}
               >
@@ -1394,33 +1393,33 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* STUDENT DIRECTORY TABLE */}
-          <Card className="border-slate-200/80 shadow-xs overflow-hidden rounded-2xl">
+          <Card className="border-stone-200 shadow-xs overflow-hidden rounded-2xl">
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader className="bg-slate-50/60">
-                  <TableRow className="hover:bg-transparent border-b-slate-100">
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                <TableHeader className="bg-stone-100/60/60">
+                  <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Student Info
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Contact
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 hidden md:table-cell">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4 hidden md:table-cell">
                       Telegram
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Department
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 hidden md:table-cell">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4 hidden md:table-cell">
                       University
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Plan Status
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Registered
                     </TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3.5 px-4">
                       Last Activity
                     </TableHead>
                   </TableRow>
@@ -1443,9 +1442,9 @@ export default function AdminDashboardPage() {
                     <TableRow>
                       <TableCell colSpan={8} className="h-48 text-center">
                         <div className="flex flex-col items-center gap-2">
-                          <Users className="h-8 w-8 text-slate-300" />
-                          <p className="text-slate-900 font-bold text-sm">No students match your query</p>
-                          <p className="text-slate-400 text-xs">
+                          <Users className="h-8 w-8 text-[#D6D3D1]" />
+                          <p className="text-census-ink font-bold text-sm">No students match your query</p>
+                          <p className="text-[#A8A29E] text-xs">
                             Try broadening your search term or clearing filters.
                           </p>
                         </div>
@@ -1453,30 +1452,30 @@ export default function AdminDashboardPage() {
                     </TableRow>
                   ) : (
                     directoryData.data.map((student: UserDirectoryItem) => (
-                      <TableRow key={student.id} className="hover:bg-slate-50/50 transition-colors">
+                      <TableRow key={student.id} className="hover:bg-stone-100/60 transition-colors">
                         <TableCell className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <Avatar className="h-9 w-9 border border-slate-100">
+                            <Avatar className="h-9 w-9 border border-stone-200/70">
                               <AvatarFallback className="bg-[#594fb6]/10 text-[#594fb6] font-bold text-xs">
                                 {student.name?.charAt(0)?.toUpperCase() || "?"}
                               </AvatarFallback>
                             </Avatar>
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 text-sm truncate">
+                              <p className="font-semibold text-census-ink text-sm truncate">
                                 {safeRender(student.name)}
                               </p>
-                              <p className="text-[11px] text-slate-400 truncate">{student.email}</p>
+                              <p className="text-[11px] text-[#A8A29E] truncate">{student.email}</p>
                             </div>
                           </div>
                         </TableCell>
                         <TableCell className="py-3.5 px-4">
                           {student.phone ? (
-                            <span className="flex items-center gap-1.5 text-xs text-slate-600">
-                              <Phone className="h-3 w-3 text-slate-400 shrink-0" />
+                            <span className="flex items-center gap-1.5 text-xs text-[#57534E]">
+                              <Phone className="h-3 w-3 text-[#A8A29E] shrink-0" />
                               {student.phone}
                             </span>
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs text-[#A8A29E]">—</span>
                           )}
                         </TableCell>
                         <TableCell className="py-3.5 px-4 hidden md:table-cell">
@@ -1486,32 +1485,32 @@ export default function AdminDashboardPage() {
                               @{student.telegram_username}
                             </span>
                           ) : student.telegram_id ? (
-                            <span className="text-xs text-slate-500">
+                            <span className="text-xs text-[#78716C]">
                               ID: {student.telegram_id}
                             </span>
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <span className="text-xs text-[#A8A29E]">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700">
+                        <TableCell className="py-3.5 px-4 text-xs font-medium text-[#44403C]">
                           {safeRender(student.department_name || student.department) || (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-[#A8A29E]">—</span>
                           )}
                         </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs font-medium text-slate-700 truncate max-w-[140px] hidden md:table-cell">
+                        <TableCell className="py-3.5 px-4 text-xs font-medium text-[#44403C] truncate max-w-[140px] hidden md:table-cell">
                           {safeRender(student.university_name || student.university) || (
-                            <span className="text-slate-400">—</span>
+                            <span className="text-[#A8A29E]">—</span>
                           )}
                         </TableCell>
                         <TableCell className="py-3.5 px-4">
                           <SubscriptionStatusBadge student={student} />
                         </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs text-slate-500">
+                        <TableCell className="py-3.5 px-4 text-xs text-[#78716C]">
                           {student.registration_date
                             ? new Date(student.registration_date).toLocaleDateString()
                             : "—"}
                         </TableCell>
-                        <TableCell className="py-3.5 px-4 text-xs text-slate-500">
+                        <TableCell className="py-3.5 px-4 text-xs text-[#78716C]">
                           {student.last_attempt_at
                             ? new Date(student.last_attempt_at).toLocaleDateString()
                             : "Never"}
@@ -1524,7 +1523,7 @@ export default function AdminDashboardPage() {
             </div>
 
             {directoryData?.meta && directoryData.meta.last_page > 1 && (
-              <div className="p-4 border-t border-slate-100 bg-white">
+              <div className="p-4 border-t border-stone-200/70 bg-white">
                 <Pagination
                   currentPage={dirPage}
                   totalPages={directoryData.meta.last_page}

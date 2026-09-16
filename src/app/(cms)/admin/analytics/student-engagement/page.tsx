@@ -2,31 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { adminApi, universityApi, departmentApi } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
-import {
-  Users,
-  UserPlus,
-  UserX,
-  Building2,
-  GraduationCap,
-  Activity,
-  TrendingUp,
-  TrendingDown,
   Loader2,
   Search,
   ChevronLeft,
@@ -259,38 +238,49 @@ export default function StudentEngagementPage() {
   const features = breakdown?.features ?? [];
 
   const changePct = comparison?.change_percentage ?? 0;
-  const ChangeIcon = changePct >= 0 ? TrendingUp : TrendingDown;
+  const rate = computeRate(summary);
+  const loggedNotActive = summary ? Math.max(0, summary.logged_in_students - summary.active_students) : 0;
 
   return (
-    <div className="space-y-6 p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
-            <Activity className="h-6 w-6 text-indigo-500" />
-            Student Engagement
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Unique students with meaningful learning activity — derived from exams, short notes, study plans, sessions and quizzes.
-          </p>
-        </div>
-        {ov && (
-          <div className="text-sm text-slate-500">
-            {ov.period.start === ov.period.end
-              ? ov.period.start
-              : `${ov.period.start} → ${ov.period.end}`}{" "}
-            · UTC
-          </div>
-        )}
-      </div>
+    <div className="min-h-screen bg-[#FAF9F6] text-[#1C1917]">
+      <div className="mx-auto max-w-7xl px-4 py-8 md:px-10 md:py-10 space-y-8">
 
-      {/* Filters */}
-      <Card>
-        <CardContent className="p-4 flex flex-wrap items-end gap-3">
+        {/* ============ Masthead ============ */}
+        <header className="border-b-2 border-[#1C1917] pb-6">
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div>
+              <p className="font-mono text-[11px] uppercase tracking-[0.28em] text-[#78716C]">
+                Ofijan · Roll call
+              </p>
+              <h1 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
+                Student Engagement
+              </h1>
+              <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#57534E]">
+                A student is counted once for the whole period if they took an exam,
+                opened a short note, followed a study plan or finished a quiz. Signing
+                in alone is not counted.
+              </p>
+            </div>
+            {ov && (
+              <div className="font-mono text-xs text-[#78716C] md:pb-1.5 md:text-right">
+                <div className="uppercase tracking-[0.2em]">Reporting period</div>
+                <div className="mt-1 text-sm text-[#1C1917]">
+                  {ov.period.start === ov.period.end
+                    ? ov.period.start
+                    : `${ov.period.start} → ${ov.period.end}`}
+                </div>
+                <div className="mt-0.5">times in UTC</div>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* ============ Filters ============ */}
+        <div className="flex flex-wrap items-end gap-3 border-y border-[#E7E5E4] py-3">
           <div className="w-40">
-            <label className="text-xs font-medium text-slate-500 mb-1 block">Period</label>
+            <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Period</label>
             <Select value={period} onValueChange={(v) => { setPeriod(v); setDeptPage(1); setUniPage(1); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 border-[#D6D3D1] bg-white focus-visible:ring-[#166534]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {PERIODS.map((p) => (
                   <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
@@ -302,20 +292,22 @@ export default function StudentEngagementPage() {
           {period === "custom" && (
             <>
               <div className="w-40">
-                <label className="text-xs font-medium text-slate-500 mb-1 block">Start date</label>
-                <Input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)} />
+                <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Start date</label>
+                <Input type="date" value={customStart} onChange={(e) => setCustomStart(e.target.value)}
+                  className="h-9 border-[#D6D3D1] bg-white focus-visible:ring-[#166534]" />
               </div>
               <div className="w-40">
-                <label className="text-xs font-medium text-slate-500 mb-1 block">End date</label>
-                <Input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)} />
+                <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">End date</label>
+                <Input type="date" value={customEnd} onChange={(e) => setCustomEnd(e.target.value)}
+                  className="h-9 border-[#D6D3D1] bg-white focus-visible:ring-[#166534]" />
               </div>
             </>
           )}
 
           <div className="w-52">
-            <label className="text-xs font-medium text-slate-500 mb-1 block">University</label>
+            <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">University</label>
             <Select value={universityId} onValueChange={(v) => { setUniversityId(v); setUniPage(1); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 border-[#D6D3D1] bg-white focus-visible:ring-[#166534]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All universities</SelectItem>
                 {universities.map((u) => (
@@ -326,9 +318,9 @@ export default function StudentEngagementPage() {
           </div>
 
           <div className="w-52">
-            <label className="text-xs font-medium text-slate-500 mb-1 block">Department</label>
+            <label className="mb-1 block font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">Department</label>
             <Select value={departmentId} onValueChange={(v) => { setDepartmentId(v); setDeptPage(1); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-9 border-[#D6D3D1] bg-white focus-visible:ring-[#166534]"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All departments</SelectItem>
                 {departments.map((d) => (
@@ -338,247 +330,261 @@ export default function StudentEngagementPage() {
             </Select>
           </div>
 
-          <Button variant="outline" onClick={() => { loadBreakdown(); loadTables(); }} className="ml-auto">
+          <Button
+            variant="outline"
+            onClick={() => { loadBreakdown(); loadTables(); }}
+            className="ml-auto h-9 border-[#1C1917] bg-transparent font-mono text-[11px] uppercase tracking-[0.14em] text-[#1C1917] hover:bg-[#1C1917] hover:text-white"
+          >
             Refresh
           </Button>
-        </CardContent>
-      </Card>
-
-      {error && (
-        <div className="flex items-center gap-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-sm">
-          <AlertTriangle className="h-4 w-4" />
-          {error}
         </div>
-      )}
 
-      {/* Summary cards */}
-      {loading && !summary ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-          <MetricCard
-            icon={<Users className="h-4 w-4 text-indigo-500" />}
-            label="Active Students"
-            value={summary?.active_students ?? 0}
-            change={changePct}
-            hint={comparison ? `vs previous: ${comparison.previous_period_active_students}` : undefined}
-          />
-          <MetricCard
-            icon={<UserPlus className="h-4 w-4 text-emerald-500" />}
-            label="New Students"
-            value={summary?.new_students ?? 0}
-          />
-          <MetricCard
-            icon={<UserX className="h-4 w-4 text-rose-500" />}
-            label="Inactive Students"
-            value={summary?.inactive_students ?? 0}
-          />
-          <MetricCard
-            icon={<Activity className="h-4 w-4 text-sky-500" />}
-            label="Total Activities"
-            value={summary?.total_activities ?? 0}
-          />
-          <MetricCard
-            icon={<Building2 className="h-4 w-4 text-violet-500" />}
-            label="Active Universities"
-            value={summary?.active_universities ?? 0}
-          />
-          <MetricCard
-            icon={<GraduationCap className="h-4 w-4 text-amber-500" />}
-            label="Active Departments"
-            value={summary?.active_departments ?? 0}
-          />
-        </div>
-      )}
+        {error && (
+          <div className="flex items-center gap-2 border border-[#9F1239] bg-[#FDF2F4] p-3 text-sm text-[#9F1239]">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
 
-      {/* Registered vs Active + activity rate */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card className="lg:col-span-1">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-600">Registered vs Active</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-slate-900">
-              {summary ? `${computeRate(summary)}%` : "-"}
-            </div>
-            <p className="text-xs text-slate-500 mt-1">Activity rate this period</p>
-            <div className="mt-3 h-2 rounded-full bg-slate-100 overflow-hidden">
-              <div
-                className="h-full bg-indigo-500 rounded-full transition-all"
-                style={{ width: `${Math.min(100, computeRate(summary))}%` }}
-              />
-            </div>
-            <p className="text-xs text-slate-500 mt-2">
-              {summary?.active_students ?? 0} of {summary?.registered_students ?? 0} registered students engaged
-            </p>
-          </CardContent>
-        </Card>
+        {/* ============ Body ============ */}
+        {loading && !summary ? (
+          <div className="flex items-center justify-center py-24 text-[#78716C]">
+            <Loader2 className="h-7 w-7 animate-spin" />
+          </div>
+        ) : (
+          <>
+            {/* ---- Hero trio ---- */}
+            <section className="grid grid-cols-1 gap-px border border-[#E7E5E4] bg-[#E7E5E4] sm:grid-cols-3">
+              <figure className="bg-white p-6">
+                <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">
+                  Registered students
+                </figcaption>
+                <dd className="mt-3 font-mono text-4xl font-medium tabular-nums md:text-5xl">
+                  {fmt(summary?.registered_students)}
+                </dd>
+                <p className="mt-2 text-xs text-[#78716C]">accounts on Ofijan</p>
+              </figure>
 
-        <Card className="lg:col-span-2">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold text-slate-600">Active Students Over Time</CardTitle>
-          </CardHeader>
-          <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={buckets} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="date" tick={{ fontSize: 11 }} tickFormatter={(v: string) => (v.length > 10 ? v.slice(0, 7) : v)} />
-                <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip />
-                <Legend />
-                <Line type="monotone" dataKey="active_students" name="Active students" stroke="#6366f1" strokeWidth={2} dot={false} />
-                <Line type="monotone" dataKey="activities" name="Activities" stroke="#94a3b8" strokeWidth={1.5} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
+              <figure className="bg-white p-6">
+                <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#166534]">
+                  Active students
+                </figcaption>
+                <dd className="mt-3 flex flex-wrap items-baseline gap-3 font-mono text-4xl font-medium tabular-nums md:text-5xl">
+                  {fmt(summary?.active_students)}
+                  {typeof changePct === "number" && changePct !== 0 && (
+                    <span className={`font-mono text-sm font-medium ${changePct >= 0 ? "text-[#166534]" : "text-[#9F1239]"}`}>
+                      {changePct >= 0 ? "+" : ""}{changePct}%
+                    </span>
+                  )}
+                </dd>
+                <p className="mt-2 text-xs text-[#78716C]">
+                  {comparison ? `previous period: ${fmt(comparison.previous_period_active_students)}` : "studied at least once"}
+                </p>
+              </figure>
+
+              <figure className="bg-white p-6">
+                <figcaption className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">
+                  Activity rate
+                </figcaption>
+                <dd className="mt-3 font-mono text-4xl font-medium tabular-nums md:text-5xl">
+                  {summary ? `${rate}%` : "—"}
+                </dd>
+                <p className="mt-2 text-xs text-[#78716C]">active ÷ registered</p>
+              </figure>
+            </section>
+
+            {/* ---- Signature: the census tally ---- */}
+            {summary && (
+              <CensusTally registered={summary.registered_students} active={summary.active_students} />
+            )}
+
+            {/* ---- Annex line: secondary counts, stated quietly ---- */}
+            {summary && (
+              <p className="font-mono text-xs text-[#78716C]">
+                New students {fmt(summary.new_students)} · Signed in, not active {fmt(loggedNotActive)} · Activities recorded {fmt(summary.total_activities)} · Active universities {fmt(summary.active_universities)} · Active departments {fmt(summary.active_departments)}
+              </p>
+            )}
+
+            {/* ---- Trend + feature engagement ---- */}
+            <section className="grid grid-cols-1 gap-8 lg:grid-cols-5">
+              <div className="lg:col-span-3">
+                <SectionTitle>Active students over time</SectionTitle>
+                <TrendChart buckets={buckets} />
+              </div>
+              <div className="lg:col-span-2">
+                <SectionTitle>Where engagement happens</SectionTitle>
+                <FeatureBars features={features} />
+              </div>
+            </section>
+
+            {/* ---- Ledger tables ---- */}
+            <LedgerTableCard
+              title="Departments"
+              search={deptSearchInput}
+              onSearch={(v) => { setDeptSearchInput(v); setDeptPage(1); }}
+              sort={deptSort}
+              onSort={setDeptSort}
+              table={deptTable}
+              page={deptPage}
+              onPage={setDeptPage}
+              loading={tablesLoading}
+            />
+
+            <LedgerTableCard
+              title="Universities"
+              search={uniSearchInput}
+              onSearch={(v) => { setUniSearchInput(v); setUniPage(1); }}
+              sort={uniSort}
+              onSort={setUniSort}
+              table={uniTable}
+              page={uniPage}
+              onPage={setUniPage}
+              loading={tablesLoading}
+            />
+          </>
+        )}
       </div>
-
-      {/* Feature engagement + top departments/universities */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card>
-          <CardHeader className="pb-0">
-            <CardTitle className="text-sm font-semibold text-slate-600">Engagement by Feature</CardTitle>
-          </CardHeader>
-          <CardContent className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={features.map((f) => ({ ...f, label: FEATURE_LABELS[f.feature] ?? f.feature }))} margin={{ top: 8, right: 12, bottom: 0, left: -12 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="label" tick={{ fontSize: 10 }} />
-                <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip />
-                <Bar dataKey="unique_students" name="Unique students" fill="#6366f1" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        <TopGroupsCard
-          title="Top Departments by Active Students"
-          rows={[...(deptTable?.data ?? [])].sort((a, b) => b.active_students - a.active_students).slice(0, 5)}
-        />
-        <TopGroupsCard
-          title="Top Universities by Active Students"
-          rows={[...(uniTable?.data ?? [])].sort((a, b) => b.active_students - a.active_students).slice(0, 5)}
-        />
-      </div>
-
-      {/* Department table */}
-      <GroupTableCard
-        title="Department Engagement"
-        search={deptSearchInput}
-        onSearch={(v) => { setDeptSearchInput(v); setDeptPage(1); }}
-        sort={deptSort}
-        onSort={setDeptSort}
-        table={deptTable}
-        page={deptPage}
-        onPage={setDeptPage}
-        loading={tablesLoading}
-      />
-
-      {/* University table */}
-      <GroupTableCard
-        title="University Engagement"
-        search={uniSearchInput}
-        onSearch={(v) => { setUniSearchInput(v); setUniPage(1); }}
-        sort={uniSort}
-        onSort={setUniSort}
-        table={uniTable}
-        page={uniPage}
-        onPage={setUniPage}
-        loading={tablesLoading}
-      />
     </div>
   );
 }
 
-/* ============================ helpers ============================ */
+/* ============================ signature: census tally ============================ */
 
-function computeRate(summary?: EngagementSummary): number {
-  if (!summary || summary.registered_students <= 0) return 0;
-  const rate = (summary.active_students / summary.registered_students) * 100;
-  // Keep sub-1% rates honest (0.12% must not round to a flat 0%).
-  return rate >= 10 ? Math.round(rate) : Math.round(rate * 10) / 10;
-}
+/**
+ * One mark = one distinct student (scaled). Filled marks: active.
+ * Ghost marks: registered but did not study this period.
+ * The mark count is capped so even 2,454 students stays readable.
+ */
+function CensusTally({ registered, active }: { registered: number; active: number }) {
+  const MAX_MARKS = 160;
+  const [animate, setAnimate] = useState(false);
 
-/* fetchApi unwraps the envelope; accept both the paginated object and a
-   full envelope so the tables survive future client changes. */
-function asGroupTable(raw: unknown): GroupTable {
-  const r = raw as any;
-  if (r && Array.isArray(r.data) && typeof r.total !== "undefined") return r as GroupTable;
-  if (r?.data && Array.isArray(r.data.data)) return r.data as GroupTable;
-  return { data: [], current_page: 1, last_page: 1, total: 0 };
-}
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setAnimate(true));
+    return () => cancelAnimationFrame(raf);
+  }, [registered, active]);
 
-function MetricCard({ icon, label, value, change, hint }: {
-  icon: React.ReactNode;
-  label: string;
-  value: number;
-  change?: number;
-  hint?: string;
-}) {
+  const scale = Math.max(1, Math.ceil(registered / MAX_MARKS));
+  const activeMarks = Math.min(MAX_MARKS, Math.ceil(active / scale));
+  const ghostMarks = Math.min(MAX_MARKS, Math.ceil(registered / scale)) - activeMarks;
+  const total = Math.max(0, activeMarks + ghostMarks);
+
+  const reduced =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
   return (
-    <Card>
-      <CardContent className="p-4">
-        <div className="flex items-center gap-2 text-slate-500">
-          {icon}
-          <span className="text-xs font-medium uppercase tracking-wide">{label}</span>
-        </div>
-        <div className="mt-2 text-2xl font-bold text-slate-900">{value.toLocaleString()}</div>
-        {typeof change === "number" && change !== 0 && (
-          <div className={`mt-1 flex items-center gap-1 text-xs font-medium ${change >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-            <ChangePctIcon up={change >= 0} />
-            {Math.abs(change)}%
-            {hint && <span className="text-slate-400 font-normal ml-1">{hint}</span>}
-          </div>
-        )}
-        {typeof change === "number" && change === 0 && hint && (
-          <div className="mt-1 text-xs text-slate-400">{hint}</div>
-        )}
-      </CardContent>
-    </Card>
+    <section aria-label={`Census tally: ${active} of ${registered} students active`} className="border border-[#E7E5E4] bg-white p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#78716C]">
+          Census — one mark per student
+        </p>
+        <p className="font-mono text-[10px] text-[#78716C]">
+          1 mark = {fmt(scale)} {scale === 1 ? "student" : "students"}
+        </p>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-[3px]">
+        {Array.from({ length: total }, (_, i) => (
+          <span
+            key={i}
+            className={`block h-4 w-4 rounded-[2px] transition-colors duration-500 ${
+              i < activeMarks ? "bg-[#166534]" : "bg-[#E7E5E4]"
+            }`}
+            style={
+              reduced || !animate
+                ? undefined
+                : { transitionDelay: `${Math.min(i * 4, 700)}ms` }
+            }
+          />
+        ))}
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-1 font-mono text-[11px] text-[#57534E]">
+        <span className="flex items-center gap-2">
+          <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[#166534]" />
+          {fmt(active)} active
+        </span>
+        <span className="flex items-center gap-2">
+          <span className="inline-block h-2.5 w-2.5 rounded-[2px] bg-[#E7E5E4]" />
+          {fmt(Math.max(0, registered - active))} did not study this period
+        </span>
+      </div>
+    </section>
   );
 }
 
-function ChangePctIcon({ up }: { up: boolean }) {
-  return up ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />;
-}
+/* ============================ trend chart ============================ */
 
-function TopGroupsCard({ title, rows }: { title: string; rows: GroupRow[] }) {
+function TrendChart({ buckets }: { buckets: TrendBucket[] }) {
+  const peak = Math.max(1, ...buckets.map((b) => b.active_students));
+
+  if (buckets.length === 0) {
+    return <EmptyPlot label="No activity recorded in this period." />;
+  }
+
   return (
-    <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-sm font-semibold text-slate-600">{title}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {rows.length === 0 ? (
-          <p className="text-sm text-slate-400 py-8 text-center">No engagement data for this period.</p>
-        ) : (
-          <div className="space-y-3">
-            {rows.map((r, i) => (
-              <div key={`${r.id ?? "unknown"}-${i}`} className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-slate-800 truncate">{r.name}</p>
-                  <p className="text-xs text-slate-400">{r.total_activities.toLocaleString()} activities</p>
-                </div>
-                <div className="text-right shrink-0">
-                  <p className="text-sm font-bold text-slate-900">{r.active_students.toLocaleString()}</p>
-                  <p className={`text-xs ${r.change_percentage >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                    {r.change_percentage >= 0 ? "+" : ""}{r.change_percentage}%
-                  </p>
-                </div>
+    <div className="border border-[#E7E5E4] bg-white p-6">
+      <div className="flex items-end gap-[3px] sm:gap-1" style={{ height: 180 }} aria-hidden>
+        {buckets.map((b) => {
+          const h = Math.max(2, Math.round((b.active_students / peak) * 180));
+          return (
+            <div key={b.date} className="group relative flex-1" style={{ height: "100%" }}>
+              {/* baseline-anchored column */}
+              <div
+                className="absolute bottom-0 w-full bg-[#1C1917] transition-colors group-hover:bg-[#166534]"
+                style={{ height: h }}
+              />
+              <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap border border-[#1C1917] bg-white px-2 py-1 font-mono text-[10px] text-[#1C1917] group-hover:block">
+                {b.date}: {fmt(b.active_students)}
               </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex justify-between font-mono text-[10px] text-[#78716C]">
+        <span>{buckets[0]?.date}</span>
+        <span>peak {fmt(peak)} · per day</span>
+        <span>{buckets[buckets.length - 1]?.date}</span>
+      </div>
+    </div>
   );
 }
 
-function GroupTableCard({ title, search, onSearch, sort, onSort, table, page, onPage, loading }: {
+/* ============================ feature bars ============================ */
+
+function FeatureBars({ features }: { features: FeatureRow[] }) {
+  if (features.length === 0) {
+    return <EmptyPlot label="No feature activity recorded in this period." />;
+  }
+
+  const max = Math.max(1, ...features.map((f) => f.unique_students));
+
+  return (
+    <div className="border border-[#E7E5E4] bg-white p-6">
+      <ul className="space-y-4">
+        {features.map((f) => (
+          <li key={f.feature}>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-sm text-[#1C1917]">{FEATURE_LABELS[f.feature] ?? f.feature}</span>
+              <span className="font-mono text-sm tabular-nums text-[#1C1917]">{fmt(f.unique_students)}</span>
+            </div>
+            <div className="mt-1.5 h-1.5 w-full bg-[#E7E5E4]">
+              <div className="h-full bg-[#1C1917]" style={{ width: `${(f.unique_students / max) * 100}%` }} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 font-mono text-[10px] text-[#78716C]">
+        unique students per feature · a student may appear in several
+      </p>
+    </div>
+  );
+}
+
+/* ============================ ledger table ============================ */
+
+function LedgerTableCard({ title, search, onSearch, sort, onSort, table, page, onPage, loading }: {
   title: string;
   search: string;
   onSearch: (v: string) => void;
@@ -592,21 +598,21 @@ function GroupTableCard({ title, search, onSearch, sort, onSort, table, page, on
   const rows = table?.data ?? [];
 
   return (
-    <Card>
-      <CardHeader className="pb-2 flex flex-row items-center justify-between flex-wrap gap-2">
-        <CardTitle className="text-sm font-semibold text-slate-600">{title}</CardTitle>
+    <section className="border border-[#E7E5E4] bg-white">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7E5E4] px-6 py-4">
+        <h2 className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#1C1917]">{title}</h2>
         <div className="flex items-center gap-2">
           <div className="relative">
-            <Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-2.5" />
+            <Search className="pointer-events-none absolute left-2.5 top-2 h-4 w-4 text-[#A8A29E]" />
             <Input
               value={search}
               onChange={(e) => onSearch(e.target.value)}
-              placeholder="Search name…"
-              className="pl-8 w-48 h-9"
+              placeholder={`Search ${title.toLowerCase()}…`}
+              className="h-8 w-48 border-[#D6D3D1] bg-white pl-8 font-mono text-xs focus-visible:ring-[#166534]"
             />
           </div>
           <Select value={sort} onValueChange={onSort}>
-            <SelectTrigger className="w-44 h-9"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="h-8 w-44 border-[#D6D3D1] bg-white font-mono text-xs focus-visible:ring-[#166534]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="active_students">Sort: Active students</SelectItem>
               <SelectItem value="registered_students">Sort: Registered</SelectItem>
@@ -617,43 +623,42 @@ function GroupTableCard({ title, search, onSearch, sort, onSort, table, page, on
             </SelectContent>
           </Select>
         </div>
-      </CardHeader>
-      <CardContent>
+      </header>
+
+      <div className="px-6 py-2">
         {loading && rows.length === 0 ? (
           <div className="flex justify-center py-10">
-            <Loader2 className="h-6 w-6 animate-spin text-indigo-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-[#78716C]" />
           </div>
         ) : rows.length === 0 ? (
-          <p className="text-sm text-slate-400 py-10 text-center">
-            No {title.toLowerCase()} data for this period. Try a wider period or clear filters.
+          <p className="py-10 text-center text-sm text-[#78716C]">
+            No rows for this period. Try a wider period or clear the filters.
           </p>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full font-mono text-[13px]">
                 <thead>
-                  <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-400">
+                  <tr className="border-b border-[#1C1917] text-left text-[10px] uppercase tracking-[0.14em] text-[#78716C]">
                     <th className="py-2 pr-3 font-medium">Rank</th>
                     <th className="py-2 pr-3 font-medium">Name</th>
-                    <th className="py-2 pr-3 font-medium text-right">Registered</th>
-                    <th className="py-2 pr-3 font-medium text-right">Active</th>
-                    <th className="py-2 pr-3 font-medium text-right">Inactive</th>
-                    <th className="py-2 pr-3 font-medium text-right">Rate</th>
-                    <th className="py-2 pr-3 font-medium text-right">Activities</th>
-                    <th className="py-2 font-medium text-right">Change</th>
+                    <th className="py-2 pr-3 text-right font-medium">Registered</th>
+                    <th className="py-2 pr-3 text-right font-medium">Active</th>
+                    <th className="py-2 pr-3 text-right font-medium">Inactive</th>
+                    <th className="py-2 pr-3 text-right font-medium">Rate</th>
+                    <th className="py-2 pr-3 text-right font-medium">Change</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r, i) => (
-                    <tr key={`${r.id ?? "unknown"}-${i}`} className="border-b border-slate-50 hover:bg-slate-50/60">
-                      <td className="py-2.5 pr-3 text-slate-400">{r.rank ?? "—"}</td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-800">{r.name}</td>
-                      <td className="py-2.5 pr-3 text-right text-slate-600">{r.registered_students.toLocaleString()}</td>
-                      <td className="py-2.5 pr-3 text-right font-semibold text-slate-900">{r.active_students.toLocaleString()}</td>
-                      <td className="py-2.5 pr-3 text-right text-slate-500">{r.inactive_students.toLocaleString()}</td>
-                      <td className="py-2.5 pr-3 text-right text-slate-600">{r.activity_rate}%</td>
-                      <td className="py-2.5 pr-3 text-right text-slate-600">{r.total_activities.toLocaleString()}</td>
-                      <td className={`py-2.5 text-right font-medium ${r.change_percentage >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                    <tr key={`${r.id ?? "unknown"}-${i}`} className="border-b border-[#F5F5F4] hover:bg-[#FAF9F6]">
+                      <td className="py-2.5 pr-3 text-[#A8A29E]">{r.rank ?? "—"}</td>
+                      <td className="py-2.5 pr-3 max-w-[16rem] truncate font-sans text-[13px] text-[#1C1917]">{r.name}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-[#57534E]">{fmt(r.registered_students)}</td>
+                      <td className="py-2.5 pr-3 text-right font-medium tabular-nums text-[#166534]">{fmt(r.active_students)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-[#78716C]">{fmt(r.inactive_students)}</td>
+                      <td className="py-2.5 pr-3 text-right tabular-nums text-[#57534E]">{r.activity_rate}%</td>
+                      <td className={`py-2.5 text-right tabular-nums ${r.change_percentage >= 0 ? "text-[#166534]" : "text-[#9F1239]"}`}>
                         {r.change_percentage >= 0 ? "+" : ""}{r.change_percentage}%
                       </td>
                     </tr>
@@ -662,13 +667,25 @@ function GroupTableCard({ title, search, onSearch, sort, onSort, table, page, on
               </table>
             </div>
             {table && table.last_page > 1 && (
-              <div className="mt-3 flex items-center justify-between text-sm text-slate-500">
-                <span>Page {table.current_page} of {table.last_page} · {table.total.toLocaleString()} rows</span>
+              <div className="flex items-center justify-between py-3 font-mono text-xs text-[#78716C]">
+                <span>Page {table.current_page} of {table.last_page} · {fmt(table.total)} rows</span>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => onPage(page - 1)}
+                    className="h-8 border-[#D6D3D1] hover:border-[#1C1917]"
+                  >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <Button variant="outline" size="sm" disabled={page >= table.last_page} onClick={() => onPage(page + 1)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= table.last_page}
+                    onClick={() => onPage(page + 1)}
+                    className="h-8 border-[#D6D3D1] hover:border-[#1C1917]"
+                  >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -676,7 +693,46 @@ function GroupTableCard({ title, search, onSearch, sort, onSort, table, page, on
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
+}
+
+/* ============================ helpers ============================ */
+
+function fmt(n?: number): string {
+  return (n ?? 0).toLocaleString();
+}
+
+function computeRate(summary?: EngagementSummary): number {
+  if (!summary || summary.registered_students <= 0) return 0;
+  const rate = (summary.active_students / summary.registered_students) * 100;
+  // Keep sub-1% rates honest (0.12% must not round to a flat 0%).
+  return rate >= 10 ? Math.round(rate) : Math.round(rate * 10) / 10;
+}
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="mb-3 font-mono text-[11px] uppercase tracking-[0.2em] text-[#78716C]">
+      {children}
+    </h2>
+  );
+}
+
+function EmptyPlot({ label }: { label: string }) {
+  return (
+    <div className="border border-[#E7E5E4] bg-white p-10 text-center">
+      <p className="text-sm text-[#78716C]">{label}</p>
+      <p className="mt-1 font-mono text-xs text-[#A8A29E]">Widen the period to see more.</p>
+    </div>
+  );
+}
+
+/* fetchApi unwraps the envelope; accept both the paginated object and a
+   full envelope so the tables survive future client changes. */
+function asGroupTable(raw: unknown): GroupTable {
+  const r = raw as any;
+  if (r && Array.isArray(r.data) && typeof r.total !== "undefined") return r as GroupTable;
+  if (r?.data && Array.isArray(r.data.data)) return r.data as GroupTable;
+  return { data: [], current_page: 1, last_page: 1, total: 0 };
 }
