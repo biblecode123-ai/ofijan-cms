@@ -213,6 +213,7 @@ export default function AdminShortNotesPage() {
           per_page: 10,
           search: search || undefined,
         });
+        console.log("[DEBUG] Notes API response:", res);
         setNotes(extractArray(res));
         const p = res?.meta?.pagination ?? res;
         setNotesPagination({
@@ -240,6 +241,7 @@ export default function AdminShortNotesPage() {
     setFlatLoading(true);
     try {
       const res = await shortNoteApi.getPaginated({ page, per_page: 10, search: search || undefined });
+      console.log("[DEBUG] Flat Notes API response:", res);
       setFlatNotes(extractArray(res));
       const p = res?.meta?.pagination ?? res;
       setFlatPagination({

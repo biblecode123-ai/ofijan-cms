@@ -16,6 +16,12 @@ import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
 import { useBulkSelection } from "@/components/admin/use-bulk-selection";
+import {
+  normalizeAcademicYearInput,
+  academicYearOptionsWithExisting,
+  academicYearFilterOptions,
+  matchesAcademicYearFilter,
+} from "@/lib/academic-year";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,6 +77,10 @@ const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
+  // Year filter: "" = all, "__none__" = exams with no year, otherwise an
+  // exact normalized label match. Drives the bulk year-backfill workflow:
+  // filter to a label/group, select-all, bulk-set the canonical year.
+  const [yearFilter, setYearFilter] = useState<string>("");
   // Question-count tabs — buckets based on how many questions each exam has
   const [questionTab, setQuestionTab] = useState<string>("all");
   // Department clustering toggle — replaces the flat table with a grouped view.
@@ -102,10 +112,9 @@ const [examStats, setExamStats] = useState<any>(null);
   // while their select is on the "__set__" sentinel and applied on confirm.
   const [bulkDescriptionText, setBulkDescriptionText] = useState("");
   const [bulkPasswordText, setBulkPasswordText] = useState("");
-  // Extended bulk-edit fields: academic year (free text via "__set__"),
-  // passing percentage, points per question, and question shuffle order.
+  // Extended bulk-edit fields: academic year (predefined picker), passing
+  // percentage, points per question, and question shuffle order.
   const [bulkAcademicYear, setBulkAcademicYear] = useState<string>("keep");
-  const [bulkAcademicYearText, setBulkAcademicYearText] = useState("");
   const [bulkPassingPct, setBulkPassingPct] = useState<string>("keep");
   const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
   const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
@@ -246,6 +255,10 @@ const [examStats, setExamStats] = useState<any>(null);
       result = result.filter((e) => String(e.category_id) === String(categoryFilter));
     }
 
+    if (yearFilter) {
+      result = result.filter((e) => matchesAcademicYearFilter(e.academic_year, yearFilter));
+    }
+
     if (questionTab !== "all") {
       // Unknown counts only belong under "All Sizes" — never bucket them
       result = result.filter((e) => matchesQuestionTab(getQuestionCount(e), questionTab));
@@ -253,7 +266,22 @@ const [examStats, setExamStats] = useState<any>(null);
 
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exams, searchQuery, categoryFilter, questionTab, questionCounts]);
+  }, [exams, searchQuery, categoryFilter, yearFilter, questionTab, questionCounts]);
+
+  // Canonical year picker options: the predefined newest-first list plus any
+  // distinct labels already on exams (normalized), so a picker choice always
+  // matches one of the groups the year tabs actually key on.
+  // Canonical year labels for the bulk picker and edit dialog (no counts),
+  // plus the filter dropdown's options with per-group exam counts so admins
+  // can size each backfill group at a glance.
+  const yearOptions = useMemo(
+    () => academicYearOptionsWithExisting(exams.map((e) => e.academic_year)),
+    [exams]
+  );
+  const yearFilterOptions = useMemo(
+    () => academicYearFilterOptions(exams.map((e) => e.academic_year)),
+    [exams]
+  );
 
   // Fetch departments for edit dialog
   useEffect(() => {
@@ -457,6 +485,7 @@ const [examStats, setExamStats] = useState<any>(null);
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("");
+    setYearFilter("");
     setQuestionTab("all");
   };
 
@@ -482,7 +511,9 @@ const [examStats, setExamStats] = useState<any>(null);
     const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw === "__clear__" ? "" : descriptionRaw;
     const password = passwordRaw === "__set__" ? bulkPasswordText : passwordRaw;
     const academicYearRaw = values.academic_year ?? "keep";
-    const academicYear = academicYearRaw === "__set__" ? bulkAcademicYearText : academicYearRaw === "__clear__" ? "" : academicYearRaw;
+    // The bulk field offers only canonical predefined labels, so nothing to
+    // normalize — but keep the guard for a cleared value ("").
+    const academicYear = academicYearRaw === "__clear__" ? "" : academicYearRaw;
     const passingPct = values.passing_percentage ?? "keep";
     const pointsPerQ = values.points_per_question ?? "keep";
     const shuffle = values.shuffle_questions ?? "keep";
@@ -521,12 +552,7 @@ const [examStats, setExamStats] = useState<any>(null);
     if (pointsPerQ !== "keep" && (!Number.isFinite(parsedPoints) || (parsedPoints as number) < 0)) {
       toast.error("Points per question must be a non-negative number");
       return;
-    }
-    if (academicYearRaw === "__set__" && bulkAcademicYearText.trim() === "") {
-      toast.error("Enter the academic year to set");
-      return;
-    }
-    if (descriptionRaw === "__set__" && bulkDescriptionText.trim() === "") {
+    }    if (descriptionRaw === "__set__" && bulkDescriptionText.trim() === "") {
       toast.error("Enter the description text to set");
       return;
     }
@@ -612,7 +638,6 @@ const [examStats, setExamStats] = useState<any>(null);
     setBulkDescriptionText("");
     setBulkPasswordText("");
     setBulkAcademicYear("keep");
-    setBulkAcademicYearText("");
     setBulkPassingPct("keep");
     setBulkPointsPerQ("keep");
     setBulkShuffle("keep");
@@ -677,10 +702,7 @@ const [examStats, setExamStats] = useState<any>(null);
       label: "Academic Year",
       keepValue: "keep",
       keepLabel: "Don't change",
-      options: [
-        { value: "__set__", label: "Set academic year…" },
-        { value: "__clear__", label: "Clear academic year", isClear: true },
-      ],
+      options: yearOptions.map((y) => ({ value: y, label: y })),
     },
     {
       key: "passing_percentage",
@@ -757,6 +779,12 @@ const [examStats, setExamStats] = useState<any>(null);
         ...editingExam,
         // Normalize an empty department to null so dept_id can stay nullable
         department_id: editingExam.department_id ? Number(editingExam.department_id) : null,
+        // Normalize whitespace/casing defensively even though the dialog only
+        // offers canonical labels — an exam fetched with a legacy variant
+        // ("2013 ec") would otherwise be re-saved verbatim.
+        ...(editingExam.academic_year != null
+          ? { academic_year: normalizeAcademicYearInput(editingExam.academic_year) }
+          : {}),
       });
       toast.success("Exam updated successfully!");
       setIsEditDialogOpen(false);
@@ -1000,6 +1028,20 @@ const [examStats, setExamStats] = useState<any>(null);
       ),
     },
     {
+      key: "academic_year",
+      header: "Year",
+      render: (e) => {
+        const label = e.academic_year;
+        return label ? (
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
+            {label}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        );
+      },
+    },
+    {
       key: "questions",
       header: "Questions",
       render: (e) => {        const count = getQuestionCount(e);
@@ -1141,22 +1183,35 @@ const [examStats, setExamStats] = useState<any>(null);
             ? "Exams Clustered by Department"
             : activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
         </h2>
-        <div className="flex items-center gap-2">
-          {(searchQuery || categoryFilter) && (
-            <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
-              Clear Filters
-            </Button>
-          )}
-          <Button
-            variant={groupByDepartment ? "default" : "outline"}
-            size="sm"
-            onClick={() => setGroupByDepartment((v) => !v)}
-            className="shrink-0"
-          >
-            <Building2 className="h-4 w-4 mr-2" />
-            {groupByDepartment ? "Table View" : "Cluster by Dept"}
+        {/* Year filter — variant-aware (groups "2017 ec" into "2017 E.C."),
+            with an "unassigned" bucket and per-group exam counts for the
+            backfill workflow. */}
+        <select
+          aria-label="Filter by academic year"
+          className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700"
+          value={yearFilter}
+          onChange={(e) => setYearFilter(e.target.value)}
+        >
+          <option value="">All Years</option>
+          <option value="__none__">No year set</option>
+          {yearFilterOptions.map((y) => (
+            <option key={y.value} value={y.value}>{y.label}</option>
+          ))}
+        </select>
+        {(searchQuery || categoryFilter || yearFilter) && (
+          <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
+            Clear Filters
           </Button>
-        </div>
+        )}
+        <Button
+          variant={groupByDepartment ? "default" : "outline"}
+          size="sm"
+          onClick={() => setGroupByDepartment((v) => !v)}
+          className="shrink-0"
+        >
+          <Building2 className="h-4 w-4 mr-2" />
+          {groupByDepartment ? "Table View" : "Cluster by Dept"}
+        </Button>
       </div>
 
       {/* Bulk Editor — shared bar: department, category, status, audience,
@@ -1182,7 +1237,6 @@ const [examStats, setExamStats] = useState<any>(null);
         valueDisplay={{
           description: bulkDescription === "__set__" ? (bulkDescriptionText || "…") : undefined,
           password: bulkPassword === "__set__" ? (bulkPasswordText ? "•".repeat(bulkPasswordText.length) : "…") : undefined,
-          academic_year: bulkAcademicYear === "__set__" ? (bulkAcademicYearText || "…") : undefined,
         }}
         onValueChange={(key, value) => {
           if (key === "department_id") setBulkDepartmentId(value);
@@ -1218,22 +1272,8 @@ const [examStats, setExamStats] = useState<any>(null);
           />
         </div>
       )}
-      {selectedIds.size > 0 && bulkAcademicYear === "__set__" && (
-        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
-          <Label htmlFor="bulk_academic_year_text" className="text-xs font-medium text-indigo-700">
-            Academic year to set
-          </Label>
-          <Input
-            id="bulk_academic_year_text"
-            placeholder="e.g. 2017 E.C."
-            value={bulkAcademicYearText}
-            onChange={(e) => setBulkAcademicYearText(e.target.value)}
-          />
-          <p className="text-xs text-indigo-600/80">
-            Titles keep their year in sync — "Exit Exam 2026" becomes "Exit Exam {bulkAcademicYearText || "…"}".
-          </p>
-        </div>
-      )}
+
+
       {selectedIds.size > 0 && bulkPassword === "__set__" && (
         <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
           <Label htmlFor="bulk_password_text" className="text-xs font-medium text-indigo-700">
@@ -1355,6 +1395,20 @@ const [examStats, setExamStats] = useState<any>(null);
                       <option key={dept.id} value={dept.id}>
                         {dept.name}
                       </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_academic_year">Academic Year (Optional)</Label>
+                  <select
+                    id="edit_academic_year"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={editingExam.academic_year || ""}
+                    onChange={(e) => setEditingExam({ ...editingExam, academic_year: e.target.value })}
+                  >
+                    <option value="">No year</option>
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
                 </div>
