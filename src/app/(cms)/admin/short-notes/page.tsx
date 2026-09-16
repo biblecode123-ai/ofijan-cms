@@ -122,7 +122,67 @@ export default function AdminShortNotesPage() {
   const [selectedItem, setSelectedItem] = useState<ShortNoteItem | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // ---------- Level 1: departments (+ note counts) ----------
+  // ---------- Columns ----------
+  const noteColumns: Column<ShortNoteItem>[] = [
+    {
+      key: "title",
+      header: "Title",
+      render: (item) => (
+        <button
+          className="flex flex-col text-left hover:text-amber-600 transition-colors"
+          onClick={() => router.push(`/admin/short-notes/${item.id}`)}
+        >
+          <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
+          {item.description && (
+            <span className="text-xs text-slate-500 line-clamp-1 max-w-xs">{safeRender(item.description)}</span>
+          )}
+        </button>
+      ),
+    },
+    {
+      key: "chapter",
+      header: "Chapter",
+      render: (item) => <span className="text-sm text-slate-700">{item.chapter?.name || "-"}</span>,
+    },
+    {
+      key: "level",
+      header: "Level",
+      render: (item) => (
+        <Badge variant="outline" className={
+          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
+          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
+          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
+          "bg-emerald-50 text-emerald-700 border-emerald-200"
+        }>
+          <Layers className="h-3 w-3 mr-1" />
+          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
+        </Badge>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (item) => (
+        item.status === "published"
+          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
+          : item.status === "draft"
+          ? <Badge variant="secondary">Draft</Badge>
+          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      render: (item) => (
+        <span className="text-xs text-slate-500">
+          {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
+            year: 'numeric', month: 'short', day: 'numeric'
+          }) : "-"}
+        </span>
+      ),
+    },
+  ];
+
   const fetchDepartments = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -286,6 +346,66 @@ export default function AdminShortNotesPage() {
       setIsSubmitting(false);
     }
   };
+
+  const noteColumns: Column<ShortNoteItem>[] = [
+    {
+      key: "title",
+      header: "Title",
+      render: (item) => (
+        <button
+          className="flex flex-col text-left hover:text-amber-600 transition-colors"
+          onClick={() => router.push(`/admin/short-notes/${item.id}`)}
+        >
+          <span className="font-semibold text-slate-900">{safeRender(item.title)}</span>
+          {item.description && (
+            <span className="text-xs text-slate-500 line-clamp-1 max-w-xs">{safeRender(item.description)}</span>
+          )}
+        </button>
+      ),
+    },
+    {
+      key: "chapter",
+      header: "Chapter",
+      render: (item) => <span className="text-sm text-slate-700">{item.chapter?.name || "-"}</span>,
+    },
+    {
+      key: "level",
+      header: "Level",
+      render: (item) => (
+        <Badge variant="outline" className={
+          item.level === "course" ? "bg-blue-50 text-blue-700 border-blue-200" :
+          item.level === "chapter" ? "bg-purple-50 text-purple-700 border-purple-200" :
+          item.level === "topic" ? "bg-amber-50 text-amber-700 border-amber-200" :
+          "bg-emerald-50 text-emerald-700 border-emerald-200"
+        }>
+          <Layers className="h-3 w-3 mr-1" />
+          {LEVEL_OPTIONS.find(o => o.value === item.level)?.label || item.level}
+        </Badge>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      render: (item) => (
+        item.status === "published"
+          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Published</Badge>
+          : item.status === "draft"
+          ? <Badge variant="secondary">Draft</Badge>
+          : <Badge variant="outline" className="text-slate-500">Archived</Badge>
+      ),
+    },
+    {
+      key: "created_at",
+      header: "Created",
+      render: (item) => (
+        <span className="text-xs text-slate-500">
+          {item.created_at ? new Date(item.created_at).toLocaleDateString(undefined, {
+            year: 'numeric', month: 'short', day: 'numeric'
+          }) : "-"}
+        </span>
+      ),
+    },
+  ];
 
   const courseColumns: Column<Course>[] = [
     {
