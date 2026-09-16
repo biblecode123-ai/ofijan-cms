@@ -32,10 +32,10 @@ export default function StudentBlueprintPreview() {
   const loadBlueprint = async () => {
     try {
       setLoading(true);
-      const res = await blueprintApi.get(blueprintId);
+      const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
-    } catch (err) {
-      toast.error("Failed to load preview");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load preview");
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ export default function StudentBlueprintPreview() {
               <div className="flex justify-between items-center">
                 <span className="text-sm text-slate-600">Total Questions</span>
                 <span className="font-bold text-slate-900">
-                  {blueprint.areas?.reduce((sum, a) => sum + (a.competencies?.reduce((s, c) => s + (c.questions_count || 0), 0) || 0), 0) || 0}
+                  {blueprint.areas?.reduce((sum, a) => sum + (a.competencies?.reduce((s, c) => s + (c.question_count || 0), 0) || 0), 0) || 0}
                 </span>
               </div>
             </CardContent>
@@ -112,7 +112,7 @@ export default function StudentBlueprintPreview() {
                           <Badge variant="secondary" className="text-[10px] px-2 py-0 capitalize">
                             {comp.learning_domain || "Cognitive"}
                           </Badge>
-                          <span className="text-xs text-slate-400">{comp.questions_count || 0} Questions</span>
+                          <span className="text-xs text-slate-400">{comp.question_count || 0} Questions</span>
                         </div>
                       </div>
                       <div className="h-8 w-8 rounded-full bg-slate-50 flex items-center justify-center text-slate-400">

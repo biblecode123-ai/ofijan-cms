@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useCallback, useMemo, memo } from "react";
-import { userApi, planApi, type PaginatedResponse, type User, type Plan } from "@/lib/api";
+import { userApi, planApi, type User, type Plan } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -63,14 +63,17 @@ import {
   Copy,
   Check,
   Lock,
-  RotateCcw
+  RotateCcw,
+  BadgeCheck,
+  BadgeX,
+  Send
 } from "lucide-react";
 import { getRobustRoleSlug } from "@/lib/utils";
 import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { apiCache, debounce } from "@/lib/cache";
 import { cn } from "@/lib/utils";
 
-type UserRole = "admin" | "encoder" | "teacher" | "student";
+type UserRole = "admin" | "encoder" | "teacher" | "promoter";
 
 interface UserStats {
   total: number;
@@ -90,70 +93,106 @@ const UserRow = memo(({
 }) => {
   const role = getRobustRoleSlug(user);
   const isActive = user.is_active !== false;
+  // Status fields are absent on older backend payloads — undefined falls back to "—".
+  const emailVerified = user.email_verified;
+  const telegramLinked = user.telegram_linked;
   
   const getRoleColor = (role: string) => {
     switch (role) {
       case "admin": return "bg-red-50 text-red-700 border-red-100";
       case "teacher": return "bg-purple-50 text-purple-700 border-purple-100";
       case "encoder": return "bg-blue-50 text-blue-700 border-blue-100";
+      case "promoter": return "bg-amber-50 text-amber-700 border-amber-100";
       default: return "bg-green-50 text-green-700 border-green-100";
     }
   };
 
   return (
-    <TableRow className="group hover:bg-slate-50/50 transition-colors">
+    <TableRow className="group hover:bg-stone-100/60 transition-colors">
       <TableCell className="py-3 px-4">
-        <div className="flex items-center gap-3">
-          <Avatar className="h-9 w-9 border border-slate-100">
-            <AvatarFallback className="bg-slate-100 text-[#594fb6] font-semibold text-xs">
+        <div className="flex items-center gap-3 min-w-0">
+          <Avatar className="h-9 w-9 border border-stone-200/70 shrink-0">
+            <AvatarFallback className="bg-stone-200/60 text-[#594fb6] font-semibold text-xs">
               {user.name?.charAt(0).toUpperCase() || "?"}
             </AvatarFallback>
           </Avatar>
-          <div className="flex flex-col">
-            <span className="font-semibold text-slate-900 leading-none mb-1">{safeRender(user.name)}</span>
-            <span className="text-xs text-slate-500 leading-none">{safeRender(user.email)}</span>
+          <div className="flex flex-col min-w-0">
+            <span className="font-semibold text-census-ink leading-none mb-1 truncate">{safeRender(user.name)}</span>
+            <span className="text-xs text-[#78716C] leading-none truncate">{safeRender(user.email)}</span>
           </div>
         </div>
       </TableCell>
-      <TableCell className="py-3 px-4">
+      <TableCell className="py-3 px-4 hidden md:table-cell">
         <Badge variant="outline" className={cn("font-medium capitalize px-2 py-0", getRoleColor(role))}>
           {role}
         </Badge>
       </TableCell>
-      <TableCell className="py-3 px-4">
-        {user.is_premium ? (
+      <TableCell className="py-3 px-4 hidden md:table-cell">
+        {(user as any)?.plan === 'tutorial' || (user as any)?.is_tutorial ? (
+          <Badge className="bg-purple-50 text-purple-700 border-purple-100 hover:bg-purple-50 font-medium px-2 py-0">
+            <GraduationCap className="w-3 h-3 mr-1" />
+            Tutorial Student
+          </Badge>
+        ) : user.is_premium || (user as any)?.plan === 'premium' ? (
           <Badge className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 font-medium px-2 py-0">
             <Crown className="w-3 h-3 mr-1" />
             Premium
           </Badge>
         ) : (
-          <Badge variant="outline" className="text-slate-500 font-normal px-2 py-0 border-slate-200">
+          <Badge variant="outline" className="text-[#78716C] font-normal px-2 py-0 border-stone-200">
             Free
           </Badge>
         )}
       </TableCell>
-      <TableCell className="py-3 px-4">
+      <TableCell className="py-3 px-4 hidden md:table-cell">
         <div className="flex items-center gap-2">
-          <div className={cn("h-1.5 w-1.5 rounded-full", isActive ? "bg-emerald-500" : "bg-slate-300")} />
-          <span className={cn("text-xs font-medium", isActive ? "text-emerald-700" : "text-slate-500")}>
+          <div className={cn("h-1.5 w-1.5 rounded-full", isActive ? "bg-emerald-500" : "bg-stone-300")} />
+          <span className={cn("text-xs font-medium", isActive ? "text-emerald-700" : "text-[#78716C]")}>
             {isActive ? "Active" : "Inactive"}
           </span>
         </div>
       </TableCell>
-      <TableCell className="py-3 px-4 text-right">
+      <TableCell className="py-3 px-4 hidden lg:table-cell">
+        {emailVerified === undefined ? (
+          <span className="text-xs text-[#A8A29E]">—</span>
+        ) : emailVerified ? (
+          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-100 hover:bg-emerald-50 font-medium px-2 py-0 gap-1">
+            <BadgeCheck className="w-3 h-3" />
+            Verified
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-100 hover:bg-amber-50 font-medium px-2 py-0 gap-1">
+            <BadgeX className="w-3 h-3" />
+            Unverified
+          </Badge>
+        )}
+      </TableCell>
+      <TableCell className="py-3 px-4 hidden lg:table-cell">
+        {telegramLinked === undefined ? (
+          <span className="text-xs text-[#A8A29E]">—</span>
+        ) : telegramLinked ? (
+          <Badge variant="outline" className="bg-sky-50 text-sky-700 border-sky-100 hover:bg-sky-50 font-medium px-2 py-0 gap-1">
+            <Send className="w-3 h-3" />
+            Telegram
+          </Badge>
+        ) : (
+          <span className="text-xs text-[#A8A29E]">Not linked</span>
+        )}
+      </TableCell>
+      <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity">
+            <Button variant="ghost" className="h-8 w-8 p-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40 rounded-xl shadow-lg border-slate-200">
-            <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">Actions</DropdownMenuLabel>
-            <DropdownMenuItem className="cursor-pointer focus:bg-slate-50">
-              <Edit3 className="mr-2 h-4 w-4 text-slate-400" /> Edit Profile
+          <DropdownMenuContent align="end" className="w-40 rounded-xl shadow-lg border-stone-200">
+            <DropdownMenuLabel className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest px-3 py-2">Actions</DropdownMenuLabel>
+            <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60">
+              <Edit3 className="mr-2 h-4 w-4 text-[#A8A29E]" /> Edit Profile
             </DropdownMenuItem>
             <DropdownMenuItem 
-              className={cn("cursor-pointer focus:bg-slate-50", isActive ? "text-red-600 focus:text-red-600" : "text-emerald-600 focus:text-emerald-600")}
+              className={cn("cursor-pointer focus:bg-stone-100/60", isActive ? "text-red-600 focus:text-red-600" : "text-emerald-600 focus:text-emerald-600")}
               onClick={() => onToggleStatus(user.id, !isActive)}
             >
               {isActive ? (
@@ -162,7 +201,7 @@ const UserRow = memo(({
                 <><Power className="mr-2 h-4 w-4" /> Activate User</>
               )}
             </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-slate-100" />
+            <DropdownMenuSeparator className="bg-stone-200/60" />
             <DropdownMenuItem 
               className="text-red-600 focus:text-red-600 cursor-pointer focus:bg-red-50"
               onClick={() => onDelete(user)}
@@ -183,22 +222,24 @@ const TableSkeleton = memo(({ rows = 5 }: { rows?: number }) => (
       <TableRow key={i}>
         <TableCell className="py-3 px-4">
           <div className="flex items-center gap-3">
-            <Skeleton className="h-9 w-9 rounded-full" />
-            <div className="space-y-2">
+            <Skeleton className="h-9 w-9 rounded-full shrink-0" />
+            <div className="space-y-2 min-w-0 flex-1">
               <Skeleton className="h-3.5 w-24" />
               <Skeleton className="h-3 w-32" />
             </div>
           </div>
         </TableCell>
-        <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-        <TableCell className="py-3 px-4"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
-        <TableCell className="py-3 px-4">
+        <TableCell className="py-3 px-4 hidden md:table-cell"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden md:table-cell"><Skeleton className="h-5 w-16 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden md:table-cell">
           <div className="flex items-center gap-2">
             <Skeleton className="h-1.5 w-1.5 rounded-full" />
             <Skeleton className="h-3 w-12" />
           </div>
         </TableCell>
-        <TableCell className="py-3 px-4 text-right"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
+        <TableCell className="py-3 px-4 hidden lg:table-cell"><Skeleton className="h-5 w-20 rounded-full" /></TableCell>
+        <TableCell className="py-3 px-4 hidden lg:table-cell"><Skeleton className="h-3 w-14" /></TableCell>
+        <TableCell className="py-3 px-4 text-right sticky right-0 bg-white z-10"><Skeleton className="h-8 w-8 ml-auto" /></TableCell>
       </TableRow>
     ))}
   </>
@@ -213,7 +254,7 @@ export default function AdminUsersPage() {
   
   // Pagination & Filtering
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [pageSize, setPageSize] = useState(10);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
@@ -234,28 +275,27 @@ export default function AdminUsersPage() {
     password_confirmation: "",
     role: "encoder" as UserRole,
     must_change_password: true,
-  });
-
-  const generatePassword = () => {
-    const length = 14;
-    const charset = {
-      upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-      lower: "abcdefghijklmnopqrstuvwxyz",
-      number: "0123456789",
-      symbol: "@$!%*?&"
+  });    const generatePassword = (): string => {
+      const length = 14;
+      const charset = {
+        upper: "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+        lower: "abcdefghijklmnopqrstuvwxyz",
+        number: "0123456789",
+        symbol: "@$!%*?&"
+      };
+      let password = "";
+      password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
+      password += charset.lower.charAt(Math.floor(Math.random() * charset.lower.length));
+      password += charset.number.charAt(Math.floor(Math.random() * charset.number.length));
+      password += charset.symbol.charAt(Math.floor(Math.random() * charset.symbol.length));
+      const allChars = Object.values(charset).join("");
+      for (let i = 0; i < length - 4; i++) {
+        password += allChars.charAt(Math.floor(Math.random() * allChars.length));
+      }
+      password = password.split('').sort(() => 0.5 - Math.random()).join('');
+      setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
+      return password;
     };
-    let password = "";
-    password += charset.upper.charAt(Math.floor(Math.random() * charset.upper.length));
-    password += charset.lower.charAt(Math.floor(Math.random() * charset.lower.length));
-    password += charset.number.charAt(Math.floor(Math.random() * charset.number.length));
-    password += charset.symbol.charAt(Math.floor(Math.random() * charset.symbol.length));
-    const allChars = Object.values(charset).join("");
-    for (let i = 0; i < length - 4; i++) {
-      password += allChars.charAt(Math.floor(Math.random() * allChars.length));
-    }
-    password = password.split('').sort(() => 0.5 - Math.random()).join('');
-    setNewUser((prev) => ({ ...prev, password, password_confirmation: password }));
-  };
 
   // Debounced search
   const debouncedSetSearch = useMemo(
@@ -274,28 +314,45 @@ export default function AdminUsersPage() {
       let roleParam = filters.role;
       if (filters.plan === "premium") roleParam = "premium";
 
-      const response: any = await userApi.getAllAdmin({
+      const response = await userApi.getAll({
         page: currentPage,
         limit: pageSize,
         q: debouncedSearch,
         role: roleParam !== "all" ? roleParam : undefined,
       });
 
-      const pagination = response?.pagination ?? {};
-      const userList = Array.isArray(response?.data) ? response.data : [];
-      const total = pagination.total ?? response?.total ?? userList.length;
-      const lastPage = pagination.total_pages ?? response?.last_page ?? (Math.ceil(total / pageSize) || 1);
+      const responseData = response?.data || response;
+      const userList = Array.isArray(responseData)
+        ? responseData
+        : Array.isArray(responseData?.data)
+        ? responseData.data
+        : (responseData?.users || []);
+      const meta = responseData?.meta || response?.meta || responseData?.pagination || response?.pagination || {};
+
+      const total = responseData?.total || response?.total || meta.total || userList.length;
+      const lastPage = responseData?.last_page || response?.last_page || meta.last_page || Math.ceil(total / pageSize) || 1;
 
       setUsers(userList);
       setTotalItems(total);
       setTotalPages(lastPage);
-
-      if (typeof pagination.current_page === "number" && pagination.current_page !== currentPage) {
-        setCurrentPage(pagination.current_page);
-      }
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Fetch error:", err);
-      toast.error("Failed to load users");
+      // Enhanced error handling with specific messages
+      if (err.status === 401) {
+        toast.error("Authentication required. Please log in again.");
+      } else if (err.status === 403) {
+        toast.error("Permission denied. You don't have access to user management.");
+      } else if (err.status === 500) {
+        toast.error("Server error: Users endpoint is not available. Using empty data.");
+        // Set empty state to prevent page crash
+        setUsers([]);
+        setTotalItems(0);
+        setTotalPages(1);
+      } else if (err.status === 502) {
+        toast.error("Backend server temporarily unavailable. Please try again later.");
+      } else {
+        toast.error(err?.message || "Failed to load users. Please try again.");
+      }
     } finally {
       setIsLoading(false);
       setIsFetching(false);
@@ -313,8 +370,13 @@ export default function AdminUsersPage() {
           premium: statsData.premium || 0,
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("[Users] Stats error:", err);
+      // Enhanced error handling for stats endpoint
+      if (err.status === 500 || err.status === 502) {
+        // Use fallback empty stats to prevent page crash
+        setStats({ total: 0, byRole: {}, premium: 0 });
+      }
     }
   }, []);
 
@@ -356,18 +418,24 @@ export default function AdminUsersPage() {
     } catch (err) {
       toast.error("Failed to delete user");
     }
-  };
-
-  const handleCreateUser = async (e: React.FormEvent) => {
+  };    const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUser.name || !newUser.email) {
       toast.error("Please fill in all required fields");
       return;
     }
-    if (!newUser.password) generatePassword();
+    
+    // Build payload — generate password synchronously if empty to avoid the
+    // stale-closure bug where setNewUser hasn't propagated by the API call.
+    let payload = { ...newUser };
+    if (!payload.password) {
+      const generated = generatePassword();
+      payload = { ...payload, password: generated, password_confirmation: generated };
+    }
+    
     try {
       setIsCreating(true);
-      await userApi.create({ ...newUser });
+      await userApi.create(payload);
       toast.success("User created successfully");
       setIsCreateDialogOpen(false);
       setNewUser({
@@ -377,6 +445,7 @@ export default function AdminUsersPage() {
       fetchUsers();
       fetchStats();
     } catch (err: any) {
+      console.error("[CreateUser] Failed:", err);
       toast.error(err.message || "Failed to create user");
     } finally {
       setIsCreating(false);
@@ -392,8 +461,8 @@ export default function AdminUsersPage() {
       {/* Header Section */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Users</h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">Manage users, roles, and permissions</p>
+          <h1 className="text-3xl font-bold tracking-tight text-census-ink">Users</h1>
+          <p className="text-[#78716C] font-medium text-sm mt-0.5">Manage users, roles, and permissions</p>
         </div>
         <div className="flex items-center gap-2">
           <Button 
@@ -401,7 +470,7 @@ export default function AdminUsersPage() {
             size="sm" 
             onClick={handleRefresh} 
             disabled={isFetching}
-            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
+            className="border-stone-200 text-[#57534E] bg-white h-9 px-4 rounded-lg font-semibold hover:bg-stone-100/60"
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
             Refresh
@@ -418,21 +487,21 @@ export default function AdminUsersPage() {
       </div>
 
       {/* KPI Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 sm:gap-4">
         {[
-          { label: "Total Users", value: stats.total, icon: Users, color: "text-slate-600", bg: "bg-slate-50" },
+          { label: "Total Users", value: stats.total, icon: Users, color: "text-[#57534E]", bg: "bg-stone-100/60" },
           { label: "Students", value: stats.byRole?.student || 0, icon: GraduationCap, color: "text-blue-600", bg: "bg-blue-50" },
           { label: "Teachers", value: stats.byRole?.teacher || 0, icon: Shield, color: "text-purple-600", bg: "bg-purple-50" },
           { label: "Encoders", value: stats.byRole?.encoder || 0, icon: FileKey, color: "text-violet-600", bg: "bg-violet-50" },
           { label: "Premium", value: stats.premium, icon: Crown, color: "text-amber-600", bg: "bg-amber-50" },
         ].map((stat, i) => (
-          <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
+          <div key={i} className="bg-white border border-stone-200/70 rounded-xl p-4 shadow-sm flex items-center gap-4 transition-all hover:shadow-md">
             <div className={cn("p-2 rounded-lg shrink-0", stat.bg)}>
               <stat.icon className={cn("h-5 w-5", stat.color)} />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest truncate">{stat.label}</p>
-              <p className="text-xl font-bold text-slate-900 leading-tight truncate">
+              <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest truncate">{stat.label}</p>
+              <p className="font-mono text-xl font-semibold text-census-ink leading-tight truncate tabular-nums">
                 {stat.value.toLocaleString()}
               </p>
             </div>
@@ -442,10 +511,10 @@ export default function AdminUsersPage() {
 
       {/* Unified Filter Bar (Sticky) */}
       <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
-        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
+        <div className="bg-white border border-stone-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
           {/* Search */}
           <div className="relative flex-1 w-full">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
             <Input
               placeholder="Search by name or email..."
               value={searchQuery}
@@ -453,7 +522,7 @@ export default function AdminUsersPage() {
                 setSearchQuery(e.target.value);
                 debouncedSetSearch(e.target.value);
               }}
-              className="pl-9 h-10 border-transparent bg-slate-50 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
+              className="pl-9 h-10 border-transparent bg-stone-100/60 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
             />
           </div>
 
@@ -465,17 +534,18 @@ export default function AdminUsersPage() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+              <SelectTrigger className="h-10 w-[140px] border-stone-200/70 bg-stone-100/60 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
                 <div className="flex items-center gap-2">
-                  <Filter className="h-3.5 w-3.5 text-slate-400" />
+                  <Filter className="h-3.5 w-3.5 text-[#A8A29E]" />
                   <SelectValue placeholder="Role" />
                 </div>
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-slate-200">
+              <SelectContent className="rounded-xl border-stone-200">
                 <SelectItem value="all">All Roles</SelectItem>
                 <SelectItem value="admin">Admins</SelectItem>
                 <SelectItem value="teacher">Teachers</SelectItem>
                 <SelectItem value="encoder">Encoders</SelectItem>
+                <SelectItem value="promoter">Promoters</SelectItem>
                 <SelectItem value="student">Students</SelectItem>
               </SelectContent>
             </Select>
@@ -487,17 +557,18 @@ export default function AdminUsersPage() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-10 w-[140px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
+              <SelectTrigger className="h-10 w-[140px] border-stone-200/70 bg-stone-100/60 rounded-lg text-xs font-medium focus:ring-[#594fb6]/20">
                 <SelectValue placeholder="Plan" />
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-slate-200">
+              <SelectContent className="rounded-xl border-stone-200">
                 <SelectItem value="all">All Plans</SelectItem>
                 <SelectItem value="free">Free Plan</SelectItem>
                 <SelectItem value="premium">Premium Plan</SelectItem>
+                <SelectItem value="tutorial">Tutorial Plan</SelectItem>
               </SelectContent>
             </Select>
 
-            <div className="h-6 w-px bg-slate-100 mx-1 hidden md:block" />
+            <div className="h-6 w-px bg-stone-200/60 mx-1 hidden md:block" />
 
             <PageSizeSelector 
               value={pageSize} 
@@ -516,6 +587,7 @@ export default function AdminUsersPage() {
             { id: "student", label: "Students" },
             { id: "teacher", label: "Teachers" },
             { id: "encoder", label: "Encoders" },
+            { id: "promoter", label: "Promoters" },
             { id: "admin", label: "Admins" },
             { id: "premium", label: "Premium" },
           ].map((chip) => {
@@ -535,7 +607,7 @@ export default function AdminUsersPage() {
                   "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
                   isActive 
                     ? "bg-[#594fb6] text-white border-[#594fb6] shadow-sm" 
-                    : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                    : "bg-white text-[#57534E] border-stone-200 hover:border-stone-300 hover:bg-stone-100/60"
                 )}
               >
                 {chip.label}
@@ -546,16 +618,22 @@ export default function AdminUsersPage() {
       </div>
 
       {/* Main Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader className="bg-slate-50/50">
-              <TableRow className="hover:bg-transparent border-b-slate-100">
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">User</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Role</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Plan</TableHead>
-                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
-                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+      <div className="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto relative">
+          {/* Fade indicator for horizontal scroll */}
+          <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-white/80 to-transparent z-10" />
+          <Table className="min-w-[500px] md:min-w-[760px]">
+            <TableHeader className="bg-stone-100/60">
+              <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">User</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Role</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Plan</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden md:table-cell">Status</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden lg:table-cell">Email</TableHead>
+                <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 hidden lg:table-cell">Telegram</TableHead>
+                <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4 sticky right-0 bg-stone-100/60 z-10 shadow-[-4px_0_8px_-4px_rgba(0,0,0,0.05)]">
+                  <span className="sr-only md:not-sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -565,12 +643,12 @@ export default function AdminUsersPage() {
                 <TableRow>
                   <TableCell colSpan={5} className="h-64 text-center">
                     <div className="flex flex-col items-center justify-center space-y-3">
-                      <div className="p-4 bg-slate-50 rounded-full">
-                        <UserIcon className="h-8 w-8 text-slate-300" />
+                      <div className="p-4 bg-stone-100/60 rounded-full">
+                        <UserIcon className="h-8 w-8 text-[#D6D3D1]" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-slate-900 font-bold">No users found</p>
-                        <p className="text-slate-500 text-xs">Try adjusting your filters or search query.</p>
+                        <p className="text-census-ink font-bold">No users found</p>
+                        <p className="text-[#78716C] text-xs">Try adjusting your filters or search query.</p>
                       </div>
                       <Button 
                         variant="outline" 
@@ -602,8 +680,8 @@ export default function AdminUsersPage() {
         </div>
         
         {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="p-4 border-t border-slate-100">
+        {(totalPages >= 1 && totalItems > 0) && (
+          <div className="p-4 border-t border-stone-200/70">
             <Pagination
               currentPage={currentPage}
               totalPages={totalPages}
@@ -631,41 +709,42 @@ export default function AdminUsersPage() {
           <form onSubmit={handleCreateUser} className="p-6 space-y-5 bg-white">
             <div className="grid gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="name" className="text-xs font-bold text-slate-700 ml-0.5">Full Name</Label>
+                <Label htmlFor="name" className="text-xs font-bold text-[#44403C] ml-0.5">Full Name</Label>
                 <Input
                   id="name"
                   placeholder="e.g. John Doe"
                   value={newUser.name}
                   onChange={(e) => setNewUser({ ...newUser, name: e.target.value })}
-                  className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
+                  className="h-10 rounded-lg border-stone-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="email" className="text-xs font-bold text-slate-700 ml-0.5">Email Address</Label>
+                <Label htmlFor="email" className="text-xs font-bold text-[#44403C] ml-0.5">Email Address</Label>
                 <Input
                   id="email"
                   type="email"
                   placeholder="john@example.com"
                   value={newUser.email}
                   onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
-                  className="h-10 rounded-lg border-slate-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
+                  className="h-10 rounded-lg border-stone-200 focus-visible:ring-[#594fb6]/20 focus-visible:border-[#594fb6]/50"
                   required
                 />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="role" className="text-xs font-bold text-slate-700 ml-0.5">Role</Label>
+                  <Label htmlFor="role" className="text-xs font-bold text-[#44403C] ml-0.5">Role</Label>
                   <Select 
                     value={newUser.role} 
                     onValueChange={(val) => setNewUser({ ...newUser, role: val as UserRole })}
                   >
-                    <SelectTrigger className="h-10 rounded-lg border-slate-200 focus:ring-[#594fb6]/20 text-sm">
+                    <SelectTrigger className="h-10 rounded-lg border-stone-200 focus:ring-[#594fb6]/20 text-sm">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent className="rounded-xl border-slate-200">
+                    <SelectContent className="rounded-xl border-stone-200">
                       <SelectItem value="encoder">Encoder</SelectItem>
                       <SelectItem value="teacher">Teacher</SelectItem>
+                      <SelectItem value="promoter">Promoter</SelectItem>
                       <SelectItem value="admin">Admin</SelectItem>
                     </SelectContent>
                   </Select>
@@ -676,21 +755,21 @@ export default function AdminUsersPage() {
                     id="must_change"
                     checked={newUser.must_change_password}
                     onChange={(e) => setNewUser({ ...newUser, must_change_password: e.target.checked })}
-                    className="h-4 w-4 rounded border-slate-300 text-[#594fb6] focus:ring-[#594fb6]/20 cursor-pointer"
+                    className="h-4 w-4 rounded border-stone-300 text-[#594fb6] focus:ring-[#594fb6]/20 cursor-pointer"
                   />
-                  <Label htmlFor="must_change" className="text-[10px] text-slate-500 font-bold cursor-pointer leading-none">
+                  <Label htmlFor="must_change" className="text-[10px] text-[#78716C] font-bold cursor-pointer leading-none">
                     Require password reset
                   </Label>
                 </div>
               </div>
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-bold text-slate-700 ml-0.5">Auto-generated Password</Label>
+                  <Label className="text-xs font-bold text-[#44403C] ml-0.5">Auto-generated Password</Label>
                   <div className="flex gap-1">
                     <Button type="button" variant="ghost" size="sm" onClick={generatePassword} className="h-7 text-[#594fb6] hover:bg-[#594fb6]/10 text-xs font-bold px-2">
                       <RefreshCw className="h-3 w-3 mr-1" />Regenerate
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => { navigator.clipboard.writeText(newUser.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="h-7 text-slate-500 hover:bg-slate-100 text-xs font-bold px-2">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => { navigator.clipboard.writeText(newUser.password); setCopied(true); setTimeout(() => setCopied(false), 2000); }} className="h-7 text-[#78716C] hover:bg-stone-200/60 text-xs font-bold px-2">
                       {copied ? <Check className="h-3 w-3 text-emerald-500" /> : <Copy className="h-3 w-3" />}
                     </Button>
                   </div>
@@ -700,7 +779,7 @@ export default function AdminUsersPage() {
                     type="text"
                     value={newUser.password}
                     readOnly
-                    className="h-10 rounded-lg bg-slate-50 border-slate-200 font-mono text-sm text-center tracking-wider"
+                    className="h-10 rounded-lg bg-stone-100/60 border-stone-200 font-mono text-sm text-center tracking-wider"
                   />
                 </div>
               </div>
@@ -711,7 +790,7 @@ export default function AdminUsersPage() {
                 type="button" 
                 variant="ghost" 
                 onClick={() => setIsCreateDialogOpen(false)}
-                className="rounded-lg h-10 px-6 font-bold text-slate-400 hover:bg-slate-50"
+                className="rounded-lg h-10 px-6 font-bold text-[#A8A29E] hover:bg-stone-100/60"
               >
                 Cancel
               </Button>

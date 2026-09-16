@@ -32,6 +32,7 @@ import QuestionEditor from "@/components/questions/QuestionEditor";
 import {
     Dialog,
     DialogContent,
+    DialogDescription,
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog";
@@ -94,60 +95,47 @@ export default function TeacherDashboard() {
             setLoading(true);
             
             // Fetch teacher-specific dashboard data with fallback
+            // Fire both independent requests concurrently instead of sequentially —
+            // previously the dashboard round trip completed before exams even started.
+            const [dashboardRes, examsRes] = await Promise.allSettled([
+                teacherApi.getDashboard(),
+                teacherApi.getExams(1, 10),
+            ]);
+
             let dashboardData: any = null;
             let exams: any[] = [];
             let categories: any[] = [];
-            
-            try {
-                // Try teacher-specific dashboard first
-                const dashboardRes = await teacherApi.getDashboard();
-                console.log("Teacher Dashboard Response:", dashboardRes);
-                console.log("Dashboard Response Type:", typeof dashboardRes);
-                console.log("Dashboard Response Keys:", dashboardRes ? Object.keys(dashboardRes) : 'null');
-                dashboardData = Array.isArray((dashboardRes as any)?.data) ? (dashboardRes as any).data : dashboardRes;
-            } catch (dashboardError: any) {
-                console.error("Teacher dashboard failed:", dashboardError);
+
+            if (dashboardRes.status === "fulfilled") {
+                const res = dashboardRes.value;
+                dashboardData = Array.isArray((res as any)?.data) ? (res as any).data : res;
+            } else {
+                console.error("Teacher dashboard failed:", dashboardRes.reason);
                 dashboardData = { total_questions: 0 }; // Fallback
             }
-            
-            try {
-                // Fetch exams data with fallback
-                const examsRes = await teacherApi.getExams(1, 10);
-                console.log("Teacher Exams Response:", examsRes);
-                console.log("Exams Response Type:", typeof examsRes);
-                console.log("Exams Response Keys:", examsRes ? Object.keys(examsRes) : 'null');
-                
+
+            if (examsRes.status === "fulfilled") {
+                const res = examsRes.value;
                 // Handle multiple response formats
-                if (Array.isArray(examsRes)) {
-                    exams = examsRes;
-                } else if (examsRes && Array.isArray(examsRes.data)) {
-                    exams = examsRes.data;
-                } else if (examsRes && Array.isArray(examsRes.exams)) {
-                    exams = examsRes.exams;
-                } else if (examsRes && typeof examsRes === 'object') {
+                if (Array.isArray(res)) {
+                    exams = res;
+                } else if (res && Array.isArray(res.data)) {
+                    exams = res.data;
+                } else if (res && Array.isArray(res.exams)) {
+                    exams = res.exams;
+                } else if (res && typeof res === 'object') {
                     // Try to find any array property that might contain exams
-                    const possibleArrays = Object.values(examsRes).filter(val => Array.isArray(val) && val.length > 0 && val[0]?.exam_title);
+                    const possibleArrays = Object.values(res).filter(val => Array.isArray(val) && val.length > 0 && val[0]?.exam_title);
                     if (possibleArrays.length > 0) {
                         exams = possibleArrays[0] as any[];
                     }
                 }
-                
-                console.log("Parsed exams:", exams);
-            } catch (examsError: any) {
-                console.error("Teacher exams failed:", examsError);
+            } else {
+                console.error("Teacher exams failed:", examsRes.reason);
                 exams = []; // Fallback
             }
             
             // Categories are fetched separately in fetchCategories()
-
-            console.log("Processed Dashboard Data:", {
-                dashboardData,
-                dashboardDataType: typeof dashboardData,
-                dashboardDataKeys: dashboardData ? Object.keys(dashboardData) : 'null',
-                totalExams: exams?.length || 0,
-                totalQuestions: dashboardData?.total_questions || 0,
-                totalCategories: categories?.length || 0
-            });
 
             // Calculate stats from real data
             const totalExams = Array.isArray(exams) ? exams.length : 0;
@@ -155,14 +143,6 @@ export default function TeacherDashboard() {
             const monthlyParticipants = dashboardData?.monthly_participants || dashboardData?.total_students || 0;
             const activeExams = Array.isArray(exams) ? exams.filter((e: any) => e.is_active).length : 0;
             const recentExams = Array.isArray(exams) ? exams.slice(0, 5) : [];
-
-            console.log("Final Stats to Set:", {
-                total_exams: totalExams,
-                total_questions: totalQuestions,
-                monthly_participants: monthlyParticipants,
-                active_exams: activeExams,
-                recent_exams: recentExams
-            });
 
             setStats({
                 total_exams: totalExams,
@@ -201,7 +181,6 @@ export default function TeacherDashboard() {
         try {
             // Use public categories endpoint since teacher endpoint doesn't support GET
             const res = await examApi.getPublicCategories();
-            console.log("Categories API Response:", res);
             
             // Handle different response formats
             let allCategories: any[] = [];
@@ -220,12 +199,10 @@ export default function TeacherDashboard() {
                 }
             }
             
-            console.log("Parsed categories:", allCategories);
             
             // Use all available categories instead of filtering for "Real Exam" only
             if (allCategories.length > 0) {
                 setCategories(allCategories);
-                console.log("Setting categories from database:", allCategories);
             } else {
                 console.warn("No categories found in database - please create categories in admin panel");
                 setCategories([]);
@@ -276,7 +253,6 @@ export default function TeacherDashboard() {
                     
                     if (existingTopic) {
                         topicId = existingTopic.id;
-                        console.log(`[Teacher Dashboard] Found existing topic: ${trimmedTopicName} with ID: ${topicId}`);
                     } else {
                         // Use the first available category from the fetched categories
                         const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
@@ -288,7 +264,6 @@ export default function TeacherDashboard() {
                             is_active: true
                         });
                         topicId = topicRes.id;
-                        console.log(`[Teacher Dashboard] Created topic: ${trimmedTopicName} with ID: ${topicId}`);
                     }
                 } catch (topicError: any) {
                     console.error("[Teacher Dashboard] Topic creation failed:", topicError);
@@ -315,15 +290,6 @@ export default function TeacherDashboard() {
                 exam_id: Number(questionForm.exam_id),
                 topic_id: finalTopicId,
             };
-
-            console.log("[Teacher Dashboard] Creating question with data:", questionData);
-            console.log("[Teacher Dashboard] Validation check:", {
-                hasTopicId: !!(topicId && topicId > 0),
-                topicIdValue: topicId,
-                hasExamId: !!questionForm.exam_id,
-                examIdValue: questionForm.exam_id,
-                topicName: questionForm.topic_name
-            });
 
             // Additional validation before API call
             if (!questionForm.exam_id || questionForm.exam_id === 0) {
@@ -602,7 +568,6 @@ export default function TeacherDashboard() {
                                         
                                         if (existingTopic) {
                                             questionData.topic_id = existingTopic.id;
-                                            console.log(`[Excel Upload] Found existing topic: ${trimmedTopic} with ID: ${existingTopic.id}`);
                                         } else {
                                             // Use the first available category from the fetched categories
                                             const defaultCategoryId = categories.length > 0 ? categories[0].id : 1;
@@ -615,7 +580,6 @@ export default function TeacherDashboard() {
                                             });
                                             questionData.topic_id = topicRes.id;
                                             newlyCreatedTopicId = topicRes.id; // Mark as newly created
-                                            console.log(`[Excel Upload] Created topic: ${trimmedTopic} with ID: ${topicRes.id}`);
                                         }
                                     }
                                 } catch (topicError: any) {
@@ -642,9 +606,7 @@ export default function TeacherDashboard() {
                             // If question creation failed and we created a new topic for this row, delete it to prevent 0-question topics
                             if (newlyCreatedTopicId) {
                                 try {
-                                    console.log(`[Excel Upload] Question creation failed for row ${i + 2}, deleting orphaned topic ${newlyCreatedTopicId}`);
                                     await topicApi.delete(newlyCreatedTopicId);
-                                    console.log(`[Excel Upload] Successfully deleted orphaned topic ${newlyCreatedTopicId}`);
                                 } catch (deleteError: any) {
                                     console.error(`[Excel Upload] Failed to delete orphaned topic ${newlyCreatedTopicId}:`, deleteError);
                                 }
@@ -1104,6 +1066,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                             </div>
                             Add Question to {selectedExamForQuestions?.exam_title}
                         </DialogTitle>
+                        <DialogDescription className="sr-only">Add a new question to the selected exam</DialogDescription>
                     </DialogHeader>
                     <div className="p-6">
                         {selectedExamForQuestions && (
@@ -1127,6 +1090,7 @@ The Earth is flat.,true_false,False,The Earth is approximately spherical in shap
                         <DialogTitle className="text-xl font-bold text-slate-900">
                             Question Options for {selectedExamForQuestions?.exam_title}
                         </DialogTitle>
+                        <DialogDescription className="sr-only">Choose how to add questions to this exam</DialogDescription>
                     </DialogHeader>
                     <div className="grid gap-4 py-4">
                         <Button 

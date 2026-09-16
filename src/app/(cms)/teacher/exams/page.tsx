@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,24 @@ import {
     AlertCircle,
 } from "lucide-react";
 import { teacherApi, examApi } from "@/lib/api";
+import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { QuestionCountFilter } from "@/components/charts/question-count-filter";
+import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the chart
+// actually renders, so it is not part of the page's initial bundle.
+const QuestionCountBarChart = dynamic(
+    () => import("@/components/charts/question-count-bar-chart").then((m) => m.QuestionCountBarChart),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
+                <div className="h-4 w-48 bg-slate-100 rounded animate-pulse mb-2" />
+                <div className="h-[180px] bg-slate-50 rounded animate-pulse" />
+            </div>
+        ),
+    }
+);
 
 interface Exam {
     id: number;
@@ -38,6 +57,27 @@ export default function TeacherExamsPage() {
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
     const [filterStatus, setFilterStatus] = useState<string>("all");
+    // Question-count tab — mirrors the admin exam list so teachers can spot thin exams.
+    const [questionTab, setQuestionTab] = useState<string>("all");
+
+    // Question-count bucket summary for the bar chart (shared bucket logic with
+    // the admin/encoder exam lists). Unknown counts stay out of the buckets.
+    const { questionBucketData, unknownCountExams } = useMemo(
+        () => buildQuestionCountBuckets(exams),
+        [exams]
+    );
+
+    // Scroll target for the "Jump to largest gap" action — the exam table below.
+    const examsTableRef = useRef<HTMLDivElement>(null);
+
+    // Select the bucket the JumpToGapButton flagged and scroll the table into
+    // view so the follow-up work (building out thin exams) starts immediately.
+    const handleJumpToGap = (tabValue: string) => {
+        setQuestionTab(tabValue);
+        requestAnimationFrame(() => {
+            examsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+    };
 
     useEffect(() => {
         fetchExams();
@@ -46,7 +86,6 @@ export default function TeacherExamsPage() {
     async function fetchExams() {
         try {
             setLoading(true);
-            console.log('[Teacher Exams] Fetching teacher exams...');
             
             let allExams: Exam[] = [];
             let teacherExams: Exam[] = [];
@@ -55,11 +94,9 @@ export default function TeacherExamsPage() {
             // Try primary endpoint: /teacher/exams
             try {
                 const res = await teacherApi.getExams(1, 50);
-                console.log('[Teacher Exams] API response:', res);
                 
                 const list = res.data ?? res.exams ?? res ?? [];
                 teacherExams = Array.isArray(list) ? list : [];
-                console.log('[Teacher Exams] Teacher exams loaded:', teacherExams.length);
             } catch (primaryErr: any) {
                 console.warn('[Teacher Exams] Primary endpoint failed:', primaryErr);
                 fetchError = primaryErr;
@@ -68,9 +105,7 @@ export default function TeacherExamsPage() {
                 // This endpoint does NOT filter by is_active on the backend,
                 // so it returns the complete exam set.
                 try {
-                    console.log('[Teacher Exams] Trying fallback: examApi.getAllNoPagination()');
                     allExams = (await examApi.getAllNoPagination()) as any;
-                    console.log('[Teacher Exams] Fallback all-exams loaded:', allExams.length);
                     
                     // Filter exams to this teacher's own
                     const userStr = typeof window !== 'undefined' ? localStorage.getItem('user') : null;
@@ -79,7 +114,6 @@ export default function TeacherExamsPage() {
                     teacherExams = allExams.filter((exam: any) =>
                         exam.creator_id === userId || exam.teacher_id === userId
                     );
-                    console.log('[Teacher Exams] Fallback teacher-exams filtered:', teacherExams.length);
                 } catch (fallbackErr: any) {
                     console.error('[Teacher Exams] Fallback also failed:', fallbackErr);
                 }
@@ -93,7 +127,6 @@ export default function TeacherExamsPage() {
                 toast.error("Failed to load exams. Please check your connection and try again.");
             } else if (fetchError && teacherExams.length > 0) {
                 // Used fallback successfully
-                console.log('[Teacher Exams] Used fallback endpoint successfully');
             }
         } catch (err: any) {
             console.error("[Teacher Exams] Unexpected error:", err);
@@ -107,9 +140,7 @@ export default function TeacherExamsPage() {
     async function handleDelete(id: number) {
         if (!confirm("Are you sure you want to delete this exam? This action cannot be undone.")) return;
         try {
-            console.log(`[Teacher Exams] Deleting exam ${id}`);
             await teacherApi.deleteExam(id);
-            console.log(`[Teacher Exams] Exam ${id} deleted successfully`);
             toast.success("Exam deleted successfully");
             setExams((prev) => prev.filter((e) => e.id !== id));
         } catch (err: any) {
@@ -132,7 +163,8 @@ export default function TeacherExamsPage() {
             filterStatus === "all" ||
             (filterStatus === "active" && exam.is_active) ||
             (filterStatus === "inactive" && !exam.is_active);
-        return matchesSearch && matchesStatus;
+        const matchesQuestions = matchesQuestionTab(getExamQuestionCount(exam), questionTab);
+        return matchesSearch && matchesStatus && matchesQuestions;
     });
 
     const formatDate = (dateString: string) => {
@@ -171,6 +203,15 @@ export default function TeacherExamsPage() {
                 </Button>
             </div>
 
+            {/* Question-Count Distribution Chart — spot thin exams at a glance */}
+            <QuestionCountBarChart
+                buckets={questionBucketData}
+                activeTab={questionTab}
+                unknownCount={unknownCountExams}
+                onSelectBucket={(tabValue) => setQuestionTab(tabValue)}
+                actions={<JumpToGapButton buckets={questionBucketData} onJump={handleJumpToGap} />}
+            />
+
             {/* Filters */}
             <Card className="border-0 shadow-sm rounded-2xl">
                 <CardContent className="p-4">
@@ -200,10 +241,15 @@ export default function TeacherExamsPage() {
                             ))}
                         </div>
                     </div>
+                    {/* Question-count filter row */}
+                    <div className="mt-4 pt-4 border-t border-slate-100">
+                        <QuestionCountFilter value={questionTab} onChange={setQuestionTab} />
+                    </div>
                 </CardContent>
             </Card>
 
             {/* Exams List */}
+            <div ref={examsTableRef} className="scroll-mt-4">
             <Card className="border-0 shadow-sm rounded-2xl overflow-hidden">
                 <CardHeader className="bg-white border-b border-slate-50">
                     <CardTitle className="text-lg font-bold text-slate-900">
@@ -303,6 +349,7 @@ export default function TeacherExamsPage() {
                     )}
                 </CardContent>
             </Card>
+            </div>
         </div>
     );
 }

@@ -1,44 +1,16 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { usePathname } from "next/navigation";
 import { SidebarItem } from "./sidebar-item";
 import { SidebarGroup as SidebarGroupType } from "./sidebar-types";
-import { cn } from "@/lib/utils";
-import { ChevronDown, ChevronRight } from "lucide-react";
 
 interface SidebarGroupProps {
   group: SidebarGroupType;
-  collapsed: boolean;
+  searchQuery?: string;
 }
 
-export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
-  const pathname = usePathname();
-  const [isOpen, setIsOpen] = useState(false);
-
-  useEffect(() => {
-    const hasActiveItem = group.items.some(item => 
-      pathname === item.href || 
-      (item.children && item.children.some(child => pathname === child.href))
-    );
-    if (hasActiveItem) {
-      setIsOpen(true);
-    }
-  }, [pathname, group.items]);
-
-  if (collapsed) {
-    return (
-      <div className="flex flex-col gap-1 py-2">
-        {group.items.map((item) => (
-          <SidebarItem key={item.href} title={item.title} href={item.href}
-            icon={item.icon} collapsed={collapsed} badge={item.badge}
-            children={item.children} />
-        ))}
-      </div>
-    );
-  }
-
+export function SidebarGroup({ group, searchQuery }: SidebarGroupProps) {
   return (
+<<<<<<< HEAD
     <div className="mb-6">
       <button 
         onClick={() => setIsOpen(!isOpen)}
@@ -67,7 +39,29 @@ export function SidebarGroup({ group, collapsed }: SidebarGroupProps) {
               icon={item.icon} collapsed={collapsed} badge={item.badge}
               children={item.children} />
           ))}
+=======
+    <div className="mb-5">
+      {group.title && (
+        <div className="mb-2.5 px-3 flex items-center gap-3">
+          <h3 className="text-[10px] font-semibold uppercase tracking-[0.15em] text-white/35">
+            {group.title}
+          </h3>
+          <div className="flex-1 h-px bg-white/[0.04]" />
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
         </div>
+      )}
+      <div className="flex flex-col gap-0.5">
+        {group.items.map((item) => (
+          <SidebarItem
+            key={item.href}
+            title={item.title}
+            href={item.href}
+            icon={item.icon}
+            badge={item.badge}
+            subItems={item.children}
+            searchQuery={searchQuery}
+          />
+        ))}
       </div>
     </div>
   );

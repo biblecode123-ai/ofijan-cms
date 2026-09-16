@@ -9,22 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
 import { SafeHTML } from "@/components/ui/safe-html";
-import {
-  ArrowLeft,
-  BookOpen,
-  CheckCircle,
-  XCircle,
-  Clock,
-  BarChart2,
-  FileText,
-  Tag,
-  Zap,
-  Loader2,
-  AlertTriangle,
-  Edit,
-  Trash2,
-  ListChecks,
-} from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle, XCircle, Clock, BarChart2, FileText, Tag, Zap, Loader2, AlertTriangle, Edit, Trash2, ListChecks } from "lucide-react";
+import dynamic from "next/dynamic";
+
+// The VisualizationPanel is a 373-line chart component — lazy-load it so it ships in its
+// own chunk and only loads when the question detail page actually needs it.
+const VisualizationPanel = dynamic(
+  () => import("@/components/ai/visualization").then((m) => m.VisualizationPanel),
+  {
+    ssr: false,
+    loading: () => <div className="h-10 w-full animate-pulse rounded-lg bg-slate-100" />,
+  }
+);
 
 // ─── Difficulty helpers ──────────────────────────────────────────────────────
 
@@ -559,6 +555,28 @@ export default function QuestionDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* ── Educational Visualization ── */}
+      <VisualizationPanel
+        questionId={id}
+        generated={(question as any)?.visualization_generated}
+        initialData={
+          (question as any)?.visualization_generated
+            ? {
+                concept: "",
+                learning_objective: "",
+                visualization_type: (question as any)?.visualization_type || "text_only",
+                requires_image: false,
+                image_prompt: null,
+                visualization_data: (question as any)?.visualization_data || {},
+                student_focus: [],
+                keywords: [],
+                difficulty: "Medium",
+                confidence: 0.95,
+              }
+            : null
+        }
+      />
     </div>
   );
 }

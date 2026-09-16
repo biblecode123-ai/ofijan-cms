@@ -28,7 +28,7 @@ export default function AdminCreateQuestionPage() {
         const examsData = await examApi.getAll();
         setExams(examsData || []);
       } catch (err: any) {
-        toast.error("Failed to load exams");
+        toast.error(err?.message || "Failed to load exams");
       } finally {
         setLoading(false);
       }

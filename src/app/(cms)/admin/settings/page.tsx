@@ -1,807 +1,165 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { adminApi } from "@/lib/api";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { 
-  Settings, 
-  Save, 
-  RefreshCw, 
-  Users, 
-  BookOpen, 
-  Shield, 
-  Bell,
-  Mail,
-  Globe,
-  Clock,
-  FileText,
-  CheckCircle,
-  AlertTriangle,
+import React from "react";
+import Link from "next/link";
+import { Card, CardContent } from "@/components/ui/card";
+import {
+  Users,
+  BookOpen,
   CreditCard,
-  Plus,
-  Trash2,
-  Pencil,
-  X,
+  Briefcase,
+  Sparkles,
   Send,
-  MessageSquare,
-  Briefcase
+  History,
+  Terminal,
+  BarChart3,
+  Palette,
+  Settings,
+  ChevronRight,
 } from "lucide-react";
-import { planApi, Plan } from "@/lib/api";
-import { toast } from "sonner";
 
-// Types for settings
-interface SystemSettings {
-  [key: string]: any;
-}
+const settingsSections = [
+  {
+    id: "guest",
+    title: "Guest Access",
+    description: "Control public availability and guest viewing limits",
+    icon: Users,
+    href: "/admin/settings/guest",
+    color: "text-blue-600",
+    bg: "bg-blue-50",
+  },
+  {
+    id: "exam",
+    title: "Exam Settings",
+    description: "Configure global exam behavior and scoring rules",
+    icon: BookOpen,
+    href: "/admin/settings/exam",
+    color: "text-emerald-600",
+    bg: "bg-emerald-50",
+  },
+  {
+    id: "payments",
+    title: "Payments",
+    description: "Review student payment proofs and activate premium",
+    icon: CreditCard,
+    href: "/admin/settings/payments",
+    color: "text-amber-600",
+    bg: "bg-amber-50",
+  },
+  {
+    id: "plans",
+    title: "Subscription Plans",
+    description: "Design and manage premium subscription tiers",
+    icon: Briefcase,
+    href: "/admin/settings/plans",
+    color: "text-purple-600",
+    bg: "bg-purple-50",
+  },
+  {
+    id: "ai",
+    title: "AI Configuration",
+    description: "Configure AI providers, API keys, and features",
+    icon: Sparkles,
+    href: "/admin/settings/ai",
+    color: "text-violet-600",
+    bg: "bg-violet-50",
+  },
+  {
+    id: "telegram",
+    title: "Telegram",
+    description: "Configure bot integration and channel routing",
+    icon: Send,
+    href: "/admin/settings/telegram",
+    color: "text-sky-600",
+    bg: "bg-sky-50",
+  },
+  {
+    id: "import-history",
+    title: "Import History",
+    description: "View all past AI import sessions and their results",
+    icon: History,
+    href: "/admin/settings/import-history",
+    color: "text-indigo-600",
+    bg: "bg-indigo-50",
+  },
+  {
+    id: "ai-logs",
+    title: "AI Logs",
+    description: "Monitor AI processing requests, responses, and errors",
+    icon: Terminal,
+    href: "/admin/settings/ai-logs",
+    color: "text-rose-600",
+    bg: "bg-rose-50",
+  },
+  {
+    id: "bi",
+    title: "Business Intelligence",
+    description: "Analytics and reporting configuration",
+    icon: BarChart3,
+    href: "/admin/settings/bi",
+    color: "text-teal-600",
+    bg: "bg-teal-50",
+  },
+  {
+    id: "design-tokens",
+    title: "Design System",
+    description: "Census design language: palette, type scale and component states",
+    icon: Palette,
+    href: "/admin/settings/design-tokens",
+    color: "text-stone-700",
+    bg: "bg-stone-100",
+  },
+];
 
 export default function AdminSettingsPage() {
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [settings, setSettings] = useState<SystemSettings>({
-    // Guest Access Settings
-    guest_access_enabled: true,
-    max_guest_questions: 10,
-    guest_exam_access: false,
-    guest_exam_time_limit: 30,
-
-    // Exam Settings
-    default_exam_duration: 60,
-    max_attempts_per_exam: 3,
-    show_correct_answers: true,
-    allow_exam_review: true,
-    passing_score_threshold: 70,
-
-    // Hidden/Background Settings (maintained for compatibility)
-    registration_enabled: true,
-    email_verification_required: true,
-    auto_approve_users: false,
-    default_user_role: "student",
-    platform_name: "Ofijan CMS",
-    contact_email: "admin@ofijan.com",
-    timezone: "UTC",
-    maintenance_mode: false,
-
-    // Telegram Settings
-    telegram_bot_token: "",
-    telegram_bot_username: "",
-    telegram_default_channel_id: "",
-    telegram_default_channel_username: "",
-    telegram_job_market_channel_id: "-1002042007865",
-    telegram_job_market_channel_username: "Globaljobs12",
-  });
-
-  const [activeTab, setActiveTab] = useState("guest");
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  
-  // Subscription plans state
-  const [plans, setPlans] = useState<Plan[]>([]);
-  const [isLoadingPlans, setIsLoadingPlans] = useState(false);
-  const [isPlanDialogOpen, setIsPlanDialogOpen] = useState(false);
-  const [editingPlan, setEditingPlan] = useState<Partial<Plan> | null>(null);
-
-  // Fetch initial data
-  useEffect(() => {
-    fetchSettings();
-    fetchPlans();
-  }, []);
-
-  const fetchPlans = async () => {
-    try {
-      setIsLoadingPlans(true);
-      const response = await planApi.getAdminAll();
-      if (response) {
-        setPlans(Array.isArray(response) ? response : (response as any).plans || []);
-      }
-    } catch (error) {
-      console.error("Failed to fetch plans:", error);
-    } finally {
-      setIsLoadingPlans(false);
-    }
-  };
-
-  const handleSavePlan = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingPlan) return;
-
-    try {
-      if (editingPlan.id) {
-        await planApi.update(editingPlan.id, editingPlan);
-        toast.success("Plan updated successfully");
-      } else {
-        await planApi.create(editingPlan);
-        toast.success("Plan created successfully");
-      }
-      setIsPlanDialogOpen(false);
-      setEditingPlan(null);
-      fetchPlans();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to save plan");
-    }
-  };
-
-  const handleDeletePlan = async (id: number) => {
-    if (!confirm("Are you sure you want to delete this plan?")) return;
-    try {
-      await planApi.delete(id);
-      toast.success("Plan deleted successfully");
-      fetchPlans();
-    } catch (error: any) {
-      toast.error(error.message || "Failed to delete plan");
-    }
-  };
-
-  const fetchSettings = async () => {
-    try {
-      setLoading(true);
-      const data = await adminApi.getSettings();
-      if (data && typeof data === 'object') {
-        const processedSettings: SystemSettings = {};
-        Object.entries(data).forEach(([key, value]) => {
-          if (value === 'true' || value === '1') processedSettings[key] = true;
-          else if (value === 'false' || value === '0') processedSettings[key] = false;
-          else if (!isNaN(Number(value)) && typeof value === 'string' && value.trim() !== '') processedSettings[key] = Number(value);
-          else processedSettings[key] = value;
-        });
-        setSettings(prev => ({ ...prev, ...processedSettings }));
-      }
-    } catch (error) {
-      console.error("Failed to fetch settings:", error);
-      setMessage({ type: 'error', text: "Failed to load settings. Please try again." });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const saveSettings = async () => {
-    try {
-      setSaving(true);
-      await adminApi.updateSettings(settings);
-      setMessage({ type: 'success', text: "Settings saved successfully!" });
-      setTimeout(() => setMessage(null), 3000);
-    } catch (error) {
-      console.error("Failed to save settings:", error);
-      setMessage({ type: 'error', text: "Failed to save settings. Please try again." });
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const resetToDefaults = () => {
-    if (confirm("Are you sure you want to reset all settings to default values?")) {
-      setSettings({
-        guest_access_enabled: true,
-        max_guest_questions: 10,
-        guest_exam_access: false,
-        guest_exam_time_limit: 30,
-        default_exam_duration: 60,
-        max_attempts_per_exam: 3,
-        show_correct_answers: true,
-        allow_exam_review: true,
-        passing_score_threshold: 70,
-        registration_enabled: true,
-        email_verification_required: true,
-        auto_approve_users: false,
-        default_user_role: "student",
-        platform_name: "Ofijan CMS",
-        contact_email: "admin@ofijan.com",
-        timezone: "UTC",
-        maintenance_mode: false,
-        telegram_bot_token: "",
-        telegram_bot_username: "",
-        telegram_default_channel_id: "",
-        telegram_default_channel_username: "",
-        telegram_job_market_channel_id: "-1002042007865",
-        telegram_job_market_channel_username: "Globaljobs12",
-      });
-      setMessage({ type: 'success', text: "Settings reset to defaults!" });
-      setTimeout(() => setMessage(null), 3000);
-    }
-  };
-
-  const updateSetting = (key: keyof SystemSettings, value: any) => {
-    setSettings(prev => ({ ...prev, [key]: value }));
-  };
-
-  const tabs = [
-    { id: "guest", label: "Guest Access", icon: Users },
-    { id: "exam", label: "Exam Settings", icon: BookOpen },
-    { id: "telegram", label: "Telegram", icon: Send },
-    { id: "plans", label: "Subscription Plans", icon: CreditCard },
-  ];
-
-  if (loading) {
-    return (
-      <div className="flex h-[60vh] items-center justify-center p-8">
-        <div className="flex items-center gap-3">
-          <RefreshCw className="h-6 w-6 animate-spin text-primary" />
-          <span className="text-lg font-medium">Loading settings...</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="space-y-8 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-8">
-        <div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-slate-900 font-outfit">Admin Settings</h1>
-          <p className="text-slate-500 font-inter mt-1">Modernize and manage your platform configurations</p>
-        </div>
-        <div className="flex gap-3">
-          <Button variant="outline" onClick={resetToDefaults} className="rounded-xl border-slate-200 hover:bg-slate-50 transition-all font-semibold font-inter">
-            <RefreshCw className="h-4 w-4 mr-2" />
-            Reset Defaults
-          </Button>
-          <Button onClick={saveSettings} disabled={saving} className="bg-primary hover:bg-primary/90 text-white font-bold px-6 rounded-xl transition-all shadow-lg shadow-primary/20 flex items-center font-inter">
-            {saving ? (
-              <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4 mr-2" />
-            )}
-            {saving ? "Saving..." : "Save Changes"}
-          </Button>
+      <div>
+        <div className="flex items-center gap-3 mb-2">
+          <div className="p-2.5 bg-primary/10 rounded-2xl">
+            <Settings className="h-6 w-6 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900">
+              Admin Settings
+            </h1>
+            <p className="text-slate-500 mt-0.5">
+              Configure and manage your platform settings
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Message Alert */}
-      {message && (
-        <div className={`p-4 rounded-2xl flex items-center gap-3 mb-6 animate-in slide-in-from-top-4 duration-300 ${
-          message.type === 'success' 
-            ? 'bg-emerald-50 text-emerald-700 border border-emerald-100 shadow-sm shadow-emerald-100' 
-            : 'bg-red-50 text-red-700 border border-red-100 shadow-sm shadow-red-100'
-        }`}>
-          {message.type === 'success' ? (
-            <div className="bg-emerald-100 p-1 rounded-full"><CheckCircle className="h-4 w-4" /></div>
-          ) : (
-            <div className="bg-red-100 p-1 rounded-full"><AlertTriangle className="h-4 w-4" /></div>
-          )}
-          <span className="font-bold tracking-tight font-inter">{message.text}</span>
-        </div>
-      )}
-
-      {/* Modern Tabs Navigation */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 inline-flex shadow-sm mb-8 w-full overflow-x-auto">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
+      {/* Settings Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {settingsSections.map((section) => {
+          const Icon = section.icon;
           return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2.5 py-2.5 px-6 rounded-xl font-bold text-sm transition-all duration-300 ${
-                isActive
-                  ? 'bg-primary text-white shadow-md shadow-primary/20 scale-100'
-                  : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50 scale-95 hover:scale-100'
-              }`}
-            >
-              <Icon className={`h-4 w-4 ${isActive ? 'text-white' : 'text-slate-400'}`} />
-              {tab.label}
-            </button>
+            <Link key={section.id} href={section.href}>
+              <Card className="group border border-slate-200 hover:border-primary/30 hover:shadow-lg transition-all duration-300 cursor-pointer rounded-2xl overflow-hidden">
+                <CardContent className="p-6 flex items-start gap-4">
+                  <div
+                    className={`p-3 rounded-xl ${section.bg} group-hover:scale-110 transition-transform duration-300`}
+                  >
+                    <Icon className={`h-5 w-5 ${section.color}`} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-bold text-slate-900 group-hover:text-primary transition-colors">
+                        {section.title}
+                      </h3>
+                      <ChevronRight className="h-4 w-4 text-slate-300 group-hover:text-primary group-hover:translate-x-1 transition-all" />
+                    </div>
+                    <p className="text-sm text-slate-500 mt-1 line-clamp-2">
+                      {section.description}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            </Link>
           );
         })}
-      </div>
-
-      {/* Tab Content Area */}
-      <div className="space-y-8 animate-in fade-in duration-500">
-        {/* Guest Access Settings */}
-        {activeTab === "guest" && (
-          <Card className="border-slate-200 shadow-sm hover:shadow-md transition-shadow duration-300 overflow-hidden rounded-3xl">
-            <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-8">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-primary/10 rounded-2xl">
-                  <Users className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <CardTitle className="text-2xl font-bold text-slate-900 font-outfit tracking-tight">
-                    Guest Access Settings
-                  </CardTitle>
-                  <p className="text-slate-500 font-inter mt-1">
-                    Control public availability and guest viewing limits
-                  </p>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-10">
-              <div className="flex items-center justify-between p-6 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-primary/20 transition-all">
-                <div className="space-y-1">
-                  <Label htmlFor="guest_access_enabled" className="text-lg font-bold text-slate-900 font-inter">Enable Guest Access</Label>
-                  <p className="text-sm text-slate-500 font-inter leading-relaxed max-w-md">Allow non-registered users to browse content and view question banks</p>
-                </div>
-                <Switch
-                  id="guest_access_enabled"
-                  checked={settings.guest_access_enabled}
-                  onCheckedChange={(checked) => updateSetting('guest_access_enabled', checked)}
-                  className="data-[state=checked]:bg-primary h-7 w-12"
-                />
-              </div>
-
-              {settings.guest_access_enabled && (
-                <div className="grid gap-10">
-                  <div className="space-y-4 max-w-2xl">
-                    <Label htmlFor="max_guest_questions" className="text-base font-bold text-slate-700 font-inter">Maximum Questions for Guests</Label>
-                    <div className="flex items-center gap-4">
-                      <Input
-                        id="max_guest_questions"
-                        type="number"
-                        min="1"
-                        max="500"
-                        value={settings.max_guest_questions}
-                        onChange={(e) => updateSetting('max_guest_questions', parseInt(e.target.value))}
-                        className="h-14 text-xl font-bold border-slate-200 focus:border-primary/40 focus:ring-primary/5 rounded-2xl w-32 shadow-sm text-center"
-                      />
-                      <p className="text-sm text-slate-500 font-inter font-medium">Number of detailed questions a guest can view per session</p>
-                    </div>
-                  </div>
-
-                  <div className="p-6 rounded-2xl bg-slate-50/50 border border-slate-200 border-dashed space-y-8">
-                    <div className="flex items-center justify-between">
-                      <div className="space-y-1">
-                        <Label htmlFor="guest_exam_access" className="text-lg font-bold text-slate-900 font-inter">Allow Guest Exam Attempts</Label>
-                        <p className="text-sm text-slate-500 font-inter font-medium">Let guests try limited practice exams without an account</p>
-                      </div>
-                      <Switch
-                        id="guest_exam_access"
-                        checked={settings.guest_exam_access}
-                        onCheckedChange={(checked) => updateSetting('guest_exam_access', checked)}
-                        className="data-[state=checked]:bg-primary h-7 w-12"
-                      />
-                    </div>
-
-                    {settings.guest_exam_access && (
-                      <div className="space-y-4 pb-2 animate-in slide-in-from-left-4 duration-300">
-                        <Label htmlFor="guest_exam_time_limit" className="text-base font-bold text-slate-700 font-inter">Guest Exam Time Limit (minutes)</Label>
-                        <div className="flex items-center gap-4">
-                          <Input
-                            id="guest_exam_time_limit"
-                            type="number"
-                            min="5"
-                            max="120"
-                            value={settings.guest_exam_time_limit}
-                            onChange={(e) => updateSetting('guest_exam_time_limit', parseInt(e.target.value))}
-                            className="h-14 text-xl font-bold border-slate-200 focus:border-primary/40 focus:ring-primary/5 rounded-2xl w-32 shadow-sm text-center"
-                          />
-                          <p className="text-sm text-slate-500 font-inter font-medium italic">Maximum duration for any guest exam session</p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Exam Settings Tab */}
-        {activeTab === "exam" && (
-          <Card className="border-slate-200 shadow-sm transition-all duration-300 rounded-3xl overflow-hidden">
-            <CardHeader className="border-b border-slate-100 bg-slate-50/30 p-8">
-              <div className="flex items-center gap-4">
-                <div className="p-3 bg-primary/10 rounded-2xl">
-                  <BookOpen className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <CardTitle className="text-2xl font-bold text-slate-800 font-outfit tracking-tight">
-                    Platform Exam Rules
-                  </CardTitle>
-                  <p className="text-slate-500 font-inter mt-1">
-                    Configure global exam behavior and scoring standards
-                  </p>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-8 space-y-10">
-              <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-3">
-                <div className="space-y-3">
-                  <Label htmlFor="default_exam_duration" className="text-sm font-bold text-slate-500 uppercase tracking-widest font-inter">Default Duration</Label>
-                  <div className="relative">
-                    <Input
-                      id="default_exam_duration"
-                      type="number"
-                      min="5"
-                      max="300"
-                      value={settings.default_exam_duration || 60}
-                      onChange={(e) => updateSetting('default_exam_duration', parseInt(e.target.value))}
-                      className="h-14 text-2xl font-black border-slate-200 focus:border-primary/50 focus:ring-primary/10 rounded-2xl font-inter pr-16 shadow-sm"
-                    />
-                    <span className="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400">min</span>
-                  </div>
-                  <p className="text-xs text-slate-400 font-inter font-medium leading-relaxed">Default time limit for newly generated exams</p>
-                </div>
-
-                <div className="space-y-3">
-                  <Label htmlFor="max_attempts_per_exam" className="text-sm font-bold text-slate-500 uppercase tracking-widest font-inter">Max Attempts</Label>
-                  <Input
-                    id="max_attempts_per_exam"
-                    type="number"
-                    min="1"
-                    max="10"
-                    value={settings.max_attempts_per_exam || 3}
-                    onChange={(e) => updateSetting('max_attempts_per_exam', parseInt(e.target.value))}
-                    className="h-14 text-2xl font-black border-slate-200 focus:border-primary/50 focus:ring-primary/10 rounded-2xl font-inter shadow-sm text-center"
-                  />
-                  <p className="text-xs text-slate-400 font-inter font-medium leading-relaxed">Limit tries per individual exam for learners</p>
-                </div>
-
-                <div className="space-y-3">
-                  <Label htmlFor="passing_score_threshold" className="text-sm font-bold text-slate-500 uppercase tracking-widest font-inter">Passing Mark</Label>
-                  <div className="relative">
-                    <Input
-                      id="passing_score_threshold"
-                      type="number"
-                      min="0"
-                      max="100"
-                      value={settings.passing_score_threshold || 70}
-                      onChange={(e) => updateSetting('passing_score_threshold', parseInt(e.target.value))}
-                      className="h-14 text-2xl font-black border-slate-200 focus:border-primary/50 focus:ring-primary/10 rounded-2xl font-inter pr-12 shadow-sm text-center"
-                    />
-                    <span className="absolute right-6 top-1/2 -translate-y-1/2 font-black text-primary text-xl">%</span>
-                  </div>
-                  <p className="text-xs text-slate-400 font-inter font-medium leading-relaxed">Minimum percentage required for a successful pass</p>
-                </div>
-              </div>
-
-              <div className="space-y-4 pt-8 border-t border-slate-100">
-                <div className="flex items-center justify-between p-6 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-primary/30 transition-all cursor-pointer group">
-                  <div className="space-y-1">
-                    <Label htmlFor="show_correct_answers" className="text-lg font-bold text-slate-900 font-inter group-hover:text-primary transition-colors">Post-Exam Transparency</Label>
-                    <p className="text-sm text-slate-500 font-inter font-medium leading-relaxed">Show detailed explanations and correct answers immediately after completion</p>
-                  </div>
-                  <Switch
-                    id="show_correct_answers"
-                    checked={settings.show_correct_answers}
-                    onCheckedChange={(checked) => updateSetting('show_correct_answers', checked)}
-                    className="data-[state=checked]:bg-primary h-7 w-12"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between p-6 rounded-2xl bg-white border border-slate-100 shadow-sm hover:border-primary/30 transition-all cursor-pointer group">
-                  <div className="space-y-1">
-                    <Label htmlFor="allow_exam_review" className="text-lg font-bold text-slate-900 font-inter group-hover:text-primary transition-colors">Allow Response Review</Label>
-                    <p className="text-sm text-slate-500 font-inter font-medium leading-relaxed">Enable learners to revisit and study their submitted responses in history</p>
-                  </div>
-                  <Switch
-                    id="allow_exam_review"
-                    checked={settings.allow_exam_review}
-                    onCheckedChange={(checked) => updateSetting('allow_exam_review', checked)}
-                    className="data-[state=checked]:bg-primary h-7 w-12"
-                  />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Subscription Plans Tab */}
-        {activeTab === "plans" && (
-          <div className="space-y-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-2xl font-bold text-slate-900 font-outfit tracking-tight">Active Subscription Plans</h3>
-                <p className="text-sm text-slate-500 font-inter mt-1 font-medium">Design and deploy high-converting tiers for your students</p>
-              </div>
-              <Button 
-                onClick={() => {
-                  setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
-                  setIsPlanDialogOpen(true);
-                }}
-                className="bg-primary hover:bg-primary/90 text-white font-black px-6 py-4 h-auto rounded-2xl transition-all duration-300 flex items-center gap-3 shadow-lg shadow-primary/20 hover:scale-105 active:scale-95"
-              >
-                <Plus className="h-5 w-5" />
-                Add Premium Plan
-              </Button>
-            </div>
-
-            <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-              {plans.map((plan) => (
-                <Card key={plan.id} className={`group border-slate-200 hover:border-primary/50 hover:shadow-2xl transition-all duration-500 rounded-3xl overflow-hidden ${!plan.is_active ? 'opacity-70 bg-slate-50/50' : 'bg-white shadow-xl shadow-slate-200/50'}`}>
-                  <CardHeader className="pb-4 px-8 pt-8 relative">
-                    <div className="flex items-center justify-between mb-6">
-                       <Badge className={`px-4 py-1.5 rounded-full text-[10px] font-black tracking-widest uppercase border-2 shadow-sm ${
-                         plan.is_active 
-                           ? "bg-emerald-50 text-emerald-700 border-emerald-100" 
-                           : "bg-slate-100 text-slate-500 border-slate-200"
-                       }`}>
-                        {plan.is_active ? "Live" : "Archived"}
-                      </Badge>
-                      <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                        <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-400 hover:text-primary hover:bg-primary/5 rounded-2xl transition-all" onClick={() => {
-                          setEditingPlan(plan);
-                          setIsPlanDialogOpen(true);
-                        }}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-10 w-10 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-2xl transition-all" onClick={() => handleDeletePlan(plan.id)}>
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                    <CardTitle className="text-2xl font-bold text-slate-900 font-outfit tracking-tight group-hover:text-primary transition-colors">{plan.name}</CardTitle>
-                    <div className="mt-6 flex items-baseline gap-2">
-                      <span className="text-4xl font-black text-primary font-inter leading-none tracking-tighter">${plan.price}</span>
-                      <span className="text-xs font-bold text-slate-400 font-inter uppercase tracking-[0.2em]">/ {plan.duration_days} days</span>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="px-8 pb-8 pt-4">
-                    <p className="text-[15px] leading-relaxed text-slate-500 mb-8 h-12 overflow-hidden line-clamp-2 font-inter font-medium">
-                      {plan.description || "Premium access to all platform features, exams, and detailed performance analytics."}
-                    </p>
-                    <div className="pt-6 border-t border-slate-100 flex justify-between items-center text-[12px] font-black text-slate-400 tracking-widest uppercase">
-                      <span className="flex items-center gap-2 font-inter">
-                        <Clock className="h-4 w-4 text-primary/40" />
-                        {plan.duration_days} Days
-                      </span>
-                      <span className="flex items-center gap-2 font-inter">
-                        <CheckCircle className="h-4 w-4 text-emerald-500" />
-                        Verified
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-              {plans.length === 0 && !isLoadingPlans && (
-                <div className="col-span-full py-32 text-center bg-white rounded-[2rem] border-2 border-dashed border-slate-200 flex flex-col items-center shadow-inner">
-                  <div className="h-24 w-24 bg-slate-50 rounded-3xl shadow-sm flex items-center justify-center mb-8 border border-slate-100 group hover:scale-110 transition-transform duration-700">
-                    <CreditCard className="h-12 w-12 text-slate-200 group-hover:text-primary/30 transition-colors duration-500" />
-                  </div>
-                  <h4 className="text-2xl font-bold text-slate-800 font-outfit">No Plans Defined</h4>
-                  <p className="text-slate-500 max-w-sm mx-auto mb-10 font-inter font-medium leading-relaxed">Start monetizing your educational content by creating professional subscription tiers.</p>
-                  <Button 
-                    onClick={() => {
-                      setEditingPlan({ name: "", price: 0, duration_days: 30, description: "", is_active: true });
-                      setIsPlanDialogOpen(true);
-                    }}
-                    className="bg-primary hover:bg-primary/90 text-white font-black px-10 py-7 h-auto rounded-2xl transition-all shadow-xl shadow-primary/20 flex items-center gap-3"
-                  >
-                    <Plus className="h-6 w-6" />
-                    Launch Your First Plan
-                  </Button>
-                </div>
-              )}
-            </div>
-            
-            {/* Highly Polished Plan Modal */}
-            {isPlanDialogOpen && editingPlan && (
-              <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/80 backdrop-blur-xl p-4 animate-in fade-in duration-500">
-                <Card className="w-full max-w-lg shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)] border-none overflow-hidden animate-in zoom-in-95 duration-500 bg-white rounded-[2.5rem]">
-                  <CardHeader className="bg-slate-50 border-b border-slate-100 px-10 py-8">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter lowercase decoration-primary underline decoration-4 underline-offset-4">
-                          {editingPlan.id ? 'Edit Plan' : 'New Plan'}
-                        </CardTitle>
-                        <p className="text-sm text-slate-400 font-bold font-inter uppercase tracking-widest mt-2">Dynamic System Configuration</p>
-                      </div>
-                      <Button variant="ghost" size="icon" className="rounded-2xl hover:bg-slate-200 transition-all text-slate-400" onClick={() => setIsPlanDialogOpen(false)}>
-                        <X className="h-6 w-6" />
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <form onSubmit={handleSavePlan}>
-                    <CardContent className="p-10 space-y-8">
-                      <div className="space-y-3">
-                        <Label htmlFor="plan_name" className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] font-inter ml-1">Plan Name</Label>
-                        <Input 
-                          id="plan_name" 
-                          value={editingPlan.name} 
-                          onChange={(e) => setEditingPlan({...editingPlan, name: e.target.value})}
-                          required
-                          placeholder="e.g., Ultimate Access Pro"
-                          className="h-16 border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] font-inter text-xl font-bold bg-slate-50/30"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-8">
-                        <div className="space-y-3">
-                          <Label htmlFor="plan_price" className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] font-inter ml-1">Price ($)</Label>
-                          <div className="relative">
-                            <span className="absolute left-5 top-1/2 -translate-y-1/2 text-primary font-black text-2xl">$</span>
-                            <Input 
-                              id="plan_price" 
-                              type="number"
-                              step="0.01"
-                              value={editingPlan.price} 
-                              onChange={(e) => setEditingPlan({...editingPlan, price: parseFloat(e.target.value)})}
-                              required
-                              className="pl-12 h-16 border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] font-inter text-2xl font-black bg-slate-50/30"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-3">
-                          <Label htmlFor="plan_duration" className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] font-inter ml-1">Duration (days)</Label>
-                          <Input 
-                            id="plan_duration" 
-                            type="number"
-                            value={editingPlan.duration_days} 
-                            onChange={(e) => setEditingPlan({...editingPlan, duration_days: parseInt(e.target.value)})}
-                            required
-                            className="h-16 border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] font-inter text-2xl font-black bg-slate-50/30 text-center"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-3">
-                        <Label htmlFor="plan_desc" className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] font-inter ml-1">Plan Description</Label>
-                        <Textarea 
-                          id="plan_desc" 
-                          value={editingPlan.description || ""} 
-                          onChange={(e) => setEditingPlan({...editingPlan, description: e.target.value})}
-                          rows={3}
-                          placeholder="What makes this plan unique for students?"
-                          className="border-slate-200 focus:border-primary/50 focus:ring-primary/10 transition-all rounded-[1.25rem] resize-none font-inter p-6 min-h-[140px] leading-relaxed text-slate-600 bg-slate-50/30"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between p-7 bg-primary/[0.03] rounded-[1.5rem] border border-primary/10">
-                        <div className="space-y-1">
-                          <Label htmlFor="plan_active" className="text-lg font-black text-slate-800 font-inter tracking-tight">Active Deployment</Label>
-                      <p className="text-[11px] text-slate-400 font-bold font-inter uppercase tracking-widest leading-normal max-w-full sm:max-w-[180px]">Enable for immediate public registration</p>
-                        </div>
-                        <Switch 
-                          id="plan_active" 
-                          checked={editingPlan.is_active} 
-                          onCheckedChange={(checked) => setEditingPlan({...editingPlan, is_active: checked})}
-                          className="data-[state=checked]:bg-emerald-500 h-8 w-14 scale-125 mr-2 shadow-sm"
-                        />
-                      </div>
-                    </CardContent>
-                    <div className="px-10 py-8 bg-slate-50 border-t border-slate-100 flex justify-end gap-5">
-                      <Button type="button" variant="ghost" onClick={() => setIsPlanDialogOpen(false)} className="text-slate-400 font-black font-inter hover:bg-slate-200/50 px-8 h-14 rounded-2xl transition-all uppercase tracking-widest text-[10px]">Abandon</Button>
-                      <Button type="submit" className="bg-primary hover:bg-primary/90 text-white font-black px-6 sm:px-10 h-14 rounded-2xl min-w-0 sm:min-w-[180px] font-inter text-lg shadow-[0_15px_30px_-10px_rgba(var(--primary-rgb),0.5)] transition-all hover:scale-[1.02] active:scale-95 flex items-center gap-3">
-                        <CheckCircle className="h-5 w-5" />
-                        {editingPlan.id ? 'Push Updates' : 'Deploy Plan'}
-                      </Button>
-                    </div>
-                  </form>
-                </Card>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Telegram Settings Tab */}
-        {activeTab === "telegram" && (
-          <div className="space-y-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <Card className="border-slate-200 shadow-xl rounded-[2.5rem] overflow-hidden bg-white">
-              <CardHeader className="border-b border-slate-100 bg-slate-50/50 p-10">
-                <div className="flex items-center gap-6">
-                  <div className="p-4 bg-sky-500/10 rounded-2xl">
-                    <Send className="h-8 w-8 text-sky-500" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-3xl font-black text-slate-900 font-outfit tracking-tighter">
-                      Telegram Integration
-                    </CardTitle>
-                    <p className="text-slate-500 font-inter mt-1 font-medium">
-                      Configure your broadcast bot and default routing settings
-                    </p>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="p-10 space-y-12">
-                {/* Bot Credentials Section */}
-                <div className="grid gap-12 lg:grid-cols-2">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Shield className="h-4 w-4 text-sky-500" />
-                      <Label htmlFor="telegram_bot_token" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Bot API Token</Label>
-                    </div>
-                    <Input
-                      id="telegram_bot_token"
-                      type="password"
-                      value={settings.telegram_bot_token || ""}
-                      onChange={(e) => updateSetting('telegram_bot_token', e.target.value)}
-                      placeholder="123456789:ABCDefgh..."
-                      className="h-16 text-lg border-slate-200 focus:border-sky-500/50 focus:ring-sky-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                    />
-                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">Issued by @BotFather during bot creation</p>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Users className="h-4 w-4 text-sky-500" />
-                      <Label htmlFor="telegram_bot_username" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Bot Username</Label>
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-5 top-1/2 -translate-y-1/2 text-sky-500 font-black text-xl">@</span>
-                      <Input
-                        id="telegram_bot_username"
-                        value={settings.telegram_bot_username || ""}
-                        onChange={(e) => updateSetting('telegram_bot_username', e.target.value)}
-                        placeholder="YourBotName"
-                        className="h-16 pl-12 text-xl font-bold border-slate-200 focus:border-sky-500/50 focus:ring-sky-500/10 rounded-2xl font-inter shadow-sm bg-slate-50/30"
-                      />
-                    </div>
-                    <p className="text-xs text-slate-400 font-medium font-inter italic ml-1">The public handle of your automation bot</p>
-                  </div>
-                </div>
-
-                <div className="pt-10 border-t border-slate-100 grid gap-10 lg:grid-cols-2">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Globe className="h-4 w-4 text-emerald-500" />
-                      <Label htmlFor="telegram_default_channel_id" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Default Chat ID</Label>
-                    </div>
-                    <Input
-                      id="telegram_default_channel_id"
-                      value={settings.telegram_default_channel_id || ""}
-                      onChange={(e) => updateSetting('telegram_default_channel_id', e.target.value)}
-                      placeholder="-100xxxxxxxxxx"
-                      className="h-16 text-xl font-black border-slate-200 focus:border-emerald-500/50 focus:ring-emerald-500/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                    />
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <MessageSquare className="h-4 w-4 text-emerald-500" />
-                      <Label htmlFor="telegram_default_channel_username" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Default Username</Label>
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-5 top-1/2 -translate-y-1/2 text-emerald-500 font-black text-xl">@</span>
-                      <Input
-                        id="telegram_default_channel_username"
-                        value={settings.telegram_default_channel_username || ""}
-                        onChange={(e) => updateSetting('telegram_default_channel_username', e.target.value)}
-                        placeholder="channel_username"
-                        className="h-16 pl-12 text-xl font-bold border-slate-200 focus:border-emerald-500/50 focus:ring-emerald-500/10 rounded-2xl font-inter shadow-sm bg-slate-50/30"
-                      />
-                    </div>
-                  </div>
-                </div>
-                  
-                <div className="pt-10 border-t border-slate-100 grid gap-10 lg:grid-cols-2">
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Briefcase className="h-4 w-4 text-primary" />
-                      <Label htmlFor="telegram_job_market_channel_id" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Job Market Chat ID</Label>
-                    </div>
-                    <Input
-                      id="telegram_job_market_channel_id"
-                      value={settings.telegram_job_market_channel_id || ""}
-                      onChange={(e) => updateSetting('telegram_job_market_channel_id', e.target.value)}
-                      placeholder="-100xxxxxxxxxx"
-                      className="h-16 text-xl font-black border-slate-200 focus:border-primary/50 focus:ring-primary/10 rounded-2xl font-mono shadow-sm bg-slate-50/30"
-                    />
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <Briefcase className="h-4 w-4 text-primary" />
-                      <Label htmlFor="telegram_job_market_channel_username" className="text-[11px] font-black text-slate-400 uppercase tracking-[0.2em] font-inter">Job Market Username</Label>
-                    </div>
-                    <div className="relative">
-                      <span className="absolute left-5 top-1/2 -translate-y-1/2 text-primary font-black text-xl">@</span>
-                      <Input
-                        id="telegram_job_market_channel_username"
-                        value={settings.telegram_job_market_channel_username || ""}
-                        onChange={(e) => updateSetting('telegram_job_market_channel_username', e.target.value)}
-                        placeholder="job_channel"
-                        className="h-16 pl-12 text-xl font-bold border-slate-200 focus:border-primary/50 focus:ring-primary/10 rounded-2xl font-inter shadow-sm bg-slate-50/30"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-10 border-t border-slate-100">
-                  <p className="text-xs text-slate-400 font-medium font-inter leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100">
-                    <span className="font-bold text-slate-600 block mb-1">💼 Job Market Routing</span>
-                    Automated job matching notifications and newly indexed hiring posts will be broadcasted to these credentials.
-                  </p>
-                </div>
-                  
-                <p className="text-xs text-slate-400 font-medium font-inter leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-100 mt-4">
-                  <span className="font-bold text-slate-600 block mb-1">💡 Fallback Routing</span>
-                  New posts will broadcast here if they don't have a specific category-assigned channel.
-                </p>
-              </CardContent>
-            </Card>
-
-
-          </div>
-        )}
       </div>
     </div>
   );

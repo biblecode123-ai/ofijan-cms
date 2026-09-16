@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { questionApi, categoryApi, type Question, type Topic, type Exam } from "@/lib/api";
+import { questionApi, categoryApi, examApi, type Question, type Topic, type Exam } from "@/lib/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -205,13 +205,16 @@ export default function QuestionTopicAnalytics() {
     try {
       setExamCreating(true);
       
-      // Set default exam title based on topic
-      const examDataToSubmit = {
-        ...examData,
-        exam_title: examData.exam_title || `${selectedTopic.topic_name} Exam`,
-      };
+      const title = examData.exam_title || `${selectedTopic.topic_name} Exam`;
 
-      const response = await questionApi.createExamFromTopic(selectedTopic.id, examDataToSubmit);
+      await examApi.create({
+        exam_title: title,
+        description: `Exam generated from topic: ${selectedTopic.topic_name}`,
+        category_id: Number(examData.category_id),
+        total_time: examData.total_time,
+        topic_id: selectedTopic.id,
+        is_active: examData.is_active,
+      });
       
       toast.success("Exam created successfully!");
       setExamDialogOpen(false);
@@ -227,8 +230,6 @@ export default function QuestionTopicAnalytics() {
         randomize_questions: false,
         is_active: true,
       });
-      
-      console.log("Created exam:", response.data);
     } catch (err) {
       toast.error("Failed to create exam");
       console.error(err);

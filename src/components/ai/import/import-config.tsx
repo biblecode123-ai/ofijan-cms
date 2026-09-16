@@ -1,0 +1,329 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Settings2, HelpCircle, Loader2 } from "lucide-react";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi } from "@/lib/api";
+import type { ImportConfig } from "./types";
+
+interface ImportConfigPanelProps {
+  config: ImportConfig;
+  onChange: (value: ImportConfig | ((prev: ImportConfig) => ImportConfig)) => void;
+  onStart: () => void;
+  disabled?: boolean;
+}
+
+const QUESTION_TYPES = [
+  { value: "multiple_choice", label: "Multiple Choice" },
+  { value: "true_false", label: "True / False" },
+  { value: "essay", label: "Essay" },
+  { value: "blank", label: "Fill in the Blank" },
+  { value: "matching", label: "Matching" },
+];
+
+const LANGUAGES = [
+  { value: "english", label: "English" },
+  { value: "amharic", label: "Amharic" },
+  { value: "afaan_oromo", label: "Afaan Oromo" },
+  { value: "tigrigna", label: "Tigrigna" },
+];
+
+const AI_MODELS = [
+  { value: "gpt-4", label: "GPT-4" },
+  { value: "gpt-4-turbo", label: "GPT-4 Turbo" },
+  { value: "gpt-3.5-turbo", label: "GPT-3.5 Turbo" },
+  { value: "claude-3", label: "Claude 3" },
+  { value: "gemini-pro", label: "Gemini Pro" },
+];
+
+const normalize = (response: any): any[] =>
+  Array.isArray(response) ? response : (response as any)?.data || [];
+
+// The API returns the primary key under different field names depending on
+// the entity (departments use `id`, but courses/chapters/topics/subtopics may
+// use `course_id`/`chapter_id`/`topic_id`/`sub_topic_id`). Resolving the id
+// generically prevents every option from collapsing to value="undefined",
+// which is what made the selects appear impossible to select.
+const resolveId = (opt: any): string => {
+  const raw = opt?.id ?? opt?.department_id ?? opt?.course_id ?? opt?.chapter_id ?? opt?.topic_id ?? opt?.sub_topic_id ?? opt?.value;
+  return raw === undefined || raw === null ? "" : String(raw);
+};
+
+const resolveLabel = (opt: any): string =>
+  opt?.name || opt?.topic_name || opt?.title || opt?.label || (resolveId(opt) ? `#${resolveId(opt)}` : "Untitled");
+
+export function ImportConfigPanel({ config, onChange, disabled }: ImportConfigPanelProps) {
+  const update = (key: keyof ImportConfig, value: any) => {
+    onChange((prev: ImportConfig) => ({ ...prev, [key]: value }));
+  };
+
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [courses, setCourses] = useState<any[]>([]);
+  const [chapters, setChapters] = useState<any[]>([]);
+  const [topics, setTopics] = useState<any[]>([]);
+  const [subtopics, setSubtopics] = useState<any[]>([]);
+
+  const [loadingDept, setLoadingDept] = useState(false);
+  const [loadingCourse, setLoadingCourse] = useState(false);
+  const [loadingChapter, setLoadingChapter] = useState(false);
+  const [loadingTopic, setLoadingTopic] = useState(false);
+  const [loadingSubtopic, setLoadingSubtopic] = useState(false);
+
+  const loadDepartments = useCallback(async () => {
+    try {
+      setLoadingDept(true);
+      const response = await departmentApi.getAllSimple();
+      setDepartments(normalize(response));
+    } catch (error) {
+      console.error("[AI Import] Failed to load departments:", error);
+      setDepartments([]);
+    } finally {
+      setLoadingDept(false);
+    }
+  }, []);
+
+  useEffect(() => { loadDepartments(); }, [loadDepartments]);
+
+  const handleDepartmentChange = async (val: string) => {
+    update("department", val);
+    update("course", "");
+    update("chapter", "");
+    update("topic", "");
+    update("subtopic", "");
+    setCourses([]);
+    setChapters([]);
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingCourse(true);
+      const response = await courseApi.getByDepartment(Number(val));
+      setCourses(normalize(response));
+    } catch (error) {
+      console.error("[AI Import] Failed to load courses:", error);
+      setCourses([]);
+    } finally {
+      setLoadingCourse(false);
+    }
+  };
+
+  const handleCourseChange = async (val: string) => {
+    update("course", val);
+    update("chapter", "");
+    update("topic", "");
+    update("subtopic", "");
+    setChapters([]);
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingChapter(true);
+      const response = await chapterApi.getByCourse(Number(val));
+      setChapters(normalize(response));
+    } catch (error) {
+      console.error("[AI Import] Failed to load chapters:", error);
+      setChapters([]);
+    } finally {
+      setLoadingChapter(false);
+    }
+  };
+
+  const handleChapterChange = async (val: string) => {
+    update("chapter", val);
+    update("topic", "");
+    update("subtopic", "");
+    setTopics([]);
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingTopic(true);
+      const response = await topicApi.getByChapter(Number(val));
+      setTopics(normalize(response));
+    } catch (error) {
+      console.error("[AI Import] Failed to load topics:", error);
+      setTopics([]);
+    } finally {
+      setLoadingTopic(false);
+    }
+  };
+
+  const handleTopicChange = async (val: string) => {
+    update("topic", val);
+    update("subtopic", "");
+    setSubtopics([]);
+    if (!val) return;
+    try {
+      setLoadingSubtopic(true);
+      const response = await subtopicApi.getByTopic(Number(val));
+      setSubtopics(normalize(response));
+    } catch (error) {
+      console.error("[AI Import] Failed to load subtopics:", error);
+      setSubtopics([]);
+    } finally {
+      setLoadingSubtopic(false);
+    }
+  };
+
+  const renderSelect = (
+    label: string,
+    value: string,
+    placeholder: string,
+    options: any[],
+    onValueChange: (v: string) => void,
+    loading?: boolean,
+    disabledSelect?: boolean,
+    required?: boolean
+  ) => {
+    return (
+      <div className="space-y-2">
+        <Label className="text-sm font-semibold text-slate-700">
+          {label}
+          {required && <span className="text-red-500"> *</span>}
+        </Label>
+        <Select value={value} onValueChange={onValueChange} disabled={disabledSelect || loading}>
+          <SelectTrigger className="h-11">
+            <SelectValue placeholder={loading ? "Loading..." : placeholder} />
+          </SelectTrigger>
+          <SelectContent>
+            {options.map((opt) => {
+              const id = resolveId(opt);
+              if (!id) return null;
+              return (
+                <SelectItem key={id} value={id}>
+                  {resolveLabel(opt)}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+      </div>
+    );
+  };
+
+  return (
+    <Card className="border-slate-200 shadow-lg overflow-hidden border-t-4 border-t-primary bg-gradient-to-b from-white to-slate-50/50">
+      <div className="p-5 border-b border-slate-100 flex items-center gap-2 bg-gradient-to-r from-slate-50 to-white">
+        <div className="h-8 w-8 rounded-lg bg-primary/10 flex items-center justify-center">
+          <Settings2 className="h-4 w-4 text-primary" />
+        </div>
+        <h3 className="text-base font-bold text-slate-900">Import Configuration</h3>
+      </div>
+      <div className="p-5 space-y-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {renderSelect(
+            "Department",
+            config.department,
+            "Select department",
+            departments,
+            handleDepartmentChange,
+            loadingDept,
+            false,
+            true
+          )}
+          {renderSelect(
+            "Course",
+            config.course,
+            "Select course",
+            courses,
+            handleCourseChange,
+            loadingCourse,
+            !config.department,
+            true
+          )}
+          {renderSelect(
+            "Chapter",
+            config.chapter,
+            "Select chapter",
+            chapters,
+            handleChapterChange,
+            loadingChapter,
+            !config.course
+          )}
+          {renderSelect(
+            "Topic",
+            config.topic,
+            "Select topic",
+            topics,
+            handleTopicChange,
+            loadingTopic,
+            !config.chapter
+          )}
+          {renderSelect(
+            "Subtopic",
+            config.subtopic,
+            "Select subtopic",
+            subtopics,
+            (v) => update("subtopic", v),
+            loadingSubtopic,
+            !config.topic
+          )}
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold text-slate-700">Question Type</Label>
+            <Select value={config.question_type} onValueChange={(v) => update("question_type", v)}>
+              <SelectTrigger className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {QUESTION_TYPES.map((qt) => (
+                  <SelectItem key={qt.value} value={qt.value}>{qt.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label className="text-sm font-semibold text-slate-700">Language</Label>
+            <Select value={config.language} onValueChange={(v) => update("language", v)}>
+              <SelectTrigger className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {LANGUAGES.map((l) => (
+                  <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="space-y-3">
+          <Label className="text-sm font-semibold text-slate-700">Import Mode</Label>
+          <div className="flex rounded-xl border border-slate-200 overflow-hidden shadow-sm">
+            <button
+              type="button"
+              onClick={() => update("import_mode", "extract")}
+              className={cn(
+                "flex-1 px-4 py-3 text-xs font-medium transition-all border-r border-slate-200",
+                config.import_mode === "extract"
+                  ? "bg-gradient-to-r from-primary to-primary/90 text-white shadow-md"
+                  : "bg-white text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              Extract Existing Questions
+            </button>
+            <button
+              type="button"
+              onClick={() => update("import_mode", "generate")}
+              className={cn(
+                "flex-1 px-4 py-3 text-xs font-medium transition-all",
+                config.import_mode === "generate"
+                  ? "bg-gradient-to-r from-primary to-primary/90 text-white shadow-md"
+                  : "bg-white text-slate-600 hover:bg-slate-50"
+              )}
+            >
+              Generate Questions From Content
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500 bg-slate-50/80 px-3 py-2 rounded-lg">
+            {config.import_mode === "extract"
+              ? "AI will find and extract existing questions from your document."
+              : "AI will read the content and generate new questions based on the material."}
+          </p>
+        </div>
+
+      </div>
+    </Card>
+  );
+}

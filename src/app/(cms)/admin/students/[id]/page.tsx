@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { studyAdminApi } from "@/lib/api";
+import { studyAdminApi, studentApi } from "@/lib/api";
 import {
-  ArrowLeft, User, BookOpen, CheckCircle, Clock, Brain, Target,
+  ArrowLeft, User, BookOpen, CheckCircle, Clock, Brain, Target, XCircle,
   BarChart3, Zap, Award, Calendar
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,24 @@ export default function StudentDetailPage() {
   const studentId = Number(params.id);
 
   const [insights, setInsights] = useState<any>(null);
+  const [examPerformance, setExamPerformance] = useState<any>(null);
+  const [performanceLoading, setPerformanceLoading] = useState(false);
+  const [performanceError, setPerformanceError] = useState("");
   const [loading, setLoading] = useState(true);
+
+  const loadExamPerformance = async () => {
+    if (!studentId) return;
+    try {
+      setPerformanceLoading(true);
+      setPerformanceError("");
+      const response: any = await studentApi.getStudentPerformance(studentId);
+      setExamPerformance(response?.data ?? response);
+    } catch (err: any) {
+      setPerformanceError(err.message || "Failed to load exam performance");
+    } finally {
+      setPerformanceLoading(false);
+    }
+  };
 
   useEffect(() => {
     const fetchInsights = async () => {
@@ -98,13 +115,116 @@ export default function StudentDetailPage() {
         </div>
       </div>
 
-      <Tabs defaultValue="insights" className="space-y-6">
+      <Tabs defaultValue="insights" className="space-y-6" onValueChange={(v) => { if (v === "performance" && !examPerformance && !performanceLoading) loadExamPerformance(); }}>
         <TabsList>
           <TabsTrigger value="insights" className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />
             Profile Insights
           </TabsTrigger>
+          <TabsTrigger value="performance" className="flex items-center gap-2">
+            <Target className="h-4 w-4" />
+            Exam Performance
+          </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="performance" className="space-y-6">
+          {performanceLoading ? (
+            <div className="space-y-4">
+              <Skeleton className="h-28 w-full rounded-2xl" />
+              <Skeleton className="h-64 w-full rounded-2xl" />
+            </div>
+          ) : performanceError ? (
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardContent className="py-12 text-center">
+                <p className="text-red-500 mb-3">{performanceError}</p>
+                <Button variant="outline" onClick={loadExamPerformance}>Try Again</Button>
+              </CardContent>
+            </Card>
+          ) : !examPerformance || !examPerformance.overall_performance ? (
+            <Card className="border-0 shadow-sm rounded-2xl">
+              <CardContent className="py-12 text-center text-slate-400">
+                <p>No exam performance data available for this student yet.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <StatCard icon={Target} label="Questions Attempted" value={examPerformance.overall_performance.total_questions_attempted ?? 0} color="bg-blue-500" />
+                <StatCard icon={CheckCircle} label="Correct" value={examPerformance.overall_performance.correct_answers ?? 0} color="bg-emerald-500" />
+                <StatCard icon={XCircle} label="Wrong" value={examPerformance.overall_performance.wrong_answers ?? 0} color="bg-red-500" />
+                <StatCard icon={BarChart3} label="Accuracy" value={`${examPerformance.overall_performance.accuracy_percentage ?? 0}%`} color="bg-violet-500" />
+              </div>
+
+              <Card className="border-0 shadow-sm rounded-2xl">
+                <CardHeader>
+                  <CardTitle className="text-base">Topic Performance</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {Array.isArray(examPerformance.topic_analysis) && examPerformance.topic_analysis.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-left text-xs text-slate-400 border-b border-slate-100">
+                            <th className="py-2 pr-4">Topic</th>
+                            <th className="py-2 pr-4">Questions</th>
+                            <th className="py-2 pr-4">Correct</th>
+                            <th className="py-2">Accuracy</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {examPerformance.topic_analysis.map((t: any, i: number) => (
+                            <tr key={i} className="border-b border-slate-50">
+                              <td className="py-2 pr-4 font-medium text-slate-700">{t.topic ?? "Not Specified"}</td>
+                              <td className="py-2 pr-4 text-slate-500">{t.total_attempted ?? 0}</td>
+                              <td className="py-2 pr-4 text-emerald-600">{t.correct_count ?? 0}</td>
+                              <td className="py-2 font-medium">{t.accuracy_percentage ?? 0}%</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="text-sm text-slate-400 py-4 text-center">No topic performance data available yet.</p>
+                  )}
+                </CardContent>
+              </Card>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <Card className="border-0 shadow-sm rounded-2xl">
+                  <CardHeader><CardTitle className="text-base text-emerald-700">Strong Topics</CardTitle></CardHeader>
+                  <CardContent className="space-y-2">
+                    {Array.isArray(examPerformance.strong_topics) && examPerformance.strong_topics.length > 0 ? (
+                      examPerformance.strong_topics.slice(0, 8).map((t: any, i: number) => (
+                        <div key={i} className="flex items-center justify-between text-sm">
+                          <span className="text-slate-700">{t.topic ?? "Not Specified"}</span>
+                          <Badge className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">{t.accuracy_percentage ?? 0}%</Badge>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-sm text-slate-400">Not enough data yet.</p>
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card className="border-0 shadow-sm rounded-2xl">
+                  <CardHeader><CardTitle className="text-base text-red-700">Needs Improvement</CardTitle></CardHeader>
+                  <CardContent className="space-y-2">
+                    {Array.isArray(examPerformance.weak_topics) && examPerformance.weak_topics.length > 0 ? (
+                      examPerformance.weak_topics.slice(0, 8).map((t: any, i: number) => (
+                        <div key={i} className="flex items-center justify-between text-sm">
+                          <span className="text-slate-700">{t.topic ?? "Not Specified"}</span>
+                          <Badge className="bg-red-100 text-red-700 hover:bg-red-100">{t.accuracy_percentage ?? 0}%</Badge>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-sm text-slate-400">Not enough data yet.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+            </>
+          )}
+        </TabsContent>
 
         <TabsContent value="insights" className="space-y-6">
           {insights ? (

@@ -59,8 +59,8 @@ export default function CreateCurriculumPage() {
         return [];
       };
       setDepartments(extractArray(res));
-    } catch (err) {
-      toast.error("Failed to load departments");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load departments");
     } finally {
       setPageLoading(false);
     }

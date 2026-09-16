@@ -65,3 +65,10 @@ tsconfig.tsbuildinfo
 # Windows device file created by bash redirect
 nul
 .codebuddy
+
+token.txt
+.freebuff/
+
+
+# Local tooling state (Freebuff desktop)
+.freebuff/

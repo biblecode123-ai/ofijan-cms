@@ -84,7 +84,7 @@ export default function ActivitiesPage() {
       
     } catch (error) {
       console.error("Failed to fetch stats:", error);
-      toast.error("Failed to fetch activity statistics from endpoints.");
+      toast.error((error as Error)?.message || "Failed to fetch activity statistics from endpoints.");
     }
   };
 
@@ -149,7 +149,7 @@ export default function ActivitiesPage() {
       }
     } catch (error) {
       console.error("Failed to fetch activities:", error);
-      toast.error("Failed to load student activities.");
+      toast.error((error as Error)?.message || "Failed to load student activities.");
     } finally {
       setLoading(false);
     }

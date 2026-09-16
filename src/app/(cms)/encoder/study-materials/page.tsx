@@ -14,14 +14,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { FileText, Bookmark, Book, Download, FileDown, Plus } from "lucide-react";
-import { studyMaterialApi, departmentApi, type StudyMaterial } from "@/lib/api";
+import { studyMaterialApi, type StudyMaterial } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useRouter } from "next/navigation";
 
 export default function EncoderStudyMaterialsPage() {
   const router = useRouter();
   const [materials, setMaterials] = useState<StudyMaterial[]>([]);
-  const [departments, setDepartments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,10 +37,7 @@ export default function EncoderStudyMaterialsPage() {
       setLoading(true);
       setError(null);
 
-      const [matsRes, depsRes] = await Promise.all([
-        studyMaterialApi.getAll(),
-        departmentApi.getAll(),
-      ]);
+      const matsRes = await studyMaterialApi.getAll();
       
       const extractArray = (res: any) => {
         if (!res) return [];
@@ -51,7 +47,6 @@ export default function EncoderStudyMaterialsPage() {
       };
 
       setMaterials(extractArray(matsRes));
-      setDepartments(extractArray(depsRes));
     } catch (err: any) {
       console.error("Failed to fetch data:", err);
       setError("Failed to load study materials.");
@@ -133,12 +128,13 @@ export default function EncoderStudyMaterialsPage() {
       render: (item) => getTypeBadge(item.type)
     },
     {
-      key: "department",
-      header: "Department",
+      key: "topic",
+      header: "Course / Topic",
       render: (item) => (
-        <span className="text-sm text-slate-600">
-          {item.department?.name || departments.find(d => d.id === item.department_id)?.name || "All"}
-        </span>
+        <div className="text-sm text-slate-600">
+          {item.course ? <span className="block text-xs text-slate-400">{item.course.name}</span> : null}
+          <span>{item.topic?.topic_name || item.topic?.name || "-"}</span>
+        </div>
       )
     },
     {

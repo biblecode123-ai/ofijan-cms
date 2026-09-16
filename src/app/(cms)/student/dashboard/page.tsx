@@ -25,18 +25,16 @@ import {
   challengeApi,
   examApi,
 } from "@/lib/api";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Cell,
-  PieChart,
-  Pie,
-} from "@/lib/charts";
+import dynamic from "next/dynamic";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
+const StudentDashboardCharts = dynamic(
+  () => import("./charts").then((m) => m.StudentDashboardCharts),
+  {
+    ssr: false,
+    loading: () => <div className="h-64 rounded-xl bg-slate-100 animate-pulse" />,
+  }
+);
 
 // ─── Types ────────────────────────────────────────────────
 interface PerformanceData {
@@ -334,36 +332,7 @@ export default function StudentDashboardPage() {
       {/* Topic Performance */}
       {topicChartData.length > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="shadow-sm border-slate-200/60">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg font-semibold text-slate-900">Topic Performance</CardTitle>
-              <p className="text-sm text-slate-500 mt-1">Accuracy by topic</p>
-            </CardHeader>
-            <CardContent>
-              <div className="h-64">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={topicChartData} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
-                    <XAxis type="number" stroke="#64748B" fontSize={12} axisLine={false} tickLine={false} domain={[0, 100]} />
-                    <YAxis type="category" dataKey="name" stroke="#64748B" fontSize={11} axisLine={false} tickLine={false} width={120} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#fff",
-                        border: "1px solid #E2E8F0",
-                        borderRadius: "8px",
-                        boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
-                      }}
-                    />
-                    <Bar dataKey="accuracy" radius={[0, 4, 4, 0]} barSize={20}>
-                      {topicChartData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.accuracy >= 70 ? "#10B981" : entry.accuracy >= 50 ? "#F59E0B" : "#EF4444"} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
+          <StudentDashboardCharts topicChartData={topicChartData} />
 
           {/* Strongest & Weakest Topics */}
           <Card className="shadow-sm border-slate-200/60">

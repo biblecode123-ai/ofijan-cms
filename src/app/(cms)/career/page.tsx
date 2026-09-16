@@ -1,7 +1,16 @@
 "use client";
 
 import React from "react";
-import { CareerAnalytics } from "@/components/admin/career-analytics";
+import dynamic from "next/dynamic";
+
+// career-analytics bundles recharts (~500KB) — keep it in its own chunk.
+const CareerAnalytics = dynamic(
+  () => import("@/components/admin/career-analytics").then((m) => m.CareerAnalytics),
+  {
+    ssr: false,
+    loading: () => <div className="h-96 rounded-xl bg-slate-100 animate-pulse" />,
+  }
+);
 import { 
   ChevronRight,
   LayoutDashboard,

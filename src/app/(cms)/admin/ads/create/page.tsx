@@ -63,7 +63,7 @@ export default function CreateAdPage() {
         }
       } catch (err) {
         console.error("Auth error:", err);
-        toast.error("Failed to load user session");
+        toast.error((err as Error)?.message || "Failed to load user session");
       }
     };
     fetchUser();
@@ -124,13 +124,13 @@ export default function CreateAdPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-8 p-4 md:p-8 animate-in fade-in slide-in-from-bottom-4 duration-700">
       {/* Premium Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-slate-900/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white/40 dark:bg-census-ink/40 backdrop-blur-md p-6 rounded-3xl border border-white/20 shadow-xl shadow-indigo-500/5">
         <div className="flex items-center gap-4">
           <Button 
             variant="ghost" 
             size="icon"
             onClick={() => router.push("/admin/ads")}
-            className="rounded-2xl hover:bg-white/60 dark:hover:bg-slate-800/60"
+            className="rounded-2xl hover:bg-white/60 dark:hover:bg-stone-700/60"
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -141,7 +141,7 @@ export default function CreateAdPage() {
               <ChevronRight className="h-3 w-3" />
               Ad Campaigns
             </div>
-            <h1 className="text-3xl font-extrabold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-violet-600 dark:from-indigo-400 dark:to-violet-400">
+            <h1 className="text-3xl font-bold tracking-tight text-census-ink">
               New Campaign
             </h1>
           </div>
@@ -150,7 +150,7 @@ export default function CreateAdPage() {
             <Button
                 variant="outline"
                 onClick={() => router.push("/admin/ads")}
-                className="rounded-2xl border-slate-200 dark:border-slate-800"
+                className="rounded-2xl border-stone-200 dark:border-stone-700"
             >
                 Cancel
             </Button>
@@ -167,44 +167,44 @@ export default function CreateAdPage() {
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8">
-          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
             <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
               <div className="flex items-center gap-3 mb-2">
                 <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
                     <Info className="h-6 w-6" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Content Design</CardTitle>
+                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Content Design</CardTitle>
               </div>
-              <CardDescription className="text-slate-500 dark:text-slate-400">Define the visual and textual assets for your campaign.</CardDescription>
+              <CardDescription className="text-[#78716C] dark:text-[#A8A29E]">Define the visual and textual assets for your campaign.</CardDescription>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
               <div className="grid gap-3">
-                <Label htmlFor="title" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Campaign Name</Label>
+                <Label htmlFor="title" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Campaign Name</Label>
                 <Input
                   id="title"
                   placeholder="e.g. Summer Promo 2024"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 text-lg focus:ring-indigo-500 transition-all font-medium"
+                  className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 text-lg focus:ring-indigo-500 transition-all font-medium"
                   required
                 />
               </div>
 
               <div className="grid gap-3">
-                <Label htmlFor="description" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Brief Description</Label>
+                <Label htmlFor="description" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Brief Description</Label>
                 <Textarea
                   id="description"
                   placeholder="Primary objective or call to action..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   rows={3}
-                  className="rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 resize-none transition-all"
+                  className="rounded-2xl bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 focus:ring-indigo-500 resize-none transition-all"
                   required
                 />
               </div>
 
-              <div className="pt-4 border-t border-slate-100 dark:border-slate-800">
-                <Label className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1 block mb-4">Ad Assets</Label>
+              <div className="pt-4 border-t border-stone-200/70 dark:border-stone-700">
+                <Label className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1 block mb-4">Ad Assets</Label>
                 <div 
                   className="border-2 border-dashed border-indigo-200 dark:border-indigo-900/50 rounded-[2.5rem] p-12 text-center hover:bg-indigo-50/50 dark:hover:bg-indigo-900/10 transition-all cursor-pointer group"
                   onClick={() => fileInputRef.current?.click()}
@@ -220,16 +220,16 @@ export default function CreateAdPage() {
                   <div className="bg-indigo-100 dark:bg-indigo-900/30 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 group-hover:scale-110 transition-transform shadow-lg shadow-indigo-200/50">
                     <Plus className="h-10 w-10 text-indigo-600 dark:text-indigo-400" />
                   </div>
-                  <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200">Drop creative media</h3>
-                  <p className="text-sm text-slate-500 mt-2">Maximum 10MB per file. High-res images or MP4.</p>
+                  <h3 className="text-xl font-bold text-census-ink dark:text-stone-200">Drop creative media</h3>
+                  <p className="text-sm text-[#78716C] mt-2">Maximum 10MB per file. High-res images or MP4.</p>
                 </div>
 
                 {previews.length > 0 && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 mt-8">
                     {previews.map((preview, index) => (
-                      <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-slate-800 shadow-xl bg-slate-100">
+                      <div key={index} className="relative group aspect-video rounded-2xl overflow-hidden border-4 border-white dark:border-stone-700 shadow-xl bg-stone-200/60">
                         {preview.type === 'video' ? (
-                          <div className="w-full h-full flex items-center justify-center bg-slate-900/90 backdrop-blur-sm">
+                          <div className="w-full h-full flex items-center justify-center bg-census-ink/90 backdrop-blur-sm">
                             <Video className="h-8 w-8 text-indigo-400" />
                           </div>
                         ) : (
@@ -257,20 +257,20 @@ export default function CreateAdPage() {
             </CardContent>
           </Card>
 
-          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
+          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden">
             <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
               <div className="flex items-center gap-3 mb-2">
                 <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
                     <Sparkles className="h-6 w-6" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Animation Logic</CardTitle>
+                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Animation Logic</CardTitle>
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
                <div className="flex items-center justify-between p-6 rounded-3xl bg-indigo-50/30 dark:bg-indigo-950/20 border border-indigo-100/50 dark:border-indigo-900/30 transition-all hover:border-indigo-400/50">
                 <div className="space-y-1">
-                  <Label className="text-lg font-bold text-slate-800 dark:text-slate-200">Enable Slideshow</Label>
-                  <p className="text-xs text-slate-500">Enable automatic rotation between multiple images/videos.</p>
+                  <Label className="text-lg font-bold text-census-ink dark:text-stone-200">Enable Slideshow</Label>
+                  <p className="text-xs text-[#78716C]">Enable automatic rotation between multiple images/videos.</p>
                 </div>
                 <Switch 
                   checked={formData.is_slideshow} 
@@ -280,8 +280,8 @@ export default function CreateAdPage() {
               </div>
 
               {formData.is_slideshow && (
-                <div className="grid gap-4 animate-in slide-in-from-top-4 duration-500 bg-white/40 dark:bg-slate-950/40 p-6 rounded-3xl border border-slate-100 dark:border-slate-800 shadow-inner">
-                  <Label htmlFor="timer" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Transition Speed</Label>
+                <div className="grid gap-4 animate-in slide-in-from-top-4 duration-500 bg-white/40 dark:bg-census-paper/40 p-6 rounded-3xl border border-stone-200/70 dark:border-stone-700 shadow-inner">
+                  <Label htmlFor="timer" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Transition Speed</Label>
                   <div className="flex items-center gap-4">
                     <div className="relative flex-1">
                          <Input
@@ -289,11 +289,11 @@ export default function CreateAdPage() {
                           type="number"
                           step={1000}
                           min={1000}
-                          className="h-14 rounded-2xl bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 focus:ring-indigo-500 font-mono text-lg pl-12"
+                          className="h-14 rounded-2xl bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 focus:ring-indigo-500 font-mono text-lg pl-12"
                           value={formData.slideshow_timer}
                           onChange={(e) => setFormData({ ...formData, slideshow_timer: Number(e.target.value) })}
                         />
-                        <Clock className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                        <Clock className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
                     </div>
                     <span className="text-sm font-bold text-indigo-500 whitespace-nowrap bg-indigo-50 dark:bg-indigo-900/30 px-4 py-2 rounded-xl">
                         {(formData.slideshow_timer / 1000).toFixed(1)}s Delay
@@ -306,21 +306,21 @@ export default function CreateAdPage() {
         </div>
 
         <div className="space-y-8">
-          <Card className="border-none shadow-2xl shadow-slate-200/50 dark:shadow-none bg-white/60 dark:bg-slate-900/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden sticky top-8">
+          <Card className="border-none shadow-2xl shadow-stone-200/50 dark:shadow-none bg-white/60 dark:bg-stone-800/60 backdrop-blur-xl rounded-[2.5rem] overflow-hidden sticky top-8">
             <CardHeader className="bg-gradient-to-r from-indigo-50/50 to-violet-50/50 dark:from-indigo-950/20 dark:to-violet-950/20 border-b border-indigo-100/20 py-8 px-8">
               <div className="flex items-center gap-3 mb-2">
                 <div className="p-2.5 rounded-2xl bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400">
                     <Settings2 className="h-6 w-6" />
                 </div>
-                <CardTitle className="text-2xl font-bold text-slate-900 dark:text-slate-50">Logistics</CardTitle>
+                <CardTitle className="text-2xl font-bold text-census-ink dark:text-stone-100">Logistics</CardTitle>
               </div>
             </CardHeader>
             <CardContent className="p-8 space-y-8">
               <div className="grid gap-3">
-                <Label htmlFor="ad_type" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Engagement Format</Label>
+                <Label htmlFor="ad_type" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Engagement Format</Label>
                 <select
                   id="ad_type"
-                  className="flex h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="flex h-14 w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white/50 dark:bg-stone-900/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                   value={formData.ad_type}
                   onChange={(e) => setFormData({ ...formData, ad_type: e.target.value })}
                 >
@@ -332,47 +332,48 @@ export default function CreateAdPage() {
               </div>
 
               <div className="grid gap-3">
-                <Label htmlFor="placement" className="text-sm font-bold text-slate-700 dark:text-slate-300 ml-1">Platform Position</Label>
+                <Label htmlFor="placement" className="text-sm font-bold text-[#44403C] dark:text-[#D6D3D1] ml-1">Platform Position</Label>
                 <select
                   id="placement"
-                   className="flex h-14 w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/50 dark:bg-slate-950/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
+                   className="flex h-14 w-full rounded-2xl border border-stone-200 dark:border-stone-700 bg-white/50 dark:bg-stone-900/50 px-4 py-2 text-lg font-medium outline-none focus:ring-2 focus:ring-indigo-500"
                   value={formData.placement}
                   onChange={(e) => setFormData({ ...formData, placement: e.target.value })}
                 >
                   <option value="header">Global Header</option>
                   <option value="sidebar">Active Sidebar</option>
+                  <option value="content">Contextual (News/Blog)</option>
                   <option value="footer">Sticky Footer</option>
                 </select>
               </div>
 
-              <div className="space-y-4 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="space-y-4 pt-4 border-t border-stone-200/70 dark:border-stone-700">
                   <div className="grid gap-3">
-                    <Label htmlFor="start_date" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest ml-1">Activation Date</Label>
+                    <Label htmlFor="start_date" className="text-xs font-extrabold text-[#78716C] uppercase tracking-widest ml-1">Activation Date</Label>
                     <div className="relative">
                       <Input
                         id="start_date"
                         type="date"
-                         className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500"
+                         className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 pl-12 text-lg focus:ring-indigo-500"
                         value={formData.start_date}
                         onChange={(e) => setFormData({ ...formData, start_date: e.target.value })}
                         required
                       />
-                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
                     </div>
                   </div>
 
                   <div className="grid gap-3">
-                    <Label htmlFor="expiration_date" className="text-xs font-extrabold text-slate-500 uppercase tracking-widest ml-1">Campaign End</Label>
+                    <Label htmlFor="expiration_date" className="text-xs font-extrabold text-[#78716C] uppercase tracking-widest ml-1">Campaign End</Label>
                     <div className="relative">
                       <Input
                         id="expiration_date"
                         type="date"
-                         className="rounded-2xl h-14 bg-white/50 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 pl-12 text-lg focus:ring-indigo-500"
+                         className="rounded-2xl h-14 bg-white/50 dark:bg-stone-900/50 border-stone-200 dark:border-stone-700 pl-12 text-lg focus:ring-indigo-500"
                         value={formData.expiration_date}
                         onChange={(e) => setFormData({ ...formData, expiration_date: e.target.value })}
                         required
                       />
-                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-slate-400" />
+                      <Calendar className="absolute left-4 top-4.5 h-5 w-5 text-[#A8A29E]" />
                     </div>
                   </div>
               </div>
@@ -390,6 +391,7 @@ export default function CreateAdPage() {
 
               <div className="pt-4">
                 <Button 
+                    type="button"
                     className="w-full h-16 rounded-[2rem] bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-2xl shadow-indigo-500/30 border-none font-extrabold text-xl hover:scale-[1.02] transition-transform flex items-center justify-center gap-3"
                     onClick={handleSubmit}
                     disabled={isSubmitting}

@@ -158,8 +158,8 @@ export default function CurriculumDetailPage() {
       setCurriculum(res as any);
       await loadCourses();
     } catch (err: any) {
-      setError("Failed to load curriculum.");
-      toast.error("Failed to load curriculum.");
+      setError(err?.message || "Failed to load curriculum.");
+      toast.error(err?.message || "Failed to load curriculum.");
     } finally {
       setLoading(false);
     }
@@ -178,8 +178,8 @@ export default function CurriculumDetailPage() {
       }
       setCourses(list);
       setPagination({ page: 1, limit: PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / PAGE_SIZE) });
-    } catch {
-      toast.error("Failed to load courses.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load courses.");
     } finally {
       setCoursesLoading(false);
     }
@@ -192,8 +192,8 @@ export default function CurriculumDetailPage() {
       const list = extractArray(res);
       setChapters(list);
       setChapterPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
-    } catch {
-      toast.error("Failed to load chapters.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load chapters.");
     } finally {
       setChaptersLoading(false);
     }
@@ -206,8 +206,8 @@ export default function CurriculumDetailPage() {
       const list = extractArray(res);
       setTopics(list);
       setTopicPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
-    } catch {
-      toast.error("Failed to load topics.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load topics.");
     } finally {
       setTopicsLoading(false);
     }
@@ -220,8 +220,8 @@ export default function CurriculumDetailPage() {
       const list = extractArray(res);
       setSubTopics(list);
       setSubTopicPagination({ page: 1, limit: INLINE_PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / INLINE_PAGE_SIZE) });
-    } catch {
-      toast.error("Failed to load subtopics.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load subtopics.");
     } finally {
       setSubTopicsLoading(false);
     }
@@ -304,7 +304,7 @@ export default function CurriculumDetailPage() {
     setSelectedTopic(t);
     setTopicFormData({
       name: t.name || "", order_index: t.order_index?.toString() || "",
-      description: t.description || "", is_active: t.is_active,
+      description: t.description || "", is_active: t.is_active ?? true,
     });
     setIsTopicEditOpen(true);
   };
@@ -321,7 +321,7 @@ export default function CurriculumDetailPage() {
     setSelectedSubTopic(st);
     setSubTopicFormData({
       name: st.name || "", order_index: st.order_index?.toString() || "",
-      description: st.description || "", is_active: st.is_active,
+      description: st.description || "", is_active: st.is_active ?? true,
     });
     setIsSubTopicEditOpen(true);
   };

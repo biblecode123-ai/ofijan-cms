@@ -2,6 +2,7 @@
 
 import DOMPurify from 'dompurify';
 import React from 'react';
+import { renderMathInHtml } from '@/components/ui/math-text';
 
 interface SafeHTMLProps {
   html: string;
@@ -43,7 +44,12 @@ export const SafeHTML: React.FC<SafeHTMLProps> = ({
     });
   }, [html]);
 
-  return <Tag className={className} dangerouslySetInnerHTML={{ __html: cleanHTML }} />;
+  // Question/option text often carries LaTeX ($...$, \(...\), $$...$$) that
+  // survives sanitization as plain text nodes — render it as math after the
+  // security pass. Tags pass through untouched; only text nodes change.
+  const displayHTML = React.useMemo(() => renderMathInHtml(cleanHTML), [cleanHTML]);
+
+  return <Tag className={className} dangerouslySetInnerHTML={{ __html: displayHTML }} />;
 };
 
 /**

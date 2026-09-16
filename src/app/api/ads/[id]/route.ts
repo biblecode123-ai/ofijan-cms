@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl } from "@/lib/backend-url";
 
 // Backend API configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 async function proxyToBackend(
   request: NextRequest,
@@ -14,7 +11,7 @@ async function proxyToBackend(
   body?: any
 ) {
   try {
-    const url = `${LARAVEL_API_URL}/api/ads/${id}`;
+    const url = `${LARAVEL_API_URL}/api/v1/ads/${id}`;
     
     // Get headers from original request
     const headers: HeadersInit = {

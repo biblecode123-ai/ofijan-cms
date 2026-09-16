@@ -1,8 +1,27 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState, useRef } from "react";
+import dynamic from "next/dynamic";
 import { encoderApi, categoryApi, type Exam, type ExamCategory } from "@/lib/api";
+import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { QuestionCountFilter } from "@/components/charts/question-count-filter";
+import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the chart
+// actually renders, so it is not part of the page's initial bundle.
+const QuestionCountBarChart = dynamic(
+  () => import("@/components/charts/question-count-bar-chart").then((m) => m.QuestionCountBarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
+        <div className="h-4 w-48 bg-slate-100 rounded animate-pulse mb-2" />
+        <div className="h-[180px] bg-slate-50 rounded animate-pulse" />
+      </div>
+    ),
+  }
+);
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +44,11 @@ export default function EncoderExamsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  // Full list (after search) used for the bucket chart — the table itself only
+  // ever shows the paginated slice, so we keep the complete set separately.
+  const [allExams, setAllExams] = useState<Exam[]>([]);
+  // Question-count tab — mirrors the admin/teacher exam lists.
+  const [questionTab, setQuestionTab] = useState<string>("all");
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -43,7 +67,7 @@ export default function EncoderExamsPage() {
     total_time: 60,
   });
 
-  const fetchExams = async (page = 1, search = "") => {
+  const fetchExams = async (page = 1, search = "", tab = questionTab) => {
     try {
       setLoading(true);
       setError(null);
@@ -59,9 +83,18 @@ export default function EncoderExamsPage() {
         );
       }
 
-      const total = filteredData.length;
+      // Keep the full (search-filtered) list for the bucket chart; the question
+      // tab filter only narrows what the table + pagination show.
+      setAllExams(filteredData);
+
+      const tabbedData =
+        tab === "all"
+          ? filteredData
+          : filteredData.filter((e: Exam) => matchesQuestionTab(getExamQuestionCount(e), tab));
+
+      const total = tabbedData.length;
       const totalPages = Math.ceil(total / pagination.limit);
-      const paginatedData = filteredData.slice(
+      const paginatedData = tabbedData.slice(
         (page - 1) * pagination.limit,
         page * pagination.limit
       );
@@ -98,6 +131,31 @@ export default function EncoderExamsPage() {
 
   const handlePageChange = (page: number) => {
     fetchExams(page, searchQuery);
+  };
+
+  // Question-count bucket summary for the bar chart (shared bucket logic with
+  // the admin/teacher exam lists). Computed from the full list so the chart is
+  // accurate regardless of the active tab or page.
+  const { questionBucketData, unknownCountExams } = useMemo(
+    () => buildQuestionCountBuckets(allExams),
+    [allExams]
+  );
+
+  const handleQuestionTabChange = (tab: string) => {
+    setQuestionTab(tab);
+    fetchExams(1, searchQuery, tab);
+  };
+
+  // Scroll target for the "Jump to largest gap" action — the exam table below.
+  const examsTableRef = useRef<HTMLDivElement>(null);
+
+  // Select the bucket the JumpToGapButton flagged and scroll the table into
+  // view so the follow-up work (building out thin exams) starts immediately.
+  const handleJumpToGap = (tab: string) => {
+    handleQuestionTabChange(tab);
+    requestAnimationFrame(() => {
+      examsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   };
 
   const handleDelete = async (exam: Exam) => {
@@ -144,7 +202,9 @@ export default function EncoderExamsPage() {
 
     try {
       setIsCreating(true);
-      await encoderApi.createExam(newExam);
+      // department_id is optional — send it explicitly as null so the backend's
+      // nullable validation accepts exams without a department.
+      await encoderApi.createExam({ ...newExam, department_id: null });
       toast.success("Exam created successfully!");
       setIsCreateDialogOpen(false);
       setNewExam({
@@ -174,6 +234,30 @@ export default function EncoderExamsPage() {
       render: (e) => (
         <div className="font-medium text-slate-900">{e.exam_title}</div>
       ),
+    },
+    {
+      key: "questions",
+      header: "Questions",
+      render: (e) => {
+        const count = getExamQuestionCount(e);
+        const color =
+          count == null || count === 0
+            ? "bg-slate-50 text-slate-400 border-slate-100"
+            : count < 10
+              ? "bg-red-50 text-red-600 border-red-100"
+              : count < 20
+                ? "bg-amber-50 text-amber-600 border-amber-100"
+                : count < 40
+                  ? "bg-sky-50 text-sky-600 border-sky-100"
+                  : count < 50
+                    ? "bg-violet-50 text-violet-600 border-violet-100"
+                    : "bg-emerald-50 text-emerald-600 border-emerald-100";
+        return (
+          <Badge variant="outline" className={`${color} font-semibold px-2 py-0.5`}>
+            {count == null ? "—" : count}
+          </Badge>
+        );
+      },
     },
 
     {
@@ -206,6 +290,19 @@ export default function EncoderExamsPage() {
 
   return (
     <>
+      {/* Question-Count Distribution Chart — spot thin exams at a glance */}
+      <QuestionCountBarChart
+        buckets={questionBucketData}
+        activeTab={questionTab}
+        unknownCount={unknownCountExams}
+        onSelectBucket={handleQuestionTabChange}
+        actions={<JumpToGapButton buckets={questionBucketData} onJump={handleJumpToGap} />}
+      />
+      <div className="mb-4">
+        <QuestionCountFilter value={questionTab} onChange={handleQuestionTabChange} />
+      </div>
+
+      <div ref={examsTableRef} className="scroll-mt-4">
       <AdminDataTable
         title="My Exams"
         description="Manage exams you've created"
@@ -222,6 +319,7 @@ export default function EncoderExamsPage() {
         onDelete={handleDelete}
         emptyMessage="No exams found"
       />
+      </div>
       
       {/* Create Exam Dialog */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>

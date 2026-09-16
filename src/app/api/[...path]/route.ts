@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import jwt from 'jsonwebtoken';
+import { getBackendBaseUrl, getBackendApiUrl, PRODUCTION_API_URL } from "@/lib/backend-url";
+import { normalizeProxyPath } from "@/lib/proxy/normalize-path";
 
-// Use environment variables for backend configuration (using same variables as Laravel backend)
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-// Remove trailing /api if present to avoid double prefix
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
+// Use environment variables for backend configuration (using same variables as Laravel backend).
+// The resolver ignores localhost URLs when running on Vercel to prevent 502 errors.
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 // Node.js backend URL (for endpoints that exist in local backend but not in Laravel)
 // If empty or not set, all routes will go to Laravel
@@ -16,7 +14,6 @@ const NODEJS_BACKEND_URL = process.env.NODEJS_BACKEND_URL || '';
 // Log backend configuration on startup (only in development)
 if (process.env.NODE_ENV === 'development') {
   console.log('[API Proxy] Configuration:', {
-    rawLaravelUrl,
     LARAVEL_API_URL,
     PRODUCTION_API_URL,
     NODEJS_BACKEND_URL,
@@ -44,7 +41,7 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
   '/questions/statistics',
   '/questions/with-options',
   '/questions',
-  '/admin/exams',  // Admin exam endpoints
+  '/exams/',  // Exam questions endpoint
   '/admin/topics/with-questions-count',
   '/admin/topics',
   '/topics',
@@ -61,11 +58,70 @@ const NODEJS_ROUTES = process.env.USE_NODEJS_BACKEND === 'true' ? [
 
 // Role-based access control mapping
 const ROLE_PERMISSIONS = {
-  admin: ['/admin', '/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/curriculum', '/short-notes', '/colleges', '/departments'],
-  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics'], // Full teacher access
+  admin: ['/system', '/content', '/questions', '/exams', '/users', '/categories', '/topics', '/ai-import', '/quiz-engine', '/leaderboard', '/universities', '/colleges', '/departments', '/ads', '/referrals', '/notifications', '/exam-attempts'],
+  teacher: ['/teacher', '/my-exams', '/my-questions', '/questions', '/exam-questions', '/exam-questions/batch', '/topics', '/categories', '/admin/topics', '/ai-import'], // Full teacher access
   encoder: ['/encoder', '/content', '/questions'],
   student: ['/student', '/my-exams', '/my-results']
 };
+
+// Strict allowlist of /admin/* sub-paths JWT-authenticated admins may access.
+// The blanket '/admin' prefix was removed from ROLE_PERMISSIONS above — admins
+// may only hit the resource roots listed there plus the /admin/* paths in this
+// allowlist. Anything else under /admin is denied with 403.
+// Keep in sync with src/lib/api.ts and the admin pages.
+const ADMIN_ALLOWLIST = [
+  '/admin/dashboard',
+  '/admin/stats',
+  '/admin/revenue',
+  '/admin/analytics',
+  '/admin/detailed-analytics',
+  '/admin/recent-activity',
+  '/admin/users',
+  '/admin/exams',
+  '/admin/exam-attempts',
+  '/admin/exam-categories',
+  '/admin/questions',
+  '/admin/topics',
+  '/admin/categories',
+  '/admin/colleges',
+  '/admin/departments',
+  '/admin/universities',
+  '/admin/milestones',
+  '/admin/leagues',
+  '/admin/streak-milestones',
+  '/admin/leaderboard',
+  '/admin/ads',
+  '/admin/referrals',
+  '/admin/notifications',
+  '/admin/settings',
+  '/admin/feature-settings',
+  '/admin/payment-settings',
+  '/admin/payment-accounts',
+  '/admin/payments',
+  '/admin/subscription-plans',
+  '/admin/subscriptions',
+  '/admin/premium-users',
+  '/admin/promoters',
+  '/admin/shuffle',
+  '/admin/study',
+  '/admin/study-plans',
+  '/admin/study-tasks',
+  '/admin/study-sessions',
+  '/admin/study-quizzes',
+  '/admin/study-progress',
+  '/admin/study-at-risk',
+  '/admin/study-analytics',
+  '/admin/study-notifications',
+  '/admin/study-students',
+  '/admin/study-blueprint-readiness',
+  '/quiz-engine',
+  '/admin/ai',
+  '/admin/bi',
+  '/admin/career',
+  '/admin/jobs',
+  '/admin/feedback',
+  '/admin/feedbacks',
+];
 
 // Validate JWT token and extract user info
 function validateToken(token: string): { valid: boolean; user?: any; error?: string } {
@@ -113,6 +169,14 @@ function hasPermission(userRole: string, path: string): boolean {
     return false;
   }
   
+  // Admin: strict allowlist for /admin/* sub-paths — unlisted admin paths are
+  // rejected (403) instead of passing via a blanket '/admin' prefix.
+  if (userRole === 'admin' && path.startsWith('/admin')) {
+    return ADMIN_ALLOWLIST.some(
+      allowedPath => path === allowedPath || path.startsWith(allowedPath + '/')
+    );
+  }
+  
   // Special cases for teacher access to specific admin endpoints
   if (userRole === 'teacher') {
     if (path.startsWith('/admin/topics') || 
@@ -155,6 +219,18 @@ function sanitizeRequestData(data: any): any {
 }
 
 /**
+ * True when the backend answered with JSON. The proxy only ever forwards JSON
+ * to the frontend, so a 2xx HTML page (e.g. the Laravel "welcome" page served
+ * by a web catch-all when an API endpoint doesn't exist) is NOT a success —
+ * treating it as one would mask a missing endpoint and dump raw HTML into
+ * the UI.
+ */
+function isJsonResponse(response: Response): boolean {
+  const contentType = response.headers.get("content-type") || "";
+  return contentType.includes("application/json");
+}
+
+/**
  * Try to fetch from primary backend, fallback to production if needed
  */
 async function fetchWithFallback(
@@ -166,10 +242,10 @@ async function fetchWithFallback(
   // Try primary backend first
   try {
     const response = await fetch(primaryUrl, options);
-    if (response.ok) {
+    if (response.ok && isJsonResponse(response)) {
       return { response, backend: 'primary' };
     }
-    console.warn(`[API Proxy] Primary backend failed (${response.status}), trying fallback...`);
+    console.warn(`[API Proxy] Primary backend failed (${response.status}, ${response.headers.get("content-type") || "no content-type"}), trying fallback...`);
   } catch (error: any) {
     console.warn(`[API Proxy] Primary backend unreachable, trying fallback:`, error.message);
   }
@@ -177,8 +253,11 @@ async function fetchWithFallback(
   // Try fallback backend
   try {
     const response = await fetch(fallbackUrl, options);
-    console.log(`[API Proxy] Using fallback backend for ${path}`);
-    return { response, backend: 'fallback' };
+    if (response.ok && isJsonResponse(response)) {
+      console.log(`[API Proxy] Using fallback backend for ${path}`);
+      return { response, backend: 'fallback' };
+    }
+    throw new Error(`Fallback backend returned ${response.status} (${response.headers.get("content-type") || "no content-type"})`);
   } catch (error: any) {
     console.error(`[API Proxy] Both backends failed for ${path}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
@@ -233,14 +312,12 @@ const PUBLIC_ROUTES = [
   '/exams',
   '/exams/daily-quizzes',
   '/exams/public',
-  '/daily-quizzes',
-  '/exam-attempts/by-day-of-week',
-  '/tutors/marketplace',
-  '/tutors',
-  '/posts',
-  '/posts/featured',
   '/login',
   '/register',
+  // Silent token refresh: the refresh POST carries its own refresh-token
+  // credential, so it must bypass the frontend JWT gate (the backend validates
+  // the refresh token and issues a fresh access token).
+  '/auth/refresh',
   '/auth/google',
   '/auth/google/callback',
   '/auth/login',
@@ -248,11 +325,6 @@ const PUBLIC_ROUTES = [
   '/auth/register',
   '/user',  // For getting current user after login
   '/logout',  // For logging out
-  '/notifications',  // TEMP: Allow notifications without auth for testing
-  '/notifications/unread-count',  // TEMP: Allow unread count without auth
-  // TEMP: Allow admin topics without auth for development
-  '/admin/topics',
-  '/admin/topics/with-questions-count',
   '/topics',
   '/topics/grouped',
   '/user-activity-logs/recent',
@@ -261,61 +333,72 @@ const PUBLIC_ROUTES = [
   '/departments',
 ];
 
-// Routes that the backend doesn't support — return empty data directly from proxy
-const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {
-  '/feedback': { data: [] },
-  '/feedbacks': { data: [] },
-  '/feedbacks/all': { data: [] },
-  '/admin/feedbacks': { data: [] },
-  '/admin/feedback': { data: [] },
-  '/ads': { data: { data: [] } },
-  '/ads/statistics': { data: { total_ads: 0, active_ads: 0, total_clicks: 0 } },
-  '/daily-quizzes': { data: [] },
-  '/exam-attempts/by-day-of-week': { data: [] },
-};
+// ─── Fake-data masking removed ──────────────────────────────────────────────
+// The proxy used to intercept study-plan / milestone / intelligence / AI
+// routes and answer with fabricated JSON so admin pages never showed errors.
+// That hid real backend failures (and the 75+ real universities). Backend
+// responses now flow through untouched — errors surface in the CMS UI.
+
+// Fake-data masking removed. These maps used to intercept study-plan, milestone,
+// intelligence, AI, affiliate and promoter endpoints and answer with fabricated
+// JSON (or empty arrays) so admin pages never showed errors. That hid real
+// backend failures — and the real 75+ universities. Backend responses now flow
+// through untouched; genuine errors surface in the CMS UI.
+const EMPTY_DATA_ROUTES: Record<string, { data: any; status?: number }> = {};
+
+// Fake-data masking removed. GRACEFUL_FALLBACKS used to answer 5xx / unreachable
+// GETs with fabricated study-plan, milestone, affiliate and promoter data so
+// admin pages never showed errors. That hid real backend failures. Backend
+// responses now flow through untouched; genuine errors surface in the CMS UI.
+const GRACEFUL_FALLBACKS: Record<string, any> = {};
 
 // Add GET method support for public routes that may not exist on backend
 const SUPPORTED_METHODS_BY_ROUTE: Record<string, string[]> = {
   '/admin/exam-attempts': ['GET'],
   '/questions': ['GET'],
-  '/exams': ['GET'],
 };
 
 async function proxyRequest(request: NextRequest, path: string[]) {
   const pathString = path.join("/");
   const fullPath = `/${pathString}`;
 
-  // Check if this is a public route
+  // Normalize path: strip /v1 prefix so /v1/colleges matches /colleges, etc.
+  // Frontend sends /api/v1/* but many route checks (PUBLIC_ROUTES, EMPTY_DATA_ROUTES,
+  // hasPermission) use non-prefixed keys for historical reasons.
+  const normalizedPath = normalizeProxyPath(fullPath);
+
+  // Check if this is a public route (check both raw and normalized path)
   const isPublicRoute = PUBLIC_ROUTES.some(route =>
-    fullPath === route || fullPath.startsWith(route + '/')
+    fullPath === route || fullPath.startsWith(route + '/') ||
+    normalizedPath === route || normalizedPath.startsWith(route + '/')
   );
 
-  // Return empty data for routes known to be missing on backend (never forward)
-  const emptyRoute = EMPTY_DATA_ROUTES[fullPath];
+   // Return empty data for routes known to be missing on backend (never forward)
+   const cleanNormalizedPath = normalizedPath.replace(/\/+/g, '');
+   const emptyRoute = EMPTY_DATA_ROUTES[fullPath] || EMPTY_DATA_ROUTES[normalizedPath] || (cleanNormalizedPath !== fullPath ? EMPTY_DATA_ROUTES[cleanNormalizedPath] : undefined);
   if (emptyRoute) {
     return NextResponse.json(emptyRoute.data, { status: emptyRoute.status || 200 });
-  }
-
-  // Gracefully mock missing/unsupported endpoints
-
-  if (fullPath === '/milestones' || fullPath.startsWith('/milestones/')) {
-    if (request.method === 'GET') {
-      return NextResponse.json([]);
+  } else if (process.env.NODE_ENV === 'development' && request.method === 'GET') {
+    // Only log EMPTY_DATA_ROUTES miss when the path starts with a known key prefix
+    // — avoids noise from exams, users, questions, topics, etc. that aren't expected
+    // to be in EMPTY_DATA_ROUTES at all.
+    const relevantPrefixes = ['/feedback', '/feedbacks', '/ads', '/admin', '/intelligence'];
+    const isRelevant = relevantPrefixes.some(p => normalizedPath.startsWith(p));
+    if (isRelevant) {
+      const sampleKeys = Object.keys(EMPTY_DATA_ROUTES);
+      console.warn('[API Proxy] EMPTY_DATA_ROUTES miss:', {
+        fullPath,
+        normalizedPath,
+        cleanNormalizedPath,
+        availableKeysStartingWith: sampleKeys.filter(k => k.startsWith('/' + normalizedPath.split('/')[1])),
+        query: request.nextUrl.search,
+      });
     }
-    return NextResponse.json({ success: true, message: 'Operation successful' });
-  }
-
-  if (fullPath === '/admin/study/at-risk' || fullPath.startsWith('/admin/study/at-risk/')) {
-    return NextResponse.json({ success: true, data: [], pagination: { total: 0, total_pages: 1 } });
-  }
-
-  if (fullPath === '/admin/study/blueprint-readiness' || fullPath.startsWith('/admin/study/blueprint-readiness/')) {
-    return NextResponse.json({ success: true, data: [], pagination: { total: 0, total_pages: 1 } });
   }
 
   // Determine which backend to use - some routes exist only in Node.js backend
   let backendUrl = LARAVEL_API_URL;
-  const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route));
+  const matchingRoute = NODEJS_ROUTES.find(route => fullPath.startsWith(route) || normalizedPath.startsWith(route));
   const shouldUseNodeJs = !!matchingRoute && NODEJS_BACKEND_URL && process.env.USE_NODEJS_BACKEND === 'true';
   
   // Debug logging for development
@@ -324,10 +407,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   }
 
   // Skip auth check for Node.js-only routes (they have no Laravel backend to validate against)
-  const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories');
+  const isNodeJsOnlyRoute = shouldUseNodeJs && !fullPath.startsWith('/exams') && !fullPath.startsWith('/exam-categories') && !normalizedPath.startsWith('/exams') && !normalizedPath.startsWith('/exam-categories');
 
   // FORCE NODE.JS BACKEND FOR EXAM-QUESTIONS/BATCH - only if Node.js backend is enabled
-  if ((fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch')) && shouldUseNodeJs) {
+  if ((fullPath === '/exam-questions/batch' || fullPath.startsWith('/exam-questions/batch') || normalizedPath === '/exam-questions/batch' || normalizedPath.startsWith('/exam-questions/batch')) && shouldUseNodeJs) {
     const url = `${NODEJS_BACKEND_URL}/api/${pathString}`;
 
     // Get the request body
@@ -404,6 +487,11 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
   }
 
+  // Log non-public route for debugging (request may be rejected below)
+  if (process.env.NODE_ENV === 'development' && !isPublicRoute) {
+    console.log('[API Proxy] Non-public route access:', { fullPath, normalizedPath, method: request.method });
+  }
+
   // SECURITY: Validate token for non-public routes
   let user = null;
   let userRole = null;
@@ -431,7 +519,8 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     }
 
     // Only check permissions if we have user info (JWT_SECRET is set)
-    if (user && userRole && !hasPermission(userRole, fullPath)) {
+    // Use normalizedPath to strip /v1 prefix so /v1/admin/users matches /admin permission
+    if (user && userRole && !hasPermission(userRole, normalizedPath)) {
       console.error('[SECURITY] Unauthorized access attempt', {
         userRole,
         path: fullPath,
@@ -451,7 +540,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
   // Forward to appropriate backend - endpoints are under /api
   // CRITICAL: Preserve query parameters (page, per_page, q, filters, etc.)
   const queryString = request.nextUrl.search; // includes '?' prefix
-  const url = `${backendUrl}/api/${pathString}${queryString}`;
+  const url = `${backendUrl.replace(/\/api\/?$/, '')}/api/${pathString}${queryString}`;
    
   // Get the request body for POST/PUT/DELETE
   // Handle multipart/form-data separately (file uploads)
@@ -485,17 +574,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     "X-Requested-With": "XMLHttpRequest",
   };
 
-  // Preserve method override headers for Laravel's method spoofing
-  const forwardedOverride =
-    request.headers.get("x-http-method-override") ||
-    request.headers.get("X-HTTP-Method-Override");
-  const overrideMethod = request.nextUrl.searchParams.get("_method")?.toUpperCase();
-  if (forwardedOverride) {
-    headers["X-HTTP-Method-Override"] = forwardedOverride;
-  } else if (request.method === "POST" && overrideMethod && ["PUT", "PATCH", "DELETE"].includes(overrideMethod)) {
-    headers["X-HTTP-Method-Override"] = overrideMethod;
-  }
-
   // Only set Content-Type for non-FormData requests (FormData sets its own with boundary)
   if (!isFormData) {
     headers["Content-Type"] = "application/json";
@@ -513,8 +591,6 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Debug: Log outgoing request in development
     if (process.env.NODE_ENV === 'development') {
       console.log(`[API Proxy] -> ${request.method} ${url} (${shouldUseNodeJs ? 'Node.js' : 'Laravel'} backend)`);
-      console.log(`[API Proxy] Full path: ${fullPath}`);
-      console.log(`[API Proxy] Auth header present: ${!!authHeader}`);
 
       if (body) {
         if (body instanceof FormData) {
@@ -536,7 +612,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     
     if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
       // In development, try local backend first, then fallback to production
-      const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL}/api/${pathString}${queryString}`, {
+      const fallbackResult = await fetchWithFallback(url, `${PRODUCTION_API_URL.replace(/\/api\/?$/, '')}/api/${pathString}${queryString}`, {
         method: request.method,
         headers,
         body: body,
@@ -580,170 +656,28 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         parsed: errorData
       });
 
-      // Gracefully handle 401s for notification and analytics endpoints.
-      // These endpoints are often requested from UI header components or dashboards,
-      // and a missing or expired token should not break page rendering.
-      if (response.status === 401) {
-        if (fullPath === '/notifications') {
-          console.warn('[API Proxy] Notifications 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
+      // Graceful fallback for GET endpoints when backend returns 5xx errors
+      // (endpoints may not be deployed or server is temporarily unavailable).
+      // NOTE: 401/403/404 are intentionally NOT caught here — they are real
+      // application errors that the client needs to handle (e.g. re-auth, redirect).
+      if (response.status >= 500 && request.method === 'GET') {
+        // Match by prefix so query-string variants also match
+        const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
+        if (fallbackKey) {
+          console.log(`[API Proxy] Route ${normalizedPath} returned ${response.status} from backend, returning graceful fallback`);
+          return NextResponse.json(GRACEFUL_FALLBACKS[fallbackKey], { status: 200 });
         }
-        if (fullPath === '/notifications/unread-count') {
-          console.warn('[API Proxy] Unread count 401 returned as zero');
-          return NextResponse.json({ unread_count: 0 }, { status: 200 });
-        }
-        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
-          console.warn('[API Proxy] Daily quizzes 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/exam-attempts/by-day-of-week') {
-          console.warn('[API Proxy] Exam attempts by day 401 returned as empty list');
-          return NextResponse.json([], { status: 200 });
-        }
-        if (fullPath === '/exams') {
-          console.warn('[API Proxy] Exams 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        // For /exams/{id}/questions pattern, return safe response
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] Exam questions ${fullPath} 401 returned as safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.warn(`[API Proxy] Admin exam ${fullPath} 401 returned as safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId,
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        if (['/categories', '/study-materials'].includes(fullPath)) {
-          console.warn(`[API Proxy] ${fullPath} 401 returned as empty list`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath.startsWith('/user-activity-logs')) {
-          console.warn('[API Proxy] User activity logs 401 returned as empty list');
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-      }
 
-      if (response.status === 405) {
-        if (
-          ['/exams', '/exams/daily-quizzes', '/daily-quizzes', '/exam-attempts/by-day-of-week', '/user-activity-logs/recent', '/categories', '/study-materials', '/short-notes', '/instructions', '/admin/study/plans'].includes(fullPath)
-        ) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe fallback`);
-          return NextResponse.json({ data: [], pagination: { total: 0, total_pages: 1 } }, { status: 200 });
+        // GRACEFUL_FALLBACKS miss — log so missing fallback entries can be added
+        if (process.env.NODE_ENV === 'development') {
+          const fallbackKeys = Object.keys(GRACEFUL_FALLBACKS).slice(0, 10);
+          console.warn('[API Proxy] GRACEFUL_FALLBACKS miss:', {
+            fullPath,
+            normalizedPath,
+            backendStatus: response.status,
+            fallbackKeyPrefixes: fallbackKeys,
+          });
         }
-        // For /exams/{id}/questions pattern, return safe response
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId || 0,
-            exam_title: '',
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // Safety net for /content/exams/{id}/questions and /teacher/exams/{id}/questions
-        if (fullPath.match(/^\/(content|teacher)\/exams\/\d+\/questions$/)) {
-          console.warn(`[API Proxy] ${fullPath} returned 405, returning safe response`);
-          return NextResponse.json({
-            success: true,
-            message: 'Question created',
-            data: { id: null, exam_id: parseInt(fullPath.split('/')[3]) }
-          }, { status: 200 });
-        }
-      }
-
-      // For 500 errors on specific endpoints, return empty data as fallback
-      if (response.status === 500) {
-        if (fullPath === '/questions') {
-          console.error(`[API Proxy] Questions endpoint failed, returning empty data`);
-          return NextResponse.json({
-            data: []
-          }, { status: 200 });
-        }
-        // For /exams list endpoint (not /exams/{id} or /exams/{id}/questions),
-        // return empty data so the UI doesn't break
-        if (fullPath === '/exams') {
-          console.error(`[API Proxy] Exams list endpoint failed (500), returning empty data`);
-          return NextResponse.json({
-            data: []
-          }, { status: 200 });
-        }
-        // For /exams/{id}/questions pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/exams\/\d+\/questions$/)) {
-          console.error(`[API Proxy] Exam questions endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /exams/{id}/full pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/exams\/\d+\/full$/)) {
-          console.error(`[API Proxy] Exam full endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            id: parseInt(fullPath.split('/')[2]),
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        // For /exams/public/{id}/questions pattern, return safe response with empty questions array
-        if (fullPath.match(/^\/exams\/public\/\d+\/questions$/)) {
-          console.error(`[API Proxy] Public exam questions endpoint ${fullPath} failed (500), returning safe response`);
-          return NextResponse.json({
-            exam: { id: parseInt(fullPath.split('/')[3]) },
-            questions: []
-          }, { status: 200 });
-        }
-        // For /admin/exams/{id} pattern, return safe response with empty exam_questions array
-        if (fullPath.match(/^\/admin\/exams\/\d+$/)) {
-          console.error(`[API Proxy] Admin exam endpoint ${fullPath} failed (500), returning safe response`);
-          const examId = parseInt(fullPath.split('/')[3]);
-          return NextResponse.json({
-            id: examId || 0,
-            exam_title: '',
-            exam_questions: [],
-            questions: []
-          }, { status: 200 });
-        }
-        if (fullPath === '/daily-quizzes' || fullPath === '/exams/daily-quizzes') {
-          console.error(`[API Proxy] Daily quizzes endpoint failed (500), returning empty data`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/exam-attempts/by-day-of-week') {
-          console.error(`[API Proxy] Exam attempts by day endpoint failed (500), returning empty list`);
-          return NextResponse.json([], { status: 200 });
-        }
-        if (fullPath === '/user-activity-logs/recent') {
-          console.error(`[API Proxy] User activity logs failed (500), returning empty list`);
-          return NextResponse.json({ data: [] }, { status: 200 });
-        }
-        if (fullPath === '/admin/study/plans') {
-          console.error(`[API Proxy] Admin study plans endpoint failed (500), returning safe fallback`);
-          return NextResponse.json({ data: [], pagination: { total: 0, total_pages: 1 } }, { status: 200 });
-        }
-      }
-
-      if (response.status >= 500) {
-        console.error(`[API Proxy] Backend 500 Error details for ${fullPath}:`, JSON.stringify(errorData).slice(0, 1000));
       }
 
       // SECURITY: Don't expose internal errors
@@ -784,18 +718,58 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         headers: responseHeaders,
       });
     } else {
-      // Non-JSON response - return sanitized text
-      const text = await response.text();
-      const sanitizedText = text.substring(0, 200); // Limit response length
-      
+      // Non-JSON response — e.g. a 502 Bad Gateway HTML page from Nginx/Cloudflare,
+      // or the Laravel "welcome" page served by a web catch-all route when the
+      // API endpoint doesn't exist on the backend. Never surface raw HTML to the
+      // client: it is unreadable and can leak internal markup.
+      if (request.method === 'GET') {
+        const fallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
+        if (fallbackKey) {
+          console.log(`[API Proxy] Route ${normalizedPath} returned non-JSON HTML from backend, returning graceful fallback`);
+          return NextResponse.json(GRACEFUL_FALLBACKS[fallbackKey], { status: 200 });
+        }
+      }
+      // Drain the body so the connection can be reused; the content itself is discarded.
+      await response.text().catch(() => "");
+      const responseContentType = response.headers.get("content-type") || "unknown";
+      const message =
+        response.status === 200
+          ? "The backend returned an HTML page instead of JSON for this endpoint. The endpoint may not exist on the backend."
+          : `The backend returned an invalid response (status ${response.status}, content-type ${responseContentType}); expected JSON.`;
+
+      console.error(`[API Proxy] Non-JSON response for ${fullPath}:`, {
+        status: response.status,
+        contentType: responseContentType,
+      });
+
       return NextResponse.json(
-        { error: "Invalid response from Laravel", message: sanitizedText },
+        { error: "Invalid response from backend", message },
         { status: 502 }
       );
     }
   } catch (error: any) {
     console.error("[API Proxy] Error:", error.message);
-    
+
+    // Try graceful fallback before returning 502 — backend may be unreachable
+    // but the data exists in GRACEFUL_FALLBACKS
+    if (request.method === 'GET') {
+      const catchFallbackKey = Object.keys(GRACEFUL_FALLBACKS).find(k => normalizedPath.startsWith(k));
+      if (catchFallbackKey) {
+        console.log(`[API Proxy] Route ${normalizedPath} — backend unreachable, returning graceful fallback`);
+        return NextResponse.json(GRACEFUL_FALLBACKS[catchFallbackKey], { status: 200 });
+      }
+
+      if (process.env.NODE_ENV === 'development') {
+        const fallbackKeys = Object.keys(GRACEFUL_FALLBACKS).slice(0, 10);
+        console.warn('[API Proxy] Catch-block GRACEFUL_FALLBACKS miss:', {
+          fullPath,
+          normalizedPath,
+          error: error.message,
+          fallbackKeyPrefixes: fallbackKeys,
+        });
+      }
+    }
+
     // Check if it's a connection error
     const isConnectionError = error.code === 'ECONNREFUSED' || 
                                error.message?.includes('fetch failed') ||

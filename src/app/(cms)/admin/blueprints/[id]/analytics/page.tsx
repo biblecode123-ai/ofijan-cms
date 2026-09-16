@@ -34,11 +34,11 @@ export default function BlueprintAnalytics() {
   const loadBlueprint = async () => {
     try {
       setLoading(true);
-      const res = await blueprintApi.get(blueprintId);
+      const res = await blueprintApi.getById(blueprintId);
       setBlueprint(res as any);
-    } catch (err) {
-      setError("Failed to load analytics data.");
-      toast.error("Failed to load blueprint.");
+    } catch (err: any) {
+      setError(err?.message || "Failed to load analytics data.");
+      toast.error(err?.message || "Failed to load blueprint.");
     } finally {
       setLoading(false);
     }
@@ -52,7 +52,7 @@ export default function BlueprintAnalytics() {
   
   const totalCourses = areas.length;
   const totalChapters = competencies.length;
-  const totalQuestions = competencies.reduce((sum, c) => sum + (c.questions_count || 0), 0);
+  const totalQuestions = competencies.reduce((sum, c) => sum + (c.question_count || 0), 0);
 
   const domainCounts: Record<string, number> = {
     cognitive: 0,
@@ -63,7 +63,7 @@ export default function BlueprintAnalytics() {
   competencies.forEach(c => {
     const domain = (c.learning_domain || "cognitive").toLowerCase();
     if (domainCounts.hasOwnProperty(domain)) {
-      domainCounts[domain] += (c.questions_count || 0);
+      domainCounts[domain] += (c.question_count || 0);
     }
   });
 
@@ -151,7 +151,7 @@ export default function BlueprintAnalytics() {
           </CardHeader>
           <CardContent className="space-y-4">
             {areas.map((area) => {
-              const qCount = area.competencies?.reduce((sum, c) => sum + (c.questions_count || 0), 0) || 0;
+              const qCount = area.competencies?.reduce((sum, c) => sum + (c.question_count || 0), 0) || 0;
               const percentage = totalQuestions ? (qCount / totalQuestions) * 100 : 0;
               return (
                 <div key={area.id} className="flex items-center gap-3">

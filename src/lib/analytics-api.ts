@@ -22,15 +22,6 @@ export interface AnalyticsData {
   }>;
 }
 
-export interface DashboardAnalyticsData {
-  averageScore: number;
-  completionRate: number;
-  mostDifficultCourses: Array<{ courseName: string; averageScore: number }>;
-  mostDifficultChapters: Array<{ chapterName: string; averageScore: number; courseName: string }>;
-  weakTopics: Array<{ topicName: string; averageScore: number; failureRate: number; chapterName: string }>;
-  missedTasks: Array<{ date: string; count: number }>;
-}
-
 export interface AnalyticsResponse {
   success: boolean;
   data?: AnalyticsData;
@@ -48,7 +39,6 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
   
   for (let attempt = 0; attempt <= retryCount; attempt++) {
     try {
-      console.log(`[Analytics] Fetching detailed analytics (attempt ${attempt + 1}/${retryCount + 1})`);
       
       const response = await fetchApi('/admin/detailed-analytics', {
         method: 'GET',
@@ -69,14 +59,12 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
           if (!successResponse.data) {
             throw new Error('Analytics data is empty');
           }
-          console.log('[Analytics] Successfully loaded analytics data');
           return successResponse.data;
         }
       }
       
       // Fallback: treat the response as data directly
       if (response && typeof response === 'object' && 'attempts' in response && 'categories' in response) {
-        console.log('[Analytics] Successfully loaded analytics data (direct format)');
         return response as AnalyticsData;
       }
       
@@ -98,7 +86,6 @@ export async function getDetailedAnalytics(retryCount = 2): Promise<AnalyticsDat
       
       // Wait before retrying (exponential backoff)
       const delay = Math.min(1000 * Math.pow(2, attempt), 5000);
-      console.log(`[Analytics] Retrying in ${delay}ms...`);
       await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
@@ -131,7 +118,6 @@ export async function getDetailedAnalyticsWithFallback(useFallback = false): Pro
     console.warn('[Analytics] Primary API failed:', error.message);
     
     if (useFallback) {
-      console.log('[Analytics] Using fallback mock data');
       return getMockAnalyticsData();
     }
     
@@ -184,52 +170,6 @@ function getMockAnalyticsData(): AnalyticsData {
       { category: 'English', count: 5 },
       { category: 'Geography', count: 4 },
       { category: 'Arts', count: 3 }
-    ]
-  };
-}
-
-/**
- * Get dashboard analytics data (metrics, difficult areas, etc)
- */
-export async function getDashboardAnalytics(filters?: { department?: string, dateRange?: { from: Date, to: Date } }): Promise<DashboardAnalyticsData> {
-  // Simulate API call delay
-  await new Promise(resolve => setTimeout(resolve, 800));
-  
-  // For now, always return mock data
-  return getMockDashboardAnalyticsData();
-}
-
-function getMockDashboardAnalyticsData(): DashboardAnalyticsData {
-  return {
-    averageScore: 76.5,
-    completionRate: 88.2,
-    mostDifficultCourses: [
-      { courseName: 'Advanced Calculus', averageScore: 62 },
-      { courseName: 'Organic Chemistry', averageScore: 65 },
-      { courseName: 'Physics II', averageScore: 68 },
-      { courseName: 'Data Structures', averageScore: 71 },
-      { courseName: 'Microeconomics', averageScore: 73 },
-    ],
-    mostDifficultChapters: [
-      { chapterName: 'Integration Applications', averageScore: 58, courseName: 'Advanced Calculus' },
-      { chapterName: 'Stereochemistry', averageScore: 61, courseName: 'Organic Chemistry' },
-      { chapterName: 'Electromagnetism', averageScore: 63, courseName: 'Physics II' },
-      { chapterName: 'Red-Black Trees', averageScore: 65, courseName: 'Data Structures' },
-    ],
-    weakTopics: [
-      { topicName: 'Volumes of Revolution', averageScore: 54, failureRate: 42, chapterName: 'Integration Applications' },
-      { topicName: 'Enantiomers', averageScore: 56, failureRate: 39, chapterName: 'Stereochemistry' },
-      { topicName: 'Maxwell Equations', averageScore: 59, failureRate: 35, chapterName: 'Electromagnetism' },
-      { topicName: 'Tree Rotations', averageScore: 61, failureRate: 30, chapterName: 'Red-Black Trees' },
-      { topicName: 'Market Failures', averageScore: 64, failureRate: 25, chapterName: 'Externalities' },
-    ],
-    missedTasks: [
-      { date: 'Jan', count: 12 },
-      { date: 'Feb', count: 18 },
-      { date: 'Mar', count: 15 },
-      { date: 'Apr', count: 24 },
-      { date: 'May', count: 10 },
-      { date: 'Jun', count: 8 },
     ]
   };
 }

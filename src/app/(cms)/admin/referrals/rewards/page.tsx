@@ -82,9 +82,8 @@ export default function RewardsPage() {
       } else {
         setError(result.message || "Failed to load rewards");
       }
-    } catch (err) {
-      console.error("Error fetching rewards:", err);
-      setError("Failed to load rewards. Please try again.");
+    } catch (err) {        console.error("Error fetching rewards:", err);
+        setError((err as Error)?.message || "Failed to load rewards. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -102,9 +101,8 @@ export default function RewardsPage() {
       } else {
         setError(result.message || "Failed to load redemptions");
       }
-    } catch (err) {
-      console.error("Error fetching redemptions:", err);
-      setError("Failed to load redemptions. Please try again.");
+    } catch (err) {        console.error("Error fetching redemptions:", err);
+        setError((err as Error)?.message || "Failed to load redemptions. Please try again.");
     } finally {
       setLoading(false);
     }

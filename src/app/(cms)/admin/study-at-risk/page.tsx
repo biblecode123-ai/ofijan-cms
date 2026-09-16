@@ -143,7 +143,7 @@ export default function StudyAtRiskPage() {
 
     } catch (err) {
       console.error("[StudyAtRisk] Fetch error:", err);
-      toast.error("Failed to load at-risk students");
+      toast.error((err as Error)?.message || "Failed to load at-risk students");
     } finally {
       setIsLoading(false);
       setIsFetching(false);

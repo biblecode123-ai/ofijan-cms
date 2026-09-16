@@ -2,8 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
-import { questionApi, questionOptionApi, examQuestionApi } from "@/lib/api";
+import { questionApi, questionOptionApi, examQuestionApi, examApi } from "@/lib/api";
 import { useAuthStore } from "@/store/auth-store";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +37,9 @@ interface ParsedQuestion {
   error?: string;
 }
 
-function generateTemplate() {
+async function generateTemplate() {
+  // xlsx is a heavy lib — load it lazily only when the user downloads the template.
+  const XLSX = await import("xlsx");
   const wb = XLSX.utils.book_new();
 
   const headers = [
@@ -168,7 +169,11 @@ function generateTemplate() {
   XLSX.writeFile(wb, "question_upload_template.xlsx");
 }
 
-function parseExcelFile(file: File): Promise<ParsedQuestion[]> {
+async function parseExcelFile(file: File): Promise<ParsedQuestion[]> {
+  // xlsx is a heavy lib — load it lazily only when the user uploads a file to parse.
+  // The local XLSX is captured by the FileReader onload closure below (resolved before
+  // the promise executor runs), so the import must stay above the `new Promise`.
+  const XLSX = await import("xlsx");
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -228,7 +233,15 @@ export default function ExcelUploadPage() {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [fileName, setFileName] = useState<string>("");
+  const [examData, setExamData] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Fetch exam to inherit course_id for imported questions
+  useEffect(() => {
+    if (examId) {
+      examApi.getById(examId).then((e) => setExamData(e)).catch(() => {});
+    }
+  }, [examId]);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -274,6 +287,8 @@ export default function ExcelUploadPage() {
           explanation: q.explanation || undefined,
           points: q.points || 1,
           approved: true,
+          // Inherit curriculum from exam
+          course_id: examData?.course_id || undefined,
         };
 
         // Include topic name (auto-created on backend)
@@ -510,7 +525,7 @@ export default function ExcelUploadPage() {
                             {q.question_text}
                           </p>
                           {q.topic && (
-                            <span className="text-[11px] text-slate-400">{q.topic}</span>
+                            <span className="text-[11px] text-slate-400">{typeof q.topic === 'object' ? (q.topic as any)?.topic_name || (q.topic as any)?.name || 'Topic' : q.topic}</span>
                           )}
                           {q.error && (
                             <p className="text-[11px] text-red-500 mt-1">{q.error}</p>

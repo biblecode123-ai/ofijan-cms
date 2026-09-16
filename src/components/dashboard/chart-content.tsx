@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { safeRender } from "@/lib/utils/safe-render";
-import { CheckCircle, XCircle, Clock, TrendingUp, TrendingDown } from "lucide-react";
+import { TrendingUp, TrendingDown } from "lucide-react";
 import { ErrorBoundary } from "@/components/error-boundary";
 
 import {
@@ -43,13 +42,6 @@ const tooltipStyle = {
 
 const DONUT_COLORS = ["#22C55E", "#F59E0B", "#EF4444"];
 
-function getStatusIcon(status: string) {
-  switch (status) {
-    case "approved": return <CheckCircle className="h-4 w-4 text-emerald-500" />;
-    case "rejected": return <XCircle className="h-4 w-4 text-red-500" />;
-    default: return <Clock className="h-4 w-4 text-amber-500" />;
-  }
-}
 
 export function ChartContent({ data }: { data: ChartData }) {
   const [mounted, setMounted] = useState(false);
@@ -331,6 +323,7 @@ export function ChartContent({ data }: { data: ChartData }) {
         </Card>
       </div>
 
+<<<<<<< HEAD
       {/* Row 5: Recent Activity */}
       <div className="grid grid-cols-1">
         <Card className="border border-slate-200 bg-white shadow-sm hover:shadow-md transition-all duration-300">
@@ -362,6 +355,8 @@ export function ChartContent({ data }: { data: ChartData }) {
           </CardContent>
         </Card>
       </div>
+=======
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
     </>
   );
 }

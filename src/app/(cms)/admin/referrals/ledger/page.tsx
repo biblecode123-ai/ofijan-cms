@@ -51,6 +51,7 @@ export default function PointsLedgerPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
   const [showManualAdjust, setShowManualAdjust] = useState(false);
 
@@ -60,7 +61,7 @@ export default function PointsLedgerPage() {
       setError(null);
       const params = new URLSearchParams({
         page: page.toString(),
-        limit: "20",
+        per_page: perPage.toString(),
         ...(sourceFilter !== "all" && { source_type: sourceFilter }),
       });
       
@@ -75,7 +76,7 @@ export default function PointsLedgerPage() {
       }
     } catch (err) {
       console.error("Error fetching ledger:", err);
-      setError("Failed to load ledger. Please try again.");
+      setError((err as Error)?.message || "Failed to load ledger. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -83,7 +84,12 @@ export default function PointsLedgerPage() {
 
   useEffect(() => {
     fetchLedger();
-  }, [page, sourceFilter]);
+  }, [page, sourceFilter, perPage]);
+
+  // Reset to page 1 when perPage changes — the [page, sourceFilter] effect handles re-fetch
+  useEffect(() => {
+    setPage(1);
+  }, [perPage]);
 
   const filteredLedger = ledger.filter(
     (entry) =>
@@ -232,28 +238,46 @@ export default function PointsLedgerPage() {
             </Table>
           </div>
 
-          {total > 20 && (
+          {total > perPage && (
             <div className="flex items-center justify-between mt-4">
-              <p className="text-sm text-muted-foreground">
-                Showing {filteredLedger.length} of {total} entries
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  disabled={page === 1}
-                >
-                  Previous
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setPage((p) => p + 1)}
-                  disabled={filteredLedger.length < 20}
-                >
-                  Next
-                </Button>
+              <div className="flex items-center gap-2">
+                <p className="text-sm text-muted-foreground">
+                  Showing {filteredLedger.length} of {total} entries
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <span>Per page</span>
+                  <Select value={perPage.toString()} onValueChange={(v) => setPerPage(Number(v))}>
+                    <SelectTrigger className="w-[80px] h-8">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="10">10</SelectItem>
+                      <SelectItem value="20">20</SelectItem>
+                      <SelectItem value="50">50</SelectItem>
+                      <SelectItem value="100">100</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    disabled={page === 1}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPage((p) => p + 1)}
+                    disabled={filteredLedger.length < perPage}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             </div>
           )}

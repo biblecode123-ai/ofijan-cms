@@ -26,7 +26,8 @@ export function InstructionManager({ contextType, contextId, onUpdate }: Instruc
     
     try {
       setLoading(true);
-      const data = await instructionApi.getAll(contextType, contextId);
+      const fullType = contextType === 'global' ? contextType : contextType === 'group' ? `App\\Models\\QuestionGroup` : `App\\Models\\${contextType.charAt(0).toUpperCase() + contextType.slice(1)}`;
+      const data = await instructionApi.getAll(fullType, contextId);
       setInstructions(data || []);
     } catch (err) {
       console.error("Failed to fetch instructions:", err);
@@ -48,7 +49,7 @@ export function InstructionManager({ contextType, contextId, onUpdate }: Instruc
       await instructionApi.create({
         content: newContent,
         type: contextType,
-        context_type: contextType === 'global' ? null : `App\\Models\\${contextType.charAt(0).toUpperCase() + contextType.slice(1)}`,
+        context_type: contextType === 'global' ? null : contextType === 'group' ? `App\\Models\\QuestionGroup` : `App\\Models\\${contextType.charAt(0).toUpperCase() + contextType.slice(1)}`,
         context_id: contextId,
         order_index: instructions.length,
         is_active: true

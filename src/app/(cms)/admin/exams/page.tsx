@@ -1,15 +1,31 @@
 "use client";
 
-import React, { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { examApi, categoryApi, examAttemptApi, questionApi, departmentApi, type Exam, type ExamCategory, type Department } from "@/lib/api";
+import { buildQuestionCountBuckets, getExamQuestionCount, matchesQuestionTab } from "@/lib/exam-count-buckets";
+import { buildQuestionStatsByExam } from "@/lib/exam-department-stats";
+import { findDuplicateGroups, countRemovableExams } from "@/lib/exam-duplicates";
+import { QUESTION_COUNT_TAB_OPTIONS } from "@/components/charts/question-count-filter";
+import { JumpToGapButton } from "@/components/charts/jump-to-gap-button";
+import { ExamsByDepartment } from "@/components/admin/exams-by-department";
 import { safeRender } from "@/lib/utils/safe-render";
 import { useAuthStore } from "@/store/auth-store";
 import { useAdminExamsPage } from "@/lib/contexts/admin-data-context";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
+import { useBulkSelection } from "@/components/admin/use-bulk-selection";
+import {
+  normalizeAcademicYearInput,
+  academicYearOptionsWithExisting,
+  academicYearFilterOptions,
+  matchesAcademicYearFilter,
+} from "@/lib/academic-year";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import {
   Dialog,
@@ -27,7 +43,21 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye } from "lucide-react";
+import { Plus, Loader2, Edit, Trash2, Search, Filter, Eye, AlertTriangle, ArrowRight, Building2, Crown, CalendarDays, Check, X } from "lucide-react";
+
+// recharts (~500KB) lives in a separate chunk — it only loads when the chart renders.
+const QuestionCountBarChart = dynamic(
+  () => import("@/components/charts/question-count-bar-chart").then((m) => m.QuestionCountBarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white rounded-lg border border-slate-200 shadow-sm p-4">
+        <div className="h-4 w-48 bg-slate-100 rounded animate-pulse mb-2" />
+        <div className="h-[180px] bg-slate-50 rounded animate-pulse" />
+      </div>
+    ),
+  }
+);
 
 // Extended exam interface with statistics
 export interface ExamWithStats extends Exam {
@@ -47,6 +77,17 @@ const [examStats, setExamStats] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<number | "">("");
   const [activeTab, setActiveTab] = useState<string>("all");
+  // Year filter: "" = all, "__none__" = exams with no year, otherwise an
+  // exact normalized label match. Drives the bulk year-backfill workflow:
+  // filter to a label/group, select-all, bulk-set the canonical year.
+  const [yearFilter, setYearFilter] = useState<string>("");
+  // Question-count tabs — buckets based on how many questions each exam has
+  const [questionTab, setQuestionTab] = useState<string>("all");
+  // Department clustering toggle — replaces the flat table with a grouped view.
+  const [groupByDepartment, setGroupByDepartment] = useState(false);
+  // Full question corpus for per-exam / per-department question-metadata stats.
+  const [questions, setQuestions] = useState<any[]>([]);
+  const [questionCounts, setQuestionCounts] = useState<Record<number, number | null>>({});
   const [pagination, setPagination] = useState({
     page: 1,
     limit: 10,
@@ -54,6 +95,96 @@ const [examStats, setExamStats] = useState<any>(null);
     totalPages: 0,
   });
   const [examAttempts, setExamAttempts] = useState<Record<number, number>>({});
+
+  // Bulk-edit field state (selection + toggling live in the shared
+  // useBulkSelection hook). Each field defaults to "keep" (unchanged) so admins
+  // can change ONLY the attributes they pick — department, category, active
+  // status, and audience can be set independently or together.
+  const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const [bulkDepartmentId, setBulkDepartmentId] = useState<string>("keep");
+  const [bulkCategoryId, setBulkCategoryId] = useState<string>("keep");
+  const [bulkActive, setBulkActive] = useState<"keep" | "true" | "false">("keep");
+  const [bulkAudience, setBulkAudience] = useState<"keep" | "public" | "premium" | "tutorial">("keep");
+  const [bulkTotalTime, setBulkTotalTime] = useState<string>("keep");
+  const [bulkDescription, setBulkDescription] = useState<string>("keep");
+  const [bulkPassword, setBulkPassword] = useState<string>("keep");
+  // Free-text values for the Description/Password "Set…" options; shown only
+  // while their select is on the "__set__" sentinel and applied on confirm.
+  const [bulkDescriptionText, setBulkDescriptionText] = useState("");
+  const [bulkPasswordText, setBulkPasswordText] = useState("");
+  // Extended bulk-edit fields: academic year (predefined picker), passing
+  // percentage, points per question, and question shuffle order.
+  const [bulkAcademicYear, setBulkAcademicYear] = useState<string>("keep");
+  const [bulkPassingPct, setBulkPassingPct] = useState<string>("keep");
+  const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
+  const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+
+  // Per-row quick actions: audience toggle + Academic Year quick edit.
+  const [togglingAudienceId, setTogglingAudienceId] = useState<number | null>(null);
+  const [yearEditId, setYearEditId] = useState<number | null>(null);
+  const [yearDraft, setYearDraft] = useState("");
+  // Edit-dialog academic year (date picker that derives "YYYY/YYYY+1").
+  const [editAcademicYearDate, setEditAcademicYearDate] = useState("");
+
+  // Replace the year token inside an exam title: "Exit Exam 2026" ->
+  // "Exit Exam 2018". Only the LAST plausible 4-digit year (1900-2099) is
+  // treated as the year, so question counts ("100 Questions") and part
+  // numbering ("Part 2") are never rewritten. No year found -> null.
+  const applyYearToTitle = (title: string, year: string): string | null => {
+    if (!title || !year.trim()) return null;
+    const tokenRe = /'?(\d{4})(?=\s|$|[^\d])/g;
+    let last: { index: number; length: number } | null = null;
+    for (const m of title.matchAll(tokenRe)) {
+      const n = Number(m[1]);
+      if (n >= 1900 && n <= 2099) last = { index: m.index ?? 0, length: m[0].length };
+    }
+    if (!last) return null;
+    return title.slice(0, last.index) + year + title.slice(last.index + last.length);
+  };
+  // Per-row audience toggle (public <-> premium) — optimistic flip with
+  // rollback handled by refetch on failure.
+  const toggleAudience = async (exam: Exam) => {
+    const current: Exam["audience"] = exam.audience || (exam.is_premium ? "premium" : "public");
+    if (current === "tutorial") {
+      toast.error("Tutorial exams are managed from the full edit dialog");
+      return;
+    }
+    const next: Exam["audience"] = current === "premium" ? "public" : "premium";
+    setTogglingAudienceId(exam.id);
+    try {
+      await examApi.update(exam.id, { audience: next } as any);
+      toast.success(`${exam.exam_title || "Exam"} → ${next === "premium" ? "Premium" : "Public"}`);
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update audience");
+    } finally {
+      setTogglingAudienceId(null);
+    }
+  };
+
+  // Per-row Academic Year quick edit — updates the year and keeps the title's
+  // year token in sync ("Exit Exam 2026" -> "Exit Exam 2018").
+  const saveQuickYear = async (exam: Exam) => {
+    const value = yearDraft.trim();
+    if (!value) {
+      toast.error("Enter an academic year (e.g. 2017 or 2017/18)");
+      return;
+    }
+    const newTitle = applyYearToTitle(exam.exam_title || "", value);
+    try {
+      await examApi.update(exam.id, {
+        academic_year: value,
+        ...(newTitle ? { exam_title: newTitle } : {}),
+      } as any);
+      toast.success(newTitle ? `Year set to ${value} — title now "${newTitle}"` : `Academic year set to ${value}`);
+      setYearEditId(null);
+      setYearDraft("");
+      refetch();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to update academic year");
+    }
+  };
 
   // Create exam dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
@@ -72,13 +203,48 @@ const [examStats, setExamStats] = useState<any>(null);
   const [isUpdating, setIsUpdating] = useState(false);
   const [departments, setDepartments] = useState<Department[]>([]);
 
+  // Best-effort question count for an exam: prefer an enriched count, then the
+  // fields the list endpoint may already include (total_questions / questions_count
+  // / exam_questions_count), then the length of any embedded exam_questions array.
+  // Returns null when the count is genuinely unknown (no field, no array, not yet
+  // enriched) so it can be kept out of the count buckets instead of masquerading
+  // as "No Questions".
+  const getQuestionCount = (e: Exam): number | null =>
+    questionCounts[e.id] != null ? questionCounts[e.id] : getExamQuestionCount(e);
+
+  // Question-count bucket summary for the bar chart. Mirrors the tab buckets:
+  // No Questions, Under 10, 10-19, 20-39, 40-49, 50+. Exams with an unknown
+  // count are excluded from the buckets (they belong only under "All Sizes")
+  // and tallied separately so the chart caption stays honest. Bucket logic is
+  // shared with the teacher/encoder exam lists (lib/exam-count-buckets).
+  const { questionBucketData, unknownCountExams } = useMemo(
+    () => buildQuestionCountBuckets(exams, getQuestionCount),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [exams, questionCounts]
+  );
+
+  // Scroll target for the "Jump to largest gap" action — the exam table below.
+  const examsTableRef = useRef<HTMLDivElement>(null);
+
+  // Lightweight client-side duplicate scan over the loaded exam list — drives
+  // the warning banner that routes admins to the dedicated cleanup page.
+  // Normalization is precomputed inside the helper, so this stays cheap even
+  // for the full ~300-exam corpus.
+  const duplicateGroups = useMemo(() => findDuplicateGroups(exams), [exams]);
+  const duplicateRemovable = useMemo(() => countRemovableExams(duplicateGroups), [duplicateGroups]);
+
+  // Select the bucket the JumpToGapButton flagged and scroll the table into
+  // view so the follow-up work (building out thin exams) starts immediately.
+  const handleJumpToGap = (tabValue: string) => {
+    setQuestionTab(tabValue);
+    requestAnimationFrame(() => {
+      examsTableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
   // Sync data with local state - apply filters
   const filteredExams = useMemo(() => {
     let result = [...exams];
-
-    console.log("[AdminExams] Raw exams from context:", exams.length, exams);
-    console.log("[AdminExams] Search query:", searchQuery);
-    console.log("[AdminExams] Category filter:", categoryFilter);
 
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
@@ -86,12 +252,36 @@ const [examStats, setExamStats] = useState<any>(null);
     }
 
     if (categoryFilter) {
-      result = result.filter((e) => e.category_id === categoryFilter);
+      result = result.filter((e) => String(e.category_id) === String(categoryFilter));
     }
 
-    console.log("[AdminExams] Filtered exams:", result.length, result);
+    if (yearFilter) {
+      result = result.filter((e) => matchesAcademicYearFilter(e.academic_year, yearFilter));
+    }
+
+    if (questionTab !== "all") {
+      // Unknown counts only belong under "All Sizes" — never bucket them
+      result = result.filter((e) => matchesQuestionTab(getQuestionCount(e), questionTab));
+    }
+
     return result;
-  }, [exams, searchQuery, categoryFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exams, searchQuery, categoryFilter, yearFilter, questionTab, questionCounts]);
+
+  // Canonical year picker options: the predefined newest-first list plus any
+  // distinct labels already on exams (normalized), so a picker choice always
+  // matches one of the groups the year tabs actually key on.
+  // Canonical year labels for the bulk picker and edit dialog (no counts),
+  // plus the filter dropdown's options with per-group exam counts so admins
+  // can size each backfill group at a glance.
+  const yearOptions = useMemo(
+    () => academicYearOptionsWithExisting(exams.map((e) => e.academic_year)),
+    [exams]
+  );
+  const yearFilterOptions = useMemo(
+    () => academicYearFilterOptions(exams.map((e) => e.academic_year)),
+    [exams]
+  );
 
   // Fetch departments for edit dialog
   useEffect(() => {
@@ -112,18 +302,29 @@ const [examStats, setExamStats] = useState<any>(null);
     fetchDepartments();
   }, []);
 
+  // Fetch the question corpus once — powers the department-clustered view's
+  // per-exam question-metadata breakdown (explanation, answer, topic, …).
+  useEffect(() => {
+    questionApi
+      .getAll()
+      .then((data) => {
+        const list = Array.isArray(data) ? data : (data as any)?.data ?? [];
+        setQuestions(Array.isArray(list) ? list : []);
+      })
+      .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
+  }, []);
+
+  // Question stats grouped by exam id, recomputed when the corpus changes.
+  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
+
   // Update pagination when filtered results change
   useEffect(() => {
     const total = filteredExams.length;
-    const totalPages = Math.max(Math.ceil(total / pagination.limit), 1);
-    const newPage = pagination.page > totalPages ? 1 : pagination.page;
+    const totalPages = Math.ceil(total / pagination.limit) || 1;
+    // Reset to page 1 if current page exceeds total pages
+    const newPage = pagination.page > totalPages && totalPages > 0 ? 1 : pagination.page;
     setPagination(prev => ({ ...prev, total, totalPages, page: newPage }));
   }, [filteredExams.length, pagination.limit]);
-
-  // Reset to first page whenever the search or category filter changes
-  useEffect(() => {
-    setPagination((prev) => ({ ...prev, page: 1 }));
-  }, [searchQuery, categoryFilter]);
 
   // Get paginated exams for display
   const paginatedExams = useMemo(() => {
@@ -131,12 +332,19 @@ const [examStats, setExamStats] = useState<any>(null);
     return filteredExams.slice(start, start + pagination.limit);
   }, [filteredExams, pagination.page, pagination.limit]);
 
-  // Fetch exam attempts for displayed exams
+  // Fetch exam attempts for displayed exams.
+  // Depend on the stable list of IDs rather than the `paginatedExams` array
+  // reference, which is recreated on every render by the slice above and
+  // caused the effect (and its state updates) to fire repeatedly, blocking
+  // the main thread and triggering the INP warning.
+  const paginatedIds = paginatedExams.map(e => e.id).join(',');
   useEffect(() => {
     if (paginatedExams.length > 0) {
       fetchExamAttempts(paginatedExams);
+      fetchQuestionCounts(paginatedExams);
     }
-  }, [paginatedExams]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paginatedIds]);
 
   // Keep the fetchExamAttempts function but use it with context data
   const fetchExamStats = async () => {
@@ -213,6 +421,46 @@ const [examStats, setExamStats] = useState<any>(null);
     }
   };
 
+  // Enrich question counts for exams the list response doesn't already include
+  // (the /exams list often returns questions_count: null). Only the paginated
+  // (visible) exams are enriched to keep the request count bounded.
+  const fetchQuestionCounts = async (examList: Exam[]) => {
+    const missing = examList.filter((e) => {
+      // Skip exams already enriched (stored null = known-unknown) so re-paging
+      // doesn't re-fetch the same exams over and over.
+      if (questionCounts[e.id] !== undefined) return false;
+      const direct =
+        (e as any).total_questions ??
+        (e as any).questions_count ??
+        (e as any).exam_questions_count;
+      return direct == null && !Array.isArray((e as any).exam_questions);
+    });
+    if (missing.length === 0) return;
+
+    const results = await Promise.allSettled(
+      missing.map(async (exam) => {
+        const detail = await examApi.getById(exam.id);
+        const direct =
+          (detail as any)?.total_questions ??
+          (detail as any)?.questions_count ??
+          (detail as any)?.exam_questions_count;
+        if (typeof direct === "number" && !Number.isNaN(direct)) return { id: exam.id, count: direct };
+        if (Array.isArray((detail as any)?.exam_questions)) return { id: exam.id, count: (detail as any).exam_questions.length };
+        // getById succeeded but still no count field — keep it UNKNOWN (null)
+        // rather than forcing 0 so it never masquerades as "No Questions".
+        return { id: exam.id, count: null };
+      })
+    );
+
+    setQuestionCounts((prev) => {
+      const next = { ...prev };
+      results.forEach((r) => {
+        if (r.status === "fulfilled") next[r.value.id] = r.value.count;
+      });
+      return next;
+    });
+  };
+
   useEffect(() => {
     // First fetch counts, then stats (since stats depends on count)
     Promise.all([fetchAllExamsCount(), fetchAllQuestionsCount()]).then(() => {
@@ -237,14 +485,264 @@ const [examStats, setExamStats] = useState<any>(null);
   const handleClearFilters = () => {
     setSearchQuery("");
     setCategoryFilter("");
+    setYearFilter("");
+    setQuestionTab("all");
   };
 
   const handlePageChange = (page: number) => {
     setPagination(prev => ({ ...prev, page }));
   };
 
+  // Generalized bulk update: only the attributes the admin chose (anything
+  // still "keep") are overridden on each selected exam. `values` comes from
+  // the shared BulkSelectionBar once the admin confirms.
+  const handleBulkUpdate = async (values: Record<string, string>) => {
+    if (selectedIds.size === 0) return;
+
+    const departmentId = values.department_id ?? "keep";
+    const categoryId = values.category_id ?? "keep";
+    const active = values.is_active ?? "keep";
+    const audience = values.audience ?? "keep";
+    const totalTime = values.total_time ?? "keep";
+    // The Description/Password selects use a "__set__" sentinel that resolves
+    // to the free-text entered in the input shown below the bar.
+    const descriptionRaw = values.description ?? "keep";
+    const passwordRaw = values.password ?? "keep";
+    const description = descriptionRaw === "__set__" ? bulkDescriptionText : descriptionRaw === "__clear__" ? "" : descriptionRaw;
+    const password = passwordRaw === "__set__" ? bulkPasswordText : passwordRaw;
+    const academicYearRaw = values.academic_year ?? "keep";
+    // The bulk field offers only canonical predefined labels, so nothing to
+    // normalize — but keep the guard for a cleared value ("").
+    const academicYear = academicYearRaw === "__clear__" ? "" : academicYearRaw;
+    const passingPct = values.passing_percentage ?? "keep";
+    const pointsPerQ = values.points_per_question ?? "keep";
+    const shuffle = values.shuffle_questions ?? "keep";
+
+    const changingYear = academicYearRaw !== "keep";
+    if (
+      departmentId === "keep" &&
+      categoryId === "keep" &&
+      active === "keep" &&
+      audience === "keep" &&
+      totalTime === "keep" &&
+      descriptionRaw === "keep" &&
+      passwordRaw === "keep" &&
+      !changingYear &&
+      passingPct === "keep" &&
+      pointsPerQ === "keep" &&
+      shuffle === "keep"
+    ) {
+      toast.error("Select at least one field to change");
+      return;
+    }
+
+    // Validate the numeric/dangerous fields up front so one bad input doesn't
+    // produce seven failed API calls.
+    const parsedTotalTime = totalTime === "keep" ? null : Number(totalTime);
+    if (totalTime !== "keep" && (!Number.isFinite(parsedTotalTime) || (parsedTotalTime as number) < 1)) {
+      toast.error("Total time must be a number of at least 1 minute");
+      return;
+    }
+    const parsedPassing = passingPct === "keep" ? null : Number(passingPct);
+    if (passingPct !== "keep" && (!Number.isFinite(parsedPassing) || (parsedPassing as number) < 0 || (parsedPassing as number) > 100)) {
+      toast.error("Passing percentage must be between 0 and 100");
+      return;
+    }
+    const parsedPoints = pointsPerQ === "keep" ? null : Number(pointsPerQ);
+    if (pointsPerQ !== "keep" && (!Number.isFinite(parsedPoints) || (parsedPoints as number) < 0)) {
+      toast.error("Points per question must be a non-negative number");
+      return;
+    }    if (descriptionRaw === "__set__" && bulkDescriptionText.trim() === "") {
+      toast.error("Enter the description text to set");
+      return;
+    }
+    if (passwordRaw === "__set__" && bulkPasswordText.trim() === "") {
+      toast.error("Enter the password to set");
+      return;
+    }
+
+    setIsBulkUpdating(true);
+    // Drop stale selections (ids no longer in the loaded list — e.g. after a
+    // refetch) so they can never produce an empty payload that counts as a
+    // silent success.
+    const ids = Array.from(selectedIds).filter((id) => exams.some((e) => e.id === id));
+    if (ids.length === 0) {
+      // Every selected exam is gone (e.g. deleted while selected) — surface it
+      // instead of silently resolving allSettled([]) as a fake success.
+      toast.error("No selected exams are available");
+      setIsBulkUpdating(false);
+      resetBulkFields();
+      return;
+    }
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const exam = exams.find((e) => e.id === id);
+          const payload: any = {
+            ...exam,
+            // Spread the whole exam (matching the edit-dialog pattern) and then
+            // override exactly the fields the admin selected below. A "keep"
+            // branch maps back to the exam's existing value.
+            department_id: departmentId === "keep" ? exam?.department_id : departmentId === "none" ? null : Number(departmentId),
+            category_id: categoryId === "keep" ? exam?.category_id : Number(categoryId),
+            is_active: active === "keep" ? exam?.is_active : active === "true",
+            audience: audience === "keep" ? exam?.audience : (audience as Exam["audience"]),
+            total_time: totalTime === "keep" ? exam?.total_time : parsedTotalTime,
+            description: description === "keep" ? exam?.description : description,
+            password: password === "keep" ? exam?.password : password,
+            academic_year: academicYear === "keep" ? exam?.academic_year : academicYear,
+            passing_percentage: passingPct === "keep" ? exam?.passing_percentage : parsedPassing,
+            points_per_question: pointsPerQ === "keep" ? exam?.points_per_question : parsedPoints,
+            shuffle_questions: shuffle === "keep" ? (exam as any)?.shuffle_questions : shuffle === "true",
+          };
+          return examApi.update(id, payload);
+        })
+      );
+
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) {
+        toast.success(`Updated ${successCount} exam(s) successfully`);
+        refetch(); // Refresh context data after bulk update
+      }
+      if (failCount > 0) {
+        toast.error(`Failed to update ${failCount} exam(s)`);
+      }
+
+      resetBulkFields();
+    } catch {
+      toast.error("Bulk update failed");
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  // Clear the selection and reset every bulk field back to "keep" (unchanged).
+  // Used after a successful apply, when all selections went stale, and by the
+  // bar's Clear button.
+  const resetBulkFields = () => {
+    clearSelection();
+    setBulkDepartmentId("keep");
+    setBulkCategoryId("keep");
+    setBulkActive("keep");
+    setBulkAudience("keep");
+    setBulkTotalTime("keep");
+    setBulkDescription("keep");
+    setBulkPassword("keep");
+    setBulkDescriptionText("");
+    setBulkPasswordText("");
+    setBulkAcademicYear("keep");
+    setBulkPassingPct("keep");
+    setBulkPointsPerQ("keep");
+    setBulkShuffle("keep");
+  };
+
+  // Field config for the shared BulkSelectionBar.
+  const bulkFields: BulkField[] = [
+    {
+      key: "department_id",
+      label: "Department",
+      options: [
+        { value: "none", label: "None (no department)", isClear: true },
+        ...departments.map((d) => ({ value: d.id.toString(), label: d.name })),
+      ],
+    },
+    {
+      key: "category_id",
+      label: "Category",
+      options: Array.isArray(categories)
+        ? categories.map((c) => ({ value: c.id.toString(), label: c.name || c.category_name || `#${c.id}` }))
+        : [],
+    },
+    {
+      key: "is_active",
+      label: "Status",
+      options: [
+        { value: "true", label: "Set Active" },
+        { value: "false", label: "Set Inactive" },
+      ],
+    },
+    {
+      key: "audience",
+      label: "Audience",
+      options: [
+        { value: "public", label: "Public" },
+        { value: "premium", label: "Premium" },
+        { value: "tutorial", label: "Tutorial" },
+      ],
+    },
+    {
+      key: "total_time",
+      label: "Total Time (min)",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [1, 5, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180].map((m) => ({
+        value: String(m),
+        label: `${m} minutes`,
+      })),
+    },
+    {
+      key: "description",
+      label: "Description",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "__set__", label: "Set description…" },
+        { value: "__clear__", label: "Clear description", isClear: true },
+      ],
+    },
+    {
+      key: "academic_year",
+      label: "Academic Year",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: yearOptions.map((y) => ({ value: y, label: y })),
+    },
+    {
+      key: "passing_percentage",
+      label: "Passing %",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [40, 50, 60, 70, 75, 80, 90].map((p) => ({ value: String(p), label: `${p}%` })),
+    },
+    {
+      key: "points_per_question",
+      label: "Points / Question",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [0.5, 1, 2, 3, 5].map((p) => ({ value: String(p), label: `${p} pts` })),
+    },
+    {
+      key: "shuffle_questions",
+      label: "Question Order",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "true", label: "Shuffle questions" },
+        { value: "false", label: "Fixed order" },
+      ],
+    },
+    {
+      key: "password",
+      label: "Password",
+      keepValue: "keep",
+      keepLabel: "Don't change",
+      options: [
+        { value: "__set__", label: "Set password…" },
+      ],
+    },
+  ];
+
   const handleEdit = (exam: Exam) => {
     setEditingExam(exam);
+    const ay = exam.academic_year ? String(exam.academic_year).split("/")[0] : "";
+    setEditAcademicYearDate(ay && /^\d{4}$/.test(ay) ? `${ay}-09-01` : "");
     setIsEditDialogOpen(true);
   };
 
@@ -263,11 +761,6 @@ const [examStats, setExamStats] = useState<any>(null);
       return;
     }
 
-    if (!editingExam.department_id || editingExam.department_id === 0) {
-      toast.error("Please select a department");
-      return;
-    }
-
     const checkIsRealExam = (categoryId: number) => {
       const cat = categories.find((c: ExamCategory) => c.id === categoryId);
       if (!cat) return false;
@@ -282,7 +775,17 @@ const [examStats, setExamStats] = useState<any>(null);
 
     try {
       setIsUpdating(true);
-      await examApi.update(editingExam.id, editingExam);
+      await examApi.update(editingExam.id, {
+        ...editingExam,
+        // Normalize an empty department to null so dept_id can stay nullable
+        department_id: editingExam.department_id ? Number(editingExam.department_id) : null,
+        // Normalize whitespace/casing defensively even though the dialog only
+        // offers canonical labels — an exam fetched with a legacy variant
+        // ("2013 ec") would otherwise be re-saved verbatim.
+        ...(editingExam.academic_year != null
+          ? { academic_year: normalizeAcademicYearInput(editingExam.academic_year) }
+          : {}),
+      });
       toast.success("Exam updated successfully!");
       setIsEditDialogOpen(false);
       setEditingExam(null);
@@ -340,8 +843,11 @@ const [examStats, setExamStats] = useState<any>(null);
       setIsCreating(true);
 
       // Ensure created_by is set (backend now handles it too, but better to be explicit)
+      // and department_id is sent explicitly as null so the backend's nullable
+      // validation accepts exams without a department.
       const examData = {
         ...newExam,
+        department_id: null as number | null,
         created_by: user?.id ? Number(user.id) : undefined
       };
 
@@ -369,6 +875,27 @@ const [examStats, setExamStats] = useState<any>(null);
 
   const columns: Column<Exam>[] = [
     {
+      key: "select",
+      header: (
+        <input
+          type="checkbox"
+          aria-label="Select all exams on this page"
+          className="h-4 w-4 rounded border-slate-300"
+          checked={paginatedExams.length > 0 && paginatedExams.every((e) => selectedIds.has(e.id))}
+          onChange={() => toggleAllPage(paginatedExams.map((e) => e.id))}
+        />
+      ),
+      render: (e) => (
+        <input
+          type="checkbox"
+          aria-label={`Select exam ${e.id}`}
+          className="h-4 w-4 rounded border-slate-300"
+          checked={selectedIds.has(e.id)}
+          onChange={() => toggleSelection(e.id)}
+        />
+      ),
+    },
+    {
       key: "id",
       header: "ID",
       render: (e) => <span className="text-slate-500">#{e.id}</span>,
@@ -376,14 +903,23 @@ const [examStats, setExamStats] = useState<any>(null);
     {
       key: "exam_title",
       header: "Title",
-      render: (e) => (
+      render: (e) => {
+        const goToExam = () => {
+          // Defer the navigation one frame so the click response can paint
+          // before the (heavy) destination route starts rendering, which
+          // keeps the Interaction to Next Paint (INP) low.
+          const id = e.id;
+          requestAnimationFrame(() => router.push(`/admin/exams/${id}/questions`));
+        };
+        return (
         <button
-          onClick={() => router.push(`/admin/exams/${e.id}/questions`)}
+          onClick={goToExam}
           className="text-left font-medium text-slate-900 hover:text-[#594fb6] hover:underline underline-offset-4 transition-colors"
         >
           {safeRender(e.exam_title)}
         </button>
-      ),
+        );
+      },
     },
     {
       key: "category_id",
@@ -399,6 +935,90 @@ const [examStats, setExamStats] = useState<any>(null);
       },
     },
     {
+      key: "audience",
+      header: "Audience",
+      render: (e) => {
+        const aud = e.audience || (e.is_premium ? 'premium' : 'public');
+        const busy = togglingAudienceId === e.id;
+        if (aud === 'tutorial') {
+          return (
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="bg-purple-100 text-purple-700 border-purple-200">Tutorial</Badge>
+              <span className="text-[11px] text-slate-400">(edit)</span>
+            </div>
+          );
+        }
+        const isPremium = aud === 'premium';
+        return (
+          <div className="flex items-center gap-2">
+            <Switch
+              checked={isPremium}
+              disabled={busy}
+              onCheckedChange={() => toggleAudience(e)}
+              aria-label={`Toggle ${isPremium ? "premium" : "public"} for exam ${e.id}`}
+            />
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+            ) : isPremium ? (
+              <Badge variant="outline" className="gap-1 bg-amber-100 text-amber-700 border-amber-200">
+                <Crown className="h-3 w-3" /> Premium
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="bg-emerald-100 text-emerald-700 border-emerald-200">Public</Badge>
+            )}
+          </div>
+        );
+      }
+    },
+    {
+      key: "academic_year",
+      header: "Academic Year",
+      render: (e) => {
+        if (yearEditId === e.id) {
+          return (
+            <div className="flex items-center gap-1">
+              <Input
+                autoFocus
+                value={yearDraft}
+                onChange={(ev) => setYearDraft(ev.target.value)}
+                onKeyDown={(ev) => {
+                  if (ev.key === "Enter") { ev.preventDefault(); saveQuickYear(e); }
+                  if (ev.key === "Escape") { setYearEditId(null); setYearDraft(""); }
+                }}
+                placeholder="e.g. 2017"
+                className="h-7 w-24 text-xs"
+              />
+              <button
+                onClick={() => saveQuickYear(e)}
+                aria-label="Save academic year"
+                className="rounded p-1 text-emerald-600 hover:bg-emerald-50"
+              >
+                <Check className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => { setYearEditId(null); setYearDraft(""); }}
+                aria-label="Cancel academic year edit"
+                className="rounded p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          );
+        }
+        const hasYear = !!(e.academic_year && String(e.academic_year).trim());
+        return (
+          <button
+            onClick={() => { setYearEditId(e.id); setYearDraft(e.academic_year ? String(e.academic_year) : ""); }}
+            title="Click to edit academic year"
+            className={`group inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sm ${hasYear ? "text-slate-700" : "text-slate-400"} hover:bg-indigo-50 hover:text-indigo-700 transition-colors`}
+          >
+            <CalendarDays className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
+            {hasYear ? safeRender(e.academic_year) : "— set —"}
+          </button>
+        );
+      }
+    },
+    {
       key: "total_time",
       header: "Duration",
       render: (e) => (
@@ -406,6 +1026,43 @@ const [examStats, setExamStats] = useState<any>(null);
           {e.total_time} min
         </div>
       ),
+    },
+    {
+      key: "academic_year",
+      header: "Year",
+      render: (e) => {
+        const label = e.academic_year;
+        return label ? (
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
+            {label}
+          </span>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
+        );
+      },
+    },
+    {
+      key: "questions",
+      header: "Questions",
+      render: (e) => {        const count = getQuestionCount(e);
+        const color =
+          count == null || count === 0
+            ? "bg-slate-50 text-slate-400 border-slate-100"
+            : count < 10
+              ? "bg-red-50 text-red-600 border-red-100"
+              : count < 20
+                ? "bg-amber-50 text-amber-600 border-amber-100"
+                : count < 40
+                  ? "bg-sky-50 text-sky-600 border-sky-100"
+                  : count < 50
+                    ? "bg-violet-50 text-violet-600 border-violet-100"
+                    : "bg-emerald-50 text-emerald-600 border-emerald-100";
+        return (
+          <Badge variant="outline" className={`${color} font-semibold px-2 py-0.5`}>
+            {count == null ? "—" : count}
+          </Badge>
+        );
+      },
     },
     {
       key: "is_active",
@@ -428,30 +1085,63 @@ const [examStats, setExamStats] = useState<any>(null);
   ];
 
   return (
-    <>
+    <div className="space-y-6 min-w-0 max-w-full">
+      {/* Duplicates warning — only rendered when the scan finds duplicate groups */}
+      {duplicateGroups.length > 0 && (
+        <button
+          type="button"
+          onClick={() => requestAnimationFrame(() => router.push("/admin/exams/duplicates"))}
+          className="w-full flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-left transition-colors hover:bg-amber-100"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0" />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-amber-900">
+                {duplicateGroups.length} duplicate group{duplicateGroups.length === 1 ? "" : "s"} detected —{" "}
+                {duplicateRemovable} removable exam{duplicateRemovable === 1 ? "" : "s"}
+              </p>
+              <p className="text-xs text-amber-700 truncate">
+                Example: &ldquo;{safeRender(duplicateGroups[0].exams[0].exam_title)}&rdquo; appears{" "}
+                {duplicateGroups[0].exams.length} times. Review and clean them up.
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 text-amber-600 shrink-0" />
+        </button>
+      )}
+
+      {/* Question-Count Distribution Chart */}
+      <QuestionCountBarChart
+        buckets={questionBucketData}
+        activeTab={questionTab}
+        unknownCount={unknownCountExams}
+        onSelectBucket={(tabValue) => setQuestionTab(tabValue)}
+        actions={<JumpToGapButton buckets={questionBucketData} onJump={handleJumpToGap} />}
+      />
+
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Total Exams</div>
-          <div className="text-2xl font-bold text-slate-900">
+      <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Exams</div>
+          <div className="text-xl sm:text-2xl font-bold text-slate-900 truncate">
             {(dashboard?.total_exams || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Total Questions</div>
-          <div className="text-2xl font-bold text-violet-600">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Total Questions</div>
+          <div className="text-xl sm:text-2xl font-bold text-violet-600 truncate">
             {(dashboard?.total_questions || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Active Exams</div>
-          <div className="text-2xl font-bold text-emerald-600">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Active Exams</div>
+          <div className="text-xl sm:text-2xl font-bold text-emerald-600 truncate">
             {(dashboard?.active_exams || 0).toLocaleString()}
           </div>
         </div>
-        <div className="bg-white rounded-lg border border-slate-200 p-4 shadow-sm">
-          <div className="text-sm text-slate-500">Categories</div>
-          <div className="text-2xl font-bold text-[#594fb6]">
+        <div className="bg-white rounded-lg border border-slate-200 p-3 sm:p-4 shadow-sm min-w-0">
+          <div className="text-xs sm:text-sm text-slate-500 truncate">Categories</div>
+          <div className="text-xl sm:text-2xl font-bold text-[#594fb6] truncate">
             {(dashboard?.total_categories || 0).toLocaleString()}
           </div>
         </div>
@@ -459,13 +1149,13 @@ const [examStats, setExamStats] = useState<any>(null);
 
       {/* Category Tabs */}
       <Tabs value={activeTab} onValueChange={handleCategoryChange} className="mb-2">
-        <div className="w-full overflow-x-auto pb-1">
+        <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
           <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
-            <TabsTrigger value="all" className="px-4 py-2">
+            <TabsTrigger value="all" className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
               All Categories
             </TabsTrigger>
             {Array.isArray(categories) ? categories.map((cat) => (
-              <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-4 py-2">
+              <TabsTrigger key={cat.id} value={cat.id.toString()} className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
                 {safeRender(cat.name || cat.category_name)}
               </TabsTrigger>
             )) : null}
@@ -473,35 +1163,176 @@ const [examStats, setExamStats] = useState<any>(null);
         </div>
       </Tabs>
 
+      {/* Question Count Tabs — derived from the shared bucket config so the
+          triggers can never drift from the chart bars or the filter buttons. */}
+      <Tabs value={questionTab} onValueChange={setQuestionTab} className="mb-2">
+        <div className="w-full overflow-x-auto pb-1 -mx-3 sm:mx-0 px-3 sm:px-0">
+          <TabsList className="inline-flex w-max min-w-full sm:min-w-0 bg-slate-100 p-1 h-auto">
+            {QUESTION_COUNT_TAB_OPTIONS.map((opt) => (
+              <TabsTrigger key={opt.value} value={opt.value} className="px-3 sm:px-4 py-2 text-xs sm:text-sm whitespace-nowrap">
+                {opt.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+      </Tabs>
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-6">
         <h2 className="text-lg font-semibold text-slate-800">
-          {activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
+          {groupByDepartment
+            ? "Exams Clustered by Department"
+            : activeTab === "all" ? "All Exams" : Array.isArray(categories) ? safeRender(categories.find(c => c.id.toString() === activeTab)?.name || "Exams") : "Exams"}
         </h2>
-        {(searchQuery || categoryFilter) && (
+        {/* Year filter — variant-aware (groups "2017 ec" into "2017 E.C."),
+            with an "unassigned" bucket and per-group exam counts for the
+            backfill workflow. */}
+        <select
+          aria-label="Filter by academic year"
+          className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-700"
+          value={yearFilter}
+          onChange={(e) => setYearFilter(e.target.value)}
+        >
+          <option value="">All Years</option>
+          <option value="__none__">No year set</option>
+          {yearFilterOptions.map((y) => (
+            <option key={y.value} value={y.value}>{y.label}</option>
+          ))}
+        </select>
+        {(searchQuery || categoryFilter || yearFilter) && (
           <Button variant="ghost" size="sm" onClick={handleClearFilters} className="text-slate-500">
             Clear Filters
           </Button>
         )}
+        <Button
+          variant={groupByDepartment ? "default" : "outline"}
+          size="sm"
+          onClick={() => setGroupByDepartment((v) => !v)}
+          className="shrink-0"
+        >
+          <Building2 className="h-4 w-4 mr-2" />
+          {groupByDepartment ? "Table View" : "Cluster by Dept"}
+        </Button>
       </div>
 
-      <AdminDataTable
-        title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
-        description="Manage your exams and their questions"
-        columns={columns}
-        data={paginatedExams}
-        loading={typeof loading === 'object' && loading !== null ? (loading as any).isLoading : !!loading}
-        error={error.hasError ? error.message : null}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onSearch={handleSearch}
-        searchPlaceholder="Search exams..."
-        onAdd={() => router.push('/admin/exams/create')}
-        addLabel="Create Exam"
-        onEdit={handleEdit}
-        onView={(e) => router.push(`/admin/exams/${e.id}/questions`)}
-        onDelete={handleDelete}
-        emptyMessage={error.hasError ? "Unable to load exams. Backend server error." : "No exams found matching your filters"}
+      {/* Bulk Editor — shared bar: department, category, status, audience,
+          total time, description, password, academic year, passing %, points,
+          and question order. */}
+      <BulkSelectionBar
+        selectedCount={selectedIds.size}
+        noun="exam"
+        fields={bulkFields}
+        values={{
+          department_id: bulkDepartmentId,
+          category_id: bulkCategoryId,
+          is_active: bulkActive,
+          audience: bulkAudience,
+          total_time: bulkTotalTime,
+          description: bulkDescription,
+          password: bulkPassword,
+          academic_year: bulkAcademicYear,
+          passing_percentage: bulkPassingPct,
+          points_per_question: bulkPointsPerQ,
+          shuffle_questions: bulkShuffle,
+        }}
+        valueDisplay={{
+          description: bulkDescription === "__set__" ? (bulkDescriptionText || "…") : undefined,
+          password: bulkPassword === "__set__" ? (bulkPasswordText ? "•".repeat(bulkPasswordText.length) : "…") : undefined,
+        }}
+        onValueChange={(key, value) => {
+          if (key === "department_id") setBulkDepartmentId(value);
+          else if (key === "category_id") setBulkCategoryId(value);
+          else if (key === "is_active") setBulkActive(value as "keep" | "true" | "false");
+          else if (key === "audience") setBulkAudience(value as "keep" | "public" | "premium" | "tutorial");
+          else if (key === "total_time") setBulkTotalTime(value);
+          else if (key === "description") setBulkDescription(value);
+          else if (key === "password") setBulkPassword(value);
+          else if (key === "academic_year") setBulkAcademicYear(value);
+          else if (key === "passing_percentage") setBulkPassingPct(value);
+          else if (key === "points_per_question") setBulkPointsPerQ(value);
+          else if (key === "shuffle_questions") setBulkShuffle(value as "keep" | "true" | "false");
+        }}
+        onApply={handleBulkUpdate}
+        onClear={resetBulkFields}
+        isApplying={isBulkUpdating}
       />
+
+      {/* Free-text inputs for the Description/Password "Set…" options — they
+          appear only while the matching select is on "Set…" so the admin can
+          type the exact value before confirming. */}
+      {selectedIds.size > 0 && bulkDescription === "__set__" && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
+          <Label htmlFor="bulk_description_text" className="text-xs font-medium text-indigo-700">
+            Description to set
+          </Label>
+          <Input
+            id="bulk_description_text"
+            placeholder="Enter description text…"
+            value={bulkDescriptionText}
+            onChange={(e) => setBulkDescriptionText(e.target.value)}
+          />
+        </div>
+      )}
+
+
+      {selectedIds.size > 0 && bulkPassword === "__set__" && (
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 flex flex-col gap-1.5">
+          <Label htmlFor="bulk_password_text" className="text-xs font-medium text-indigo-700">
+            Password to set
+          </Label>
+          <Input
+            id="bulk_password_text"
+            type="password"
+            placeholder="Enter password…"
+            value={bulkPasswordText}
+            onChange={(e) => setBulkPasswordText(e.target.value)}
+          />
+        </div>
+      )}
+
+      {groupByDepartment ? (
+        <ExamsByDepartment
+          exams={exams}
+          departments={departments}
+          categories={Array.isArray(categories) ? categories : []}
+          activeCategoryId={activeTab === "all" ? null : Number(activeTab)}
+          questionStatsByExam={questionsByExam}
+          onOpenExam={(examId) => requestAnimationFrame(() => router.push(`/admin/exams/${examId}/questions`))}
+        />
+      ) : (
+        <div ref={examsTableRef} className="scroll-mt-4">
+          <AdminDataTable
+            title={activeTab === "all" ? "Exams Management" : Array.isArray(categories) ? categories.find(c => c.id.toString() === activeTab)?.category_name || "Exams" : "Exams"}
+            description="Manage your exams and their questions"
+            columns={columns}
+            data={paginatedExams}
+            loading={typeof loading === 'object' && loading !== null ? (loading as any).isLoading : !!loading}
+            error={error.hasError ? error.message : null}
+            pagination={pagination}
+            onPageChange={handlePageChange}
+            onSearch={handleSearch}
+            searchPlaceholder="Search exams..."
+            searchValue={searchQuery}
+            onAdd={() => requestAnimationFrame(() => router.push('/admin/exams/create'))}
+            addLabel="Create Exam"
+            onEdit={handleEdit}
+            onView={(e) => requestAnimationFrame(() => router.push(`/admin/exams/${e.id}/questions`))}
+            actions={[
+              {
+                label: "Full Edit",
+                icon: Edit,
+                onClick: (exam) => requestAnimationFrame(() => router.push(`/admin/exams/${exam.id}/edit`)),
+              },
+              {
+                label: "Edit Year",
+                icon: CalendarDays,
+                onClick: (exam) => { setYearEditId(exam.id); setYearDraft(exam.academic_year ? String(exam.academic_year) : ""); },
+              },
+            ]}
+            onDelete={handleDelete}
+            emptyMessage="No exams found matching your filters"
+          />
+        </div>
+      )}
 
       {/* Edit Exam Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
@@ -552,19 +1383,32 @@ const [examStats, setExamStats] = useState<any>(null);
                   </select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_department">Department</Label>
+                  <Label htmlFor="edit_department">Department (Optional)</Label>
                   <select
                     id="edit_department"
                     className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
                     value={editingExam.department_id || 0}
                     onChange={(e) => setEditingExam({ ...editingExam, department_id: Number(e.target.value) })}
-                    required
                   >
-                    <option value={0}>Select a department</option>
+                    <option value={0}>None (no department)</option>
                     {departments.map((dept) => (
                       <option key={dept.id} value={dept.id}>
                         {dept.name}
                       </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_academic_year">Academic Year (Optional)</Label>
+                  <select
+                    id="edit_academic_year"
+                    className="flex h-10 w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm"
+                    value={editingExam.academic_year || ""}
+                    onChange={(e) => setEditingExam({ ...editingExam, academic_year: e.target.value })}
+                  >
+                    <option value="">No year</option>
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
                 </div>
@@ -609,6 +1453,40 @@ const [examStats, setExamStats] = useState<any>(null);
                   </div>
 
                 </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_academic_year" className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                    <CalendarDays className="h-4 w-4 text-indigo-500" />
+                    Academic Year
+                  </Label>
+                  <Input
+                    id="edit_academic_year"
+                    type="date"
+                    value={editAcademicYearDate}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setEditAcademicYearDate(value);
+                      if (value) {
+                        const year = new Date(value).getFullYear();
+                        const ay = `${year}/${year + 1}`;
+                        const newTitle = applyYearToTitle(editingExam.exam_title || "", ay.split("/")[0]);
+                        setEditingExam((prev) => prev ? {
+                          ...prev,
+                          academic_year: ay,
+                          ...(newTitle ? { exam_title: newTitle } : {}),
+                        } : prev);
+                      } else {
+                        setEditingExam((prev) => prev ? { ...prev, academic_year: undefined } : prev);
+                      }
+                    }}
+                    className="h-10 border-slate-200 focus:border-indigo-400"
+                  />
+                  {editingExam.academic_year && (
+                    <p className="text-xs text-indigo-500 font-medium">
+                      {editingExam.academic_year}
+                      {applyYearToTitle(editingExam.exam_title || "", String(editingExam.academic_year).split("/")[0]) ? " — title updated to match" : ""}
+                    </p>
+                  )}
+                </div>
                 <div className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -639,6 +1517,6 @@ const [examStats, setExamStats] = useState<any>(null);
           )}
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

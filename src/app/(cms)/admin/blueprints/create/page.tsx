@@ -6,8 +6,6 @@ import { blueprintApi, departmentApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -39,8 +37,9 @@ export default function CreateBlueprintPage() {
   const [formData, setFormData] = useState({
     department_id: "",
     name: "",
-    description: "",
-    is_active: true,
+    academic_year_ec: "",
+    compiled_by: "",
+    published_date: "",
   });
 
   useEffect(() => {
@@ -59,8 +58,8 @@ export default function CreateBlueprintPage() {
         return [];
       };
       setDepartments(extractArray(res));
-    } catch (err) {
-      toast.error("Failed to load departments");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to load departments");
     } finally {
       setPageLoading(false);
     }
@@ -69,7 +68,7 @@ export default function CreateBlueprintPage() {
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.department_id) newErrors.department_id = "Department is required";
-    if (!formData.name.trim()) newErrors.name = "Blueprint name is required";
+    if (!formData.academic_year_ec.trim()) newErrors.academic_year_ec = "Academic year is required";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -85,9 +84,10 @@ export default function CreateBlueprintPage() {
       setLoading(true);
       await blueprintApi.create({
         department_id: parseInt(formData.department_id),
-        name: formData.name,
-        description: formData.description || undefined,
-        is_active: formData.is_active,
+        name: formData.name || undefined,
+        academic_year_ec: formData.academic_year_ec,
+        compiled_by: formData.compiled_by || undefined,
+        published_date: formData.published_date || undefined,
       });
       toast.success("Blueprint created successfully!");
       router.push("/admin/blueprints");
@@ -173,39 +173,49 @@ export default function CreateBlueprintPage() {
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="name">
-                Blueprint Name <span className="text-destructive">*</span>
-              </Label>
+              <Label htmlFor="name">Blueprint Name</Label>
               <Input
                 id="name"
                 value={formData.name}
                 onChange={(e) => handleInputChange("name", e.target.value)}
                 placeholder="e.g. Computer Science Comprehensive Exam"
-                className={errors.name ? "border-destructive" : ""}
               />
-              {errors.name && (
-                <p className="text-sm text-destructive">{errors.name}</p>
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="academic_year_ec">
+                Academic Year (Ethiopian Calendar) <span className="text-destructive">*</span>
+              </Label>
+              <Input
+                id="academic_year_ec"
+                value={formData.academic_year_ec}
+                onChange={(e) => handleInputChange("academic_year_ec", e.target.value)}
+                placeholder="e.g. 2016 E.C."
+                className={errors.academic_year_ec ? "border-destructive" : ""}
+              />
+              {errors.academic_year_ec && (
+                <p className="text-sm text-destructive">{errors.academic_year_ec}</p>
               )}
             </div>
 
             <div className="grid gap-2">
-              <Label htmlFor="description">Description</Label>
-              <Textarea
-                id="description"
-                value={formData.description}
-                onChange={(e) => handleInputChange("description", e.target.value)}
-                placeholder="Optional description of the blueprint..."
-                className="resize-none h-24"
+              <Label htmlFor="compiled_by">Compiled By</Label>
+              <Input
+                id="compiled_by"
+                value={formData.compiled_by}
+                onChange={(e) => handleInputChange("compiled_by", e.target.value)}
+                placeholder="e.g. Ministry of Education"
               />
             </div>
 
-            <div className="flex items-center gap-3">
-              <Switch
-                id="is_active"
-                checked={formData.is_active}
-                onCheckedChange={(checked) => handleInputChange("is_active", checked)}
+            <div className="grid gap-2">
+              <Label htmlFor="published_date">Published Date</Label>
+              <Input
+                id="published_date"
+                type="date"
+                value={formData.published_date}
+                onChange={(e) => handleInputChange("published_date", e.target.value)}
               />
-              <Label htmlFor="is_active">Active</Label>
             </div>
           </CardContent>
         </Card>

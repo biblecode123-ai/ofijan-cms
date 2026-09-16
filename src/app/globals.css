@@ -1,4 +1,9 @@
+<<<<<<< HEAD
 @import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300;400;500;600;700&display=swap');
+=======
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
 
 @tailwind base;
 @tailwind components;
@@ -26,6 +31,7 @@
   }
 
   :root {
+<<<<<<< HEAD
     /* ===== BRAND CONFIGURATION ===== */
     /* Change these color values to instantly update all brand colors throughout the app */
     /* Main Brand Color: #594fb6 (Purple/Violet) */
@@ -38,6 +44,15 @@
     --font-family-primary: 'Quicksand', sans-serif;
     
     /* Legacy color mappings (kept for backwards compatibility) */
+=======
+    /* Font variables referenced by tailwind config (sans/mono). The layout's
+       next/font loader may be disabled offline; these stacks guarantee a real
+       UI font either way — never the Times fallback. */
+    --font-inter: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+    /* Brand Colors - Change these to update brand theme */
+    /* Main Trade Color: #594fb6 (Purple/Violet) */
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
     --tade-color: 246 41% 51%;
     --tade-color-hover: 246 41% 41%;
     --tade-color-light: 246 41% 90%;
@@ -77,6 +92,15 @@
     --ring: 252 59% 60%;
     /* #594fb6 - Brand purple */
     --radius: 0.5rem;
+
+    /* Census language (ink-on-paper report). Interaction keeps the brand
+       purple; surfaces, rules and focus rings carry the census palette:
+       paper #FAF9F6, ink #1C1917, stamp green #166534, dried red #9F1239. */
+    --census-paper: 40 20% 97%;
+    --census-ink: 20 14.3% 9.2%;
+    --census-stamp: 142 72% 24%;
+    --census-dried: 346 55% 35%;
+    --ring-census: 142 72% 24%;
   }
 
   .dark {
@@ -115,12 +139,22 @@
     --input: 217.2 32.6% 17.5%;
     --ring: 252 59% 70%;
     /* Lighter purple for dark mode */
+<<<<<<< HEAD
     
     /* Brand colors remain the same in dark mode */
     --brand-primary: #594fb6;
     --brand-primary-hover: #4a41a0;
     --brand-primary-light: #e8e6f4;
     --brand-primary-dark: #3d3578;
+=======
+
+    /* Census language in dark mode: same hues, raised luminance. */
+    --census-paper: 20 5.9% 10%;
+    --census-ink: 40 20% 97%;
+    --census-stamp: 142 55% 45%;
+    --census-dried: 346 55% 60%;
+    --ring-census: 142 55% 45%;
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
   }
 }
 
@@ -132,6 +166,17 @@
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-family-primary);
+  }
+
+  /* Ledger figures: every numeral CMS-wide renders with tabular (fixed-width)
+     figures so columns of numbers align vertically, as on a ledger sheet. */
+  .tabular-nums,
+  [class*="tabular-nums"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -224,4 +269,416 @@
 .dashboard-card:hover {
   box-shadow: 0 10px 25px -5px rgba(0,0,0,0.06), 0 8px 10px -6px rgba(0,0,0,0.04);
   transform: translateY(-2px);
+}
+
+/* AI Import Module Animations */
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.4; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-in-right {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes progress-glow {
+  0%, 100% { box-shadow: 0 0 4px rgba(89, 79, 182, 0.4); }
+  50% { box-shadow: 0 0 12px rgba(89, 79, 182, 0.8); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes success-check {
+  0% { stroke-dashoffset: 100; }
+  100% { stroke-dashoffset: 0; }
+}
+
+.ai-processing-dot {
+  animation: pulse-dot 1.5s ease-in-out infinite;
+}
+
+.ai-slide-up {
+  animation: slide-up 0.3s ease-out;
+}
+
+.ai-slide-in-right {
+  animation: slide-in-right 0.3s ease-out;
+}
+
+.ai-progress-glow {
+  animation: progress-glow 2s ease-in-out infinite;
+}
+
+.ai-shimmer {
+  background: linear-gradient(90deg, transparent 0%, rgba(89, 79, 182, 0.08) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 2s ease-in-out infinite;
+}
+
+.ai-scale-in {
+  animation: scale-in 0.2s ease-out;
+}
+
+/* Drawer overlay animation */
+.drawer-overlay[data-state="open"] {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.drawer-overlay[data-state="closed"] {
+  animation: fadeOut 0.2s ease-in;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes fadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Dropzone hover effect */
+.dropzone-active {
+  border-color: #594fb6;
+  background-color: rgba(89, 79, 182, 0.03);
+}
+
+/* Sidebar custom scrollbar */
+.sidebar-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+}
+
+.sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+/* Firefox scrollbar */
+.sidebar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.08) transparent;
+}
+
+/* Glass card animation */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.glass-card-animate {
+  animation: fadeInUp 0.5s ease-out both;
+}
+
+/* ═══ Short Notes: Academic Precision Design System ═══ */
+
+.sn-surface {
+  background: linear-gradient(135deg, #FAFAF8 0%, #F5F3EE 100%);
+}
+
+.sn-card {
+  background: white;
+  border: 1px solid #E8E5DE;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(45, 53, 97, 0.04), 0 1px 2px rgba(45, 53, 97, 0.02);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sn-card:hover {
+  box-shadow: 0 4px 12px rgba(45, 53, 97, 0.06), 0 2px 4px rgba(45, 53, 97, 0.03);
+  border-color: #D4CFC5;
+}
+
+.sn-accent-bar {
+  width: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #E8A838 0%, #D4922A 100%);
+}
+
+.sn-section-label {
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #8B8578;
+}
+
+.sn-input {
+  background: #FAFAF8;
+  border: 1.5px solid #E0DDD6;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #1E293B;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  width: 100%;
+}
+
+.sn-input:focus {
+  outline: none;
+  border-color: #2D3561;
+  box-shadow: 0 0 0 3px rgba(45, 53, 97, 0.08);
+}
+
+.sn-input::placeholder {
+  color: #A8A29E;
+}
+
+.sn-btn-primary {
+  background: linear-gradient(135deg, #2D3561 0%, #3D4778 100%);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sn-btn-primary:hover {
+  background: linear-gradient(135deg, #1E2850 0%, #2D3561 100%);
+  box-shadow: 0 2px 8px rgba(45, 53, 97, 0.2);
+  transform: translateY(-1px);
+}
+
+.sn-btn-primary:active {
+  transform: translateY(0);
+}
+
+.sn-btn-ghost {
+  background: transparent;
+  color: #64748B;
+  border: 1.5px solid #E0DDD6;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sn-btn-ghost:hover {
+  background: #F5F3EE;
+  border-color: #D4CFC5;
+  color: #2D3561;
+}
+
+/* Curriculum Tree Visualization */
+.sn-tree {
+  position: relative;
+  padding-left: 24px;
+}
+
+.sn-tree-node {
+  position: relative;
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sn-tree-node::before {
+  content: '';
+  position: absolute;
+  left: -20px;
+  top: 50%;
+  width: 16px;
+  height: 1.5px;
+  background: #D4CFC5;
+}
+
+.sn-tree-node::after {
+  content: '';
+  position: absolute;
+  left: -20px;
+  top: 0;
+  width: 1.5px;
+  height: 100%;
+  background: #D4CFC5;
+}
+
+.sn-tree-node:last-child::after {
+  height: 50%;
+}
+
+.sn-tree-node--active {
+  background: rgba(45, 53, 97, 0.04);
+  border: 1px solid rgba(45, 53, 97, 0.08);
+}
+
+.sn-tree-node--empty {
+  color: #A8A29E;
+  font-style: italic;
+  font-weight: 400;
+  opacity: 0.6;
+}
+
+.sn-tree-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sn-tree-icon--dept {
+  background: rgba(45, 53, 97, 0.08);
+  color: #2D3561;
+}
+
+.sn-tree-icon--course {
+  background: rgba(232, 168, 56, 0.12);
+  color: #B8860B;
+}
+
+.sn-tree-icon--chapter {
+  background: rgba(13, 148, 136, 0.1);
+  color: #0D9488;
+}
+
+.sn-tree-icon--topic {
+  background: rgba(124, 58, 237, 0.1);
+  color: #7C3AED;
+}
+
+.sn-tree-icon--subtopic {
+  background: rgba(236, 72, 153, 0.1);
+  color: #EC4899;
+}
+
+/* Asset Card */
+.sn-asset {
+  background: white;
+  border: 1.5px solid #E0DDD6;
+  border-radius: 10px;
+  padding: 16px;
+  transition: all 0.15s ease;
+}
+
+.sn-asset:hover {
+  border-color: #D4CFC5;
+}
+
+.sn-asset-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.sn-asset-badge--default {
+  background: rgba(232, 168, 56, 0.12);
+  color: #92700C;
+}
+
+/* Page header */
+.sn-page-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.sn-page-title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 28px;
+  font-weight: 700;
+  color: #1E293B;
+  letter-spacing: -0.02em;
+}
+
+.sn-page-subtitle {
+  font-size: 14px;
+  color: #8B8578;
+  margin-top: 2px;
+}
+
+/* Two-column layout */
+.sn-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .sn-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Required dot */
+.sn-required {
+  color: #E11D48;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+/* Fade-in animation for tree nodes */
+@keyframes treeNodeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.sn-tree-node-animate {
+  animation: treeNodeIn 0.3s ease-out both;
+}
+
+@keyframes treeLineGrow {
+  from {
+    height: 0;
+  }
+  to {
+    height: 100%;
+  }
 }

@@ -53,7 +53,7 @@ export function MatchingQuestion({
 
   // Handle dropdown selection change
   const handleDropdownChange = (leftId: number, rightId: string) => {
-    if (rightId === "") {
+    if (rightId === "none" || rightId === "") {
       // Clear selection
       const newAnswers = { ...answers };
       delete newAnswers[leftId];
@@ -138,7 +138,7 @@ export function MatchingQuestion({
                     <SelectValue placeholder="[ Select ▼ ]" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">-- Select --</SelectItem>
+                    <SelectItem value="none">-- Select --</SelectItem>
                     {shuffledRightItems.map((rightItem) => (
                       <SelectItem
                         key={rightItem.id}

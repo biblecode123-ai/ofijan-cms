@@ -1,16 +1,15 @@
 // API Service for Ofijan CMS Backend
-// All requests go through Next.js API proxy to avoid CORS issues
+import { isIdentityEndpoint, handleIdentity401, trySilentRefresh, resetAuthErrorState } from "@/lib/auth-expiry";
 
 // Backend configuration
-const rawLaravelUrl = process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL ||
-  'https://ofijan.barakaagroplc.com';
-const productionFallbackUrl = process.env.PRODUCTION_API_URL || 'https://ofijan.barakaagroplc.com';
-const LARAVEL_API_URL = rawLaravelUrl.replace(/\/api\/?$/, '');
-const PRODUCTION_API_URL = productionFallbackUrl.replace(/\/api\/?$/, '');
-
-// Proxy URL - always use this to avoid CORS with production backend
-// The proxy handles authentication and forwards to the correct backend
-const API_URL = '/api';
+// On the client side we route through the Next.js API proxy (/api/v1/...)
+// to avoid CORS errors. On the server side (SSR/SSG) we call the backend directly.
+const LARAVEL_API_URL = (process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com')
+  .replace(/\/api\/?$/, '');
+const isClient = typeof window !== 'undefined';
+const API_URL = isClient
+  ? '/api/v1'  // Next.js proxy — same-origin, no CORS
+  : `${LARAVEL_API_URL}/api/v1`; // Direct server-side call
 
 // Fallback fetch function with timeout
 async function fetchWithTimeout(
@@ -41,13 +40,11 @@ async function fetchWithFallback(
   options: RequestInit,
   endpoint: string
 ): Promise<{ response: Response; backend: string }> {
-  console.log(`[API] Trying primary backend: ${primaryUrl}`);
   
   // Try primary backend first with timeout
   try {
     const response = await fetchWithTimeout(primaryUrl, options, 3000);
     if (response.ok) {
-      console.log(`[API] Primary backend successful for ${endpoint}`);
       return { response, backend: 'primary' };
     }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
@@ -56,11 +53,9 @@ async function fetchWithFallback(
   }
 
   // Try fallback backend
-  console.log(`[API] Trying fallback backend: ${fallbackUrl}`);
   try {
     const response = await fetchWithTimeout(fallbackUrl, options, 5000);
     if (response.ok) {
-      console.log(`[API] Fallback backend successful for ${endpoint}`);
       return { response, backend: 'fallback' };
     }
     throw new Error(`Fallback backend returned ${response.status}`);
@@ -70,27 +65,9 @@ async function fetchWithFallback(
   }
 }
 
-// Max retries for failed requests
+// Maximum retry attempts for failed requests
 const MAX_RETRIES = 2;
 const RETRY_DELAY = 1000; // ms
-
-/**
- * Laravel Pagination Response Interface
- */
-export interface PaginatedResponse<T> {
-  current_page: number;
-  data: T[];
-  first_page_url: string;
-  from: number;
-  last_page: number;
-  last_page_url: string;
-  next_page_url: string | null;
-  path: string;
-  per_page: number;
-  prev_page_url: string | null;
-  to: number;
-  total: number;
-}
 
 // Auth token storage - with better error handling for SSR
 export const getToken = () => {
@@ -169,20 +146,46 @@ const sanitizeErrorMessage = (msg: any): string => {
 };
 
 /**
- * Handle authentication errors (401) - only clear token, do NOT force redirect.
- * The CMS layout's auth state management will handle redirects gracefully.
- * Forcing window.location.href causes infinite redirect loops when optional
- * endpoints (e.g. analytics) return 401 for non-critical data.
+ * Handle 401 responses — only dispatches auth:token-expired for
+ * CRITICAL endpoints (/user, /login, /logout) and IDENTITY endpoints
+ * (/auth/me, /auth/check, /me, /profile) — both mean the token itself is
+ * suspect. Non-critical DATA endpoints (dashboard stats, BI data, etc.)
+ * NEVER trigger session termination because they may 401 when the backend
+ * route doesn't exist or requires a different auth scope — not because the
+ * token is actually invalid.
+ *
+ * Session-level endpoints first try a SILENT TOKEN REFRESH (auth-expiry):
+ * the session is only wiped (debounced 2s) if no refresh token is stored or
+ * the refresh fails.
  */
-const handleAuthError = () => {
-  if (typeof window !== "undefined") {
-    // Only clear token - keep user object so session can be validated
-    // Do NOT force redirect here to prevent disrupting page navigation
-    localStorage.removeItem("token");
-    // Signal to auth store that re-auth is needed via a custom event
-    window.dispatchEvent(new CustomEvent('auth:token-expired'));
-  }
+const isCriticalEndpoint = (endpoint?: string): boolean => {
+  if (!endpoint) return false;
+  // Match /login or /logout anywhere in the path
+  if (endpoint.includes('/login') || endpoint.includes('/logout')) return true;
+  // Match /user ONLY as a complete path segment — NOT /users or /users/*
+  // This regex matches `/user`, `/user/…`, `…/user`, `…/user/…`
+  // but rejects `…/users…` (plural), `…/userS…` (any casing that adds chars).
+  return /(^|\/)user(\/|$)/i.test(endpoint);
 };
+
+const handleAuthError = (endpoint?: string) => {
+  if (typeof window === "undefined") return;
+  // Session-level 401s are CRITICAL (/user, /login, /logout) or IDENTITY
+  // (/auth/me, /auth/check, /me, /profile) — both signal the token itself is
+  // suspect. Everything else is a DATA endpoint and never touches the session.
+  if (!isCriticalEndpoint(endpoint) && !isIdentityEndpoint(endpoint)) return;
+
+  // Try silent refresh once (handleIdentity401); only wipe (debounced) if the
+  // refresh fails.
+  handleIdentity401();
+};
+
+// Exported for testing — allows tests to verify endpoint classification and
+// debounce logic directly without making real HTTP requests.
+export { isCriticalEndpoint, handleAuthError };
+
+/** Reset the internal debounce timer so the next dispatch fires immediately. */
+export const resetAuthErrorDispatch = () => { resetAuthErrorState(); };
 
 /**
  * Delay function for retries
@@ -190,12 +193,27 @@ const handleAuthError = () => {
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
- * Production-ready API fetch function with retry logic and comprehensive error handling
- * @param endpoint - API endpoint (e.g., /users, /admin/dashboard)
- * @param options - Fetch options
- * @param cacheMode - Cache preset for Next.js
- * @param retryCount - Current retry attempt (internal use)
+ * Error carrying structured backend validation data so UIs can render
+ * field-level messages instead of a flat toast string. Message text is
+ * identical to the previous plain-Error throws (non-breaking).
  */
+export class ApiError extends Error {
+  status: number;
+  errorCode?: string;
+  errors?: Record<string, string[]>;
+
+  constructor(
+    message: string,
+    opts: { status: number; errorCode?: string; errors?: Record<string, string[]> } = { status: 0 }
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = opts.status;
+    this.errorCode = opts.errorCode;
+    this.errors = opts.errors;
+  }
+}
+
 export async function fetchApi<T>(
   endpoint: string,
   options: RequestInit = {},
@@ -204,9 +222,10 @@ export async function fetchApi<T>(
 ): Promise<T> {
   const token = getToken();
   
-  // Build headers
+  // Build headers — skip Content-Type for FormData (browser sets multipart boundary)
+  const isFormData = options.body instanceof FormData;
   const headers: HeadersInit = {
-    "Content-Type": "application/json",
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
     "Accept": "application/json",
     "X-Requested-With": "XMLHttpRequest",
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -219,97 +238,78 @@ export async function fetchApi<T>(
   let response: Response;
   let backendUsed: string;
 
-  // Use intelligent fallback logic
-  if (process.env.NODE_ENV === 'development' && LARAVEL_API_URL !== PRODUCTION_API_URL) {
-    // In development, try local backend first, then fallback to production
-    try {
-      const fallbackResult = await fetchWithFallback(
-        `${LARAVEL_API_URL}/api${endpoint}`,
-        `${PRODUCTION_API_URL}/api${endpoint}`,
-        {
-          ...options,
-          headers,
-          credentials: 'include',
-          next: cacheMode ? {
-            revalidate: cacheOptions.revalidate,
-          } : undefined,
-        },
+  try {
+    if (isClient) {
+      // Client-side: use proxy
+      response = await fetchWithTimeout(`${API_URL}${endpoint}`, { ...options, headers, ...cacheOptions }, 10000);
+      backendUsed = 'proxy';
+    } else {
+      // Server-side: use direct URL with fallback logic
+      const fallbackBase = process.env.BACKEND_FALLBACK_URL || LARAVEL_API_URL;
+      const result = await fetchWithFallback(
+        `${LARAVEL_API_URL}/api/v1${endpoint}`,
+        `${fallbackBase}/api/v1${endpoint}`,
+        { ...options, headers, ...cacheOptions },
         endpoint
       );
-      response = fallbackResult.response;
-      backendUsed = fallbackResult.backend;
-    } catch (error: any) {
-      console.error(`[API] Both backends failed for ${endpoint}:`, error.message);
-      
-      // Retry on network errors (up to MAX_RETRIES)
-      if (retryCount < MAX_RETRIES) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to any backend server. ` +
-        `Local: ${LARAVEL_API_URL}, Production: ${PRODUCTION_API_URL}`
-      );
+      response = result.response;
+      backendUsed = result.backend;
     }
-  } else {
-    // Production or same URLs - use single backend
-    const fullUrl = `${API_URL}${endpoint}`;
-    
-    try {
-      response = await fetch(fullUrl, {
-        ...options,
-        headers,
-        credentials: 'include',
-        next: cacheMode ? {
-          revalidate: cacheOptions.revalidate,
-        } : undefined,
-      });
-      backendUsed = 'primary';
-    } catch (networkError: any) {
-      // Network error - could be no connection, or server down
-      console.error(`[API] Network error for ${endpoint}:`, networkError);
+  } catch (networkError: any) {
+    console.error(`[API] Network error for ${endpoint}:`, networkError);
 
-      // Retry on network errors (up to MAX_RETRIES)
-      if (retryCount < MAX_RETRIES) {
-        console.log(`[API] Retrying ${endpoint} (attempt ${retryCount + 1}/${MAX_RETRIES})...`);
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
-      }
-
-      throw new Error(
-        `Network error: Unable to connect to API server. ` +
-        `Please check your internet connection and verify the server is accessible.`
-      );
+    if (retryCount < MAX_RETRIES && typeof navigator !== 'undefined' && navigator.onLine) {
+      await delay(RETRY_DELAY * (retryCount + 1));
+      return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
     }
+
+    throw new Error(
+      `Network error: Unable to connect to API server. ` +
+      `Please check your internet connection and verify the server is accessible.`
+    );
   }
 
   // Handle HTTP errors
   if (!response.ok) {
+    // For proxy responses, the error body may contain the original backend error
+    if (isClient && response.status === 502) {
+      try {
+        const errorBody = await response.json();
+        throw new Error(errorBody.message || errorBody.error || "Backend server is not reachable");
+      } catch (err: any) {
+        if (err instanceof SyntaxError) {
+          // Not JSON; fall through to default handling
+        } else {
+          throw err;
+        }
+      }
+    }
     // Parse error response
     let errorData: any = {};
     try {
       errorData = await response.json();
     } catch (e) {
-      // If JSON parsing fails, use status text
       errorData = { message: response.statusText };
     }
 
-    console.error(`[API] Backend returned ${response.status}:`, {
-      endpoint,
-      backend: backendUsed,
-      status: response.status,
-      statusText: response.statusText,
-      parsed: errorData
-    });
-
     // Handle specific status codes
     switch (response.status) {
+
       case 401:
-        // Clear token and trigger re-authentication for ALL 401 errors
-        // This ensures invalid/expired tokens are cleaned up and user is redirected
-        handleAuthError();
+        // Identity endpoint 401: try silent refresh once and retry the request
+        // with the new token before giving up (avoids dropping the user on a
+        // single expired-token race). retryCount < 1 guarantees a single retry:
+        // a second 401 skips refresh and falls through to handleAuthError.
+        if (isIdentityEndpoint(endpoint) && retryCount < 1) {
+          const refreshed = await trySilentRefresh();
+          if (refreshed) {
+            return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+          }
+        }
+        // NOTE: when the refresh above failed, handleAuthError -> handleIdentity401
+        // calls trySilentRefresh again — harmless because the failure cooldown in
+        // auth-expiry blocks a second network call.
+        handleAuthError(endpoint);
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
       case 403:
@@ -333,13 +333,30 @@ export async function fetchApi<T>(
               `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
             )
             .join(' | ');
-          throw new Error(`Validation failed: ${validationMessages}`);
+          throw new ApiError(`Validation failed: ${validationMessages}`, {
+            status: 422,
+            errorCode: errorData.error_code,
+            errors: errorData.errors,
+          });
         }
         // Also check for success=false format
         if (errorData.success === false && errorData.message) {
-          throw new Error(errorData.message);
+          throw new ApiError(errorData.message, { status: 422, errorCode: errorData.error_code });
         }
-        throw new Error(errorData.message || "Validation failed");
+        throw new ApiError(errorData.message || "Validation failed", { status: 422, errorCode: errorData.error_code });
+
+      case 429:
+        // Rate limited — retry with exponential backoff + jitter
+        if (retryCount < MAX_RETRIES) {
+          const baseDelay = RETRY_DELAY * Math.pow(2, retryCount); // 1s, 2s
+          const jitter = Math.random() * 1000; // up to 1s jitter
+          const waitMs = baseDelay + jitter;
+          await delay(waitMs);
+          return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
+        }
+        throw new Error(
+          `Rate limited: Too many requests. The server is overloaded or the request rate exceeds the allowed limit.`
+        );
 
       case 502:
       case 503:
@@ -348,7 +365,6 @@ export async function fetchApi<T>(
       case 524:
         // Gateway/timeout errors - retry
         if (retryCount < MAX_RETRIES) {
-          console.log(`[API] Gateway/timeout error ${response.status}, retrying ${endpoint}...`);
           await delay(RETRY_DELAY * (retryCount + 1));
           return fetchApi<T>(endpoint, options, cacheMode, retryCount + 1);
         }
@@ -363,7 +379,11 @@ export async function fetchApi<T>(
       default:
         // 500+ errors and others
         if (response.status >= 500) {
-          const detail = sanitizeErrorMessage(errorData.error || errorData.message);
+          // Prefer `message` over `error`: the proxy always puts the REAL
+          // backend error in `message` while `error` is a generic label
+          // ("Backend server error"). This surfaces e.g. a Laravel exception
+          // message instead of hiding it behind the generic text.
+          const detail = sanitizeErrorMessage(errorData.message || errorData.error);
           throw new Error(
             detail 
               ? `Server error (${response.status}): ${detail} (Backend: ${backendUsed})` 
@@ -383,6 +403,10 @@ export async function fetchApi<T>(
   let data: any;
   try {
     data = await response.json();
+    // Check for explicit API failure in success: false response
+    if (data && data.success === false) {
+        throw new Error(data.message || "Operation failed");
+    }
   } catch (e) {
     // If JSON parsing fails, return empty object
     console.warn(`[API] Non-JSON response from ${endpoint}`);
@@ -391,13 +415,14 @@ export async function fetchApi<T>(
 
   // Handle Laravel API response format
   // Laravel typically wraps responses in { success: true, data: [...] } or { data: [...] }
-  if (data && data.data !== undefined) {
-    // If it's a paginated response (has current_page), return the full object
-    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
-      return data as T;
-    }
-    // Also keep full response if it has custom pagination/metadata at top level
-    if (data.pagination || data.counts || data.meta) {
+  if (data && data.data != null) {
+    // Paginated responses have either:
+    //   - Legacy: { success, data, current_page, last_page, total }  (flat)
+    //   - V1:     { success, data, meta: { pagination: { current_page, total_pages, total } } }  (nested)
+    // In both cases we must preserve the wrapper so the caller gets pagination meta.
+    const hasFlatPagination = typeof data.current_page !== 'undefined';
+    const hasNestedPagination = !!(data.meta?.pagination?.current_page);
+    if (Array.isArray(data.data) && (hasFlatPagination || hasNestedPagination)) {
       return data as T;
     }
     // Otherwise return just the data property
@@ -408,100 +433,156 @@ export async function fetchApi<T>(
 }
 
 /**
- * Fetch all pages of a paginated endpoint with retry logic.
- * The backend ignores per_page param, so we must fetch each page sequentially.
- * Returns a flat array of all items across all pages.
+ * Simple in-memory cache for fetchAllPages results.
+ * Keyed by endpoint string, entries expire after TTL milliseconds.
  */
-async function fetchAllPages<T>(endpoint: string, maxPages: number = 50): Promise<T[]> {
+const _fetchAllPagesCache = new Map<string, { data: any; expiresAt: number }>();
+const _fetchAllPagesInflight = new Map<string, Promise<any>>();
+const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+
+/**
+ * Fetch all pages of a paginated endpoint with retry logic.
+ * Pages are requested with per_page=100 (the backend cap) to cut the number of
+ * round-trips; endpoints that ignore per_page simply return their default page.
+ * Returns a flat array of all items across all pages.
+ * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
+ */
+export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, cacheTTL: number = DEFAULT_CACHE_TTL): Promise<T[]> {
+  // Return cached result if still valid
+  if (cacheTTL > 0) {
+    const cached = _fetchAllPagesCache.get(endpoint);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data as T[];
+    }
+  }
+
+  // Deduplicate concurrent calls for the same endpoint
+  const inflight = _fetchAllPagesInflight.get(endpoint);
+  if (inflight) {
+    return inflight as Promise<T[]>;
+  }
+
   const token = getToken();
-  
-  const fetchPage = async (pageNum: number, retryCount: number = 0): Promise<any> => {
-    const pageUrl = `${API_URL}${endpoint}${endpoint.includes('?') ? '&' : '?'}page=${pageNum}`;
-    
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      "Accept": "application/json",
-      "X-Requested-With": "XMLHttpRequest",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+    "Accept": "application/json",
+    "X-Requested-With": "XMLHttpRequest",
+  };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  // Wrap entire fetch in a deduplication promise
+  const fetchPromise = (async () => {
+    const fetchRaw = async (pageNum: number): Promise<any> => {
+      const sep = endpoint.includes('?') ? '&' : '?';
+      const url = `${API_URL}${endpoint}${sep}page=${pageNum}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
+      const response = await fetch(url, { headers });
+      if (!response.ok) {
+        // Include the backend's error message (e.g. "A database error occurred")
+        // so callers can show WHY the fetch failed instead of only the status.
+        let detail = `Failed to fetch ${endpoint} page ${pageNum}: ${response.status}`;
+        try {
+          const errBody = await response.json();
+          if (errBody?.message) detail += ` — ${errBody.message}`;
+        } catch {
+          // non-JSON error body — keep the status-only message
+        }
+        throw new Error(detail);
+      }
+      return await response.json();
     };
 
     try {
-      const response = await fetch(pageUrl, { 
-        headers,
-        cache: 'no-store', // Ensure we always get fresh data for admin pages
-        // Using proxy - no need for CORS or credentials
-      });
-
-      if (!response.ok) {
-        // Handle 502/503/504 with retry
-        if ([502, 503, 504].includes(response.status) && retryCount < MAX_RETRIES) {
-          await delay(RETRY_DELAY * (retryCount + 1));
-          return fetchPage(pageNum, retryCount + 1);
+      const firstData = await fetchRaw(1);
+      
+      // Check if response is paginated (Laravel common formats)
+      const paginationMeta = firstData.meta?.pagination;
+      const isPaginated = (firstData.meta && firstData.meta.last_page) || 
+                          (paginationMeta && paginationMeta.total_pages) ||
+                          (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
+                          (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
+      
+      if (!isPaginated) {
+        // Not paginated - return data directly
+        const result = firstData.data && Array.isArray(firstData.data) ? firstData.data
+          : Array.isArray(firstData) ? firstData
+          : firstData.data || firstData;
+        if (cacheTTL > 0 && Array.isArray(result)) {
+          _fetchAllPagesCache.set(endpoint, { data: result, expiresAt: Date.now() + cacheTTL });
         }
-        
-        // Don't call handleAuthError here — it forcefully removes token + user and redirects.
-        // Just throw so the caller can handle gracefully.
-        throw new Error(`Failed to fetch page ${pageNum}: ${response.status}`);
+        return result;
       }
 
-      return await response.json();
-    } catch (error: any) {
-      // Retry on network errors
-      if (retryCount < MAX_RETRIES) {
-        await delay(RETRY_DELAY * (retryCount + 1));
-        return fetchPage(pageNum, retryCount + 1);
+      // Paginated response - collect first page items
+      const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
+      const lastPage = Math.min(
+        firstData.meta?.last_page || 
+        paginationMeta?.total_pages ||
+        firstData.last_page || 
+        firstData.pagination?.total_pages || 
+        1, 
+        maxPages
+      );
+      
+      // Fetch remaining pages sequentially with a 1000ms delay between
+      // each page to avoid overwhelming the backend and hitting rate limits.
+      // Laravel's default rate limiter is 60 req/min (1 req/sec). At 300ms
+      // between pages (3.3 req/sec) the crawl immediately triggers 429.
+      for (let page = 2; page <= lastPage; page++) {
+        try {
+          // Throttle — at least 1000ms between pages
+          await delay(1000);
+
+          const sep = endpoint.includes('?') ? '&' : '?';
+          const url = `${API_URL}${endpoint}${sep}page=${page}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
+          const resp = await fetch(url, { headers });
+          if (!resp.ok) {
+            // On 429, abort the page crawl entirely — the rate limit will
+            // only get worse if we keep paging.
+            if (resp.status === 429) {
+              console.warn(`[API] Rate limited on page ${page}, stopping page crawl (got ${allItems.length} items)`);
+              break;
+            }
+            throw new Error(`Page ${page} failed: ${resp.status}`);
+          }
+          const pageData = await resp.json();
+          const items = pageData.data || pageData;
+          if (Array.isArray(items)) {
+            allItems.push(...items);
+          }
+        } catch (e) {
+          console.warn(`[API] Failed to fetch page ${page}, continuing...`, e);
+        }
       }
+
+      if (cacheTTL > 0) {
+        _fetchAllPagesCache.set(endpoint, { data: allItems, expiresAt: Date.now() + cacheTTL });
+      }
+      return allItems;
+    } catch (error) {
+      console.error(`[API] Failed to fetch all pages for ${endpoint}:`, error);
       throw error;
     }
-  };
+  })();
 
-  try {
-    const firstData = await fetchPage(1);
-    
-    // Check if response is paginated (Laravel common formats)
-    const isPaginated = (firstData.meta && firstData.meta.last_page) || 
-                        (typeof firstData.current_page !== 'undefined' && typeof firstData.last_page !== 'undefined') ||
-                        (firstData.pagination && typeof firstData.pagination.total_pages !== 'undefined');
-    
-    if (!isPaginated) {
-      // Not paginated - return data directly
-      if (firstData.data && Array.isArray(firstData.data)) return firstData.data;
-      if (Array.isArray(firstData)) return firstData;
-      return firstData.data || firstData;
-    }
+  _fetchAllPagesInflight.set(endpoint, fetchPromise);
+  fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
+  return fetchPromise;
+}
 
-    // Paginated response - collect first page items
-    const allItems: T[] = Array.isArray(firstData.data) ? [...firstData.data] : [];
-    const lastPage = Math.min(
-      firstData.meta?.last_page || 
-      firstData.last_page || 
-      firstData.pagination?.total_pages || 
-      1, 
-      maxPages
-    );
-    
-    // Fetch remaining pages in parallel for performance
-    const pagePromises = [];
-    for (let page = 2; page <= lastPage; page++) {
-      pagePromises.push(fetchPage(page));
-    }
-
-    const results = await Promise.all(pagePromises.map(p => p.catch(e => {
-      console.warn(`[API] Failed to fetch a page, continuing...`, e);
-      return { data: [] };
-    })));
-
-    results.forEach((pageData) => {
-      const items = pageData.data || pageData;
-      if (Array.isArray(items)) {
-        allItems.push(...items);
-      }
-    });
-
-    return allItems;
-  } catch (error) {
-    console.error(`[API] Failed to fetch all pages for ${endpoint}:`, error);
-    throw error;
+/**
+ * Drop cached fetchAllPages results so the next read sees a fresh list.
+ * Call after a mutation: without it, a just-edited row can keep rendering
+ * its pre-edit state for the whole cache TTL.
+ * @param match - only clear endpoints containing this substring (e.g. "/exams");
+ *                omit to clear everything.
+ */
+export function invalidateFetchAllPagesCache(match?: string): void {
+  if (!match) {
+    _fetchAllPagesCache.clear();
+    return;
+  }
+  for (const key of Array.from(_fetchAllPagesCache.keys())) {
+    if (key.includes(match)) _fetchAllPagesCache.delete(key);
   }
 }
 
@@ -522,64 +603,17 @@ export interface AuthUser {
 export interface AuthResponse {
   user: AuthUser;
   token: string;
+  /** Present when the backend issues a refresh token for silent re-auth. */
+  refresh_token?: string;
 }
 
 export const authApi = {
   login: async (credentials: LoginCredentials): Promise<AuthResponse> => {
-    try {
-      const response = await fetch(`${API_URL}/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-          "X-Requested-With": "XMLHttpRequest"
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(credentials),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        // Handle specific error codes
-        if (response.status === 401) {
-          throw new Error(errorData.message || "Invalid email or password");
-        }
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        if (response.status >= 500) {
-          throw new Error("Server error. Please try again later.");
-        }
-        
-        throw new Error(errorData.message || "Login failed");
-      }
-
-      const data = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = data.data?.token || data.token;
-      const userData = data.data?.user || data.user;
-      
-      if (!token) {
-        throw new Error("No token received from server");
-      }
-      
-      setToken(token);
-      return { user: userData, token };
-    } catch (error: any) {
-      // Re-throw network errors with helpful message
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/login', {
+      method: "POST",
+      body: JSON.stringify(credentials),
+    });
   },
 
   logout: async () => {
@@ -590,24 +624,13 @@ export const authApi = {
         return;
       }
 
-      const response = await fetch(`${API_URL}/logout`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        credentials: 'include',
-        mode: 'cors',
-      });
-
-      // Handle 401 gracefully - token is already invalid/expired
-      if (response.status === 401) {
-        removeToken();
-        return;
+      try {
+        // Use fetchApi so it goes through the proxy on client side
+        await fetchApi<any>('/logout', { method: "POST" });
+      } catch {
+        // Network error - just clean up locally
+        console.warn('[Auth] Logout request failed, cleaning up locally');
       }
-    } catch (error) {
-      // Network error - just clean up locally
-      console.warn('[Auth] Logout request failed, cleaning up locally');
     } finally {
       removeToken();
     }
@@ -618,82 +641,24 @@ export const authApi = {
   },
 
   register: async (data: { name: string; email: string; password: string; role?: string }) => {
-    try {
-      const response = await fetch(`${API_URL}/register`, {
-        method: "POST",
-        headers: { 
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-        },
-        credentials: 'include',
-        mode: 'cors',
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        let errorData: any = {};
-        try {
-          errorData = await response.json();
-        } catch (e) {
-          errorData = { message: response.statusText };
-        }
-
-        if (response.status === 422 && errorData.errors) {
-          const validationErrors = Object.values(errorData.errors).flat().join(', ');
-          throw new Error(`Validation error: ${validationErrors}`);
-        }
-        
-        throw new Error(errorData.message || "Registration failed");
-      }
-
-      const result = await response.json();
-      // API returns { success, message, data: { user, token } }
-      const token = result.data?.token || result.token;
-      const userData = result.data?.user || result.user;
-      
-      if (token) {
-        setToken(token);
-      }
-      
-      return { user: userData, token };
-    } catch (error: any) {
-      if (error.message?.includes('fetch') || error.message?.includes('network')) {
-        throw new Error(`Network error: Unable to connect to server at ${API_URL}`);
-      }
-      throw error;
-    }
+    // Uses fetchApi to go through the proxy on client side, avoiding CORS
+    return fetchApi<AuthResponse>('/register', {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 
-  verifyEmail: async (token: string) => {
-    const response = await fetch(`${API_URL}/verify-email`, {
+  verifyEmail: async (verificationToken: string) => {
+    return fetchApi<any>('/verify-email', {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify({ token: verificationToken }),
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Email verification failed");
-    }
-
-    return response.json();
   },
 
   resendVerification: async () => {
-    const response = await fetch(`${API_URL}/resend-verification`, {
+    return fetchApi<any>('/resend-verification', {
       method: "POST",
-      headers: { 
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`
-      },
     });
-
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to resend verification email");
-    }
-
-    return response.json();
   },
 };
 
@@ -839,13 +804,20 @@ export interface User {
   must_change_password: boolean;
   created_at: string;
   updated_at: string;
+  /** Email verification + Telegram connection status (Phase C) — absent on older payloads. */
+  email_verified?: boolean;
+  telegram_linked?: boolean;
+  telegram_username?: string | null;
 }
 
 export const userApi = {
   getAll: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
     const searchParams = new URLSearchParams();
     if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    if (params?.limit) {
+      searchParams.append("per_page", params.limit.toString());
+      searchParams.append("limit", params.limit.toString());
+    }
     if (params?.role && params.role !== "all" && params.role !== "premium") {
       searchParams.append("role", params.role);
     }
@@ -854,25 +826,12 @@ export const userApi = {
     }
     if (params?.q) {
       searchParams.append("q", params.q);
-    }
-    const query = searchParams.toString();
-    return fetchApi<PaginatedResponse<User>>(`/users${query ? `?${query}` : ""}`);
-  },
-  getAllAdmin: (params?: { page?: number; limit?: number; role?: string; q?: string }) => {
-    const searchParams = new URLSearchParams();
-    if (params?.page) searchParams.append("page", params.page.toString());
-    if (params?.limit) searchParams.append("limit", params.limit.toString());
-    if (params?.role && params.role !== "all" && params.role !== "premium") {
-      searchParams.append("role", params.role);
-    }
-    if (params?.role === "premium") {
-      searchParams.append("is_premium", "1");
-    }
-    if (params?.q) {
       searchParams.append("search", params.q);
     }
     const query = searchParams.toString();
-    return fetchApi<PaginatedResponse<User>>(`/admin/users${query ? `?${query}` : ""}`);
+    return fetchApi<any>(`/admin/users${query ? `?${query}` : ""}`).catch(() =>
+      fetchApi<any>(`/users${query ? `?${query}` : ""}`)
+    );
   },
   getAllNoPagination: async (): Promise<User[]> => {
     try {
@@ -896,20 +855,28 @@ export const userApi = {
   getStats: () => fetchApi<any>("/admin/users/stats"),
   getById: (id: string) => fetchApi<User>(`/users/${id}`),
   create: async (data: any): Promise<User> => {
-    const payloads = [
-      { endpoint: "/admin/users", body: data },
-      { endpoint: "/users", body: data },
-      { endpoint: "/register", body: { ...data, password_confirmation: data.password } },
-    ];
+    // Priority order:
+    //   1. /admin/users — the dedicated admin creation endpoint that honours the role field
+    //   2. /users — generic users endpoint (may not support POST, returns 405)
+    //   3. Never fall back to /register, which always creates a "student" regardless
+    //      of the role sent.
+    //
+    // Each attempt logs the endpoint tried and the status so we can diagnose
+    // silently failing backends.
+    const endpoints = ["/admin/users", "/users"];
     let lastErr: any;
-    for (const p of payloads) {
+    for (const ep of endpoints) {
       try {
-        return await fetchApi<User>(p.endpoint, { method: "POST", body: JSON.stringify(p.body) });
+        const result = await fetchApi<User>(ep, { method: "POST", body: JSON.stringify(data) });
+        return result;
       } catch (err: any) {
+        console.warn(`[userApi.create] ${ep} failed:`, err.message || err);
         lastErr = err;
       }
     }
-    throw lastErr || new Error("All user creation endpoints failed");
+    const msg = lastErr?.message || "Unknown error";
+    console.error("[userApi.create] All endpoints failed:", msg);
+    throw new Error(`Failed to create user: ${msg}`);
   },
   update: (id: string, data: Partial<User>) =>
     fetchApi<User>(`/users/${id}`, { method: "PUT", body: JSON.stringify(data) }),
@@ -1004,14 +971,151 @@ export interface Department {
   name: string;
   college_id: number;
   college?: College;
+  // The backend serializes the department's exam-category link as
+  // exam_category_id / exam_category (NOT category_id / category). Sending
+  // category_id is silently ignored by the API, so these must match.
+  exam_category_id?: number | null;
+  exam_category?: ExamCategory | null;
+  // Deprecated aliases — some legacy consumers still read these, but the
+  // backend never returns them.
+  category_id?: number;
+  category?: ExamCategory;
   description?: string;
   created_at: string;
 }
 
+export interface University {
+  id: number;
+  name_en: string;
+  name_am?: string;
+  institution_type?: string;
+  generation?: number;
+  distance_from_aa_km?: number;
+  weather_description?: string;
+  cafe_quality_info?: string;
+  restroom_condition?: string;
+  utilities_status?: string;
+  cost_of_living_index?: string;
+  official_website?: string;
+  general_notes?: string;
+  reviews_count?: number;
+  reviews_avg_rating?: number;
+  campuses?: any[];
+  created_at?: string;
+  // ── University Profile (backend source of truth) ──
+  slug?: string;
+  short_name?: string;
+  logo?: string | null;
+  cover_image?: string | null;
+  description?: string | null;
+  history?: string | null;
+  mission?: string | null;
+  vision?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  phone_alternative?: string | null;
+  address?: string | null;
+  city?: string | null;
+  region?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  established_year?: number | null;
+  is_published?: boolean;
+  student_life?: any | null;
+  gallery?: any[];
+}
+
+export const universityApi = {
+  // include_unpublished lets admins see drafts; the backend only honors it
+  // for users with the admin role, so it's safe to always send.
+  getAll: () => fetchAllPages<University>("/universities?include_unpublished=1"),
+  getById: (id: number) => fetchApi<University>(`/universities/${id}`),
+  create: async (data: Partial<University> & { logo_file?: File | null; cover_image_file?: File | null; gallery_files?: File[] }) => {
+    const { logo_file, cover_image_file, gallery_files, ...rest } = data as any;
+    const hasFiles = (logo_file instanceof File) || (cover_image_file instanceof File) || (Array.isArray(gallery_files) && gallery_files.length > 0);
+    if (!hasFiles) {
+      return fetchApi<University>("/universities", { method: "POST", body: JSON.stringify(rest) });
+    }
+    const formData = new FormData();
+    Object.keys(rest).forEach((key) => {
+      if (rest[key] !== undefined && rest[key] !== null) {
+        formData.append(key, typeof rest[key] === "boolean" ? (rest[key] ? "1" : "0") : String(rest[key]));
+      }
+    });
+    if (logo_file instanceof File) formData.append("logo", logo_file);
+    if (cover_image_file instanceof File) formData.append("cover_image", cover_image_file);
+    if (Array.isArray(gallery_files)) {
+      gallery_files.forEach((f) => { if (f instanceof File) formData.append("gallery[]", f); });
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/universities`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to create university");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  update: async (id: number, data: Partial<University> & { logo_file?: File | null; cover_image_file?: File | null; gallery_files?: File[] }) => {
+    const { logo_file, cover_image_file, gallery_files, ...rest } = data as any;
+    const hasFiles = (logo_file instanceof File) || (cover_image_file instanceof File) || (Array.isArray(gallery_files) && gallery_files.length > 0);
+    if (!hasFiles) {
+      return fetchApi<University>(`/universities/${id}`, { method: "PUT", body: JSON.stringify(rest) });
+    }
+    const formData = new FormData();
+    formData.append("_method", "PUT"); // Laravel spoofing
+    Object.keys(rest).forEach((key) => {
+      if (rest[key] !== undefined && rest[key] !== null) {
+        formData.append(key, typeof rest[key] === "boolean" ? (rest[key] ? "1" : "0") : String(rest[key]));
+      }
+    });
+    if (logo_file instanceof File) formData.append("logo", logo_file);
+    if (cover_image_file instanceof File) formData.append("cover_image", cover_image_file);
+    if (Array.isArray(gallery_files)) {
+      gallery_files.forEach((f) => { if (f instanceof File) formData.append("gallery[]", f); });
+    }
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+    const response = await fetch(`${API_URL}/universities/${id}`, {
+      method: "POST", // POST with _method=PUT for FormData
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: formData,
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || "Failed to update university");
+    }
+    const result = await response.json();
+    return result.data || result;
+  },
+  delete: (id: number) => fetchApi<void>(`/universities/${id}`, { method: "DELETE" }),
+};
+
 export const collegeApi = {
   getAll: () => fetchAllPages<College>("/colleges"),
-  getPaginated: (page = 1, perPage = 10) => fetchApi<PaginatedResponse<College>>(`/colleges?page=${page}&per_page=${perPage}`),
-  getAllSimple: () => fetchApi<College[]>("/colleges/list-all"),
+  // Flat list endpoint is the reliable one for dropdowns (the paginated
+  // /colleges list has sometimes returned a shape fetchAllPages can't crawl).
+  // Falls back to /colleges so an older backend without list-all still works.
+  getAllSimple: async (): Promise<College[]> => {
+    try {
+      const flat = await fetchAllPages<College>("/colleges/list-all");
+      if (Array.isArray(flat) && flat.length > 0) return flat;
+    } catch {
+      // fall through to /colleges
+    }
+    return fetchAllPages<College>("/colleges");
+  },
   getById: (id: number) => fetchApi<College>(`/colleges/${id}`),
   create: async (data: Partial<College>) => {
     const endpoints = ["/colleges", "/admin/colleges", "/colleges/create"];
@@ -1029,8 +1133,11 @@ export const collegeApi = {
 
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
-  getPaginated: (page = 1, perPage = 10) => fetchApi<PaginatedResponse<Department>>(`/departments?page=${page}&per_page=${perPage}`),
-  getAllSimple: async () => { try { return await fetchApi<Department[]>("/departments/list-all"); } catch { return await fetchAllPages<Department>("/departments"); } },
+  getAllSimple: () => fetchAllPages<Department>("/departments"),
+  getPaginated: (page: number = 1, perPage: number = 12, search?: string) =>
+    fetchApi<{ data: Department[]; current_page: number; last_page: number; total: number }>(
+      `/departments?page=${page}&per_page=${perPage}${search?.trim() ? `&search=${encodeURIComponent(search.trim())}` : ""}`
+    ),
   getById: (id: number) => fetchApi<Department>(`/departments/${id}`),
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
@@ -1042,13 +1149,127 @@ export const departmentApi = {
     }
     throw new Error("All department creation endpoints failed");
   },
-  update: (id: number, data: Partial<Department>) =>
-    fetchApi<Department>(`/departments/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  update: async (id: number, data: Partial<Department>) => {
+    const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<Department>(ep, { method: "PUT", body: JSON.stringify(data) });
+      } catch {
+        try {
+          return await fetchApi<Department>(ep, { method: "PATCH", body: JSON.stringify(data) });
+        } catch { /* try next endpoint */ }
+      }
+    }
+    throw new Error("All department update endpoints failed");
+  },
   delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
 };
 
+// ============ COURSES & CHAPTERS ============
+
+export interface Course {
+  id: number;
+  code?: string;
+  name: string;
+  description?: string;
+  credit_hours?: number;
+  year_level?: number;
+  semester?: string;
+  learning_objectives?: string[];
+  chapters_count?: number;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  departments?: Department[];
+  chapters?: Chapter[];
+}
+
+export interface Chapter {
+  id: number;
+  course_id: number;
+  name: string;
+  order_index: number;
+  description?: string;
+  learning_objectives?: string[];
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  course?: Course;
+  topics_count?: number;
+  topics?: Topic[];
+}
+
+export const courseApi = {
+  getAll: (params?: { department_id?: number; search?: string; per_page?: number; region?: string }) => {
+    if (params?.department_id && params?.region) {
+      const query = new URLSearchParams();
+      query.append('region', params.region);
+      if (params?.search) query.append('search', params.search);
+      if (params?.per_page) query.append('per_page', String(params.per_page));
+      const qs = query.toString();
+      return fetchApi<any>(`/courses/department/${params.department_id}${qs ? `?${qs}` : ''}`);
+    }
+    const query = new URLSearchParams();
+    if (params?.department_id) query.append('department_id', String(params.department_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/courses${qs ? `?${qs}` : ''}`);
+  },
+  getByDepartment: (departmentId: number) =>
+    fetchApi<Course[]>(`/courses/department/${departmentId}`),
+  getById: (id: number) => fetchApi<Course>(`/courses/${id}`),
+  create: (data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
+    fetchApi<Course>("/courses", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Course> & { department_ids?: number[]; department_id?: number }) =>
+    fetchApi<Course>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+};
+
+export const chapterApi = {
+  getAll: (params?: { course_id?: number; search?: string; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.course_id) query.append('course_id', String(params.course_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/chapters${qs ? `?${qs}` : ''}`);
+  },
+  getByCourse: (courseId: number) =>
+    fetchApi<Chapter[]>(`/chapters/course/${courseId}`),
+  getById: (id: number) => fetchApi<Chapter>(`/chapters/${id}`),
+  create: (data: Partial<Chapter>) =>
+    fetchApi<Chapter>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<Chapter>) =>
+    fetchApi<Chapter>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+};
+
+export const subtopicApi = {
+  getAll: (params?: { topic_id?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.topic_id) query.append('topic_id', String(params.topic_id));
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/subtopics${qs ? `?${qs}` : ''}`);
+  },
+  getByTopic: (topicId: number) =>
+    fetchApi<any[]>(`/subtopics/topic/${topicId}`),
+  getById: (id: number) => fetchApi<any>(`/subtopics/${id}`),
+  create: (data: any) =>
+    fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<any>) =>
+    fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+};
+
 export const milestoneApi = {
-  getAll: async () => { try { return await fetchApi<Milestone[]>("/milestones"); } catch { return []; } },
+  getAll: async (): Promise<Milestone[]> => {
+    // No client-side fake fallback: backend failures must surface so they are
+    // fixed, not masked with fabricated milestones.
+    const result = await fetchApi<Milestone[]>("/milestones");
+    return Array.isArray(result) ? result : (result as any)?.data || [];
+  },
   getById: async (id: number) => { try { return await fetchApi<Milestone>(`/milestones/${id}`); } catch { return null as any; } },
   create: async (data: MilestoneCreatePayload) => {
     const endpoints = ["/milestones", "/admin/milestones", "/milestones/create"];
@@ -1133,98 +1354,6 @@ const DEFAULT_EXAM_TYPES = [
   { id: 3, name: "live", description: "Live competitive exams", is_active: true },
 ];
 
-// ============ UNIVERSITIES ============
-
-export interface University {
-  id: number;
-  name_am: string;
-  name_en: string;
-  institution_type: 'Public' | 'Private';
-  generation?: number | null;
-  distance_from_aa_km: number;
-  weather_description: string;
-  cafe_quality_info: string;
-  restroom_condition?: string | null;
-  utilities_status: string;
-  cost_of_living_index: 'Low' | 'Medium' | 'High';
-  official_website?: string | null;
-  general_notes?: string | null;
-  created_at: string;
-  updated_at: string;
-  campuses?: Campus[];
-  travel_route?: TravelRoute;
-  social_media_handles?: SocialMediaHandle[];
-  reviews_count?: number;
-  reviews_avg_rating?: number;
-}
-
-export interface Campus {
-  id: number;
-  university_id: number;
-  campus_name: string;
-  city: string;
-  departments_summary?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface TravelRoute {
-  id: number;
-  university_id: number;
-  primary_transport: 'Bus' | 'Flight' | 'Both';
-  aa_departure_terminal?: string | null;
-  major_transit_cities?: any;
-  estimated_duration?: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface SocialMediaHandle {
-  id: number;
-  university_id: number;
-  platform_name: 'Telegram' | 'Facebook' | 'TikTok' | 'YouTube' | 'X';
-  handle_url: string;
-  created_at: string;
-  updated_at: string;
-}
-
-export const universityApi = {
-  getAll: (params?: { type?: 'Public' | 'Private' }) => {
-    const queryParams = new URLSearchParams();
-    if (params?.type) queryParams.append('type', params.type);
-    const queryString = queryParams.toString();
-    return fetchApi<University[]>(`/universities${queryString ? `?${queryString}` : ''}`);
-  },
-  getById: (id: number) => fetchApi<University>(`/universities/${id}`),
-  create: async (data: Partial<University>) => {
-    const endpoints = ["/admin/universities", "/universities"];
-    for (const ep of endpoints) {
-      try {
-        return await fetchApi<University>(ep, { method: "POST", body: JSON.stringify(data) });
-      } catch { /* try next */ }
-    }
-    throw new Error("All university creation endpoints failed");
-  },
-  update: async (id: number, data: Partial<University>) => {
-    const endpoints = [`/admin/universities/${id}`, `/universities/${id}`];
-    for (const ep of endpoints) {
-      try {
-        return await fetchApi<University>(ep, { method: "PUT", body: JSON.stringify(data) });
-      } catch { /* try next */ }
-    }
-    throw new Error("All university update endpoints failed");
-  },
-  delete: async (id: number) => {
-    const endpoints = [`/admin/universities/${id}`, `/universities/${id}`];
-    for (const ep of endpoints) {
-      try {
-        return await fetchApi<void>(ep, { method: "DELETE" });
-      } catch { /* try next */ }
-    }
-    throw new Error("All university delete endpoints failed");
-  },
-};
-
 export const examTypeApi = {
   getAll: async (): Promise<ExamType[]> => {
     try {
@@ -1285,7 +1414,14 @@ export interface TopicGroupedWithStats {
 }
 
 export const topicApi = {
-  getAll: () => fetchAllPages<Topic>("/topics"),
+  getAll: (params?: { chapter_id?: number; search?: string; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.chapter_id) query.append('chapter_id', String(params.chapter_id));
+    if (params?.search) query.append('search', params.search);
+    if (params?.per_page) query.append('per_page', String(params.per_page));
+    const qs = query.toString();
+    return fetchApi<any>(`/topics${qs ? `?${qs}` : ''}`);
+  },
   getAllNoPagination: async (): Promise<Topic[]> => {
     try {
       const response = await fetchApi<any>("/topics?per_page=500");
@@ -1299,6 +1435,7 @@ export const topicApi = {
     }
   },
   getById: (id: number) => fetchApi<Topic>(`/topics/${id}`),
+  getByChapter: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
   create: (data: Partial<Topic>) =>
     fetchApi<Topic>("/topics", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Topic>) =>
@@ -1370,17 +1507,11 @@ export interface MatchingPair {
 export interface Question {
   id: number;
   question_text: string;
-  question_type: "mcq" | "true_false" | "short_answer" | "essay" | "matching";
+  question_type: "multiple_choice" | "true_false" | "essay" | "blank" | "matching";
   exam_id: number;
   topic_id?: number;
-  sub_topic_id?: number; // NEW: Primary curriculum anchor
   exam?: Exam;
   topic?: Topic;
-  sub_topic?: SubTopic; // NEW: SubTopic relationship
-  course_id?: number; // Legacy field (kept for backward compatibility)
-  chapter_id?: number; // Legacy field (kept for backward compatibility)
-  course?: Course; // NEW: Course relationship
-  chapter?: Chapter; // NEW: Chapter relationship
   creator_id: number;
   status?: "pending" | "approved" | "rejected" | "draft" | "published";
   is_complete?: boolean;
@@ -1397,8 +1528,11 @@ export interface Question {
     image_url: string;
     sort_order: number;
   }>;
-  difficulty?: "easy" | "medium" | "hard"; // NEW: Admin-controlled difficulty
-  domain?: "cognitive" | "affective" | "psychomotor"; // NEW: Learning domain
+  difficulty?: string;
+  knowledge_domain?: string;
+  bloom_level?: string;
+  sub_topic_id?: number;
+  sub_topic?: { id: number; name: string; topic_name?: string };
   group_id?: number;
   group?: QuestionGroup;
   instructions?: Instruction[];
@@ -1431,37 +1565,16 @@ export interface QuestionOption {
 
 export const questionApi = {
   // Admin endpoints
-  getAll: async (params?: {
-    page?: number;
-    limit?: number;
-    search?: string;
-    course_id?: number;
-    chapter_id?: number;
-    topic_id?: number;
-    sub_topic_id?: number;
-    domain?: string;
-    difficulty?: string;
-    question_type?: string;
-  }): Promise<PaginatedResponse<Question>> => {
+  getAll: async (): Promise<Question[]> => {
     try {
-      const queryParams = new URLSearchParams();
-      if (params?.page) queryParams.append('page', params.page.toString());
-      if (params?.limit) queryParams.append('limit', params.limit.toString());
-      if (params?.search) queryParams.append('search', params.search);
-      if (params?.course_id) queryParams.append('course_id', params.course_id.toString());
-      if (params?.chapter_id) queryParams.append('chapter_id', params.chapter_id.toString());
-      if (params?.topic_id) queryParams.append('topic_id', params.topic_id.toString());
-      if (params?.sub_topic_id) queryParams.append('sub_topic_id', params.sub_topic_id.toString());
-      if (params?.domain) queryParams.append('domain', params.domain);
-      if (params?.difficulty) queryParams.append('difficulty', params.difficulty);
-      if (params?.question_type) queryParams.append('question_type', params.question_type);
-
-      const url = queryParams.toString() ? `/questions?${queryParams.toString()}` : '/questions';
-      const response = await fetchApi<PaginatedResponse<Question>>(url);
-      return response || { data: [], current_page: 1, per_page: 20, total: 0, last_page: 1, first_page_url: '', from: 1, last_page_url: '', next_page_url: null, path: '', prev_page_url: null, to: 0 };
+      const response = await fetchApi<any>("/questions");
+      if (!response) return [];
+      if (Array.isArray(response)) return response;
+      if (response.data && Array.isArray(response.data)) return response.data;
+      return [];
     } catch (error) {
       console.error("[API] questionApi.getAll error:", error);
-      return { data: [], current_page: 1, per_page: 20, total: 0, last_page: 1, first_page_url: '', from: 1, last_page_url: '', next_page_url: null, path: '', prev_page_url: null, to: 0 };
+      return [];
     }
   },
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
@@ -1476,20 +1589,24 @@ export const questionApi = {
   reject: (id: number) => fetchApi<Question>(`/questions/${id}/reject`, { method: "PUT" }),
 
   // Query endpoints
-  getByTopic: (topicId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/topic/${topicId}`),
-  getBySubTopic: (subTopicId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/sub-topic/${subTopicId}`),
-  getByType: (type: string) => fetchApi<PaginatedResponse<Question>>(`/questions/type/${type}`),
-  getApproved: () => fetchApi<PaginatedResponse<Question>>("/questions/approved"),
-  getPending: () => fetchApi<PaginatedResponse<Question>>("/questions/pending"),
-  getByCreator: (creatorId: number) => fetchApi<PaginatedResponse<Question>>(`/questions/creator/${creatorId}`),
-  search: (query: string) => fetchApi<PaginatedResponse<Question>>(`/questions/search?q=${query}`),
-  getWithOptions: () => fetchApi<PaginatedResponse<QuestionWithOptions>>("/questions/with-options"),
-  getWithoutOptions: () => fetchApi<PaginatedResponse<Question>>("/questions/without-options"),
+  getByTopic: (topicId: number) => fetchApi<Question[]>(`/questions/topic/${topicId}`),
+  getByType: (type: string) => fetchApi<Question[]>(`/questions/type/${type}`),
+  getApproved: () => fetchApi<Question[]>("/questions/approved"),
+  getPending: () => fetchApi<Question[]>("/questions/pending"),
+  getByCreator: (creatorId: number) => fetchApi<Question[]>(`/questions/creator/${creatorId}`),
+  search: (query: string) => fetchApi<Question[]>(`/questions/search?q=${query}`),
+  getWithOptions: () => fetchApi<QuestionWithOptions[]>("/questions/with-options"),
+  getWithoutOptions: () => fetchApi<Question[]>("/questions/without-options"),
   getStatistics: () => fetchApi<QuestionStats>("/questions/statistics"),
   getRandom: (limit?: number) => fetchApi<Question[]>(`/questions/random${limit ? `?limit=${limit}` : ""}`),
   getExamPrep: () => fetchApi<Question[]>("/questions/exam-prep"),
   bulkApprove: (ids: number[]) => fetchApi<any>("/questions/bulk-approve", { method: "POST", body: JSON.stringify({ ids }) }),
   bulkReject: (ids: number[]) => fetchApi<any>("/questions/bulk-reject", { method: "POST", body: JSON.stringify({ ids }) }),
+  bulkUpdateMetadata: (questionIds: number[], metadata: Record<string, any>) =>
+    fetchApi<any>("/questions/bulk-update-metadata", {
+      method: "POST",
+      body: JSON.stringify({ question_ids: questionIds, ...metadata }),
+    }),
 
   // Question Shuffle Rules
   getShuffleRule: (questionId: number) => fetchApi<any>(`/questions/${questionId}/shuffle-rule`),
@@ -1533,6 +1650,84 @@ export const questionApi = {
   }),
 };
 
+// ============ QUESTION QUALITY ============
+
+export interface QuestionQualityLabel {
+  label: string;
+  type: "complete" | "incomplete" | "missing_correct_answer" | "missing_explanation" | "missing_topic";
+}
+
+export interface QuestionQuality {
+  id: number;
+  question_id: number;
+  labels: QuestionQualityLabel[];
+  is_complete: boolean;
+}
+
+export interface QuestionQualityStatistics {
+  complete: number;
+  incomplete: number;
+  missing_correct_answer: number;
+  missing_explanation: number;
+  missing_topic: number;
+}
+
+export const questionQualityApi = {
+  getAll: (params?: { search?: string; quality?: string[]; page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.search) searchParams.append("search", params.search);
+    if (params?.quality && params.quality.length > 0) {
+      params.quality.forEach(q => searchParams.append("quality[]", q));
+    }
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) searchParams.append("per_page", params.limit.toString());
+    const query = searchParams.toString();
+    return fetchApi<any>(`/questions/quality${query ? `?${query}` : ""}`);
+  },
+  getStatistics: () =>
+    fetchApi<QuestionQualityStatistics>("/questions/quality/statistics"),
+};
+
+// ============ AI CONTENT READINESS ============
+
+export const aiContentReadinessApi = {
+  contentAnalysis: (questionId: number) =>
+    fetchApi<any>(`/questions/${questionId}/content-analysis`),
+
+  aiImprove: (questionId: number, generate: string[]) =>
+    fetchApi<any>(`/questions/${questionId}/ai-improve`, {
+      method: "POST",
+      body: JSON.stringify({ generate }),
+    }),
+
+  bulkScan: (examId: number, filters?: { missing_explanation?: boolean; missing_answer?: boolean }) =>
+    fetchApi<any>("/content-readiness/ai-scan", {
+      method: "POST",
+      body: JSON.stringify({ filters: { exam_id: examId, ...filters }, limit: 200 }),
+    }),
+
+  getSuggestions: (params?: { status?: string; question_id?: number; per_page?: number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.question_id) searchParams.append("question_id", params.question_id.toString());
+    if (params?.per_page) searchParams.append("per_page", params.per_page.toString());
+    const query = searchParams.toString();
+    return fetchApi<any>(`/ai-suggestions${query ? `?${query}` : ""}`);
+  },
+
+  approveSuggestion: (suggestionId: number, apply = true) =>
+    fetchApi<any>(`/ai-suggestions/${suggestionId}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ apply }),
+    }),
+
+  rejectSuggestion: (suggestionId: number, reason?: string) =>
+    fetchApi<any>(`/ai-suggestions/${suggestionId}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+};
+
 // ============ QUESTION OPTIONS ============
 
 export const questionOptionApi = {
@@ -1571,8 +1766,10 @@ export interface Exam {
   description?: string;
   category_id: number;
   category?: ExamCategory;
-  department_id?: number;
+  department_id?: number | null;
   department?: Department;
+  course_id?: number | null;
+  course?: any;
   exam_mode_id?: number;
   exam_mode?: ExamMode;
   creator_id: number;
@@ -1581,7 +1778,10 @@ export interface Exam {
   is_active: boolean;
   is_daily_quiz?: boolean;
   quiz_date?: string;
+  topic_id?: number;
   total_time: number;
+  is_premium?: boolean;
+  audience?: 'public' | 'premium' | 'tutorial';
   passing_percentage?: number;
   points_per_question?: number;
   created_at: string;
@@ -1653,36 +1853,49 @@ export const examApi = {
     }
   },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
-  create: (data: Partial<Exam>) =>
-    fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<Exam>) =>
-    fetchApi<Exam>(`/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+  create: async (data: Partial<Exam>) => {
+    const created = await fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return created;
+  },
+  update: async (id: number, data: Partial<Exam>) => {
+    const updated = await fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return updated;
+  },
+  delete: async (id: number) => {
+    const res = await fetchApi<void>(`/exams/${id}`, { method: "DELETE" });
+    invalidateFetchAllPagesCache("/exams");
+    return res;
+  },
 
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
-  search: (query: string) => fetchApi<PaginatedResponse<Exam>>(`/exams/search?q=${query}`),
-  getByCategory: (categoryId: number) => fetchApi<PaginatedResponse<Exam>>(`/exams/category/${categoryId}`),
-  getAvailable: () => fetchApi<PaginatedResponse<Exam>>("/exams/available"),
+  search: (query: string) => fetchApi<Exam[]>(`/exams/search?q=${query}`),
+  getByCategory: (categoryId: number) => fetchApi<Exam[]>(`/exams/category/${categoryId}`),
+  getAvailable: () => fetchApi<Exam[]>("/exams/available"),
   getDashboard: () => fetchApi<any>("/exams/dashboard"),
-  getByCreator: (userId: number) => fetchApi<PaginatedResponse<Exam>>(`/exams/creator/${userId}`),
+  getByCreator: (userId: number) => fetchApi<Exam[]>(`/exams/creator/${userId}`),
   getResults: (examId: number) => fetchApi<any>(`/exams/${examId}/results`),
-  
+
   // ============ DAILY QUIZ EXAMS ============
-  getDailyQuizzes: () => fetchApi<PaginatedResponse<Exam>>("/exams/daily-quizzes"),
+  getDailyQuizzes: () => fetchApi<Exam[]>("/exams/daily-quizzes"),
   sendTelegram: (id: number, userIds?: string[]) => fetchApi<any>(`/exams/${id}/send-telegram`, {
     method: "POST",
     body: JSON.stringify({ user_ids: userIds })
   }),
 
-// ============ EXAM QUESTIONS ============
-   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
-   getAdminQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/admin/exams/${id}/questions`),
-   getQuestionsByTopic: (examId: number, topicId: number) =>
+  // ============ EXAM QUESTIONS ============
+  getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
+  getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getExamStatistics: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
   getQuestionAnalytics: (id: number) => fetchApi<any>(`/exams/${id}/question-analytics`),
+  inheritCurriculum: (id: number) =>
+    fetchApi<any>(`/exams/${id}/inherit-curriculum`, { method: "POST" }),
+  detectDuplicates: (id: number, threshold?: number) =>
+    fetchApi<any>(`/exams/${id}/detect-duplicates${threshold ? `?threshold=${threshold}` : ""}`),
 
   // ============ EXAM ASSIGNMENTS ============
   getAssignments: (examId: number) => fetchApi<any>(`/exams/${examId}/assignments`),
@@ -1725,13 +1938,6 @@ export const examApi = {
       body: JSON.stringify({ answers })
     }),
 
-  // ============ DELTA SYNC ============
-  syncExams: (lastSyncTime?: string) =>
-    fetchApi<any>("/exams/sync", {
-      method: "POST",
-      body: JSON.stringify({ last_sync_time: lastSyncTime })
-    }),
-
   // ============ EXAM STATUS ============
   activate: (id: number) =>
     fetchApi<any>(`/exams/${id}/activate`, { method: "POST" }),
@@ -1744,6 +1950,11 @@ export const examApi = {
   saveExamSettings: (id: number, data: {
     shuffle_questions?: boolean;
     question_shuffle_seed?: number | null;
+    // Real-exam protection subset (merged server-side over stored config).
+    real_exam_settings?: {
+      watermark_enabled?: boolean;
+      watermark_text?: string;
+    };
   }) => fetchApi<any>(`/exams/${id}/settings`, { 
     method: "PATCH", 
     body: JSON.stringify(data) 
@@ -1855,7 +2066,6 @@ export interface ExamQuestion {
 
 export const examQuestionApi = {
   getAll: () => fetchApi<ExamQuestion[]>("/exam-questions"),
-  getByExam: (examId: number) => fetchApi<ExamQuestion[]>(`/exam-questions?exam_id=${examId}`),
   getById: (id: number) => fetchApi<ExamQuestion>(`/exam-questions/${id}`),
   create: (data: Partial<ExamQuestion>) =>
     fetchApi<ExamQuestion>("/exam-questions", { method: "POST", body: JSON.stringify(data) }),
@@ -2004,7 +2214,7 @@ export const dailyQuizQuestionApi = {
 export interface TelegramCampaign {
   id: number;
   title: string;
-  campaign_type: "quiz" | "exam" | "announcement";
+  campaign_type: "scholarship" | "quiz" | "exam" | "announcement";
   target_audience: "all" | "students" | "premium";
   message: string;
   scheduled_at?: string;
@@ -2235,9 +2445,10 @@ const feedbackFetchFallback = async <T>(singular: string, plural: string): Promi
   const endpoints = [singular, plural, "/feedbacks/all", "/admin/feedbacks", "/admin/feedback"];
   for (const ep of endpoints) {
     try {
-      return await fetchApi<T>(ep);
+      const res = await fetch(`${API_URL}${ep}`, { credentials: "include" });
+      if (res.ok) return await res.json() as T;
     } catch {
-      continue;
+      // silent
     }
   }
   return (singular === "/feedback" ? [] : null) as T;
@@ -2342,29 +2553,6 @@ export const notificationApi = {
   markAsRead: (id: number) => fetchApi<any>(`/notifications/${id}/mark-as-read`, { method: "PUT" }),
   markAllAsRead: () => fetchApi<any>("/notifications/mark-all-as-read", { method: "PUT" }),
   delete: (id: number) => fetchApi<any>(`/notifications/${id}`, { method: "DELETE" }),
-};
-
-// ============ TELEGRAM CAMPAIGNS ============
-
-export interface AISummaryResponse {
-  summary: string;
-}
-
-export interface AIQuestionsResponse {
-  questions: any[];
-}
-
-export interface AIAnswerResponse {
-  answer: string;
-}
-
-export const aiService = {
-  validateContent: (content: string) =>
-    fetchApi<any>("/ai/validate-content", { method: "POST", body: JSON.stringify({ content }) }),
-  enhanceContent: (content: string, tone: string) =>
-    fetchApi<any>("/ai/enhance-content", { method: "POST", body: JSON.stringify({ content, tone }) }),
-  explainQuestion: (data: { question: string, answer: string, options?: any[], level?: string }) =>
-    fetchApi<any>("/ai/explain-question", { method: "POST", body: JSON.stringify(data) }),
 };
 
 // ============ CONTENT VIEWING (SHARED) ============
@@ -2480,6 +2668,7 @@ export const adminApi = {
   getPendingPayments: () => fetchApi<any>("/admin/payments/pending"),
   approvePayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/approve`, { method: "POST" }),
   rejectPayment: (id: number) => fetchApi<any>(`/admin/payments/${id}/reject`, { method: "POST" }),
+  requestReUpload: (id: number, data: { notes?: string }) => fetchApi<any>(`/admin/payments/${id}/re-upload-request`, { method: "POST", body: JSON.stringify(data) }),
 
   // Revenue & Premium Users
   getRevenue: () => fetchApi<any>("/admin/revenue"),
@@ -2510,7 +2699,25 @@ export const adminApi = {
   removeUserPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/remove-premium`, { method: "POST" }),
   giveawayPremium: (id: string) => fetchApi<any>(`/admin/users/${id}/giveaway`, { method: "POST" }),
   getAllSubscriptions: () => fetchApi<any>("/admin/subscriptions"),
-  getSubscriptionPlans: () => fetchApi<any>("/admin/subscription-plans"),
+
+  // Tutorial Package — derived from existing subscriptions/payments (no separate store)
+  getTutorialStudents: (params?: {
+    page?: number;
+    per_page?: number;
+    department_id?: number;
+    search?: string;
+    status?: "active" | "pending" | "expired" | "all";
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.page) sp.append("page", String(params.page));
+    if (params?.per_page) sp.append("per_page", String(params.per_page));
+    if (params?.department_id) sp.append("department_id", String(params.department_id));
+    if (params?.search) sp.append("search", params.search);
+    if (params?.status && params.status !== "all") sp.append("status", params.status);
+    const q = sp.toString();
+    return fetchApi<any>(`/admin/tutorial-students${q ? `?${q}` : ""}`);
+  },
+  getTutorialStudentsAnalytics: () => fetchApi<any>("/admin/tutorial-students/analytics"),
 
   // Admin Analytics APIs (New)
   getAnalyticsDashboard: () => fetchApi<any>("/admin/analytics/dashboard"),
@@ -2538,6 +2745,97 @@ export const adminApi = {
     if (params?.period) query.append("period", params.period);
     return fetchApi<any>(`/admin/analytics/revenue${query.toString() ? `?${query.toString()}` : ""}`);
   },
+
+  // Student Engagement & Activity Analytics (derived from domain records)
+  getEngagementOverview: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (params?.period) query.append("period", params.period);
+    if (params?.start_date) query.append("start_date", params.start_date);
+    if (params?.end_date) query.append("end_date", params.end_date);
+    if (params?.university_id) query.append("university_id", String(params.university_id));
+    if (params?.department_id) query.append("department_id", String(params.department_id));
+    return fetchApi<any>(`/admin/analytics/student-engagement/overview${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementDepartments: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    search?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    page?: number;
+    per_page?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/departments${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementUniversities: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    department_id?: number;
+    search?: string;
+    sort?: string;
+    direction?: "asc" | "desc";
+    page?: number;
+    per_page?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/universities${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementTrend: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/trend${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  getEngagementFeatures: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/features${query.toString() ? `?${query.toString()}` : ""}`);
+  },
+  /** Single-call dashboard payload (overview + trend + features) — keeps the page to one request per filter change. */
+  getEngagementBreakdown: (params?: {
+    period?: string;
+    start_date?: string;
+    end_date?: string;
+    university_id?: number;
+    department_id?: number;
+  }) => {
+    const query = new URLSearchParams();
+    Object.entries(params ?? {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== "" && v !== null) query.append(k, String(v));
+    });
+    return fetchApi<any>(`/admin/analytics/student-engagement/breakdown${query.toString() ? `?${query.toString()}` : ""}`);
+  },
 } as const;
 
 // ============ ENCODER DASHBOARD ============
@@ -2561,7 +2859,7 @@ export const encoderApi = {
     fetchApi<any>(`/content/exams/${examId}/questions`, { method: "POST", body: JSON.stringify(data) }),
 
   createExam: (data: any) => fetchApi<any>("/exams", { method: "POST", body: JSON.stringify(data) }),
-  updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+  updateExam: (id: number, data: any) => fetchApi<any>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteExam: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
 
   createQuiz: (data: any) => fetchApi<any>("/daily-quizzes", { method: "POST", body: JSON.stringify(data) }),
@@ -2581,7 +2879,7 @@ export const teacherApi = {
   getExam: (id: number) => fetchApi<any>(`/teacher/exams/${id}`),
   createExam: (data: any) => fetchApi<any>("/teacher/exams", { method: "POST", body: JSON.stringify(data) }),
   updateExam: (id: number, data: any) =>
-    fetchApi<any>(`/teacher/exams/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
+    fetchApi<any>(`/teacher/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
   deleteExam: (id: number) =>
     fetchApi<void>(`/teacher/exams/${id}`, { method: "DELETE" }),
   addQuestionsToExam: (examId: number, data: any) =>
@@ -2696,6 +2994,9 @@ export const secureExamApi = {
 export const studentApi = {
   // Student Performance
   getMyPerformance: () => fetchApi<any>("/performance/me"),
+  // Admin/teacher: full performance profile for one student (role-checked server-side)
+  getStudentPerformance: (studentId: number | string) =>
+    fetchApi<any>(`/performance/student/${studentId}`),
   getPerformanceByTopic: (topicId?: number) => {
     const query = topicId ? `?topic_id=${topicId}` : "";
     return fetchApi<any>(`/performance/topics/search${query}`);
@@ -2809,17 +3110,21 @@ export const leaderboardApi = {
 export interface Plan {
   id: number;
   name: string;
-  description?: string;
-  price: number;
+  slug?: string;
+  description?: string | null;
+  price: number | string;
   duration_days: number;
-  features: string[];
+  features?: string[];
+  feature_limits?: Record<string, any> | null;
+  has_unlimited_access?: boolean;
+  trial_type?: string | null;
   is_active: boolean;
-  created_at: string;
-  updated_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export const planApi = {
-  getAdminAll: () => fetchApi<Plan[]>("/admin/subscription-plans"),
+  getSubscriptionPlans: () => fetchApi<Plan[]>("/admin/subscription-plans"),
   create: (data: Partial<Plan>) =>
     fetchApi<Plan>("/admin/subscription-plans", { method: "POST", body: JSON.stringify(data) }),
   update: (id: number, data: Partial<Plan>) =>
@@ -2827,456 +3132,99 @@ export const planApi = {
   delete: (id: number) => fetchApi<void>(`/admin/subscription-plans/${id}`, { method: "DELETE" }),
 };
 
+// ============ PPT TEMPLATES ============
+
+export interface TemplateCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  templates_count?: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Template {
+  id: number;
+  title: string;
+  description?: string;
+  category: string; // API returns category name as string (e.g., "Business")
+  category_id?: number;
+  file_path?: string;
+  preview_images: string[];
+  is_premium: boolean;
+  downloads_count: number;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface TemplateDownload {
+  id: number;
+  user_id: number;
+  template_id: number;
+  template?: Template;
+  downloaded_at: string;
+  created_at: string;
+}
+
+export const templateCategoryApi = {
+  getAll: () => fetchAllPages<TemplateCategory>("/template-categories"),
+  getById: async (id: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: TemplateCategory }>(`/template-categories/${id}`);
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch category ${id}:`, error);
+      return undefined;
+    }
+  },
+  create: async (data: { name: string; description?: string }) => {
+    const response = await fetchApi<{ success: boolean; data: TemplateCategory }>("/template-categories", {
+      method: "POST",
+      body: JSON.stringify({ ...data, slug: data.name.toLowerCase().replace(/\s+/g, "-") }),
+    });
+    return response?.data;
+  },
+  update: async (id: number, data: { name?: string; description?: string }) => {
+    const response = await fetchApi<{ success: boolean; data: TemplateCategory }>(`/template-categories/${id}`, { 
+      method: "PUT", 
+      body: JSON.stringify(data) 
+    });
+    return response?.data;
+  },
+  delete: async (id: number) => {
+    await fetchApi<void>(`/template-categories/${id}`, { method: "DELETE" });
+  },
+};
+
 export interface StudyMaterial {
   id: number;
   title: string;
   description: string;
   type: 'blueprint' | 'short_note' | 'book' | 'other';
+  level?: 'department' | 'course' | 'chapter' | 'topic' | 'sub_topic';
+  status?: 'published' | 'draft' | 'archived';
   file_path: string;
   original_filename: string;
   file_extension: string;
   file_size: number;
-  department_id: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
   created_by: number;
   is_active: boolean;
+  is_premium?: boolean;
+  audience?: 'public' | 'premium' | 'tutorial';
   download_count: number;
   created_at: string;
   updated_at: string;
-  department?: { id: number; name: string };
+  course?: { id: number; name: string };
+  chapter?: { id: number; name: string };
+  topic?: { id: number; name: string; topic_name?: string };
+  subTopic?: { id: number; name: string };
   creator?: { id: number; name: string };
 }
-
-// ==============================================================
-// SHORT NOTE ASSET TYPE
-// ==============================================================
-export interface ShortNoteAsset {
-  id: number;
-  short_note_id: number;
-  language_code: 'en' | 'om' | 'am';
-  type: 'pdf' | 'docx' | 'image' | 'video' | 'youtube';
-  title: string;
-  file_path?: string;
-  url?: string;
-  is_default: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-// ==============================================================
-// CURRICULUM SYSTEM TYPES
-// ==============================================================
-export interface Curriculum {
-  id: number;
-  department_id: number;
-  name: string;
-  version?: string;
-  academic_year?: string;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  courses?: Course[];
-  courses_count?: number;
-}
-
-export interface Course {
-  id: number;
-  curriculum_id: number;
-  department_id?: number;
-  code?: string;
-  name: string;
-  credit_hours: number;
-  year_level?: number;
-  semester?: number;
-  description?: string;
-  learning_objectives?: string[];
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  chapters?: Chapter[];
-  chapters_count?: number;
-  topics_count?: number;
-  questions_count?: number;
-  curriculum?: Curriculum;
-}
-
-export interface Chapter {
-  id: number;
-  course_id: number;
-  name: string;
-  order_index: number;
-  description?: string;
-  learning_objectives?: string[];
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  topics?: CurriculumTopic[];
-  topics_count?: number;
-  questions_count?: number;
-  course?: Course;
-}
-
-export interface CurriculumTopic {
-  id: number;
-  chapter_id: number;
-  name: string;
-  order_index: number;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  sub_topics?: SubTopic[];
-  sub_topics_count?: number;
-}
-
-export interface SubTopic {
-  id: number;
-  topic_id: number;
-  name: string;
-  order_index: number;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-// ==============================================================
-// BLUEPRINT SYSTEM TYPES
-// ==============================================================
-export interface Blueprint {
-  id: number;
-  department_id: number;
-  name: string;
-  description?: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-  areas?: BlueprintArea[];
-}
-
-export interface BlueprintArea {
-  id: number;
-  blueprint_id: number;
-  name: string;
-  description?: string;
-  weight_percentage: number;
-  order_index: number;
-  created_at: string;
-  updated_at: string;
-  competencies?: BlueprintCompetency[];
-  questions_count?: number;
-}
-
-export interface BlueprintCompetency {
-  id: number;
-  blueprint_area_id: number;
-  name: string;
-  description?: string;
-  order_index: number;
-  created_at: string;
-  updated_at: string;
-  questions_count?: number;
-  learning_domain?: string;
-}
-
-// ==============================================================
-// WEAKNESS / PRESCRIPTION TYPES
-// ==============================================================
-export interface WeaknessResult {
-  type: string;
-  reference_id: number;
-  reference_name: string;
-  score: number;
-  classification: 'strong' | 'average' | 'weak';
-  total_questions_attempted: number;
-  correct_answers: number;
-}
-
-export interface StudyPrescription {
-  id: number;
-  user_id: number;
-  title: string;
-  overall_score: number;
-  weak_areas: any[];
-  strong_areas: any[];
-  recommended_notes: any[];
-  recommended_questions: any[];
-  recommended_topics: any[];
-  estimated_study_minutes: number;
-  status: 'active' | 'completed' | 'archived';
-  generated_at: string;
-  created_at: string;
-  updated_at: string;
-}
-
-// ==============================================================
-// CURRICULUM API
-// ==============================================================
-export const curriculumApi = {
-  getTree: async (departmentId: number) => {
-    return fetchApi<Curriculum[]>(`/curriculum/tree/${departmentId}`);
-  },
-  getCurricula: async (departmentId: number) => {
-    return fetchApi<Curriculum[]>(`/curriculum/curricula/${departmentId}`);
-  },
-  getCurriculum: async (id: number) => {
-    return fetchApi<Curriculum>(`/curriculum/curricula/${id}`);
-  },
-  createCurriculum: async (data: any) => {
-    return fetchApi<Curriculum>('/curriculum/curricula', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateCurriculum: async (id: number, data: any) => {
-    return fetchApi<Curriculum>(`/curriculum/curricula/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteCurriculum: async (id: number) => {
-    return fetchApi<void>(`/curriculum/curricula/${id}`, { method: 'DELETE' });
-  },
-  getCourses: async (curriculumId: number) => {
-    return fetchApi<Course[]>(`/curriculum/courses/curriculum/${curriculumId}`);
-  },
-  getCourse: async (id: number) => {
-    return fetchApi<Course>(`/curriculum/courses/${id}`);
-  },
-  createCourse: async (data: any) => {
-    return fetchApi<Course>('/curriculum/courses', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateCourse: async (id: number, data: any) => {
-    return fetchApi<Course>(`/curriculum/courses/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteCourse: async (id: number) => {
-    return fetchApi<void>(`/curriculum/courses/${id}`, { method: 'DELETE' });
-  },
-  getChapters: async (courseId: number) => {
-    return fetchApi<Chapter[]>(`/curriculum/chapters/course/${courseId}`);
-  },
-  getChapter: async (id: number) => {
-    return fetchApi<Chapter>(`/curriculum/chapters/${id}`);
-  },
-  createChapter: async (data: any) => {
-    return fetchApi<Chapter>('/curriculum/chapters', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateChapter: async (id: number, data: any) => {
-    return fetchApi<Chapter>(`/curriculum/chapters/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteChapter: async (id: number) => {
-    return fetchApi<void>(`/curriculum/chapters/${id}`, { method: 'DELETE' });
-  },
-  getChapterTopics: async (chapterId: number) => {
-    return fetchApi<CurriculumTopic[]>(`/curriculum/topics/chapter/${chapterId}`);
-  },
-  getTopic: async (id: number) => {
-    return fetchApi<CurriculumTopic>(`/curriculum/topics/${id}`);
-  },
-  createTopic: async (data: any) => {
-    return fetchApi<CurriculumTopic>('/curriculum/topics', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateTopic: async (id: number, data: any) => {
-    return fetchApi<CurriculumTopic>(`/curriculum/topics/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteTopic: async (id: number) => {
-    return fetchApi<void>(`/curriculum/topics/${id}`, { method: 'DELETE' });
-  },
-  getSubTopics: async (topicId: number) => {
-    return fetchApi<SubTopic[]>(`/curriculum/subtopics/topic/${topicId}`);
-  },
-  getSubTopic: async (id: number) => {
-    return fetchApi<SubTopic>(`/curriculum/subtopics/${id}`);
-  },
-  createSubTopic: async (data: any) => {
-    return fetchApi<SubTopic>('/curriculum/subtopics', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateSubTopic: async (id: number, data: any) => {
-    return fetchApi<SubTopic>(`/curriculum/subtopics/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteSubTopic: async (id: number) => {
-    return fetchApi<void>(`/curriculum/subtopics/${id}`, { method: 'DELETE' });
-  },
-  departmentCourses: async (departmentId: number) => {
-    return fetchApi<Course[]>(`/curriculum/department/${departmentId}/courses`);
-  },
-  courseAnalytics: async (courseId: number) => {
-    return fetchApi<any>(`/curriculum/course/${courseId}/analytics`);
-  },
-  getDashboardStats: async () => {
-    return fetchApi<any>('/curriculum/dashboard/stats');
-  },
-  getRecentActivity: async () => {
-    return fetchApi<any>('/curriculum/dashboard/recent-activity');
-  },
-  getCoursesByDepartment: async () => {
-    return fetchApi<any>('/curriculum/dashboard/courses-by-department');
-  },
-  getGrowthTrend: async () => {
-    return fetchApi<any>('/curriculum/dashboard/growth-trend');
-  },
-  checkDependencies: async (type: string, id: number) => {
-    return fetchApi<any>(`/curriculum/dependencies/${type}/${id}`);
-  },
-};
-
-// ==============================================================
-// BLUEPRINT API
-// ==============================================================
-export const blueprintApi = {
-  getByDepartment: async (departmentId: number) => {
-    return fetchApi<Blueprint[]>(`/blueprints/department/${departmentId}`);
-  },
-  getTree: async (departmentId: number) => {
-    return fetchApi<Blueprint[]>(`/blueprints/tree/${departmentId}`);
-  },
-  get: async (id: number) => {
-    return fetchApi<Blueprint>(`/blueprints/${id}`);
-  },
-  create: async (data: any) => {
-    return fetchApi<Blueprint>('/blueprints', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  update: async (id: number, data: any) => {
-    return fetchApi<Blueprint>(`/blueprints/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  delete: async (id: number) => {
-    return fetchApi<void>(`/blueprints/${id}`, { method: 'DELETE' });
-  },
-  getCoverage: async (id: number) => {
-    return fetchApi<any>(`/blueprints/${id}/coverage`);
-  },
-  getAvailableQuestions: async (id: number, courseId?: number) => {
-    const params = courseId ? `?course_id=${courseId}` : '';
-    return fetchApi<any[]>(`/blueprints/${id}/available-questions${params}`);
-  },
-  createArea: async (data: any) => {
-    return fetchApi<BlueprintArea>('/blueprints/areas', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateArea: async (id: number, data: any) => {
-    return fetchApi<BlueprintArea>(`/blueprints/areas/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteArea: async (id: number) => {
-    return fetchApi<void>(`/blueprints/areas/${id}`, { method: 'DELETE' });
-  },
-  createCompetency: async (data: any) => {
-    return fetchApi<BlueprintCompetency>('/blueprints/competencies', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  updateCompetency: async (id: number, data: any) => {
-    return fetchApi<BlueprintCompetency>(`/blueprints/competencies/${id}`, {
-      method: 'PUT',
-      body: JSON.stringify(data),
-    });
-  },
-  deleteCompetency: async (id: number) => {
-    return fetchApi<void>(`/blueprints/competencies/${id}`, { method: 'DELETE' });
-  },
-  linkQuestion: async (data: { question_id: number; blueprint_area_id: number; competency_id?: number; weight?: number }) => {
-    return fetchApi<void>('/blueprints/link-question', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  unlinkQuestion: async (data: { question_id: number; blueprint_area_id: number }) => {
-    return fetchApi<void>('/blueprints/unlink-question', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-};
-
-// ==============================================================
-// WEAKNESS & PRESCRIPTION API
-// ==============================================================
-export const weaknessApi = {
-  get: async (type: string = 'topic', userId?: number) => {
-    const params = new URLSearchParams({ type });
-    if (userId) params.set('user_id', String(userId));
-    return fetchApi<{ analysis_type: string; results: WeaknessResult[] }>(`/weaknesses?${params}`);
-  },
-  refresh: async (userId?: number) => {
-    const params = userId ? `?user_id=${userId}` : '';
-    return fetchApi<any[]>(`/weaknesses/refresh${params}`, { method: 'POST' });
-  },
-};
-
-export const prescriptionApi = {
-  generate: async (userId?: number) => {
-    const body = userId ? JSON.stringify({ user_id: userId }) : '{}';
-    return fetchApi<StudyPrescription>('/prescriptions/generate', {
-      method: 'POST',
-      body,
-    });
-  },
-  latest: async () => {
-    return fetchApi<StudyPrescription | null>('/prescriptions/latest');
-  },
-  history: async () => {
-    return fetchApi<StudyPrescription[]>('/prescriptions/history');
-  },
-  get: async (id: number) => {
-    return fetchApi<StudyPrescription>(`/prescriptions/${id}`);
-  },
-  markCompleted: async (id: number) => {
-    return fetchApi<void>(`/prescriptions/${id}/complete`, { method: 'POST' });
-  },
-};
-
-// ==============================================================
-// TEST GENERATOR API
-// ==============================================================
-export const testGeneratorApi = {
-  fromBlueprint: async (data: { blueprint_id: number; total_questions?: number; title?: string; duration_minutes?: number }) => {
-    return fetchApi<any>('/test-generator/from-blueprint', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-  fromWeakness: async (data: { weak_areas: { type: string; id: number; count?: number }[]; total_questions?: number; title?: string }) => {
-    return fetchApi<any>('/test-generator/from-weakness', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    });
-  },
-};
 
 export const studyMaterialApi = {
   getAll: async (params?: any) => {
@@ -3292,13 +3240,12 @@ export const studyMaterialApi = {
   },
   create: async (data: FormData) => {
     const token = getToken();
-    const response = await fetch(`/api/study-materials`, {
+    const response = await fetch(`${API_URL}/study-materials`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: data,
-      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3311,17 +3258,12 @@ export const studyMaterialApi = {
   },
   update: async (id: number, data: FormData) => {
     const token = getToken();
-    if (!data.has("_method")) {
-      data.append("_method", "PUT");
-    }
-    const response = await fetch(`/api/study-materials/${id}`, {
+    const response = await fetch(`${API_URL}/study-materials/${id}?_method=PUT`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "X-HTTP-Method-Override": "PUT"
       },
       body: data,
-      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3337,11 +3279,10 @@ export const studyMaterialApi = {
   },
   download: async (id: number) => {
     const token = getToken();
-    const response = await fetch(`/api/study-materials/${id}/download`, {
+    const response = await fetch(`${API_URL}/study-materials/${id}/download`, {
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      credentials: "include",
     });
     
     if (!response.ok) {
@@ -3352,307 +3293,869 @@ export const studyMaterialApi = {
   },
 };
 
-// ==============================================================
-// SHORT NOTE API
-// ==============================================================
-export const shortNoteApi = {
-  getAll: async (params?: any) => {
-    let endpoint = "/short-notes";
-    if (params) {
-      const searchParams = new URLSearchParams();
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== '') {
-          searchParams.append(key, String(value));
-        }
-      });
-      const qs = searchParams.toString();
-      if (qs) endpoint += `?${qs}`;
+export const templateApi = {
+  getAll: async () => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: Template[] }>("/templates");
+      return response?.data || [];
+    } catch (error) {
+      console.error("[TemplateAPI] Failed to fetch templates:", error);
+      return [];
     }
-    return fetchApi<any[]>(endpoint);
   },
   getById: async (id: number) => {
-    return fetchApi<any>(`/short-notes/${id}`);
+    try {
+      const response = await fetchApi<{ success: boolean; data: Template }>(`/templates/${id}`);
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch template ${id}:`, error);
+      return undefined;
+    }
+  },
+  getByCategory: async (categoryId: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: { category: TemplateCategory; templates: Template[] } }>(`/templates/category/${categoryId}`);
+      return response?.data?.templates || [];
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to fetch templates by category ${categoryId}:`, error);
+      return [];
+    }
   },
   create: async (data: FormData) => {
     const token = getToken();
-    const response = await fetch(`/api/short-notes`, {
+    const response = await fetch(`${API_URL}/templates`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: data,
-      credentials: "include",
     });
+    
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to create short note");
+      throw new Error(error.message || "Failed to create template");
     }
+    
     const result = await response.json();
-    return result.data || result;
+    return result?.data;
   },
   update: async (id: number, data: FormData) => {
     const token = getToken();
-    if (!data.has("_method")) {
-      data.append("_method", "PUT");
-    }
-    const response = await fetch(`/api/short-notes/${id}`, {
+    const response = await fetch(`${API_URL}/templates/${id}?_method=PUT`, {
       method: "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "X-HTTP-Method-Override": "PUT",
       },
       body: data,
-      credentials: "include",
     });
+    
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to update short note");
+      throw new Error(error.message || "Failed to update template");
     }
+    
     const result = await response.json();
-    return result.data || result;
+    return result?.data;
   },
   delete: async (id: number) => {
-    return fetchApi<void>(`/short-notes/${id}`, { method: "DELETE" });
+    await fetchApi<void>(`/templates/${id}`, { method: "DELETE" });
   },
-  getAssets: async (shortNoteId: number) => {
-    return fetchApi<ShortNoteAsset[]>(`/short-notes/${shortNoteId}/assets`);
-  },
-  addAsset: async (shortNoteId: number, data: FormData) => {
-    const token = getToken();
-    const response = await fetch(`/api/short-notes/${shortNoteId}/assets`, {
-      method: "POST",
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: data,
-      credentials: "include",
-    });
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || "Failed to add asset");
+  requestDownload: async (id: number) => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: { template_id: number; title: string; file_url: string } }>(`/templates/${id}/download`, {
+        method: "POST",
+      });
+      return response?.data;
+    } catch (error) {
+      console.error(`[TemplateAPI] Failed to request download ${id}:`, error);
+      throw error;
     }
-    const result = await response.json();
-    return result.data || result;
   },
-  deleteAsset: async (shortNoteId: number, assetId: number) => {
-    return fetchApi<void>(`/short-notes/${shortNoteId}/assets/${assetId}`, { method: "DELETE" });
+  downloadFile: async (id: number) => {
+    const token = getToken();
+    const response = await fetch(`${API_URL}/templates/${id}/download-file`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    
+    if (!response.ok) {
+      throw new Error("Failed to download file");
+    }
+    
+    return response.blob();
+  },
+  getUserDownloads: async () => {
+    try {
+      const response = await fetchApi<{ success: boolean; data: TemplateDownload[] }>("/my-template-downloads");
+      return response?.data || [];
+    } catch (error) {
+      console.error("[TemplateAPI] Failed to fetch user downloads:", error);
+      return [];
+    }
   },
 };
 
-export interface StudyPlanTarget {
-  id: number;
-  study_plan_id: number;
-  target_type: string;
-  course_id?: number;
-  chapter_id?: number;
-  topic_id?: number;
-  sub_topic_id?: number;
-  course?: { id: number; name: string };
-  chapter?: { id: number; name: string };
-  topic?: { id: number; name: string; topic_name?: string };
-  sub_topic?: { id: number; name: string };
-}
-
-export interface StudyPlanAvailability {
-  id: number;
-  study_plan_id: number;
-  day_of_week: number;
-  start_time: string;
-  end_time: string;
-}
-
-export interface StudyPlanTask {
-  id: number;
-  study_plan_id: number;
-  study_plan_target_id?: number;
-  title: string;
-  description?: string;
-  scheduled_date: string;
-  start_time?: string;
-  end_time?: string;
-  status: string;
-  task_type?: string;
-  order?: number;
-  created_at?: string;
-  updated_at?: string;
-  target?: StudyPlanTarget;
-  studyPlan?: {
-    id: number;
-    student_id: number;
-    purpose: string;
-    status: string;
-    department_id?: number;
-    student?: { id: number; name: string; email?: string };
-    department?: { id: number; name: string };
-    availabilities?: StudyPlanAvailability[];
-  };
-}
+// ============ STUDY PLANS ============
 
 export interface StudyPlan {
   id: number;
-  student_id: number;
-  purpose: string;
-  department_id: number;
-  stream?: string;
-  exam_date?: string;
-  end_date?: string;
-  status: string;
-  correct_answers?: number;
-  total_questions?: number;
-  created_at: string;
-  updated_at?: string;
+  student_id?: number;
   student?: {
     id: number;
     name: string;
     email?: string;
-    department_id?: number;
     gender?: string;
     university?: string;
-    department?: { id: number; name: string };
   };
-  department?: { id: number; name: string };
-  targets?: StudyPlanTarget[];
-  availabilities?: StudyPlanAvailability[];
-  tasks?: StudyPlanTask[];
-}
-
-export interface StudySession {
-  id: number;
-  study_plan_task_id: number;
-  started_at: string;
-  ended_at?: string;
-  status: string;
-  actual_minutes?: number;
-  task?: StudyPlanTask & {
-    studyPlan?: {
-      id: number;
-      student_id: number;
-      department_id?: number;
-      student?: { id: number; name: string; email?: string };
-      department?: { id: number; name: string };
-    };
-  };
-}
-
-export interface StudyQuiz {
-  id: number;
-  study_plan_task_id: number;
-  student_id: number;
-  size: number;
-  score?: number;
-  status: string;
-  correct_answers?: number;
-  total_questions?: number;
-  difficulty?: string;
-  created_at: string;
-  student?: { id: number; name: string; email?: string };
-  task?: {
+  student_name?: string;
+  department?: {
     id: number;
-    study_plan_id: number;
-    title: string;
-    scheduled_date?: string;
-    studyPlan?: { id: number; department_id?: number; department?: { id: number; name: string } };
+    name: string;
   };
-  answers?: StudyQuizAnswer[];
+  department_id?: number;
+  institution?: string;
+  purpose?: string;
+  purpose_label?: string;
+  exam_type?: string;
+  target_duration_days?: number;
+  duration_days?: number;
+  start_date?: string;
+  created_at?: string;
+  expected_completion_date?: string;
+  exam_date?: string;
+  current_progress?: number;
+  progress?: number;
+  completed_topics?: number;
+  completed_tasks?: number;
+  remaining_topics?: number;
+  remaining_tasks?: number;
+  status: "active" | "completed" | "paused" | "cancelled" | "expired";
+  status_label?: string;
+  last_activity?: string;
+  updated_at?: string;
+  stream?: string;
+  targets?: any[];
+  availabilities?: any[];
+  tasks?: any[];
 }
 
-export interface StudyQuizAnswer {
-  id: number;
-  study_quiz_id: number;
-  question_id: number;
-  selected_option_id?: number;
-  is_correct?: boolean;
-  question?: {
-    id: number;
-    question_text: string;
-    question_type?: string;
-    explanation?: string;
-    options?: { id: number; question_id: number; option_text: string; is_correct: boolean }[];
-  };
-  selectedOption?: { id: number; option_text: string; is_correct: boolean };
+export interface StudyPlanDetail extends StudyPlan {
+  selected_courses: string[];
+  target_study_days: number;
+  daily_study_goal: number;
+  overall_progress: number;
+  questions_answered: number;
+  correct_answers: number;
+  average_score: number;
+  total_study_time: number;
+  current_streak: number;
+  estimated_completion_date: string;
+  last_topic_studied?: string;
+  last_question_attempted?: string;
+  last_login?: string;
+  last_study_session?: string;
+  study_duration?: number;
+  consecutive_study_streak?: number;
+  learning_timeline: StudyPlanTopic[];
 }
 
-export interface StudyPlanNotification {
+export interface StudyPlanTopic {
   id: number;
-  user_id: number;
-  study_plan_id?: number;
-  study_plan_task_id?: number;
-  type: string;
-  title: string;
-  message: string;
-  is_read: boolean;
-  status: string;
-  data?: any;
-  created_at: string;
-  user?: { id: number; name: string; email?: string };
-  studyPlan?: { id: number; purpose: string };
-  studyPlanTask?: { id: number; title: string; scheduled_date?: string };
+  name: string;
+  type: "course" | "chapter" | "topic" | "subtopic";
+  children?: StudyPlanTopic[];
+  completed: boolean;
+  completed_date?: string;
+  progress_percentage: number;
+  questions_completed: number;
+  study_note_available: boolean;
+  questions_count: number;
+  average_score?: number;
+  estimated_reading_time?: number;
+  course_id?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  subtopic_id?: number;
+  study_note_id?: number;
+}
+
+export interface StudyPlanAnalytics {
+  active_plans: number;
+  completed_plans: number;
+  students_studying: number;
+  average_completion_rate: number;
+  average_daily_study_time: number;
+  most_studied_courses: { name: string; count: number }[];
+  most_skipped_topics: { name: string; count: number }[];
+  topics_missing_content: number;
+  total_topics: number;
+  topics_with_study_notes: number;
+  topics_missing_study_notes: number;
+  topics_without_questions: number;
+  total_study_materials: number;
+  total_questions: number;
+  average_questions_per_topic: number;
 }
 
 export const studyPlanApi = {
-  getAll: () => fetchApi<StudyPlan[]>("/study-plans"),
-  getById: (id: number) => fetchApi<StudyPlan>(`/study-plans/${id}`),
-  create: (data: Partial<StudyPlan>) => fetchApi<StudyPlan>("/study-plans", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<StudyPlan>) => fetchApi<StudyPlan>(`/study-plans/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/study-plans/${id}`, { method: "DELETE" }),
-  getProgress: (id: number) => fetchApi<any>(`/study-plans/${id}/progress`),
+  getAll: async (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    department?: string;
+    institution?: string;
+    exam_type?: string;
+    status?: string;
+    progress_min?: number;
+    progress_max?: number;
+    date_from?: string;
+    date_to?: string;
+    last_activity_from?: string;
+    last_activity_to?: string;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.page) searchParams.append("page", params.page.toString());
+    if (params?.limit) {
+      searchParams.append("per_page", params.limit.toString());
+      searchParams.append("limit", params.limit.toString());
+    }
+    if (params?.search) searchParams.append("search", params.search);
+    if (params?.department) searchParams.append("department_id", params.department);
+    if (params?.institution) searchParams.append("institution", params.institution);
+    if (params?.exam_type) searchParams.append("purpose", params.exam_type);
+    if (params?.status) searchParams.append("status", params.status);
+    if (params?.progress_min !== undefined) searchParams.append("progress_min", params.progress_min.toString());
+    if (params?.progress_max !== undefined) searchParams.append("progress_max", params.progress_max.toString());
+    if (params?.date_from) searchParams.append("date_from", params.date_from);
+    if (params?.date_to) searchParams.append("date_to", params.date_to);
+    if (params?.last_activity_from) searchParams.append("last_activity_from", params.last_activity_from);
+    if (params?.last_activity_to) searchParams.append("last_activity_to", params.last_activity_to);
+    const query = searchParams.toString();
+
+    // Canonical backend routes are the slash variants (/admin/study/plans);
+    // the hyphen aliases exist for backward compatibility, and /study-plans is
+    // the public student listing. Try the canonical route first.
+    const endpoints = [
+      `/admin/study/plans${query ? `?${query}` : ""}`,
+      `/admin/study-plans${query ? `?${query}` : ""}`,
+      `/study-plans${query ? `?${query}` : ""}`,
+    ];
+
+    let lastError: any = null;
+    for (const ep of endpoints) {
+      try {
+        const result = await fetchApi<any>(ep);
+        if (result !== undefined && result !== null) {
+          return result;
+        }
+      } catch (err: any) {
+        lastError = err;
+        // try next endpoint
+      }
+    }
+    throw lastError || new Error("Failed to load study plans. Please check your connection or backend status.");
+  },
+  getById: async (id: number) => {
+    const endpoints = [`/admin/study-plans/${id}`, `/admin/study/plans/${id}`, `/study-plans/${id}`];
+    for (const ep of endpoints) {
+      try {
+        return await fetchApi<StudyPlanDetail>(ep);
+      } catch (err: any) {
+        if (err?.message?.includes('permission') || err?.message?.includes('403')) {
+          console.warn(`[StudyPlans] Access denied to study plan ${id}:`, err.message);
+          throw new Error("You don't have permission to view this study plan. Please check your access permissions.");
+        }
+        if (err?.message?.includes('not found') || err?.message?.includes('404')) {
+          console.warn(`[StudyPlans] Study plan ${id} not found:`, err.message);
+        }
+      }
+    }
+    return null as any;
+  },
+  getStatistics: async () => {
+    const endpoints = ["/admin/study/analytics", "/admin/study/statistics", "/admin/study-plans/statistics", "/study-plans/statistics"];
+    for (const ep of endpoints) {
+      try {
+        const res = await fetchApi<StudyPlanAnalytics & { kpi?: Record<string, number> }>(ep);
+        if (res) {
+          // Hosted backend nests the headline numbers under `kpi` and calls the
+          // completion field `completion_rate`; flatten + alias so the CMS cards
+          // (which read the flat StudyPlanAnalytics shape) light up.
+          if (res.kpi && typeof res.kpi === "object") {
+            return {
+              ...res,
+              ...res.kpi,
+              average_completion_rate: res.kpi.completion_rate ?? (res as any).average_completion_rate,
+            } as StudyPlanAnalytics;
+          }
+          return res;
+        }
+      } catch { /* try next */ }
+    }
+    return null as any;
+  },
 };
 
-export const studyAdminApi = {
-  getPlans: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/plans${q.toString() ? `?${q}` : ''}`);
-  },
-  getPlan: (id: number) => fetchApi<any>(`/admin/study/plans/${id}`),
-  getPlanDetail: (id: number) => fetchApi<any>(`/admin/study/plans/${id}`),
-  deletePlan: (id: number) => fetchApi<void>(`/admin/study/plans/${id}`, { method: "DELETE" }),
-  getTasks: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/tasks${q.toString() ? `?${q}` : ''}`);
-  },
-  getTaskDetail: (id: number) => fetchApi<any>(`/admin/study/tasks/${id}`),
-  getSessions: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/sessions${q.toString() ? `?${q}` : ''}`);
-  },
-  getQuizzes: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/quizzes${q.toString() ? `?${q}` : ''}`);
-  },
-  getQuizDetail: (id: number) => fetchApi<any>(`/admin/study/quizzes/${id}`),
-  getNotifications: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/notifications${q.toString() ? `?${q}` : ''}`);
-  },
-  getAtRiskStudents: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/at-risk${q.toString() ? `?${q}` : ''}`);
-  },
-  getAnalytics: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/analytics${q.toString() ? `?${q}` : ''}`);
-  },
-  getBlueprintReadiness: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/blueprint-readiness${q.toString() ? `?${q}` : ''}`);
-  },
-  getProgress: (params?: Record<string, any>) => {
-    const q = new URLSearchParams();
-    Object.entries(params || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') q.append(k, String(v)); });
-    return fetchApi<any>(`/admin/study/progress${q.toString() ? `?${q}` : ''}`);
-  },
-  getSettings: () => fetchApi<any>('/admin/study/settings'),
-  updateSettings: (data: any) => fetchApi<any>('/admin/study/settings', { method: 'PATCH', body: JSON.stringify(data) }),
-  getStudentInsights: (studentId: number) => fetchApi<any>(`/admin/study/students/${studentId}/insights`),
+// =====================
+// Blueprint API
+// =====================
+export interface BlueprintOutcome {
+  id: number;
+  blueprint_course_id: number;
+  chapter_id?: number;
+  topic_id?: number;
+  subtopic_id?: number;
+  objective_statement: string;
+  outcome_share_percentage: number;
+  chapter?: { id: number; name: string; title?: string };
+  topic?: { id: number; topic_name: string };
+  subtopic?: { id: number; name: string; title?: string };
+}
+
+export interface BlueprintItemDistribution {
+  id: number;
+  blueprint_course_id: number;
+  cognitive_items: number;
+  attitude_items: number;
+  psychomotor_items: number;
+  total_items: number;
+}
+
+export interface BlueprintCourse {
+  id: number;
+  blueprint_theme_id: number;
+  course_id: number;
+  weight_percentage: number;
+  general_objective?: string;
+  specific_objectives?: (string | { content: string; outcome: string; share: number })[];
+  course?: { id: number; name: string; code?: string; credit_hours?: number };
+  item_distribution?: BlueprintItemDistribution;
+  outcomes?: BlueprintOutcome[];
+}
+
+export interface BlueprintTheme {
+  id: number;
+  blueprint_id: number;
+  name: string;
+  theme_share_percentage: number;
+  courses?: BlueprintCourse[];
+}
+
+export interface BlueprintArea {
+  id: number;
+  blueprint_id?: number;
+  name: string;
+  description?: string;
+  order_index?: number;
+  weight_percentage?: number;
+  course_id?: number | null;
+  is_active?: boolean;
+  course?: { id: number; code?: string; name: string; slug?: string } | null;
+  competencies?: BlueprintCompetency[];
+}
+
+export interface BlueprintCompetency {
+  id: number;
+  blueprint_area_id?: number;
+  name: string;
+  description?: string;
+  question_count?: number;
+  learning_domain?: string;
+  order_index?: number;
+  chapter_id?: number | null;
+  topic_id?: number | null;
+  sub_topic_id?: number | null;
+  chapter?: { id: number; course_id?: number; name: string } | null;
+  topic?: { id: number; chapter_id?: number; name: string } | null;
+  subTopic?: { id: number; topic_id?: number; name: string } | null;
+}
+
+export interface BlueprintValidationIssue {
+  severity: "error" | "warning";
+  category: string;
+  message: string;
+  area_id?: number;
+  area_name?: string;
+  competency_id?: number;
+}
+
+export interface BlueprintValidation {
+  valid: boolean;
+  can_publish: boolean;
+  summary: {
+    errors: number;
+    warnings: number;
+    areas: number;
+    items: number;
+    weight_total: number;
+  };
+  issues: BlueprintValidationIssue[];
+}
+
+export interface Blueprint {
+  id: number;
+  name?: string;
+  description?: string;
+  department_id: number;
+  academic_year_ec: string;
+  is_active?: boolean;
+  published_date?: string;
+  compiled_by?: string;
+  created_at?: string;
+  updated_at?: string;
+  themes?: BlueprintTheme[];
+  themes_count?: number;
+  areas?: BlueprintArea[];
+}export interface BlueprintCoverage {
+  blueprint: { id: number; name?: string; academic_year_ec: string; published_date?: string; compiled_by?: string };
+  total_items: number;
+  themes: {
+    id: number;
+    name: string;
+    theme_share_percentage: number;
+    total_items: number;
+    courses: {
+      id: number;
+      course_name: string;
+      weight_percentage: number;
+      total_items: number;
+      cognitive_items: number;
+      attitude_items: number;
+      psychomotor_items: number;
+      outcomes_count: number;
+    }[];
+  }[];
+  /** Required-vs-available question inventory for the areas/competencies structure. */
+  areas: BlueprintCoverageArea[];
+}
+
+export interface BlueprintCoverageArea {
+  id: number;
+  name: string;
+  course_id: number | null;
+  weight_percentage: number | null;
+  is_active: boolean;
+  required_questions: number;
+  available_questions: number;
+  competencies: {
+    id: number;
+    name: string;
+    learning_domain: string | null;
+    required_questions: number;
+    available_questions: number;
+    available_approved: number;
+    explicit_links: number;
+  }[];
+}
+
+
+export const blueprintApi = {
+  listByDepartment: (departmentId: number) =>
+    fetchApi<Blueprint[]>(`/blueprints/department/${departmentId}`),
+
+  tree: (departmentId: number) =>
+    fetchApi<Blueprint[]>(`/blueprints/tree/${departmentId}`),
+
+  getById: (id: number) =>
+    fetchApi<Blueprint>(`/blueprints/${id}`),
+
+  create: (data: Partial<Blueprint>) =>
+    fetchApi<Blueprint>("/blueprints", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  update: (id: number, data: Partial<Blueprint>) =>
+    fetchApi<Blueprint>(`/blueprints/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  delete: (id: number) =>
+    fetchApi<void>(`/blueprints/${id}`, { method: "DELETE" }),
+
+  coverage: (id: number) =>
+    fetchApi<BlueprintCoverage>(`/blueprints/${id}/coverage`),
+
+  validate: (id: number) =>
+    fetchApi<BlueprintValidation>(`/blueprints/${id}/validate`),
+
+  // Theme CRUD
+  createTheme: (data: Partial<BlueprintTheme>) =>
+    fetchApi<BlueprintTheme>("/blueprints/themes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateTheme: (id: number, data: Partial<BlueprintTheme>) =>
+    fetchApi<BlueprintTheme>(`/blueprints/themes/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteTheme: (id: number) =>
+    fetchApi<void>(`/blueprints/themes/${id}`, { method: "DELETE" }),
+
+  // Blueprint Course CRUD
+  createCourse: (data: Partial<BlueprintCourse>) =>
+    fetchApi<BlueprintCourse>("/blueprints/courses", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateCourse: (id: number, data: Partial<BlueprintCourse>) =>
+    fetchApi<BlueprintCourse>(`/blueprints/courses/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteCourse: (id: number) =>
+    fetchApi<void>(`/blueprints/courses/${id}`, { method: "DELETE" }),
+
+  // Item Distribution
+  upsertItemDistribution: (blueprintCourseId: number, data: Partial<BlueprintItemDistribution>) =>
+    fetchApi<BlueprintItemDistribution>(`/blueprints/courses/${blueprintCourseId}/item-distribution`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  // Area CRUD
+  createArea: (data: Partial<BlueprintArea>) =>
+    fetchApi<BlueprintArea>("/blueprints/areas", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  // Competency CRUD
+  createCompetency: (data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>("/blueprints/competencies", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateCompetency: (id: number, data: Partial<BlueprintCompetency>) =>
+    fetchApi<BlueprintCompetency>(`/blueprints/competencies/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteCompetency: (id: number) =>
+    fetchApi<void>(`/blueprints/competencies/${id}`, { method: "DELETE" }),
+
+  // Outcome CRUD
+  createOutcome: (data: Partial<BlueprintOutcome>) =>
+    fetchApi<BlueprintOutcome>("/blueprints/outcomes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+
+  updateOutcome: (id: number, data: Partial<BlueprintOutcome>) =>
+    fetchApi<BlueprintOutcome>(`/blueprints/outcomes/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }),
+
+  deleteOutcome: (id: number) =>
+    fetchApi<void>(`/blueprints/outcomes/${id}`, { method: "DELETE" }),
 };
+
+// ─── Local API fetcher (bypasses /api/v1 proxy for routes that live in Next.js) ───
+// AI import, visualization, and other internal routes are served by Next.js API
+// routes under /api/...  — they are NOT in the Laravel backend, so they must
+// bypass the catch-all proxy which forwards /api/v1/* to Laravel.
+async function fetchLocal<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const isFormData = options.body instanceof FormData;
+  const headers: HeadersInit = {
+    ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+    "Accept": "application/json",
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...options.headers,
+  };
+
+  const response = await fetch(`/api${endpoint}`, {
+    ...options,
+    headers,
+    credentials: "include",
+  });
+
+  if (!response.ok) {
+    let errorData: any = {};
+    try {
+      errorData = await response.json();
+    } catch {
+      errorData = { message: response.statusText };
+    }
+    throw new Error(errorData.message || errorData.error || `Request failed (${response.status})`);
+  }
+
+  const data = await response.json();
+  // Unwrap Laravel-style { data: ... } wrapper for consistent consumption
+  if (data && data.data !== undefined) {
+    if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
+      return data as T;
+    }
+    return data.data as T;
+  }
+  return data as T;
+}
+
+// AI Import API - document upload, processing, and question extraction
+// Uses the Laravel backend via proxy — NOT local Next.js API routes.
+// The backend has full CRUD, queue-based processing, and database storage.
+export const aiImportApi = {
+  getAll: async (params?: { page?: number; per_page?: number; status?: string; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    const qs = query.toString();
+    return fetchApi<any>(`/ai-import${qs ? `?${qs}` : ""}`);
+  },
+  getById: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}`),
+  upload: (formData: FormData) => {
+    return fetchApi<SourceDocument>("/ai-import/upload", {
+      method: "POST",
+      body: formData,
+    });
+  },
+  process: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/process`, { method: "POST" }),
+  preview: (id: number) => fetchApi<ImportPreview>(`/ai-import/${id}/preview`),
+  import: (id: number, selectedIndices?: number[]) => fetchApi<{ imported: number; failed: number; errors: string[] }>(`/ai-import/${id}/import`, {
+    method: "POST",
+    body: JSON.stringify({ selectedIndices }),
+  }),
+  retry: (id: number) => fetchApi<SourceDocument>(`/ai-import/${id}/retry`, { method: "POST" }),
+  delete: (id: number) => fetchApi<void>(`/ai-import/${id}`, { method: "DELETE" }),
+
+  // ===== Deterministic import review (PDF → questions, no AI required) =====
+  getItems: async (
+    id: number,
+    params?: {
+      page?: number;
+      per_page?: number;
+      validation_status?: string;
+      review_status?: string;
+      duplicate_status?: string;
+      import_status?: string;
+      source_page?: number;
+      q?: string;
+      missing?: "answer" | "explanation" | "metadata";
+    }
+  ) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.validation_status) query.append("validation_status", params.validation_status);
+    if (params?.review_status) query.append("review_status", params.review_status);
+    if (params?.duplicate_status) query.append("duplicate_status", params.duplicate_status);
+    if (params?.import_status) query.append("import_status", params.import_status);
+    if (params?.source_page) query.append("source_page", String(params.source_page));
+    if (params?.q) query.append("q", params.q);
+    if (params?.missing) query.append("missing", params.missing);
+    const qs = query.toString();
+    return fetchApi<any>(`/ai-import/${id}/items${qs ? `?${qs}` : ""}`);
+  },
+  updateItem: (itemId: number, data: Partial<ImportItemPatch>) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  approveItem: (itemId: number) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}/approve`, { method: "POST" }),
+  rejectItem: (itemId: number) =>
+    fetchApi<ImportItem>(`/ai-import/items/${itemId}/reject`, { method: "POST" }),
+  bulkApproveItems: (id: number, ids?: number[], validOnly = true) =>
+    fetchApi<{ approved: number; skipped: number }>(`/ai-import/${id}/items/bulk-approve`, {
+      method: "POST",
+      body: JSON.stringify({ ids, valid_only: validOnly }),
+    }),
+  importApproved: (
+    id: number,
+    opts?: { item_ids?: number[]; duplicate_actions?: Record<number, "skip" | "import" | "replace">; exam_id?: number; force?: boolean }
+  ) =>
+    fetchApi<{ imported: number; skipped: number; failed: number; replaced: number; document: SourceDocument }>(
+      `/ai-import/${id}/import-approved`,
+      { method: "POST", body: JSON.stringify(opts ?? {}) }
+    ),
+  getHistory: async (params?: { page?: number; per_page?: number; search?: string }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.search) query.append("search", params.search);
+    return fetchApi<any>(`/ai-import/history?${query.toString()}`);
+  },
+};
+
+// Import item shapes for the deterministic review workflow
+export interface ImportItemOption {
+  text: string;
+  is_correct: boolean;
+}
+
+export interface ImportItem {
+  id: number;
+  document_id: number;
+  chunk_id?: number;
+  source_page?: number | null;
+  source_question_number?: number | null;
+  raw_text?: string | null;
+  question_text?: string | null;
+  options?: ImportItemOption[] | null;
+  answer_source?: string | null;
+  explanation?: string | null;
+  explanation_source?: string | null;
+  question_type: string;
+  difficulty?: string | null;
+  bloom_level?: string | null;
+  course_id?: number | null;
+  chapter_id?: number | null;
+  topic_id?: number | null;
+  sub_topic_id?: number | null;
+  mapping_status: string;
+  validation_status: string;
+  validation_errors?: string[] | null;
+  duplicate_status: string;
+  duplicate_of_question_id?: number | null;
+  review_status: string;
+  import_status: string;
+  imported_question_id?: number | null;
+  error_message?: string | null;
+}
+
+type ImportItemPatch = Partial<{
+  question_text: string | null;
+  options: ImportItemOption[] | null;
+  explanation: string | null;
+  question_type: string;
+  difficulty: string | null;
+  bloom_level: string | null;
+  course_id: number | null;
+  chapter_id: number | null;
+  topic_id: number | null;
+  sub_topic_id: number | null;
+}>;
+
+// Visualization API
+export interface QuestionVisualizationData {
+  id: number;
+  question_id: number;
+  concept: string | null;
+  learning_objective: string | null;
+  visualization_type: string | null;
+  visualization_json: Record<string, any> | null;
+  image_prompt: string | null;
+  image_url: string | null;
+  status: "pending" | "processing" | "completed" | "failed";
+  ai_provider: string | null;
+  ai_model: string | null;
+  generation_version: number;
+  error_message: string | null;
+  confidence: number | null;
+  student_focus: string[] | null;
+  keywords: string[] | null;
+  generation_time_ms: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const visualizationApi = {
+  getByQuestion: (questionId: number) =>
+    fetchApi<{
+      id: number;
+      visualization_generated: boolean;
+      visualization: QuestionVisualizationData | null;
+    }>(`/visualization/question/${questionId}`),
+
+  generateForQuestion: (questionId: number) =>
+    fetchApi<QuestionVisualizationData>(`/visualization/question/${questionId}/generate`, { method: "POST" }),
+
+  regenerateForQuestion: (questionId: number) =>
+    fetchApi<QuestionVisualizationData>(`/visualization/question/${questionId}/regenerate`, { method: "POST" }),
+
+  deleteForQuestion: (questionId: number) =>
+    fetchApi<any>(`/visualization/question/${questionId}`, { method: "DELETE" }),
+
+  batchGenerate: async (questionIds: number[], asyncMode = true) => {
+    try {
+      return await fetchApi<any>("/visualization/batch-generate", {
+        method: "POST",
+        body: JSON.stringify({ question_ids: questionIds, async: asyncMode }),
+      });
+    } catch (err: any) {
+      console.error("[Visualization] Batch generation failed:", err);
+      // Fallback: generate individually if batch endpoint fails
+      const results = [];
+      for (const questionId of questionIds) {
+        try {
+          await visualizationApi.generateForQuestion(questionId);
+          results.push({ questionId, success: true });
+        } catch (individualErr: any) {
+          console.error(`[Visualization] Failed to generate for question ${questionId}:`, individualErr);
+          results.push({ questionId, success: false, error: individualErr.message });
+        }
+      }
+      return { success: true, results, fallback: true };
+    }
+  },
+
+  generateForExam: (examId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/exam/${examId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
+    }),
+
+  generateForChapter: (chapterId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/chapter/${chapterId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
+    }),
+
+  generateForSubject: (courseId: number, asyncMode = true) =>
+    fetchApi<any>(`/visualization/subject/${courseId}/generate`, {
+      method: "POST",
+      body: JSON.stringify({ async: asyncMode }),
+    }),
+
+  generateForImport: (documentId: number) =>
+    fetchApi<any>(`/visualization/import/${documentId}`, { method: "POST" }),
+};
+
+// Import preview type
+export interface ImportPreview {
+  summary: { total: number; valid: number; duplicates: number };
+  questions: any[];
+}
+
+// Source document type for AI imports
+export interface SourceDocument {
+  id: number;
+  original_name: string;
+  size_formatted: string;
+  total_pages?: number;
+  total_chunks?: number;
+  questions_found?: number;
+  questions_imported?: number;
+  progress?: number;
+  status: string;
+  chunks?: DocumentChunk[];
+  errors?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+// Document chunk type
+export interface DocumentChunk {
+  id: number;
+  chunk_number: number;
+  text?: string;
+  start_page?: number;
+  end_page?: number;
+  questions_generated?: number;
+  status: string;
+  ai_json?: string;
+  validation_result?: string;
+}
 
 // Export default
 export default {
@@ -3680,13 +4183,963 @@ export default {
   challenge: challengeApi,
   milestone: milestoneApi,
   plan: planApi,
+  template: templateApi,
+  templateCategory: templateCategoryApi,
   studyMaterial: studyMaterialApi,
-  shortNote: shortNoteApi,
-  curriculum: curriculumApi,
-  blueprint: blueprintApi,
-  weakness: weaknessApi,
-  prescription: prescriptionApi,
-  testGenerator: testGeneratorApi,
   studyPlan: studyPlanApi,
-  studyAdmin: studyAdminApi,
+  blueprint: blueprintApi,
+  aiImport: aiImportApi,
+  visualization: visualizationApi,
 };
+
+export type AIImportDocument = SourceDocument;
+export type AIImportChunk = DocumentChunk;
+
+// ============ COMPETITOR ANALYSIS ============
+
+export interface Competitor {
+  id: string;
+  name: string;
+  slug?: string;
+  website?: string;
+  description?: string;
+  logo_url?: string;
+  logo?: string;
+  category_id?: string;
+  category?: CompetitorCategory;
+  market_share?: string;
+  threat_score?: number;
+  threat_level?: string;
+  founded_year?: number;
+  headquarters?: string;
+  country?: string;
+  city?: string;
+  company_size?: string;
+  employee_count?: string;
+  funding_stage?: string;
+  total_funding?: string;
+  target_audience?: string;
+  target_market?: string;
+  business_model?: string;
+  key_investors?: string;
+  status?: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CompetitorCategory {
+  id: number;
+  name: string;
+  description?: string;
+}
+
+export interface CompetitorFeature {
+  id: string;
+  competitor_id: string;
+  feature_name: string;
+  feature_category?: string;
+  is_supported: boolean;
+  support_quality?: string;
+}
+
+export interface PricingPlan {
+  id: string;
+  competitor_id: string;
+  plan_name: string;
+  price_monthly?: string;
+  price_yearly?: string;
+  description?: string;
+  is_popular?: boolean;
+  is_active: boolean;
+}
+
+export interface CompetitorProduct {
+  id: string;
+  competitor_id: string;
+  product_name: string;
+  name?: string;
+  product_type?: string;
+  category?: string;
+  description?: string;
+  launch_date?: string;
+  is_active: boolean;
+}
+
+export interface AIInsight {
+  id: string;
+  competitor_id?: string;
+  title: string;
+  content?: string;
+  description?: string;
+  insight_type?: string;
+  type?: string;
+  confidence_score?: number;
+  severity?: string;
+  source?: string;
+  created_at: string;
+}
+
+export interface CompetitorReview {
+  id: string;
+  competitor_id: string;
+  source?: string;
+  rating: number;
+  title?: string;
+  content?: string;
+  reviewer_name?: string;
+}
+
+export interface CompetitorSocialAccount {
+  id: string;
+  competitor_id: string;
+  platform: string;
+  handle?: string;
+  url?: string;
+  followers_count?: number;
+  followers?: number;
+  created_at?: string;
+}
+
+export interface CompetitorContent {
+  id: string;
+  competitor_id: string;
+  title: string;
+  url?: string;
+  content_type?: string;
+  published_at?: string;
+  summary?: string;
+  engagement_count?: number;
+}
+
+export interface CompetitorCampaign {
+  id: string;
+  competitor_id: string;
+  campaign_name: string;
+  description?: string;
+  campaign_type?: string;
+  start_date?: string;
+  end_date?: string;
+  budget?: string;
+  is_active: boolean;
+}
+
+export interface IntelligenceReport {
+  id: string;
+  title: string;
+  summary?: string;
+  generated_at?: string;
+  created_at?: string;
+}
+
+export interface CompetitorAlert {
+  id: string;
+  competitor_id: string;
+  title: string;
+  description?: string;
+  type: string;
+  severity: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+const safeArray = async (fn: () => Promise<any>): Promise<any[]> => {
+  try {
+    const res = await fn();
+    if (Array.isArray(res)) return res;
+    if (res && Array.isArray(res.data)) return res.data;
+    return [];
+  } catch {
+    return [];
+  }
+};
+
+export const competitorApi = {
+  getAll: () => safeArray(() => fetchApi<any>("/competitors")),
+  getById: async (id: string) => { try { return await fetchApi<any>(`/competitors/${id}`); } catch { return null as any; } },
+  getCategories: () => safeArray(() => fetchApi<any>("/competitors/categories")),
+  create: (data: any) => fetchApi<any>("/competitors", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: string, data: any) => fetchApi<any>(`/competitors/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: string) => fetchApi<void>(`/competitors/${id}`, { method: "DELETE" }),
+  getFeatures: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/features` : "/competitors/features")),
+  getPricingPlans: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/pricing` : "/competitors/pricing")),
+  getProducts: (competitorId: string) => safeArray(() => fetchApi<any>(`/competitors/${competitorId}/products`)),
+  getAIInsights: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/insights`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/insights'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/insights?${qs.toString()}`);
+  },
+  getReviews: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/reviews` : "/competitors/reviews")),
+  getSocialAccounts: (competitorId?: string, params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (competitorId) {
+      return safeArray(() => fetchApi<any>(`/competitors/${competitorId}/social`));
+    }
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/social'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/competitors/social?${qs.toString()}`);
+  },
+  getContentItems: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/content` : "/competitors/content")),
+  getCampaigns: (competitorId?: string) => safeArray(() => fetchApi<any>(competitorId ? `/competitors/${competitorId}/campaigns` : "/competitors/campaigns")),
+  getReports: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/market-intelligence/reports'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    return fetchApi<any>(`/market-intelligence/reports?${qs.toString()}`);
+  },
+  getAlerts: (params?: { page?: number; per_page?: number; sort_by?: string; sort_order?: string; filter?: { severity?: string } }) => {
+    if (!params || Object.keys(params).length === 0) {
+      return safeArray(() => fetchApi<any>('/competitors/alerts'));
+    }
+    const qs = new URLSearchParams();
+    if (params.page) qs.append('page', String(params.page));
+    if (params.per_page) qs.append('per_page', String(params.per_page));
+    if (params.sort_by) qs.append('sort_by', params.sort_by);
+    if (params.sort_order) qs.append('sort_order', params.sort_order);
+    if (params.filter?.severity) qs.append('filter[severity]', params.filter.severity);
+    return fetchApi<any>(`/competitors/alerts?${qs.toString()}`);
+  },
+};
+
+// ============ CURRICULUM API ============
+// ============ INTELLIGENCE GROWTH API ============
+
+export interface GrowthMetricItem {
+  id: number;
+  competitor_id: number;
+  metric_type: string;
+  source: string;
+  current_value: number;
+  previous_value: number;
+  growth_percentage: number | null;
+  absolute_change: number | null;
+  period: string;
+  period_start: string;
+  period_end: string;
+  competitor?: { id: number; name: string; slug: string; logo?: string };
+}
+
+export interface RankingItem {
+  rank: number;
+  competitor_id: number;
+  name: string;
+  slug: string;
+  logo?: string | null;
+  country?: string | null;
+  overall_score: number;
+  tier: string;
+  category_breakdown?: Record<string, { score: number; weight: number }> | null;
+  calculated_at?: string;
+}
+
+export interface RevenueEstimateItem {
+  id: number;
+  competitor_id: number;
+  estimated_min: number;
+  estimated_max: number;
+  estimated_mid: number;
+  currency: string;
+  confidence_score: number;
+  signals: string[];
+  competitor?: { id: number; name: string; slug: string };
+}
+
+export const intelligenceApi = {
+  // Growth Dashboard
+  getGrowthDashboard: (filters?: { period?: string; metric_type?: string; source?: string }) => {
+    const qs = new URLSearchParams();
+    if (filters?.period) qs.append('period', filters.period);
+    if (filters?.metric_type) qs.append('metric_type', filters.metric_type);
+    if (filters?.source) qs.append('source', filters.source);
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/dashboard${query ? `?${query}` : ''}`);
+  },
+
+  // Competitor Growth
+  getCompetitorGrowth: (competitorId: number, metricType?: string, limit?: number) => {
+    const qs = new URLSearchParams();
+    if (metricType) qs.append('metric_type', metricType);
+    if (limit) qs.append('limit', String(limit));
+    const query = qs.toString();
+    return fetchApi<any>(`/intelligence/growth/competitor/${competitorId}${query ? `?${query}` : ''}`);
+  },
+
+  // Rankings
+  getRankings: () => fetchApi<any>('/intelligence/rankings'),
+  recalculateScores: () => fetchApi<any>('/intelligence/rankings/recalculate', { method: 'POST' }),
+
+  // Revenue Intelligence
+  getRevenueEstimates: () => fetchApi<any>('/intelligence/revenue/estimates'),
+  estimateCompetitorRevenue: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/revenue/estimate/${competitorId}`, { method: 'POST' }),
+
+  // AI Analysis
+  weeklySummary: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/weekly-summary', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  swotAnalysis: (competitorId: number) =>
+    fetchApi<any>(`/intelligence/ai-analysis/swot/${competitorId}`),
+  growthAnalysis: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/growth-analysis', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  marketOpportunities: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/opportunities', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  threatDetection: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/threats', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  strategicRecommendations: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/recommendations', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+  customerPainPoints: (competitorIds: number[]) =>
+    fetchApi<any>('/intelligence/ai-analysis/pain-points', {
+      method: 'POST',
+      body: JSON.stringify({ competitor_ids: competitorIds }),
+    }),
+};
+
+
+export interface Curriculum {
+  id: number;
+  department_id: number;
+  name: string;
+  description?: string;
+  academic_year?: string;
+  version?: string;
+  is_active?: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CurriculumTopic {
+  id: number;
+  chapter_id: number;
+  name: string;
+  description?: string;
+  order_index: number;
+  is_active?: boolean;
+  sub_topics_count?: number;
+}
+
+export interface SubTopic {
+  id: number;
+  topic_id: number;
+  name: string;
+  description?: string;
+  order_index: number;
+  is_active?: boolean;
+}
+
+export const curriculumApi = {
+  getCurriculum: (departmentId: number) => fetchApi<any>(`/departments/${departmentId}`),
+  getCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
+  getChapters: (courseId: number) => fetchApi<any>(`/chapters/course/${courseId}`),
+  getChapterTopics: (chapterId: number) => fetchApi<any>(`/topics/chapter/${chapterId}`),
+  getSubTopics: (topicId: number) => fetchApi<any>(`/subtopics/topic/${topicId}`),
+  departmentCourses: (departmentId: number) => fetchApi<any>(`/courses/department/${departmentId}`),
+  createCurriculum: (data: any) => fetchApi<any>("/curriculums", { method: "POST", body: JSON.stringify(data) }),
+  createCourse: (data: any) => fetchApi<any>("/courses", { method: "POST", body: JSON.stringify(data) }),
+  updateCourse: (id: number, data: any) => fetchApi<any>(`/courses/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteCourse: (id: number) => fetchApi<void>(`/courses/${id}`, { method: "DELETE" }),
+  createChapter: (data: any) => fetchApi<any>("/chapters", { method: "POST", body: JSON.stringify(data) }),
+  updateChapter: (id: number, data: any) => fetchApi<any>(`/chapters/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteChapter: (id: number) => fetchApi<void>(`/chapters/${id}`, { method: "DELETE" }),
+  createTopic: (data: any) => fetchApi<any>("/topics", { method: "POST", body: JSON.stringify(data) }),
+  updateTopic: (id: number, data: any) => fetchApi<any>(`/topics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteTopic: (id: number) => fetchApi<void>(`/topics/${id}`, { method: "DELETE" }),
+  createSubTopic: (data: any) => fetchApi<any>("/subtopics", { method: "POST", body: JSON.stringify(data) }),
+  updateSubTopic: (id: number, data: any) => fetchApi<any>(`/subtopics/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteSubTopic: (id: number) => fetchApi<void>(`/subtopics/${id}`, { method: "DELETE" }),
+};
+
+// ============ SHORT NOTES API ============
+
+/**
+ * A "related material" attached to a short note. The backend has a
+ * one-payload-per-material contract (study_materials), so attachments are
+ * separate short_note rows sharing the same curriculum target.
+ */
+export interface ShortNoteAttachment {
+  id: number;
+  title: string;
+  material_type?: string;
+  material_url?: string;
+  file_path?: string;
+  original_filename?: string;
+  file_size?: number;
+  chapter_id?: number;
+  topic_id?: number;
+  sub_topic_id?: number;
+  created_at: string;
+}
+
+export const shortNoteApi = {
+  getAll: () => fetchApi<any>("/study-materials?type=short_note"),
+  /** Backend-paginated list with drill-down filters (department → course). */
+  getPaginated: (params?: {
+    page?: number;
+    per_page?: number;
+    department_id?: number;
+    course_id?: number;
+    without_course?: boolean;
+    search?: string;
+  }) => {
+    const query = new URLSearchParams();
+    query.append("type", "short_note");
+    if (params?.page) query.append("page", String(params.page));
+    if (params?.per_page) query.append("per_page", String(params.per_page));
+    if (params?.department_id) query.append("department_id", String(params.department_id));
+    if (params?.course_id) query.append("course_id", String(params.course_id));
+    if (params?.without_course) query.append("without_course", "1");
+    if (params?.search?.trim()) query.append("search", params.search.trim());
+    return fetchApi<any>(`/study-materials?${query.toString()}`);
+  },
+  getById: (id: number) => fetchApi<any>(`/study-materials/${id}`),
+  create: (data: any) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      if (!res.ok) throw new Error("Failed to create short note");
+      const result = await res.json();
+      return result.data || result;
+    });
+  },
+  update: (id: number, data: any) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials/${id}?_method=PUT`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      if (!res.ok) throw new Error("Failed to update short note");
+      const result = await res.json();
+      return result.data || result;
+    });
+  },
+  delete: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
+  /**
+   * Related attachments: short_note materials sharing the note's curriculum
+   * target (backend filters by type + course; caller narrows to chapter).
+   */
+  getAttachments: (courseId: number) =>
+    fetchApi<any>(`/study-materials?type=short_note&course_id=${courseId}`),
+  createAttachment: (data: FormData) => {
+    const token = getToken();
+    return fetch(`${API_URL}/study-materials`, {
+      method: "POST",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: data,
+    }).then(async (res) => {
+      const result = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new ApiError(result?.message || "Failed to add attachment", {
+          status: res.status,
+          errorCode: result?.error_code,
+          errors: result?.errors,
+        });
+      }
+      return result?.data || result;
+    });
+  },
+  deleteAttachment: (id: number) => fetchApi<void>(`/study-materials/${id}`, { method: "DELETE" }),
+};
+
+// ============ STUDY ADMIN API ============
+
+export interface StudyPlanTask {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  description?: string;
+  status: string;
+  due_date?: string;
+  completed_at?: string;
+  scheduled_date?: string;
+  start_time?: string;
+  end_time?: string;
+  order?: number;
+  task_type?: string;
+  target?: any;
+  studyPlan?: any;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface StudySession {
+  id: number;
+  student_id: number;
+  study_plan_id: number;
+  start_time: string;
+  end_time?: string;
+  duration_minutes?: number;
+  topics_covered?: string[];
+  notes?: string;
+  status?: string;
+  started_at?: string;
+  task?: any;
+}
+
+export interface StudyQuiz {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  description?: string;
+  questions_count: number;
+  score?: number;
+  status: string;
+  difficulty?: string;
+  correct_answers?: number;
+  total_questions?: number;
+  student?: any;
+  task?: any;
+  created_at: string;
+}
+
+export interface StudyPlanNotification {
+  id: number;
+  study_plan_id: number;
+  title: string;
+  message: string;
+  type: string;
+  is_read: boolean;
+  status?: string;
+  user?: any;
+  created_at: string;
+}
+
+// ============ PROMOTER MANAGEMENT ============
+
+export interface PromoterApplication {
+  id: string;
+  user_id: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  country: string;
+  city: string;
+  telegram?: string;
+  whatsapp?: string;
+  marketing_experience?: string;
+  reason: string;
+  payment_method: string;
+  payment_email?: string;
+  payment_phone?: string;
+  additional_notes?: string;
+  status: "pending" | "approved" | "rejected" | "suspended";
+  rejection_reason?: string;
+  reviewed_by?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PromoterProfile {
+  id: string;
+  user_id: string;
+  referral_code: string;
+  referral_link: string;
+  status: "active" | "suspended";
+  total_referrals: number;
+  active_referrals: number;
+  premium_referrals: number;
+  lifetime_earnings: number;
+  wallet_balance: number;
+  pending_commission: number;
+  paid_commission: number;
+  created_at: string;
+}
+
+export interface WalletData {
+  balance: { pending: number; approved: number; paid: number };
+  lifetime_earned: number;
+  lifetime_withdrawn: number;
+}
+
+export interface CommissionRecord {
+  id: string;
+  promoter_id: string;
+  referral_id: string;
+  referral_name?: string;
+  commission_type: "ad_revenue" | "premium_purchase";
+  amount: number;
+  currency: string;
+  source: string;
+  status: "pending" | "approved" | "paid" | "cancelled";
+  calculation_details?: {
+    impressions?: number;
+    rpm?: number;
+    ad_revenue?: number;
+    commission_rate?: number;
+    premium_price?: number;
+  };
+  created_at: string;
+}
+
+export interface WithdrawalRequest {
+  id: string;
+  promoter_id: string;
+  amount: number;
+  payment_method: string;
+  account_details: Record<string, string>;
+  status: "pending" | "approved" | "rejected" | "completed";
+  transaction_reference?: string;
+  admin_notes?: string;
+  processed_by?: string;
+  processed_at?: string;
+  created_at: string;
+}
+
+export interface PromoterSettings {
+  free_commission_percentage: number;
+  premium_commission_percentage: number;
+  min_withdrawal_amount: number;
+  max_withdrawal_amount: number;
+  payment_methods: string[];
+  auto_approve_withdrawals: boolean;
+  rpm_value: number | null;
+}
+
+export const promoterApi = {
+  // ── Application ──
+  getApplicationStatus: () => fetchApi<{ status: string; application?: PromoterApplication }>("/promoter/application-status"),
+  submitApplication: (data: Record<string, any>) =>
+    fetchApi<any>("/promoter/apply", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/promoter/dashboard"),
+
+  // ── Referral Links ──
+  getLinks: () => fetchApi<PromoterProfile["referral_code"][]>("/affiliate/links"),
+
+  // ── Wallet ──
+  getWallet: () => fetchApi<WalletData>("/promoter/wallet"),
+  getTransactions: (page: number = 1, perPage: number = 15) =>
+    fetchApi<any>(`/promoter/wallet/transactions?page=${page}&per_page=${perPage}`),
+
+  // ── Withdrawals ──
+  getWithdrawals: (page: number = 1) => fetchApi<any>(`/promoter/withdrawals?page=${page}`),
+  requestWithdrawal: (data: { amount: number; payment_method: string; account_details: Record<string, string>; notes?: string }) =>
+    fetchApi<any>("/promoter/withdrawals/request", { method: "POST", body: JSON.stringify(data) }),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/promoter/commissions${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Referrals ──
+  getReferrals: () => fetchApi<any>("/promoter/referrals"),
+
+  // ── Users ──
+  getUsers: (page: number = 1) => fetchApi<any>(`/promoter/users?page=${page}`),
+};
+
+// ─── ADMIN PROMOTER API ───
+
+export const adminPromoterApi = {
+  // ── Dashboard ──
+  getDashboard: () => fetchApi<any>("/admin/promoters/dashboard"),
+
+  // ── Applications ──
+  getApplications: (params?: { status?: string; search?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/applications${qs ? `?${qs}` : ""}`);
+  },
+  approveApplication: (id: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/approve`, { method: "POST" }),
+  rejectApplication: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/applications/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Promoters ──
+  createPromoter: (data: any) =>
+    fetchApi<any>("/admin/affiliate/promoters", { method: "POST", body: JSON.stringify(data) }),
+  getPromoters: (params?: { status?: string; search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters${qs ? `?${qs}` : ""}`);
+  },
+  getPromoterDetail: (id: string) => fetchApi<any>(`/admin/promoters/${id}`),
+  suspendPromoter: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/suspend`, { method: "POST", body: JSON.stringify({ reason }) }),
+  activatePromoter: (id: string) =>
+    fetchApi<any>(`/admin/promoters/${id}/activate`, { method: "POST" }),
+
+  // ── Referrals ──
+  getReferrals: (promoterId: string, params?: { page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/${promoterId}/referrals${qs ? `?${qs}` : ""}`);
+  },
+
+  // ── Wallet ──
+  getWallet: (promoterId: string) => fetchApi<any>(`/admin/promoters/${promoterId}/wallet`),
+
+  // ── Commissions ──
+  getCommissions: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/commissions${qs ? `?${qs}` : ""}`);
+  },
+  approveCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/approve`, { method: "POST" }),
+  payCommission: (id: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/pay`, { method: "POST" }),
+  cancelCommission: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/commissions/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+
+  // ── Withdrawals ──
+  getWithdrawals: (params?: { status?: string; promoter_id?: string; page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.status) query.append("status", params.status);
+    if (params?.promoter_id) query.append("promoter_id", params.promoter_id);
+    if (params?.page) query.append("page", params.page.toString());
+    const qs = query.toString();
+    return fetchApi<any>(`/admin/promoters/withdrawals${qs ? `?${qs}` : ""}`);
+  },
+  approveWithdrawal: (id: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/approve`, { method: "POST" }),
+  rejectWithdrawal: (id: string, reason?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/reject`, { method: "POST", body: JSON.stringify({ reason }) }),
+  markWithdrawalPaid: (id: string, transactionRef?: string) =>
+    fetchApi<any>(`/admin/promoters/withdrawals/${id}/pay`, { method: "POST", body: JSON.stringify({ transaction_reference: transactionRef }) }),
+
+  // ── Analytics ──
+  getAnalytics: () => fetchApi<any>("/admin/promoters/analytics"),
+
+  // ── Settings ──
+  getSettings: () => fetchApi<PromoterSettings>("/admin/promoters/settings"),
+  updateSettings: (settings: Partial<PromoterSettings>) =>
+    fetchApi<any>("/admin/promoters/settings", { method: "PUT", body: JSON.stringify(settings) }),
+};
+
+// ============ QUIZ ENGINE ADMIN (leagues + streak milestones) ============
+// The backend exposes these at /api/v1/admin/* (canonical) with
+// /api/v1/quiz-engine/admin/* aliases kept for the CMS. Quizzes are exams in
+// the 'quiz' category — quiz CRUD itself lives in examApi.
+export const quizEngineAdminApi = {
+  // --- Leagues ---
+  getLeagues: () => fetchApi<any>("/quiz-engine/admin/leagues"),
+  createLeague: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+  updateLeague: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteLeague: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}`, { method: "DELETE" }),
+  getLeagueLeaderboard: (id: number, period = "all_time", limit = 50) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/leaderboard?period=${period}&limit=${limit}`),
+  getLeagueParticipants: (id: number, params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants${query}`);
+  },
+  addLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    }),
+  removeLeagueParticipant: (id: number, studentId: number) =>
+    fetchApi<any>(`/quiz-engine/admin/leagues/${id}/participants/${studentId}`, { method: "DELETE" }),
+
+  // --- Streak milestones ---
+  getStreakMilestones: () => fetchApi<any>("/quiz-engine/admin/streak-milestones"),
+  createStreakMilestone: (data: any) =>
+    fetchApi<any>("/quiz-engine/admin/streak-milestones", { method: "POST", body: JSON.stringify(data) }),
+  updateStreakMilestone: (id: number, data: any) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteStreakMilestone: (id: number) =>
+    fetchApi<any>(`/quiz-engine/admin/streak-milestones/${id}`, { method: "DELETE" }),
+};
+
+export const studyAdminApi = {
+  getAtRiskStudents: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/at-risk${query}`);
+  },
+  getAnalytics: () => fetchApi<any>("/admin/study/analytics"),
+  getTasks: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/tasks${query}`);
+  },
+  getTaskDetail: (id: number) => fetchApi<any>(`/admin/study/tasks/${id}`),
+  getSessions: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/sessions${query}`);
+  },
+  getQuizzes: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/quizzes${query}`);
+  },
+  getQuizDetail: (id: number) => fetchApi<any>(`/admin/study/quizzes/${id}`),
+  getProgress: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/progress${query}`);
+  },
+  getNotifications: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/notifications${query}`);
+  },
+  getSettings: () => fetchApi<any>("/admin/study/settings"),
+  updateSettings: (settings: any) => fetchApi<any>("/admin/study/settings", { method: "PUT", body: JSON.stringify(settings) }),
+  getStudentInsights: (studentId: number) => fetchApi<any>(`/admin/study/students/${studentId}/insights`),
+  getBlueprintReadiness: (params?: any) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : "";
+    return fetchApi<any>(`/admin/study/blueprint-readiness${query}`);
+  },
+};
+
+// ============ LEAGUE MANAGEMENT API ============
+
+export interface League {
+  id: number;
+  name: string;
+  slug: string;
+  tier_order: number;
+  min_xp: number;
+  icon?: string | null;
+  is_active: boolean;
+  quizzes_count?: number;
+  memberships_count?: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateLeaguePayload {
+  name: string;
+  slug?: string;
+  tier_order?: number;
+  min_xp?: number;
+  icon?: string;
+  is_active?: boolean;
+}
+
+export interface LeagueParticipant {
+  membership_id: number;
+  student_id: number;
+  name: string;
+  email: string;
+  avatar?: string;
+  joined_at: string;
+}
+
+export interface LeagueParticipantsResponse {
+  current_page: number;
+  per_page: number;
+  total: number;
+  total_pages: number;
+  data: LeagueParticipant[];
+}
+
+export const adminLeagueApi = {
+  getLeagues: () => fetchApi<League[]>("/admin/leagues"),
+  createLeague: (data: CreateLeaguePayload) =>
+    fetchApi<League>("/admin/leagues", { method: "POST", body: JSON.stringify(data) }),
+  updateLeague: (id: number, data: Partial<CreateLeaguePayload>) =>
+    fetchApi<League>(`/admin/leagues/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  deleteLeague: (id: number) =>
+    fetchApi<void>(`/admin/leagues/${id}`, { method: "DELETE" }),
+  getParticipants: (leagueId: number, params?: { search?: string; page?: number; per_page?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.search) query.append("search", params.search);
+    if (params?.page) query.append("page", params.page.toString());
+    if (params?.per_page) query.append("per_page", params.per_page.toString());
+    const qs = query.toString();
+    return fetchApi<LeagueParticipantsResponse>(`/admin/leagues/${leagueId}/participants${qs ? `?${qs}` : ""}`);
+  },
+  addParticipant: (leagueId: number, studentId: number) =>
+    fetchApi<LeagueParticipant>(`/admin/leagues/${leagueId}/participants`, {
+      method: "POST",
+      body: JSON.stringify({ student_id: studentId }),
+    }),
+  removeParticipant: (leagueId: number, studentId: number) =>
+    fetchApi<void>(`/admin/leagues/${leagueId}/participants/${studentId}`, { method: "DELETE" }),
+};
+
+// ============ STREAK MILESTONE MANAGEMENT API ============
+
+/**
+ * Admin-configurable streak milestone rewards. The backend applies these
+ * idempotently on quiz finalization (streak day count -> reward XP); nothing
+ * is hardcoded on the client or in business logic.
+ */
+export interface StreakMilestone {
+  id: number;
+  required_days: number;
+  reward_xp: number;
+  name: string;
+  description?: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CreateStreakMilestonePayload {
+  required_days: number;
+  reward_xp: number;
+  name: string;
+  description?: string;
+  is_active?: boolean;
+  sort_order?: number;
+}
+
+export const streakMilestoneApi = {
+  getAll: () => fetchApi<StreakMilestone[]>("/admin/streak-milestones"),
+  create: (data: CreateStreakMilestonePayload) =>
+    fetchApi<StreakMilestone>("/admin/streak-milestones", { method: "POST", body: JSON.stringify(data) }),
+  update: (id: number, data: Partial<CreateStreakMilestonePayload>) =>
+    fetchApi<StreakMilestone>(`/admin/streak-milestones/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  delete: (id: number) =>
+    fetchApi<void>(`/admin/streak-milestones/${id}`, { method: "DELETE" }),
+};
+

@@ -92,6 +92,14 @@ const config: Config = {
           dark: "var(--brand-primary-dark)",
           accent: "var(--brand-primary)",
         },
+        /* Census language: paper surface, ink figure, stamp green, dried red.
+           Backed by CSS vars so dark mode re-maps them in globals.css. */
+        census: {
+          paper: "hsl(var(--census-paper))",
+          ink: "hsl(var(--census-ink))",
+          stamp: "hsl(var(--census-stamp))",
+          dried: "hsl(var(--census-dried))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -99,9 +107,18 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       fontFamily: {
+<<<<<<< HEAD
         sans: ["var(--font-family-primary)", "'Quicksand'", "system-ui", "sans-serif"],
         quicksand: ["var(--font-family-primary)", "'Quicksand'", "sans-serif"],
+=======
+        sans: ["var(--font-inter)", "Inter", "system-ui", "sans-serif"],
+        serif: ["Playfair Display", "Georgia", "serif"],
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
         mono: ["var(--font-mono)", "JetBrains Mono", "monospace"],
+      },
+      letterSpacing: {
+        ledger: "0.18em",
+        ledgerwide: "0.28em",
       },
       keyframes: {
         "accordion-down": {

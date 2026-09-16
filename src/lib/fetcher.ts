@@ -1,8 +1,13 @@
 // Reusable fetcher function for React Query
 // Uses the same API configuration as api.ts
 
-// Always use the Next.js API proxy to avoid CORS issues
-const API_URL = '/api';
+import { handleAuthError } from "@/lib/api";
+
+// Use the Next.js proxy on the client, direct URL on the server
+const isServer = typeof window === 'undefined';
+const API_URL = isServer 
+  ? (process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 'https://ofijan.barakaagroplc.com/api/v1')
+  : '/api/v1';
 
 // Auth token storage - with better error handling for SSR
 const getToken = () => {
@@ -68,15 +73,18 @@ export async function fetcher<T>(key: any[]): Promise<T> {
   const response = await fetch(fullUrl, {
     headers,
     credentials: "include",
+    mode: "cors",
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError(endpoint);
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
   const data = await response.json();
   
-  // Handle Laravel API responses that wrap data in a 'data' property
   if (data && data.data) {
     if (typeof data.current_page !== 'undefined' && Array.isArray(data.data)) {
       return data;
@@ -87,12 +95,6 @@ export async function fetcher<T>(key: any[]): Promise<T> {
   return data;
 }
 
-/**
- * Fetcher for POST requests
- * @param key - Array of strings representing the query key
- * @param data - Data to send in the request body
- * @returns Promise with the fetched data
- */
 export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -114,6 +116,9 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError(endpoint);
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -126,12 +131,6 @@ export async function postFetcher<T>(key: any[], data: any): Promise<T> {
   return responseData;
 }
 
-/**
- * Fetcher for PUT requests
- * @param key - Array of strings representing the query key
- * @param data - Data to send in the request body
- * @returns Promise with the fetched data
- */
 export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -153,6 +152,9 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError(endpoint);
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 
@@ -165,11 +167,6 @@ export async function putFetcher<T>(key: any[], data: any): Promise<T> {
   return responseData;
 }
 
-/**
- * Fetcher for DELETE requests
- * @param key - Array of strings representing the query key
- * @returns Promise with the fetched data
- */
 export async function deleteFetcher<T>(key: any[]): Promise<T> {
   const endpoint = buildUrl(key);
   const fullUrl = `${API_URL}${endpoint}`;
@@ -190,6 +187,9 @@ export async function deleteFetcher<T>(key: any[]): Promise<T> {
   });
 
   if (!response.ok) {
+    if (response.status === 401) {
+      handleAuthError(endpoint);
+    }
     throw new Error(`API Error: ${response.status} ${response.statusText}`);
   }
 

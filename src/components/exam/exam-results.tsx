@@ -3,8 +3,17 @@
 import React, { useState, useEffect } from "react";
 import { examApi } from "@/lib/api";
 import { format } from "date-fns";
+import jsPDF from "jspdf";
+import "jspdf-autotable";
 import { Download, File as FileIcon, Loader2, ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
+
+// Since jspdf-autotable extends jsPDF, we augment the type
+declare module "jspdf" {
+  interface jsPDF {
+    autoTable: (options: any) => jsPDF;
+  }
+}
 
 interface ExamResult {
   id: number;
@@ -58,6 +67,7 @@ export function ExamResults({ examId }: { examId: number }) {
 
   const exportToExcel = async () => {
     if (!results.length) return;
+    // xlsx is a heavy lib — load it lazily only when the user exports.
     const XLSX = await import("xlsx");
     const worksheetData = results.map(r => ({
       "Student Name": r.student_name,
@@ -77,11 +87,8 @@ export function ExamResults({ examId }: { examId: number }) {
     XLSX.writeFile(workbook, `Exam_${exam?.exam_title}_Results.xlsx`);
   };
 
-  const exportToPDF = async () => {
+  const exportToPDF = () => {
     if (!results.length) return;
-    const { default: jsPDF } = await import("jspdf");
-    await import("jspdf-autotable");
-    
     const doc = new jsPDF();
     
     doc.setFontSize(18);
@@ -100,7 +107,7 @@ export function ExamResults({ examId }: { examId: number }) {
       r.status
     ]);
 
-    (doc as any).autoTable({
+    doc.autoTable({
       head: [tableColumn],
       body: tableRows,
       startY: 40,

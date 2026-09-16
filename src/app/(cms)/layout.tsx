@@ -1,18 +1,39 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { useAuthStore } from "@/store/auth-store";
+import { useAuthStore, hasPasswordChanged } from "@/store/auth-store";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 import { Loader2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { AIProvider } from "@/providers/ai-provider";
-import { AIFloatingWidget } from "@/components/ai/ai-floating-widget";
-import { AITextToolbar, useTextSelection } from "@/components/ai/ai-text-toolbar";
+import { useTextSelection } from "@/components/ai/use-text-selection";
+
+// Lazy-load the AI widgets — keeps ~900 lines of chat UI + ai-service out of every CMS page's initial bundle.
+// The floating widget renders a small fixed button; the text toolbar only appears on text selection.
+const AIFloatingWidget = dynamic(
+  () => import("@/components/ai/ai-floating-widget").then((m) => m.AIFloatingWidget),
+  { ssr: false }
+);
+const AITextToolbar = dynamic(
+  () => import("@/components/ai/ai-text-toolbar").then((m) => m.AITextToolbar),
+  { ssr: false }
+);
 import { ReactQueryProvider } from "@/lib/react-query-provider";
 import { AdminDataProvider } from "@/lib/contexts/admin-data-context";
-import { isAuthPage, shouldRedirectToLogin, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
+import { isAuthPage, getRedirectPath, hasAccessToRoute } from "@/lib/auth-check";
+import { getRobustRoleSlug } from "@/lib/utils";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { MustChangePasswordBanner } from "@/components/layout/must-change-password-banner";
+
+// Supported AI roles — promoter uses encoder-level AI features
+type AIRole = "admin" | "encoder" | "teacher" | "student";
+const toAIRole = (role: string): AIRole => {
+  if (["admin", "encoder", "teacher", "student"].includes(role)) return role as AIRole;
+  return "student"; // fallback for promoter and unknown roles
+};
 
 export default function CMSLayout({
   children,
@@ -43,45 +64,103 @@ export default function CMSLayout({
     setInitialized(true);
   }, [initializeAuth]);
 
-  // Extract role slug safely (handles both string and object formats)
-  const userRole = typeof user?.role === 'string' 
-    ? user.role 
-    : (user?.role as any)?.slug || (user?.role as any)?.name?.toLowerCase();
+  // Extract role slug safely and robustly
+  const userRole = getRobustRoleSlug(user);
+
+  const aiRole = toAIRole(userRole || "student");
+
+  // Redirect rate limiter: prevents rapid redirects that cause page vibration
+  const redirectRef = useRef<{ lastTime: number; target: string }>({ lastTime: 0, target: '' });
 
   // Handle redirects after auth is initialized
   useEffect(() => {
-    // Only proceed if initialized and not loading
     if (!initialized || isLoading) return;
 
-    const isAuthPath = isAuthPage(pathname);
-    
-    // If not authenticated, redirect to login (only if not already on auth page)
-    if (!isAuthenticated && !isAuthPath) {
-      // Use replace instead of push to avoid history clutter during loops
-      console.log(`[Auth] Not authenticated on ${pathname}, redirecting to login`);
-      router.replace("/login");
-      return;
-    }
+    const now = Date.now();
 
-    // If authenticated and on auth page, redirect to appropriate dashboard
+    // Rate-limit redirects: ignore if we redirected to the same target within 3 seconds
+    const isRedirectRecent = (target: string) =>
+      now - redirectRef.current.lastTime < 3_000 && redirectRef.current.target === target;
+
+    const isAuthPath = isAuthPage(pathname);
+
+    // If authenticated and on auth page (login/register), redirect to dashboard.
+    // This is the ONLY place we redirect FROM auth pages — the login page itself
+    // no longer auto-bounces authenticated users (see login/page.tsx).
     if (isAuthenticated && isAuthPath) {
       const redirectPath = getRedirectPath(userRole);
-      console.log(`[Auth] Already authenticated as ${userRole}, redirecting from ${pathname} to ${redirectPath}`);
-      router.replace(redirectPath);
+      if (!isRedirectRecent(redirectPath)) {
+        redirectRef.current = { lastTime: now, target: redirectPath };
+        router.replace(redirectPath);
+      }
       return;
     }
 
-    // Check if user must change password
-    if (user?.must_change_password && pathname !== "/change-password") {
-      router.push("/change-password");
+    // If not authenticated and not on an auth page, redirect to login.
+    // We use window.location.href (same mechanism as the auth store's
+    // `auth:token-expired` listener) rather than router.replace — having
+    // two different navigation mechanisms (soft + hard) competing caused
+    // the rapid page-refresh loop. Both now use hard navigation.
+    if (!isAuthenticated && !isAuthPath) {
+      // SAFETY NET: If the token was removed from localStorage (e.g., by
+      // handleAuthError firing before the cooldown listener had a chance to
+      // restore it), but a backup token still exists, restore it and
+      // re-authenticate instead of immediately redirecting to login.
+      if (typeof window !== 'undefined') {
+        const backup = localStorage.getItem('token_last_successful');
+        const storedUser = localStorage.getItem('user');
+        if (backup && storedUser) {
+          localStorage.setItem('token', backup);
+          // Refresh the cooldown timestamp so the listener can protect this
+          // restored session from immediate follow-up 401s.
+          localStorage.setItem('login_timestamp', String(Date.now()));
+          try {
+            const parsedUser = JSON.parse(storedUser);
+            useAuthStore.getState().setUser(parsedUser);
+            // After restoring, re-check auth state on next render cycle
+            return;
+          } catch {
+            // Parsing failed — clear and redirect
+            localStorage.removeItem('user');
+            localStorage.removeItem('token_last_successful');
+          }
+        }
+      }
+
+      const loginTarget = '/login';
+      if (typeof window !== 'undefined' && !window.location.pathname.includes('/login') && !isRedirectRecent(loginTarget)) {
+        redirectRef.current = { lastTime: now, target: loginTarget };
+        window.location.href = loginTarget;
+      }
+      return;
+    }
+
+    // Check if user must change password.
+    // Hard-redirect ONLY when the account has never completed a password
+    // change in this browser (true first-login enforcement). Once the user
+    // has changed it (marker set), a stale backend flag — e.g. the backend
+    // ignores the flip and re-sends must_change_password on the /user
+    // response — must NOT trap them in a redirect loop; the
+    // MustChangePasswordBanner renders the warning on the page instead.
+    if (
+      user?.must_change_password &&
+      pathname !== "/change-password" &&
+      !hasPasswordChanged(user.id)
+    ) {
+      if (!isRedirectRecent("/change-password")) {
+        redirectRef.current = { lastTime: now, target: "/change-password" };
+        router.push("/change-password");
+      }
       return;
     }
 
     // Check route access permissions
     if (isAuthenticated && userRole && !hasAccessToRoute(userRole, pathname)) {
       const redirectPath = getRedirectPath(userRole);
-      console.log(`[Auth] User role "${userRole}" denied access to ${pathname}, redirecting to ${redirectPath}`);
-      router.push(redirectPath);
+      if (!isRedirectRecent(redirectPath)) {
+        redirectRef.current = { lastTime: now, target: redirectPath };
+        router.replace(redirectPath);
+      }
       return;
     }
   }, [initialized, isLoading, isAuthenticated, user, pathname, router, userRole]);
@@ -89,8 +168,8 @@ export default function CMSLayout({
   // Show loading while initializing
   if (!initialized || isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50" suppressHydrationWarning>
-        <div className="flex flex-col items-center gap-3" suppressHydrationWarning>
+      <div className="min-h-screen flex items-center justify-center bg-census-paper">
+        <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p className="text-sm text-slate-500">Loading...</p>
         </div>
@@ -105,15 +184,18 @@ export default function CMSLayout({
 
   return (
     <ReactQueryProvider>
-      <AIProvider defaultRole={userRole as "admin" | "encoder" | "teacher" | "student"}>
+      <AIProvider defaultRole={aiRole}>
         <AdminDataProvider>
-          <div className="min-h-screen bg-slate-50 flex" suppressHydrationWarning>
+          <div className="min-h-screen bg-census-paper flex">
             <Sidebar />
-            <div className="flex-1 lg:pl-72 xl:pl-72 flex flex-col min-h-screen">
+            <div className="flex-1 lg:pl-64 flex flex-col min-h-screen min-w-0">
               <Header />
-              <main className="flex-1 p-3 sm:p-4 lg:p-6 2xl:p-8">
+              <main className="flex-1 p-3 sm:p-4 lg:p-6 2xl:p-8 min-w-0 overflow-x-auto">
                 <div className="w-full max-w-[1800px] mx-auto">
-                  {children}
+                  <MustChangePasswordBanner />
+                  <ErrorBoundary>
+                    {children}
+                  </ErrorBoundary>
                 </div>
               </main>
               <Footer />
@@ -125,7 +207,7 @@ export default function CMSLayout({
                 type: pathname.includes('/admin/exams') ? 'exam' :
                   pathname.includes('/admin/questions') ? 'question' :
                     pathname.includes('/admin') ? 'admin' : 'general',
-                userRole: userRole as "admin" | "encoder" | "teacher" | "student"
+                userRole: aiRole,
               }}
             />
 
@@ -138,7 +220,7 @@ export default function CMSLayout({
                   type: pathname.includes('/admin/exams') ? 'exam' :
                     pathname.includes('/admin/questions') ? 'question' :
                       pathname.includes('/admin') ? 'admin' : 'general',
-                  userRole: userRole as "admin" | "encoder" | "teacher" | "student"
+                  userRole: aiRole,
                 }}
               />
             )}

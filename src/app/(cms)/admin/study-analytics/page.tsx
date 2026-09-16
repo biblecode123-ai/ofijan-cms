@@ -6,63 +6,40 @@ import { safeRender } from "@/lib/utils/safe-render";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { 
-  BookOpen, 
-  CheckCircle2, 
-  Clock, 
-  Trophy, 
-  AlertTriangle, 
-  TrendingUp, 
+import {
+  BookOpen,
+  CheckCircle2,
+  Clock,
+  Trophy,
+  AlertTriangle,
   RefreshCw,
-  BarChart3,
   Layers,
   Target
 } from "lucide-react";
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer, 
-  LineChart, 
-  Line, 
-  PieChart, 
-  Pie, 
-  Cell,
-  AreaChart,
-  Area
-} from "recharts";
+import dynamic from "next/dynamic";
 import { cn } from "@/lib/utils";
 import { apiCache } from "@/lib/cache";
 
-const COLORS = ['#594fb6', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#6366f1'];
-
-function PieChartIcon(props: any) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M21.21 15.89A10 10 0 1 1 8 2.83" />
-      <path d="M22 12A10 10 0 0 0 12 2v10z" />
-    </svg>
-  );
-}
+// recharts (~500KB) lives in a separate chunk — it only loads when the data arrives.
+const StudyAnalyticsCharts = dynamic(
+  () => import("./charts").then((m) => m.StudyAnalyticsCharts),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {[1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-[350px] rounded-3xl" />
+        ))}
+      </div>
+    ),
+  }
+);
 
 export default function StudyAnalyticsPage() {
   const [data, setData] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isFetching, setIsFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchAnalytics = useCallback(async () => {
     setIsFetching(true);
@@ -71,6 +48,7 @@ export default function StudyAnalyticsPage() {
       setData(res);
     } catch (err) {
       console.error("[StudyAnalytics] Error:", err);
+      setError((err as any)?.response?.data?.message || "Failed to load analytics data");
     } finally {
       setIsLoading(false);
       setIsFetching(false);
@@ -108,11 +86,6 @@ export default function StudyAnalyticsPage() {
 
   const {
     summary,
-    department_distribution,
-    purpose_distribution,
-    completion_rates,
-    missed_sessions_trend,
-    quiz_score_trend,
     difficulty_analysis,
   } = data || {};
 
@@ -123,9 +96,9 @@ export default function StudyAnalyticsPage() {
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Study Analytics</h1>
           <p className="text-slate-500 font-medium text-sm mt-0.5">System-wide monitoring of learning outcomes and behavior</p>
         </div>
-        <Button 
-          variant="outline" 
-          onClick={handleRefresh} 
+        <Button
+          variant="outline"
+          onClick={handleRefresh}
           disabled={isFetching}
           className="border-slate-200 text-slate-600 bg-white h-10 px-4 rounded-xl font-semibold hover:bg-slate-50"
         >
@@ -134,15 +107,31 @@ export default function StudyAnalyticsPage() {
         </Button>
       </div>
 
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center gap-2 p-4 rounded-lg bg-amber-50 text-amber-600">
+          <AlertTriangle className="h-5 w-5" />
+          <span>{error}</span>
+        </div>
+      )}
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {[
-          { label: "Total Plans", value: summary?.total_plans, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
-          { label: "Active Plans", value: summary?.active_plans, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
-          { label: "Completed", value: summary?.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
-          { label: "Study Hours", value: summary?.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
-          { label: "Total Quizzes", value: summary?.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
-          { label: "Avg. Score", value: `${summary?.average_quiz_score || 0}%`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ...(summary ? [
+            { label: "Total Plans", value: summary.total_plans, icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+            { label: "Active Plans", value: summary.active_plans, icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+            { label: "Completed", value: summary.completed_plans, icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+            { label: "Study Hours", value: summary.total_study_hours, icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
+            { label: "Total Quizzes", value: summary.total_quizzes, icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
+            { label: "Avg. Score", value: `${summary.average_quiz_score || 0}%`, icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ] : [
+            { label: "Total Plans", value: "—", icon: BookOpen, color: "text-slate-600", bg: "bg-slate-50" },
+            { label: "Active Plans", value: "—", icon: Clock, color: "text-blue-600", bg: "bg-blue-50" },
+            { label: "Completed", value: "—", icon: CheckCircle2, color: "text-emerald-600", bg: "bg-emerald-50" },
+            { label: "Study Hours", value: "—", icon: Layers, color: "text-indigo-600", bg: "bg-indigo-50" },
+            { label: "Total Quizzes", value: "—", icon: Target, color: "text-purple-600", bg: "bg-purple-50" },
+            { label: "Avg. Score", value: "—", icon: Trophy, color: "text-amber-600", bg: "bg-amber-50" },
+          ])
         ].map((stat, i) => (
           <Card key={i} className="border-none shadow-sm rounded-2xl overflow-hidden bg-white">
             <CardContent className="p-4 flex flex-col items-center text-center space-y-2">
@@ -160,113 +149,7 @@ export default function StudyAnalyticsPage() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Plans by Department */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-slate-400" />
-              Plans by Department
-            </CardTitle>
-            <CardDescription>Distribution of study plans across different academic departments</CardDescription>
-          </CardHeader>
-          <CardContent className="p-6 h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={department_distribution}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                <Tooltip 
-                  contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)' }}
-                />
-                <Bar dataKey="count" fill="#594fb6" radius={[6, 6, 0, 0]} barSize={40} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {/* Plans by Purpose */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <PieChartIcon className="h-5 w-5 text-slate-400" />
-              Plans by Purpose
-            </CardTitle>
-            <CardDescription>Breakdown of study goals (Exit Exam, Revision, etc.)</CardDescription>
-          </CardHeader>
-          <CardContent className="p-6 h-[350px] flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie 
-                  data={purpose_distribution} 
-                  cx="50%" 
-                  cy="50%" 
-                  innerRadius={60} 
-                  outerRadius={100} 
-                  paddingAngle={5} 
-                  dataKey="count"
-                >
-                  {purpose_distribution?.map((entry: any, index: number) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {/* Task Completion Rate */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-slate-400" />
-              Task Completion Rate
-            </CardTitle>
-            <CardDescription>Daily trend of completed vs missed study tasks</CardDescription>
-          </CardHeader>
-          <CardContent className="p-6 h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={completion_rates}>
-                <defs>
-                  <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                <Tooltip />
-                <Area type="monotone" dataKey="completed" stroke="#10b981" fillOpacity={1} fill="url(#colorCompleted)" strokeWidth={3} />
-                <Area type="monotone" dataKey="missed" stroke="#f43f5e" fill="transparent" strokeWidth={3} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-
-        {/* Quiz Score Trend */}
-        <Card className="border-none shadow-md rounded-3xl overflow-hidden bg-white">
-          <CardHeader>
-            <CardTitle className="text-lg flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-slate-400" />
-              Average Quiz Score Trend
-            </CardTitle>
-            <CardDescription>Progression of learning effectiveness over time</CardDescription>
-          </CardHeader>
-          <CardContent className="p-6 h-[350px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={quiz_score_trend}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: '#94a3b8' }} domain={[0, 100]} />
-                <Tooltip />
-                <Line type="monotone" dataKey="score" stroke="#594fb6" strokeWidth={3} dot={{ r: 4, fill: '#594fb6' }} activeDot={{ r: 6 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      </div>
+      <StudyAnalyticsCharts data={data} />
 
       {/* Difficulty Analysis Section */}
       <div className="space-y-6">

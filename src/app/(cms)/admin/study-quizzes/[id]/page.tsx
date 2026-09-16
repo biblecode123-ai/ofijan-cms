@@ -45,7 +45,7 @@ export default function StudyQuizDetailPage() {
       setQuiz(data);
     } catch (err) {
       console.error("[StudyQuizDetail] Fetch error:", err);
-      setError("Failed to load quiz details.");
+      setError((err as Error)?.message || "Failed to load quiz details.");
     } finally {
       setIsLoading(false);
     }

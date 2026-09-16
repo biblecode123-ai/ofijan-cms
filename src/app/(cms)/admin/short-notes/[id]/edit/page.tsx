@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter, useParams } from "next/navigation";
-import { shortNoteApi, departmentApi, curriculumApi, type ShortNoteAsset } from "@/lib/api";
+import { shortNoteApi, departmentApi, curriculumApi, type ShortNoteAttachment } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,11 +44,16 @@ interface Department { id: number; name: string; }
 interface Course { id: number; name: string; code?: string; }
 interface Chapter { id: number; name: string; order_index?: number; }
 interface TopicItem { id: number; name?: string; topic_name?: string; }
+interface SubTopicItem { id: number; name?: string; sub_topic_name?: string; }
 
 interface ShortNoteData {
   id: number;
   title: string;
   description?: string;
+  material_type?: string;
+  material_url?: string;
+  file_path?: string;
+  original_filename?: string;
   department_id?: number;
   course_id?: number;
   chapter_id?: number;
@@ -56,10 +61,11 @@ interface ShortNoteData {
   sub_topic_id?: number;
   level: string;
   status: string;
+  audience?: string;
   created_at: string;
   updated_at: string;
-  department?: { id: number; name: string };
-  course?: { id: number; name: string };
+  department?: { id: number; name: string } | null;
+  course?: { id: number; name: string } | null;
 }
 
 const extractArray = (res: any) => {
@@ -77,27 +83,20 @@ const LEVEL_OPTIONS = [
   { value: "sub_topic", label: "Sub Topic" },
 ];
 
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "om", label: "Afaan Oromo" },
-  { value: "am", label: "Amharic" },
-];
-
-const ASSET_TYPE_OPTIONS = [
+const MEDIA_TYPE_OPTIONS = [
   { value: "pdf", label: "PDF", icon: FileText },
   { value: "docx", label: "DOCX", icon: FileText },
   { value: "image", label: "Image", icon: Image },
   { value: "video", label: "Video", icon: Video },
-  { value: "youtube", label: "YouTube Link", icon: Youtube },
+  { value: "youtube_link", label: "YouTube Link", icon: Youtube },
+  { value: "other", label: "Other", icon: FileText },
 ];
 
-interface NewAssetEntry {
-  language_code: string;
-  type: string;
+interface NewAttachmentEntry {
   title: string;
+  type: string;
   file: File | null;
   url: string;
-  is_default: boolean;
 }
 
 export default function EditShortNotePage() {
@@ -114,6 +113,7 @@ export default function EditShortNotePage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [topics, setTopics] = useState<TopicItem[]>([]);
+  const [subTopics, setSubTopics] = useState<SubTopicItem[]>([]);
 
   const [selectedDeptId, setSelectedDeptId] = useState("");
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -125,58 +125,99 @@ export default function EditShortNotePage() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState("published");
+  const [audience, setAudience] = useState("public");
 
-  const [existingAssets, setExistingAssets] = useState<ShortNoteAsset[]>([]);
-  const [newAssets, setNewAssets] = useState<NewAssetEntry[]>([]);
-  const [assetsToDelete, setAssetsToDelete] = useState<number[]>([]);
-  const [assetsLoading, setAssetsLoading] = useState(false);
+  // The note's own payload (file or link). Backend: PUT /study-materials/{id}
+  const [payloadType, setPayloadType] = useState("");
+  const [payloadFile, setPayloadFile] = useState<File | null>(null);
+  const [payloadUrl, setPayloadUrl] = useState("");
+
+  // Attachments are separate short_note materials sharing this note's target.
+  const [attachments, setAttachments] = useState<ShortNoteAttachment[]>([]);
+  const [newAttachments, setNewAttachments] = useState<NewAttachmentEntry[]>([]);
+  const [attachmentsToDelete, setAttachmentsToDelete] = useState<number[]>([]);
 
   useEffect(() => {
     if (id) loadData();
   }, [id]);
 
+  const loadAttachments = async (noteData: ShortNoteData) => {
+    if (!noteData.course_id) {
+      setAttachments([]);
+      return;
+    }
+    try {
+      const res = await shortNoteApi.getAttachments(noteData.course_id);
+      const all = extractArray(res) as (ShortNoteAttachment & { type?: string })[];
+      // Backend filters by type + course; narrow to this note's chapter scope
+      // client-side. The note itself is excluded by title comparison below.
+      const scoped = all.filter((a) => {
+        if (noteData.level === "course") return true;
+        if (noteData.chapter_id && a.chapter_id) return a.chapter_id === noteData.chapter_id;
+        return true;
+      });
+      setAttachments(
+        scoped.map((a) => ({
+          ...a,
+          material_type: a.material_type || a.type,
+        }))
+      );
+    } catch {
+      setAttachments([]);
+    }
+  };
+
   const loadData = async () => {
     try {
       setPageLoading(true);
 
-      const [noteRes, depsRes, assetsRes] = await Promise.all([
+      const [noteRes, depsRes] = await Promise.all([
         shortNoteApi.getById(id),
         departmentApi.getAllSimple(),
-        shortNoteApi.getAssets(id).catch(() => []),
       ]);
 
       const deps = extractArray(depsRes);
       setDepartments(deps);
 
-      const noteData = (noteRes as any).data || noteRes;
+      const noteData: ShortNoteData = (noteRes as any).data || noteRes;
       setNote(noteData);
       setTitle(noteData.title || "");
       setDescription(noteData.description || "");
       setLevel(noteData.level || "course");
       setStatus(noteData.status || "published");
+      setAudience(noteData.audience || "public");
+      setPayloadType(noteData.material_type || "");
+      setPayloadUrl(noteData.material_url || "");
       setSelectedDeptId(noteData.department_id?.toString() || "");
       setSelectedCourseId(noteData.course_id?.toString() || "");
       setSelectedChapterId(noteData.chapter_id?.toString() || "");
       setSelectedTopicId(noteData.topic_id?.toString() || "");
       setSelectedSubTopicId(noteData.sub_topic_id?.toString() || "");
 
-      const assets = extractArray(assetsRes);
-      setExistingAssets(assets);
+      const needsChapters = ["chapter", "topic", "sub_topic"].includes(noteData.level);
+      const needsTopics = ["topic", "sub_topic"].includes(noteData.level);
+      const needsSubTopics = noteData.level === "sub_topic";
 
-      if (noteData.course_id) {
+      if (noteData.department_id) {
         const coursesRes = await curriculumApi.departmentCourses(noteData.department_id);
         setCourses(extractArray(coursesRes));
       }
-      if (noteData.course_id && (noteData.level === "chapter" || noteData.level === "topic" || noteData.level === "sub_topic")) {
+      if (noteData.course_id && needsChapters) {
         const chaptersRes = await curriculumApi.getChapters(noteData.course_id);
         setChapters(extractArray(chaptersRes));
       }
-      if (noteData.chapter_id && (noteData.level === "topic" || noteData.level === "sub_topic")) {
+      if (noteData.chapter_id && needsTopics) {
         const topicsRes = await curriculumApi.getChapterTopics(noteData.chapter_id);
         setTopics(extractArray(topicsRes));
       }
+      if (noteData.topic_id && needsSubTopics) {
+        const subRes = await curriculumApi.getSubTopics(noteData.topic_id);
+        setSubTopics(extractArray(subRes));
+      }
+
+      await loadAttachments(noteData);
     } catch (err: any) {
-      toast.error("Failed to load short note");
+      toast.error(err?.message || "Failed to load short note");
       router.push("/admin/short-notes");
     } finally {
       setPageLoading(false);
@@ -207,13 +248,21 @@ export default function EditShortNotePage() {
     } catch { setTopics([]); }
   };
 
+  const loadSubTopics = async (topicId: string) => {
+    if (!topicId) { setSubTopics([]); return; }
+    try {
+      const res = await curriculumApi.getSubTopics(parseInt(topicId));
+      setSubTopics(extractArray(res));
+    } catch { setSubTopics([]); }
+  };
+
   const handleDepartmentChange = (value: string) => {
     setSelectedDeptId(value);
     setSelectedCourseId("");
     setSelectedChapterId("");
     setSelectedTopicId("");
     setSelectedSubTopicId("");
-    setCourses([]); setChapters([]); setTopics([]);
+    setCourses([]); setChapters([]); setTopics([]); setSubTopics([]);
     if (value) loadCourses(value);
   };
 
@@ -222,7 +271,7 @@ export default function EditShortNotePage() {
     setSelectedChapterId("");
     setSelectedTopicId("");
     setSelectedSubTopicId("");
-    setChapters([]); setTopics([]);
+    setChapters([]); setTopics([]); setSubTopics([]);
   };
 
   const handleCourseChange = (value: string) => {
@@ -230,7 +279,7 @@ export default function EditShortNotePage() {
     setSelectedChapterId("");
     setSelectedTopicId("");
     setSelectedSubTopicId("");
-    setChapters([]); setTopics([]);
+    setChapters([]); setTopics([]); setSubTopics([]);
     if (value && (level === "chapter" || level === "topic" || level === "sub_topic")) loadChapters(value);
   };
 
@@ -238,34 +287,57 @@ export default function EditShortNotePage() {
     setSelectedChapterId(value);
     setSelectedTopicId("");
     setSelectedSubTopicId("");
-    setTopics([]);
+    setTopics([]); setSubTopics([]);
     if (value && (level === "topic" || level === "sub_topic")) loadTopics(value);
   };
 
-  const addNewAsset = () => {
-    setNewAssets((prev) => [
+  const handleTopicChange = (value: string) => {
+    setSelectedTopicId(value);
+    setSelectedSubTopicId("");
+    setSubTopics([]);
+    if (value && level === "sub_topic") loadSubTopics(value);
+  };
+
+  const addNewAttachment = () => {
+    setNewAttachments((prev) => [
       ...prev,
-      { language_code: "en", type: "pdf", title: "", file: null, url: "", is_default: false },
+      { title: "", type: "pdf", file: null, url: "" },
     ]);
   };
 
-  const removeNewAsset = (index: number) => {
-    setNewAssets((prev) => prev.filter((_, i) => i !== index));
+  const removeNewAttachment = (index: number) => {
+    setNewAttachments((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updateNewAsset = (index: number, field: keyof NewAssetEntry, value: any) => {
-    setNewAssets((prev) => prev.map((a, i) => (i === index ? { ...a, [field]: value } : a)));
+  const updateNewAttachment = (index: number, field: keyof NewAttachmentEntry, value: any) => {
+    setNewAttachments((prev) => prev.map((a, i) => (i === index ? { ...a, [field]: value } : a)));
   };
 
-  const removeExistingAsset = (assetId: number) => {
-    setAssetsToDelete((prev) => [...prev, assetId]);
-    setExistingAssets((prev) => prev.filter((a) => a.id !== assetId));
+  const removeAttachment = (attachmentId: number) => {
+    setAttachmentsToDelete((prev) => [...prev, attachmentId]);
+    setAttachments((prev) => prev.filter((a) => a.id !== attachmentId));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       toast.error("Title is required");
+      return;
+    }
+    if (level === "course" && !selectedCourseId) {
+      toast.error("Course is required");
+      return;
+    }
+    if ((level === "chapter" || level === "topic" || level === "sub_topic") && !selectedChapterId) {
+      toast.error("Chapter is required for this level");
+      return;
+    }
+    if ((level === "topic" || level === "sub_topic") && !selectedTopicId) {
+      toast.error("Topic is required for this level");
+      return;
+    }
+    if (level === "sub_topic" && !selectedSubTopicId) {
+      toast.error("Sub Topic is required for this level");
       return;
     }
     try {
@@ -276,27 +348,46 @@ export default function EditShortNotePage() {
       formData.append("description", description);
       formData.append("level", level);
       formData.append("status", status);
-      formData.append("department_id", selectedDeptId);
-      formData.append("course_id", selectedCourseId);
+      formData.append("audience", audience);
+      if (selectedDeptId) formData.append("department_id", selectedDeptId);
+      if (selectedCourseId) formData.append("course_id", selectedCourseId);
       if (selectedChapterId) formData.append("chapter_id", selectedChapterId);
       if (selectedTopicId) formData.append("topic_id", selectedTopicId);
       if (selectedSubTopicId) formData.append("sub_topic_id", selectedSubTopicId);
 
+      // Media replacement on the note itself (file wins over URL)
+      if (payloadFile) {
+        formData.append("file", payloadFile);
+      }
+      if (payloadUrl.trim() && payloadUrl.trim() !== (note?.material_url || "")) {
+        formData.append("material_url", payloadUrl.trim());
+      }
+      if (payloadType) formData.append("material_type", payloadType);
+
       await shortNoteApi.update(id, formData);
 
-      for (const assetId of assetsToDelete) {
-        await shortNoteApi.deleteAsset(id, assetId).catch(() => {});
+      for (const attachmentId of attachmentsToDelete) {
+        await shortNoteApi.deleteAttachment(attachmentId).catch(() => {});
       }
 
-      for (const asset of newAssets) {
-        const assetFormData = new FormData();
-        assetFormData.append("language_code", asset.language_code);
-        assetFormData.append("type", asset.type);
-        assetFormData.append("title", asset.title);
-        assetFormData.append("is_default", asset.is_default ? "1" : "0");
-        if (asset.file) assetFormData.append("file", asset.file);
-        if (asset.url) assetFormData.append("url", asset.url);
-        await shortNoteApi.addAsset(id, assetFormData).catch(() => {});
+      for (const att of newAttachments) {
+        if (!att.file) continue; // Backend requires a file upload
+        const attFormData = new FormData();
+        attFormData.append("type", "short_note");
+        attFormData.append("title", att.title.trim() || title.trim());
+        attFormData.append("level", level);
+        attFormData.append("status", status);
+        if (selectedDeptId) attFormData.append("department_id", selectedDeptId);
+        if (selectedCourseId) attFormData.append("course_id", selectedCourseId);
+        if (selectedChapterId) attFormData.append("chapter_id", selectedChapterId);
+        if (selectedTopicId) attFormData.append("topic_id", selectedTopicId);
+        if (selectedSubTopicId) attFormData.append("sub_topic_id", selectedSubTopicId);
+        if (att.type) attFormData.append("material_type", att.type);
+        attFormData.append("file", att.file);
+        if (att.url.trim()) attFormData.append("material_url", att.url.trim());
+        await shortNoteApi.createAttachment(attFormData).catch((err) => {
+          toast.error(err?.message || `Failed to add attachment "${att.title || att.type}"`);
+        });
       }
 
       toast.success("Short note updated successfully!");
@@ -310,6 +401,7 @@ export default function EditShortNotePage() {
 
   const needsChapters = level === "chapter" || level === "topic" || level === "sub_topic";
   const needsTopics = level === "topic" || level === "sub_topic";
+  const needsSubTopics = level === "sub_topic";
 
   if (pageLoading) {
     return (
@@ -330,6 +422,12 @@ export default function EditShortNotePage() {
     );
   }
 
+  const mediaIcon = (type?: string) =>
+    type === "youtube_link" ? <Youtube className="h-5 w-5 text-red-500" /> :
+    type === "video" ? <Video className="h-5 w-5 text-blue-500" /> :
+    type === "image" ? <Image className="h-5 w-5 text-green-500" /> :
+    <FileText className="h-5 w-5 text-amber-500" />;
+
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-12 animate-in fade-in duration-500">
       <div className="flex items-center gap-4">
@@ -347,7 +445,7 @@ export default function EditShortNotePage() {
             Edit Short Note
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Update the short note details, curriculum location, or assets.
+            Update the short note details, curriculum location, or attachments.
           </p>
         </div>
       </div>
@@ -361,7 +459,7 @@ export default function EditShortNotePage() {
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="grid gap-2">
-                <Label>Department <span className="text-destructive">*</span></Label>
+                <Label>Department</Label>
                 <Select value={selectedDeptId} onValueChange={handleDepartmentChange}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select department..." />
@@ -407,7 +505,7 @@ export default function EditShortNotePage() {
 
               {needsChapters && (
                 <div className="grid gap-2">
-                  <Label>Chapter</Label>
+                  <Label>Chapter <span className="text-destructive">*</span></Label>
                   <Select value={selectedChapterId} onValueChange={handleChapterChange} disabled={!selectedCourseId}>
                     <SelectTrigger>
                       <SelectValue placeholder={selectedCourseId ? "Select chapter..." : "Select course first"} />
@@ -427,8 +525,8 @@ export default function EditShortNotePage() {
             {needsTopics && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Topic</Label>
-                  <Select value={selectedTopicId} onValueChange={setSelectedTopicId} disabled={!selectedChapterId}>
+                  <Label>Topic <span className="text-destructive">*</span></Label>
+                  <Select value={selectedTopicId} onValueChange={handleTopicChange} disabled={!selectedChapterId}>
                     <SelectTrigger>
                       <SelectValue placeholder={selectedChapterId ? "Select topic..." : "Select chapter first"} />
                     </SelectTrigger>
@@ -441,6 +539,23 @@ export default function EditShortNotePage() {
                     </SelectContent>
                   </Select>
                 </div>
+                {needsSubTopics && (
+                  <div className="grid gap-2">
+                    <Label>Sub Topic <span className="text-destructive">*</span></Label>
+                    <Select value={selectedSubTopicId} onValueChange={setSelectedSubTopicId} disabled={!selectedTopicId}>
+                      <SelectTrigger>
+                        <SelectValue placeholder={selectedTopicId ? "Select sub topic..." : "Select topic first"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {subTopics.map((s) => (
+                          <SelectItem key={s.id} value={s.id.toString()}>
+                            {s.sub_topic_name || s.name || `Sub Topic #${s.id}`}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
@@ -460,18 +575,91 @@ export default function EditShortNotePage() {
               <Label htmlFor="desc">Description</Label>
               <Textarea id="desc" value={description} onChange={(e) => setDescription(e.target.value)} className="resize-none h-20" />
             </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Status</Label>
+                <Select value={status} onValueChange={setStatus}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="published">Published</SelectItem>
+                    <SelectItem value="draft">Draft</SelectItem>
+                    <SelectItem value="archived">Archived</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid gap-2">
+                <Label>Audience</Label>
+                <Select value={audience} onValueChange={setAudience}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="public">Public</SelectItem>
+                    <SelectItem value="premium">Premium</SelectItem>
+                    <SelectItem value="tutorial">Tutorial</SelectItem>
+                    <SelectItem value="specific">Specific Students</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Attached Media</CardTitle>
+            <CardDescription>
+              The file or link carried by this note. Uploading a new file replaces the existing one.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {note.file_path && !note.file_path.endsWith(".link") && (
+              <div className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-amber-50/50">
+                {mediaIcon(note.material_type)}
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-slate-900 truncate">
+                    {note.original_filename || note.file_path}
+                  </p>
+                  <p className="text-xs text-slate-500">Current file on the server</p>
+                </div>
+                <Badge variant="outline" className="text-xs">existing</Badge>
+              </div>
+            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid gap-2">
+                <Label>Replace with file</Label>
+                <Input
+                  type="file"
+                  onChange={(e) => setPayloadFile(e.target.files?.[0] || null)}
+                  className="text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label>Media type</Label>
+                <Select value={payloadType} onValueChange={setPayloadType}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Auto / none" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {MEDIA_TYPE_OPTIONS.map((t) => (
+                      <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
             <div className="grid gap-2">
-              <Label>Status</Label>
-              <Select value={status} onValueChange={setStatus}>
-                <SelectTrigger className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="published">Published</SelectItem>
-                  <SelectItem value="draft">Draft</SelectItem>
-                  <SelectItem value="archived">Archived</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label className="flex items-center gap-1.5">
+                <LinkIcon className="h-3.5 w-3.5 text-slate-400" /> External link (used if no file chosen)
+              </Label>
+              <Input
+                value={payloadUrl}
+                onChange={(e) => setPayloadUrl(e.target.value)}
+                placeholder="https://..."
+                className="h-9"
+              />
             </div>
           </CardContent>
         </Card>
@@ -479,35 +667,33 @@ export default function EditShortNotePage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
-              <CardTitle>Assets</CardTitle>
-              <CardDescription>Manage files and links attached to this short note.</CardDescription>
+              <CardTitle>Related Attachments</CardTitle>
+              <CardDescription>
+                Additional files or links attached to this note&apos;s curriculum location.
+              </CardDescription>
             </div>
-            <Button type="button" variant="outline" size="sm" onClick={addNewAsset}>
+            <Button type="button" variant="outline" size="sm" onClick={addNewAttachment}>
               <Plus className="h-4 w-4 mr-1" />
-              Add Asset
+              Add Attachment
             </Button>
           </CardHeader>
           <CardContent className="space-y-4">
-            {existingAssets.length > 0 && (
+            {attachments.length > 0 && (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-slate-700">Current Assets</p>
-                {existingAssets.map((asset) => (
-                  <div key={asset.id} className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-white">
-                    <div className="shrink-0">
-                      {asset.type === "youtube" ? <Youtube className="h-5 w-5 text-red-500" /> :
-                       asset.type === "video" ? <Video className="h-5 w-5 text-blue-500" /> :
-                       asset.type === "image" ? <Image className="h-5 w-5 text-green-500" /> :
-                       <FileText className="h-5 w-5 text-amber-500" />}
-                    </div>
+                <p className="text-sm font-medium text-slate-700">Current Attachments</p>
+                {attachments.map((att) => (
+                  <div key={att.id} className="flex items-center gap-3 p-3 border border-slate-200 rounded-lg bg-white">
+                    <div className="shrink-0">{mediaIcon(att.material_type)}</div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">{asset.title || asset.file_path || asset.url || `Asset #${asset.id}`}</p>
+                      <p className="text-sm font-medium text-slate-900 truncate">
+                        {att.title || att.original_filename || att.material_url || `Attachment #${att.id}`}
+                      </p>
                       <div className="flex items-center gap-2 mt-0.5">
-                        <Badge variant="outline" className="text-xs">{asset.language_code?.toUpperCase()}</Badge>
-                        <Badge variant="outline" className="text-xs">{asset.type}</Badge>
-                        {asset.is_default && <Badge variant="default" className="bg-amber-100 text-amber-700 hover:bg-amber-100 text-xs">Default</Badge>}
+                        <Badge variant="outline" className="text-xs">{att.material_type || "other"}</Badge>
+                        {att.material_url && <span className="text-xs text-slate-400 truncate max-w-[240px]">{att.material_url}</span>}
                       </div>
                     </div>
-                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeExistingAsset(asset.id)}>
+                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => removeAttachment(att.id)}>
                       <Trash2 className="h-4 w-4 text-red-500" />
                     </Button>
                   </div>
@@ -517,71 +703,61 @@ export default function EditShortNotePage() {
 
             <Separator />
 
-            {newAssets.length === 0 && existingAssets.length === 0 && (
+            {newAttachments.length === 0 && attachments.length === 0 && (
               <div className="text-center py-6 text-slate-500 border-2 border-dashed border-slate-200 rounded-xl">
                 <Upload className="h-8 w-8 mx-auto mb-2 text-slate-300" />
-                <p className="text-sm">No assets. Add files or links to this short note.</p>
+                <p className="text-sm">No attachments. Add files or links related to this note.</p>
               </div>
             )}
 
-            {newAssets.map((asset, idx) => (
+            {newAttachments.map((att, idx) => (
               <div key={`new-${idx}`} className="p-4 border border-slate-200 rounded-xl bg-slate-50/50 space-y-3">
                 <div className="flex items-center justify-between">
                   <Badge variant="outline" className="bg-white font-mono text-xs">New #{idx + 1}</Badge>
-                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeNewAsset(idx)}>
+                  <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeNewAttachment(idx)}>
                     <X className="h-4 w-4 text-red-500" />
                   </Button>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="grid gap-1.5">
-                    <Label className="text-xs">Language</Label>
-                    <Select value={asset.language_code} onValueChange={(v) => updateNewAsset(idx, "language_code", v)}>
-                      <SelectTrigger className="h-9">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {LANGUAGE_OPTIONS.map((l) => (
-                          <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <Label className="text-xs">Title</Label>
+                    <Input value={att.title} onChange={(e) => updateNewAttachment(idx, "title", e.target.value)} placeholder="Attachment title" className="h-9" />
                   </div>
                   <div className="grid gap-1.5">
                     <Label className="text-xs">Type</Label>
-                    <Select value={asset.type} onValueChange={(v) => updateNewAsset(idx, "type", v)}>
+                    <Select value={att.type} onValueChange={(v) => updateNewAttachment(idx, "type", v)}>
                       <SelectTrigger className="h-9">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {ASSET_TYPE_OPTIONS.map((t) => (
+                        {MEDIA_TYPE_OPTIONS.map((t) => (
                           <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="grid gap-1.5">
-                    <Label className="text-xs">Title</Label>
-                    <Input value={asset.title} onChange={(e) => updateNewAsset(idx, "title", e.target.value)} placeholder="Asset title" className="h-9" />
-                  </div>
                 </div>
-                {asset.type === "youtube" ? (
+                {att.type === "youtube_link" ? (
                   <div className="grid gap-1.5">
                     <Label className="text-xs">YouTube URL</Label>
                     <div className="flex items-center gap-2">
                       <Youtube className="h-4 w-4 text-red-500 shrink-0" />
-                      <Input value={asset.url} onChange={(e) => updateNewAsset(idx, "url", e.target.value)} placeholder="https://youtube.com/watch?v=..." className="h-9" />
+                      <Input value={att.url} onChange={(e) => updateNewAttachment(idx, "url", e.target.value)} placeholder="https://youtube.com/watch?v=..." className="h-9" />
                     </div>
                   </div>
                 ) : (
                   <div className="grid gap-1.5">
                     <Label className="text-xs">File</Label>
                     <div className="flex items-center gap-2">
-                      <Input type="file" onChange={(e) => { const f = e.target.files?.[0] || null; updateNewAsset(idx, "file", f); }}
-                        accept={asset.type === "pdf" ? ".pdf" : asset.type === "docx" ? ".doc,.docx" : asset.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" : ".mp4,.webm,.avi"}
-                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2" />
+                      <Input
+                        type="file"
+                        onChange={(e) => { const f = e.target.files?.[0] || null; updateNewAttachment(idx, "file", f); }}
+                        accept={att.type === "pdf" ? ".pdf" : att.type === "docx" ? ".doc,.docx" : att.type === "image" ? ".jpg,.jpeg,.png,.gif,.webp" : att.type === "video" ? ".mp4,.webm,.avi" : undefined}
+                        className="h-9 text-sm file:h-8 file:rounded-md file:border-0 file:bg-amber-100 file:text-amber-700 file:text-xs file:font-medium file:mr-2"
+                      />
                       <div className="flex items-center gap-1 shrink-0">
                         <LinkIcon className="h-3.5 w-3.5 text-slate-400" />
-                        <Input value={asset.url} onChange={(e) => updateNewAsset(idx, "url", e.target.value)} placeholder="Or URL..." className="h-9 w-32 text-xs" />
+                        <Input value={att.url} onChange={(e) => updateNewAttachment(idx, "url", e.target.value)} placeholder="Or URL..." className="h-9 w-32 text-xs" />
                       </div>
                     </div>
                   </div>

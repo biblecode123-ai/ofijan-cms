@@ -24,11 +24,27 @@ export interface AdItem {
   updated_at?: string;
 }
 
-let nextId = 6;
+let nextId = 7;
 
 export const adsData: AdItem[] = [
   {
     id: 1,
+    title: "Summer Scholarship 2026",
+    description: "Apply now for fully funded scholarships across Europe and Asia. Limited time offer for qualified students.",
+    ad_type: "banner",
+    media_url: "/images/ads/scholarship-banner.jpg",
+    placement: "header",
+    start_date: "2026-03-01",
+    expiration_date: "2026-06-30",
+    is_active: true,
+    is_slideshow: false,
+    slideshow_timer: 5000,
+    media: [{ id: 1, ad_id: 1, url: "/images/ads/scholarship-banner.jpg", media_type: "image", sort_order: 0 }],
+    created_at: "2026-03-01T10:00:00Z",
+    updated_at: "2026-03-01T10:00:00Z",
+  },
+  {
+    id: 2,
     title: "Premium Plan Discount",
     description: "Get 50% off on all premium subscriptions this month. Unlock unlimited exams and AI explanations.",
     ad_type: "popup",

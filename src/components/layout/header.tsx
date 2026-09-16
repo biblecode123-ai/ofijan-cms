@@ -55,6 +55,7 @@ export function Header({ className }: HeaderProps) {
 
   const fetchNotifications = useCallback(async () => {
     if (!user?.id) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     try {
       const response = await notificationApi.getAll();
       setNotifications(
@@ -71,6 +72,7 @@ export function Header({ className }: HeaderProps) {
   }, [user?.id]);
 
   useEffect(() => {
+<<<<<<< HEAD
     if (!user) return;
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 120000); // Poll every 2 mins
@@ -82,6 +84,21 @@ export function Header({ className }: HeaderProps) {
     logout();
     router.push("/login");
   };
+=======
+    if (user) {
+      fetchNotifications();
+
+      const interval = setInterval(fetchNotifications, 120000);
+      return () => clearInterval(interval);
+    }
+  }, [user, fetchNotifications]);
+
+  useEffect(() => {
+    const handleOnline = () => fetchNotifications();
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [fetchNotifications]);
+>>>>>>> 56981271b18848e6edaa4151cd4d5de509253ab4
 
   const markAllRead = async () => {
     try {

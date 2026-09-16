@@ -1,9 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  reactStrictMode: false,
-  
-  // Exclude browser-only packages from SSR to prevent 'Cannot read properties of undefined' errors
-  serverExternalPackages: ['quill', 'react-quill'],
+  reactStrictMode: true,
   
   // Security headers
   async headers() {
@@ -11,48 +8,140 @@ const nextConfig = {
       {
         source: '/(.*)',
         headers: [
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-Frame-Options', value: 'DENY' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' },
-          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff'
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY'
+          },
+          {
+            key: 'X-XSS-Protection',
+            value: '1; mode=block'
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'strict-origin-when-cross-origin'
+          },
+          {
+            key: 'Permissions-Policy',
+            value: 'camera=(), microphone=(), geolocation=(), interest-cohort=()'
+          }
+        ]
+      },
+      {
+        source: '/api/(.*)',
+        headers: [
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff'
+          },
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY'
+          },
+          {
+            key: 'X-XSS-Protection',
+            value: '1; mode=block'
+          }
         ]
       }
     ]
   },
   
+  // Image optimization configuration
   images: {
+    // Allow images from trusted external domains
     remotePatterns: [
-      { protocol: 'https', hostname: '**' },
-      { protocol: 'http', hostname: '**' },
+      {
+        protocol: 'https',
+        hostname: 'ofijan.barakaagroplc.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'ofijan.com',
+      },
+      {
+        protocol: 'https',
+        hostname: '*.ofijan.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'storage.googleapis.com',
+      },
+      {
+        protocol: 'https',
+        hostname: 'lh3.googleusercontent.com',
+      },
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+      },
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
+      },
     ],
+    // Enable modern image formats
     formats: ['image/avif', 'image/webp'],
+    // Minimum cache duration for optimized images
+    minimumCacheTTL: 60 * 60 * 24, // 24 hours
   },
   
+  // Enable experimental optimizations
   experimental: {
-    optimizePackageImports: ['lucide-react', '@radix-ui/react-*'],
+    // Optimize package imports for tree-shaking
+    optimizePackageImports: ['lucide-react', 'recharts', 'date-fns', 'framer-motion', 'zod', '@radix-ui/react-*'],
   },
   
+  // Note: API routes are handled by App Router at src/app/api/[...path]/route.ts
+  // No rewrites needed - proxy handles forwarding to Laravel backend
+  
+  // Reduce bundle size by disabling certain features
   compress: true,
+  
+  // Generate ETags for caching
   generateEtags: true,
+  
+  // Remove powered by header for security
   poweredByHeader: false,
   
+  // Webpack configuration for security
+  webpack: (config, { dev, isServer }) => {
+    // Security: Prevent webpack from exposing internal paths in production
+    config.devtool = dev ? 'eval-source-map' : false;
+    
+    // Add security-related webpack plugins
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        net: false,
+        tls: false,
+        crypto: false,
+        stream: false,
+        url: false,
+        zlib: false,
+        http: false,
+        https: false,
+        assert: false,
+        os: false,
+        path: false,
+      };
+    }
+    
+    return config;
+  },
+  
+  // Compiler configuration
   compiler: {
-    // Keep console.error/warn for production debugging
-    removeConsole: process.env.NODE_ENV === 'production' ? {
-      exclude: ['error', 'warn'],
-    } : false,
+    // Remove console logs in production for security
+    removeConsole: process.env.NODE_ENV === 'production',
   },
   
   // Turbopack empty config to silence the webpack warning
   turbopack: {},
-  
-  webpack: (config, { isServer }) => {
-    if (isServer) {
-      // Prevent quill/react-quill from being bundled server-side (they use browser globals)
-      config.externals = [...(config.externals || []), 'quill', 'react-quill'];
-    }
-    return config;
-  },
 };
 
 module.exports = nextConfig;

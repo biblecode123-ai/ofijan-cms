@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import React, { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,14 +21,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
-import { BookOpen, School } from "lucide-react";
-import { departmentApi, collegeApi } from "@/lib/api";
+import { BookOpen, School, Tag, Search, Plus, ChevronLeft, ChevronRight, MoreVertical, Edit, Trash2, Loader2, FileQuestion, ChevronDown, ChevronUp, Layers, MessageSquareText, Sparkles, ExternalLink } from "lucide-react";
+import { departmentApi, collegeApi, categoryApi, examApi, questionApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
+import { buildQuestionStatsByExam, buildDepartmentQuestionSummaries, buildMetadataBreakdown, type QuestionStats } from "@/lib/exam-department-stats";
+import { BulkSelectionBar, type BulkField } from "@/components/admin/bulk-selection-bar";
+import { useBulkSelection } from "@/components/admin/use-bulk-selection";
 
 interface College {
   id: number;
   name: string;
+}
+
+interface ExamCategory {
+  id: number;
+  name?: string;
+  category_name?: string;
 }
 
 interface Department {
@@ -36,64 +53,167 @@ interface Department {
   name: string;
   college_id: number;
   college?: College;
+  // Backend uses exam_category_id / exam_category (category_id is ignored)
+  exam_category_id?: number | null;
+  exam_category?: ExamCategory | null;
+  category_id?: number;
+  category?: ExamCategory;
   description?: string;
   exams_count?: number;
+  total_exams?: number;
+  exam_count?: number;
+  questions_count?: number;
+  question_count?: number;
+  total_questions?: number;
+  exam_questions_count?: number;
   created_at?: string;
 }
 
 export default function AdminDepartmentsPage() {
+  const router = useRouter();
   const [departments, setDepartments] = useState<Department[]>([]);
   const [colleges, setColleges] = useState<College[]>([]);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Full exam + question corpus for per-department question-metadata stats.
+  // Loaded once alongside departments so the detail panels don't fire an N+1
+  // request per exam.
+  const [exams, setExams] = useState<any[]>([]);
+  const [questions, setQuestions] = useState<any[]>([]);
+
+  // Which department row is showing its per-exam detail panel.
+  const [expandedDeptId, setExpandedDeptId] = useState<number | null>(null);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+  // Surfaces WHY the college dropdown is empty (e.g. a 401/404 on /colleges)
+  // instead of silently looking like there are no colleges to pick.
+  const [collegesError, setCollegesError] = useState<string | null>(null);
+  const [collegesLoading, setCollegesLoading] = useState(false);
 
   const [selectedDepartment, setSelectedDepartment] = useState<Department | null>(null);
 
   const [formData, setFormData] = useState({
     name: "",
     college_id: "",
+    category_id: "",
     description: "",
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
+  const [searchQuery, setSearchQuery] = useState("");
 
   const PAGE_SIZE = 10;
+
+  // Selection + bulk-edit for the shared BulkSelectionBar. Bulk category
+  // defaults to "keep" (unchanged) — pick a category or "None" to apply.
+  const { selectedIds, toggleSelection, toggleAllPage, clearSelection } = useBulkSelection();
+  const [bulkCategoryId, setBulkCategoryId] = useState("keep");
+  const [isBulkUpdating, setIsBulkUpdating] = useState(false);
 
   useEffect(() => {
     fetchInitialData();
   }, []);
 
-  const fetchInitialData = async () => {
+  const extractArray = (res: any) => {
+    if (!res) return [];
+    if (Array.isArray(res)) return res;
+    if (res.data && Array.isArray(res.data)) return res.data;
+    if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
+    return [];
+  };
+
+  // Load ONLY the college dropdown data — used both on mount (so the college
+  // select populates immediately) and by the dropdown's Retry button (so a
+  // retry doesn't re-run the slow departments crawl).
+  const fetchCollegesOnly = async () => {
+    // Double-fire guard: both dropdowns share this retry path, so ignore
+    // clicks while a previous attempt is still in flight.
+    if (collegesLoading) return;
+    setCollegesLoading(true);
     try {
-      setLoading(true);
-      setError(null);
-
-      const [depsRes, collegesRes] = await Promise.all([
-        departmentApi.getAll(),
-        collegeApi.getAll()
-      ]);
-      
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
-
-      const deps = extractArray(depsRes);
-      setDepartments(deps);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
-      setColleges(extractArray(collegesRes));
+      const collegesResult = await collegeApi.getAllSimple();
+      setColleges(extractArray(collegesResult));
+      setCollegesError(null);
     } catch (err: any) {
-      console.error("Failed to fetch data:", err);
-      setError("Failed to load departments. Please check your connection or try again.");
-      toast.error("Failed to load data.");
+      console.error("[Departments] Failed to fetch colleges:", err);
+      setColleges([]);
+      // Surface the real backend error (e.g. 401/404 on /colleges) so the admin
+      // knows why the dropdown is empty instead of assuming no colleges exist.
+      const detail = err?.message || "Failed to load colleges";
+      setCollegesError(detail.startsWith("Failed to fetch") ? detail : `Failed to load colleges: ${detail}`);
+    } finally {
+      setCollegesLoading(false);
+    }
+  };
+
+  // Load the dropdown data (colleges + exam categories) FIRST and separately
+  // from the departments table. The departments fetch crawls every page (1s
+  // between pages), so gating the dropdowns behind it left the college select
+  // empty until the whole crawl finished.
+  const fetchInitialData = async () => {
+    setLoading(true);
+    setError(null);
+
+    // Fast path — dropdown data only.
+    const [collegesResult, categoriesResult] = await Promise.allSettled([
+      collegeApi.getAllSimple(),
+      categoryApi.getAll(),
+    ]);
+
+    if (collegesResult.status === "fulfilled") {
+      setColleges(extractArray(collegesResult.value));
+      setCollegesError(null);
+    } else {
+      console.error("[Departments] Failed to fetch colleges:", collegesResult.reason);
+      setColleges([]);
+      // Surface the real backend error (e.g. 401/404 on /colleges) so the admin
+      // knows why the dropdown is empty instead of assuming no colleges exist.
+      const detail = collegesResult.reason?.message || "Failed to load colleges";
+      setCollegesError(detail.startsWith("Failed to fetch") ? detail : `Failed to load colleges: ${detail}`);
+    }
+
+    if (categoriesResult.status === "fulfilled") {
+      setExamCategories(extractArray(categoriesResult.value));
+    } else {
+      console.error("[Departments] Failed to fetch exam categories:", categoriesResult.reason);
+      setExamCategories([]);
+    }
+
+    // Departments table — slower crawl, loaded independently. Exams and the
+    // question corpus are fetched in parallel so the detail panels can compute
+    // per-department question metadata (explanation / answer / topic / etc.).
+    try {
+      const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
+        departmentApi.getAll(),
+        examApi.getAllNoPagination(),
+        questionApi.getAll(),
+      ]);
+
+      if (depsResult.status === "fulfilled") {
+        const deps = extractArray(depsResult.value);
+        setDepartments(deps);
+        setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
+      } else {
+        setDepartments([]);
+        const detail = depsResult.reason?.message || "Please check your connection or try again.";
+        setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
+      }
+
+      setExams(examsResult.status === "fulfilled" ? extractArray(examsResult.value) : []);
+      setQuestions(questionsResult.status === "fulfilled" && Array.isArray(questionsResult.value) ? questionsResult.value : []);
+      if (examsResult.status === "rejected") console.error("[Departments] Failed to fetch exams:", examsResult.reason);
+      if (questionsResult.status === "rejected") console.error("[Departments] Failed to fetch questions:", questionsResult.reason);
+    } catch (err: any) {
+      console.error("[Departments] Failed to fetch departments:", err);
+      setDepartments([]);
+      const detail = err?.message || "Please check your connection or try again.";
+      setError(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
     } finally {
       setLoading(false);
     }
@@ -103,13 +223,6 @@ export default function AdminDepartmentsPage() {
     try {
       setLoading(true);
       const response = await departmentApi.getAll();
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
 
       let filtered = extractArray(response);
 
@@ -124,13 +237,12 @@ export default function AdminDepartmentsPage() {
       setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
-      toast.error("Failed to load departments.");
+      const detail = err?.message || "Please check your connection or try again.";
+      toast.error(detail.startsWith("Failed to fetch") ? detail : `Failed to load departments: ${detail}`);
     } finally {
       setLoading(false);
     }
   };
-
-  const [searchQuery, setSearchQuery] = useState("");
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -146,6 +258,93 @@ export default function AdminDepartmentsPage() {
     pagination.page * pagination.limit
   );
 
+  // Per-department question-metadata summary, derived once from the full exam
+  // + question corpus so each expanded detail panel is a pure lookup.
+  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
+  const departmentSummaries = useMemo(
+    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
+    [departments, exams, questionsByExam]
+  );
+  // Only trust corpus-derived counts when the exam corpus actually loaded;
+  // otherwise fall back to whatever the /departments list reported.
+  const useCorpus = exams.length > 0;
+
+  const handleBulkUpdate = async (values: Record<string, string>) => {
+    const categoryId = values.category_id ?? "keep";
+    if (categoryId === "keep") {
+      toast.error("Please select an exam category");
+      return;
+    }
+    if (selectedIds.size === 0) return;
+
+    setIsBulkUpdating(true);
+    const ids = Array.from(selectedIds);
+    let successCount = 0;
+    let failCount = 0;
+
+    try {
+      const results = await Promise.allSettled(
+        ids.map((id) => {
+          const dept = departments.find((d) => d.id === id);
+          const payload: any = {
+            name: dept?.name || "",
+            college_id: dept?.college_id || 0,
+            // "none" clears the nullable category column; otherwise set it.
+            exam_category_id: categoryId === "none" ? null : parseInt(categoryId),
+          };
+          if (dept?.description) payload.description = dept.description;
+          return departmentApi.update(id, payload);
+        })
+      );
+
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) {
+        const newCategoryId = categoryId === "none" ? null : parseInt(categoryId);
+        const newCategory = newCategoryId == null ? null : examCategories.find((c) => c.id === newCategoryId) || null;
+        setDepartments((prev) =>
+          prev.map((d) =>
+            selectedIds.has(d.id)
+              ? {
+                  ...d,
+                  exam_category_id: newCategoryId,
+                  // When clearing, drop the related object too so the UI doesn't
+                  // keep showing the old category name until a refetch.
+                  exam_category: newCategoryId == null ? null : (newCategory ?? d.exam_category),
+                }
+              : d
+          )
+        );
+        toast.success(`Updated ${successCount} department(s) successfully`);
+      }
+      if (failCount > 0) {
+        toast.error(`Failed to update ${failCount} department(s)`);
+      }
+
+      clearSelection();
+      setBulkCategoryId("keep");
+    } catch {
+      toast.error("Bulk update failed");
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
+
+  // Field config for the shared BulkSelectionBar.
+  const bulkFields: BulkField[] = [
+    {
+      key: "category_id",
+      label: "Exam Category",
+      options: [
+        { value: "none", label: "None (no category)", isClear: true },
+        ...examCategories.map((c) => ({ value: c.id.toString(), label: c.name || c.category_name || `#${c.id}` })),
+      ],
+    },
+  ];
+
   const handleCreate = async () => {
     try {
       if (!formData.name.trim()) {
@@ -158,12 +357,13 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
-        description: formData.description
+        description: formData.description,
+        // Explicit null lets the backend clear the category (nullable column)
+        exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
       };
-      console.log("[Departments] Creating department with data:", payload);
       await departmentApi.create(payload);
 
       toast.success("Department created successfully");
@@ -172,10 +372,8 @@ export default function AdminDepartmentsPage() {
       fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to create department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Create failed: The API endpoint doesn't support POST requests. Please contact the administrator.");
+        toast.error("Create failed: The API endpoint doesn't support POST requests.");
       } else if (error.status === 403) {
         toast.error("Create failed: You don't have permission to create departments.");
       } else if (error.status === 404) {
@@ -201,24 +399,41 @@ export default function AdminDepartmentsPage() {
       }
       setIsSubmitting(true);
 
-      const payload = {
+      const payload: any = {
         name: formData.name,
         college_id: parseInt(formData.college_id),
-        description: formData.description
+        // Explicit null lets the backend clear the category (nullable column)
+        exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
       };
-      console.log("[Departments] Updating department ID:", selectedDepartment.id, "with data:", payload);
+      if (formData.description) {
+        payload.description = formData.description;
+      }
       await departmentApi.update(selectedDepartment.id, payload);
+
+      setDepartments((prev) =>
+        prev.map((d) =>
+          d.id === selectedDepartment.id
+            ? {
+                ...d,
+                name: formData.name,
+                college_id: parseInt(formData.college_id),
+                exam_category_id: formData.category_id ? parseInt(formData.category_id) : null,
+                exam_category: formData.category_id
+                  ? examCategories.find((c) => c.id === parseInt(formData.category_id)) || d.exam_category
+                  : null,
+                description: formData.description || d.description,
+              }
+            : d
+        )
+      );
 
       toast.success("Department updated successfully");
       setIsEditOpen(false);
       resetForm();
-      fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to update department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Update failed: The API endpoint doesn't support PUT requests. Please contact the administrator.");
+        toast.error("Update failed: The API endpoint doesn't support PUT requests.");
       } else if (error.status === 403) {
         toast.error("Update failed: You don't have permission to update departments.");
       } else {
@@ -233,8 +448,6 @@ export default function AdminDepartmentsPage() {
     if (!selectedDepartment) return;
     try {
       setIsSubmitting(true);
-
-      console.log("[Departments] Deleting department ID:", selectedDepartment.id);
       await departmentApi.delete(selectedDepartment.id);
 
       toast.success("Department deleted successfully");
@@ -242,10 +455,8 @@ export default function AdminDepartmentsPage() {
       fetchDepartments();
     } catch (error: any) {
       console.error("[Departments] Failed to delete department:", error);
-      console.error("[Departments] Error status:", error.status);
-      
       if (error.status === 405) {
-        toast.error("Delete failed: The API endpoint doesn't support DELETE requests. Please contact the administrator.");
+        toast.error("Delete failed: The API endpoint doesn't support DELETE requests.");
       } else if (error.status === 403) {
         toast.error("Delete failed: You don't have permission to delete departments.");
       } else if (error.status === 409) {
@@ -259,7 +470,7 @@ export default function AdminDepartmentsPage() {
   };
 
   const resetForm = () => {
-    setFormData({ name: "", college_id: "", description: "" });
+    setFormData({ name: "", college_id: "", category_id: "", description: "" });
     setSelectedDepartment(null);
   };
 
@@ -273,6 +484,7 @@ export default function AdminDepartmentsPage() {
     setFormData({
       name: dept.name || "",
       college_id: dept.college_id?.toString() || "",
+      category_id: dept.exam_category_id?.toString() || dept.category_id?.toString() || "",
       description: dept.description || "",
     });
     setIsEditOpen(true);
@@ -283,70 +495,326 @@ export default function AdminDepartmentsPage() {
     setIsDeleteOpen(true);
   };
 
-  const columns: Column<Department>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
-    },
-    {
-      key: "name",
-      header: "Department Name",
-      render: (item: Department) => (
-        <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
-      ),
-    },
-    {
-      key: "college",
-      header: "College",
-      render: (item: Department) => (
-        <div className="flex items-center gap-2">
-          <School className="h-4 w-4 text-slate-400" />
-          <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
-        </div>
-      ),
-    },
-    {
-      key: "exams_count",
-      header: "Exams",
-      render: (item: Department) => (
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-blue-500" />
-          <span className="font-semibold text-slate-900">{item.exams_count ?? 0}</span>
-        </div>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (item: Department) => (
-        <span className="text-slate-500 text-sm">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
-        </span>
-      ),
-    },
-  ];
-
   return (
     <div className="space-y-6">
-      <AdminDataTable
-        title="Departments"
-        description="Manage departments within colleges."
-        data={paginatedDepartments}
-        columns={columns}
-        loading={loading}
-        error={error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onRetry={() => fetchInitialData()}
-        onSearch={handleSearch}
-        onAdd={openCreateDialog}
-        onEdit={openEditDialog}
-        onDelete={openDeleteDialog}
-        addLabel="Create Department"
-        emptyMessage="No departments found. Create one to get started."
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-slate-900 tracking-tight">Departments</h1>
+          <p className="text-slate-500 mt-1 2xl:text-base">Manage departments within colleges.</p>
+        </div>
+        <Button onClick={openCreateDialog}>
+          <Plus className="h-4 w-4 mr-2" />
+          Create Department
+        </Button>
+      </div>
+
+      {/* Search */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative flex-1 w-full sm:max-w-md">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Input
+            type="search"
+            placeholder="Search..."
+            value={searchQuery}
+            onChange={(e) => handleSearch(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleSearch(searchQuery)}
+            className="pl-10"
+          />
+        </div>
+      </div>
+
+      {/* Bulk Action Bar — shared bar: exam category assignment/clear */}
+      <BulkSelectionBar
+        selectedCount={selectedIds.size}
+        noun="department"
+        tone="purple"
+        applyLabel="Apply"
+        fields={bulkFields}
+        values={{ category_id: bulkCategoryId }}
+        onValueChange={(key, value) => {
+          if (key === "category_id") setBulkCategoryId(value);
+        }}
+        onApply={handleBulkUpdate}
+        onClear={() => {
+          clearSelection();
+          setBulkCategoryId("keep");
+        }}
+        isApplying={isBulkUpdating}
       />
 
+      {/* Table */}
+      <div className="bg-white border border-slate-200 rounded-lg shadow-sm">
+        {loading ? (
+          <div className="flex h-64 items-center justify-center">
+            <div className="flex flex-col items-center gap-3">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p className="text-sm text-slate-500">Loading...</p>
+            </div>
+          </div>
+        ) : error ? (
+          <div className="flex flex-col h-64 items-center justify-center gap-4">
+            <p className="text-red-500">{error}</p>
+            <Button onClick={() => fetchInitialData()} variant="outline" size="sm">
+              Retry
+            </Button>
+          </div>
+        ) : paginatedDepartments.length === 0 ? (
+          <div className="flex h-64 items-center justify-center">
+            <p className="text-slate-500">No departments found. Create one to get started.</p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table className="min-w-[1200px]">
+                <TableHeader>
+                  <TableRow className="bg-slate-50/50">
+                    <TableHead className="w-12">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-slate-300"
+                        checked={paginatedDepartments.length > 0 && paginatedDepartments.every((d) => selectedIds.has(d.id))}
+                        onChange={() => toggleAllPage(paginatedDepartments.map((d) => d.id))}
+                      />
+                    </TableHead>
+                    <TableHead className="font-semibold text-slate-700">ID</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Department Name</TableHead>
+                    <TableHead className="font-semibold text-slate-700">College</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Exam Category</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Exams</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Questions</TableHead>
+                    <TableHead className="font-semibold text-slate-700">w/ Explanation</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Meta Data</TableHead>
+                    <TableHead className="font-semibold text-slate-700">Created</TableHead>
+                    <TableHead className="w-28">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {paginatedDepartments.map((item) => {
+                    const summary = departmentSummaries[item.id];
+                    const computedExams = useCorpus
+                      ? (summary?.exams_count ?? 0)
+                      : (item.exams_count ?? item.total_exams ?? item.exam_count ?? 0);
+                    const computedQuestions = useCorpus
+                      ? (summary?.total_questions ?? 0)
+                      : (item.questions_count ?? item.question_count ?? item.total_questions ?? item.exam_questions_count ?? 0);
+                    const deptStats: QuestionStats | null = summary?.questions ?? null;
+                    const breakdown = deptStats ? buildMetadataBreakdown(deptStats) : [];
+                    const isExpanded = expandedDeptId === item.id;
+                    return (
+                      <React.Fragment key={item.id}>
+                        <TableRow className="hover:bg-slate-50/50 transition-colors">
+                          <TableCell>
+                            <input
+                              type="checkbox"
+                              className="h-4 w-4 rounded border-slate-300"
+                              checked={selectedIds.has(item.id)}
+                              onChange={() => toggleSelection(item.id)}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
+                          </TableCell>
+                          <TableCell>
+                            <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <School className="h-4 w-4 text-slate-400" />
+                              <span className="text-slate-600 text-sm">{safeRender(item.college?.name || "Unknown")}</span>
+                            </div>
+                          </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Tag className="h-4 w-4 text-purple-500" />
+          <span className="text-slate-600 text-sm">
+            {(() => {
+              const catName = item.exam_category?.name || item.exam_category?.category_name || item.category?.name || item.category?.category_name;
+              if (catName) return safeRender(catName);
+              const rawCategoryId = item.exam_category_id ?? item.category_id;
+              if (rawCategoryId) {
+                const found = examCategories.find((c) => c.id === rawCategoryId);
+                return safeRender(found?.name || found?.category_name || `#${rawCategoryId}`);
+              }
+              return "-";
+            })()}
+          </span>
+        </div>
+      </TableCell>
+                          <TableCell>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedDeptId(isExpanded ? null : item.id)}
+                              className="flex items-center gap-2 rounded-md hover:bg-blue-50 px-1.5 py-1 transition-colors"
+                              title="Show exams under this department"
+                            >
+                              <BookOpen className="h-4 w-4 text-blue-500" />
+                              <span className="font-semibold text-slate-900">{computedExams}</span>
+                              {isExpanded ? (
+                                <ChevronUp className="h-3.5 w-3.5 text-slate-400" />
+                              ) : (
+                                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                              )}
+                            </button>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <FileQuestion className="h-4 w-4 text-purple-500" />
+                              <span className="font-semibold text-slate-900">
+                                {computedQuestions}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <MessageSquareText className="h-4 w-4 text-emerald-500" />
+                              <span className="font-semibold text-slate-900">
+                                {useCorpus ? (summary?.questions.withExplanation ?? 0) : "—"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2">
+                              <Sparkles className="h-4 w-4 text-amber-500" />
+                              <span className="font-semibold text-slate-900">
+                                {useCorpus ? (summary?.questions.withOtherMetadata ?? 0) : "—"}
+                              </span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <span className="text-slate-500 text-sm">
+                              {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
+                            </span>
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => setExpandedDeptId(isExpanded ? null : item.id)}
+                                title="View exams and question metadata"
+                              >
+                                {isExpanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(item)}>
+                                <Edit className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openDeleteDialog(item)}>
+                                <Trash2 className="h-4 w-4 text-red-500" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+
+                        {isExpanded && (
+                          <TableRow className="bg-slate-50/40 border-t-0">
+                            <TableCell colSpan={11} className="px-4 sm:px-6 py-4">
+                              <div className="space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+                                    <Layers className="h-4 w-4 text-[#594fb6]" />
+                                    Exams under {safeRender(item.name)}
+                                  </div>
+                                  <span className="text-xs text-slate-500">
+                                    {computedExams} exam{computedExams === 1 ? "" : "s"} • {computedQuestions} question{computedQuestions === 1 ? "" : "s"}
+                                  </span>
+                                </div>
+
+                                {breakdown.length > 0 && (
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+                                    {breakdown.map((row) => (
+                                      <div
+                                        key={row.label}
+                                        className="rounded-lg border border-slate-200 bg-white px-3 py-2"
+                                      >
+                                        <div className="text-sm font-semibold text-slate-900">{row.count}</div>
+                                        <div className="text-[11px] text-slate-500 truncate">{row.label}</div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+
+                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+                                  {summary && summary.exams.length > 0 ? (
+                                    <table className="min-w-full text-sm">
+                                      <thead>
+                                        <tr className="bg-slate-100/70 text-left text-xs uppercase tracking-wide text-slate-500">
+                                          <th className="px-3 py-2 font-semibold">Exam</th>
+                                          <th className="px-3 py-2 font-semibold text-right">Questions</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Explanation</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/o Explanation</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Answer</th>
+                                          <th className="px-3 py-2 font-semibold text-right">w/ Meta Data</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {summary.exams.map((ex) => (
+                                          <tr key={ex.exam_id} className="border-t border-slate-100 hover:bg-slate-50/60">
+                                            <td className="px-3 py-2">
+                                              <button
+                                                type="button"
+                                                onClick={() =>
+                                                  requestAnimationFrame(() => router.push(`/admin/exams/${ex.exam_id}/questions`))
+                                                }
+                                                className="flex items-center gap-1.5 text-left font-medium text-slate-800 hover:text-[#594fb6] hover:underline underline-offset-2"
+                                              >
+                                                {safeRender(ex.exam_title)}
+                                                <ExternalLink className="h-3 w-3 text-slate-400" />
+                                              </button>
+                                            </td>
+                                            <td className="px-3 py-2 text-right font-semibold text-slate-900">{ex.questions.total}</td>
+                                            <td className="px-3 py-2 text-right text-emerald-600">{ex.questions.withExplanation}</td>
+                                            <td className="px-3 py-2 text-right text-red-500">{ex.questions.withoutExplanation}</td>
+                                            <td className="px-3 py-2 text-right text-slate-700">{ex.questions.withAnswer}</td>
+                                            <td className="px-3 py-2 text-right text-amber-600">{ex.questions.withOtherMetadata}</td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  ) : (
+                                    <div className="px-4 py-6 text-center text-sm text-slate-500">
+                                      No exams linked to this department yet.
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Pagination */}
+            {pagination.totalPages > 0 && (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between px-4 sm:px-6 py-4 border-t border-slate-200">
+                <div className="text-xs sm:text-sm text-slate-500">
+                  Showing {(pagination.page - 1) * pagination.limit + 1} to{" "}
+                  {Math.min(pagination.page * pagination.limit, pagination.total)}{" "}
+                  of {pagination.total} results
+                </div>
+                <div className="flex items-center gap-2 self-end sm:self-auto">
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page - 1)} disabled={pagination.page <= 1}>
+                    <ChevronLeft className="h-4 w-4" />
+                  </Button>
+                  <span className="text-sm text-slate-600">
+                    Page {pagination.page} of {pagination.totalPages}
+                  </span>
+                  <Button variant="outline" size="sm" onClick={() => handlePageChange(pagination.page + 1)} disabled={pagination.page >= pagination.totalPages}>
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -375,11 +843,54 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select a college" />
                 </SelectTrigger>
                 <SelectContent>
-                  {colleges.map((college) => (
-                    <SelectItem key={college.id} value={college.id.toString()}>
-                      {college.name}
-                    </SelectItem>
-                  ))}
+                  {colleges.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      {collegesError ? (
+                        <div className="flex flex-col gap-2">
+                          <span>{collegesError}</span>
+                          <button
+                            type="button"
+                            onClick={() => fetchCollegesOnly()}
+                            disabled={collegesLoading}
+                            className="text-primary underline underline-offset-2 text-left disabled:opacity-60"
+                          >
+                            {collegesLoading ? "Retrying..." : "Retry loading colleges"}
+                          </button>
+                        </div>
+                      ) : (
+                        "No colleges available"
+                      )}
+                    </div>
+                  ) : (
+                    colleges.map((college) => (
+                      <SelectItem key={college.id} value={college.id.toString()}>
+                        {college.name}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="create-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value === "none" ? "" : value })}
+              >
+                <SelectTrigger id="create-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None (no category)</SelectItem>
+                  {examCategories.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
+                  ) : (
+                    examCategories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id.toString()}>
+                        {cat.name || cat.category_name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -405,6 +916,7 @@ export default function AdminDepartmentsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
@@ -432,11 +944,54 @@ export default function AdminDepartmentsPage() {
                   <SelectValue placeholder="Select a college" />
                 </SelectTrigger>
                 <SelectContent>
-                  {colleges.map((college) => (
-                    <SelectItem key={college.id} value={college.id.toString()}>
-                      {college.name}
-                    </SelectItem>
-                  ))}
+                  {colleges.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">
+                      {collegesError ? (
+                        <div className="flex flex-col gap-2">
+                          <span>{collegesError}</span>
+                          <button
+                            type="button"
+                            onClick={() => fetchCollegesOnly()}
+                            disabled={collegesLoading}
+                            className="text-primary underline underline-offset-2 text-left disabled:opacity-60"
+                          >
+                            {collegesLoading ? "Retrying..." : "Retry loading colleges"}
+                          </button>
+                        </div>
+                      ) : (
+                        "No colleges available"
+                      )}
+                    </div>
+                  ) : (
+                    colleges.map((college) => (
+                      <SelectItem key={college.id} value={college.id.toString()}>
+                        {college.name}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="edit-category">Exam Category</Label>
+              <Select 
+                value={formData.category_id} 
+                onValueChange={(value) => setFormData({ ...formData, category_id: value === "none" ? "" : value })}
+              >
+                <SelectTrigger id="edit-category">
+                  <SelectValue placeholder="Select an exam category (optional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">None (no category)</SelectItem>
+                  {examCategories.length === 0 ? (
+                    <div className="px-3 py-2 text-sm text-slate-500">No exam categories available</div>
+                  ) : (
+                    examCategories.map((cat) => (
+                      <SelectItem key={cat.id} value={cat.id.toString()}>
+                        {cat.name || cat.category_name}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -461,6 +1016,7 @@ export default function AdminDepartmentsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Delete Dialog */}
       <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>

@@ -7,7 +7,6 @@ import { Separator } from "@/components/ui/separator";
 import { 
   Sparkles, 
   RefreshCw, 
-  CheckCircle, 
   BookOpen, 
   Lightbulb,
   Loader2,
@@ -58,13 +57,6 @@ export function AITextToolbar({
       icon: RefreshCw,
       action: "rewrite",
       description: "Rewrite with better flow"
-    },
-    {
-      id: "grammar",
-      label: "Fix Grammar",
-      icon: CheckCircle,
-      action: "grammar",
-      description: "Fix grammar and spelling"
     },
     {
       id: "explain",
@@ -136,9 +128,6 @@ export function AITextToolbar({
       switch (action.action) {
         case "enhance":
           response = await aiService.enhanceContent(selectedText, "question", context);
-          break;
-        case "grammar":
-          response = await aiService.fixGrammar(selectedText);
           break;
         case "explain":
           response = await aiService.explainQuestion(
@@ -294,39 +283,6 @@ export function AITextToolbar({
 }
 
 // Hook to detect text selection
-export function useTextSelection() {
-  const [selection, setSelection] = useState<{
-    text: string;
-    position: { x: number; y: number };
-  } | null>(null);
-
-  useEffect(() => {
-    const handleSelectionChange = () => {
-      const sel = window.getSelection();
-      if (sel && sel.toString().trim().length > 0) {
-        const range = sel.getRangeAt(0);
-        const rect = range.getBoundingClientRect();
-        
-        setSelection({
-          text: sel.toString().trim(),
-          position: {
-            x: rect.left + window.scrollX,
-            y: rect.bottom + window.scrollY + 5
-          }
-        });
-      } else {
-        setSelection(null);
-      }
-    };
-
-    document.addEventListener('mouseup', handleSelectionChange);
-    document.addEventListener('keyup', handleSelectionChange);
-
-    return () => {
-      document.removeEventListener('mouseup', handleSelectionChange);
-      document.removeEventListener('keyup', handleSelectionChange);
-    };
-  }, []);
-
-  return selection;
-}
+// Re-exported from its own file so importing the hook does not pull in this heavy
+// module (Button/Card/ai-service/chat stack). See use-text-selection.ts.
+export { useTextSelection } from "./use-text-selection";

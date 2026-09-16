@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { milestoneApi, type Milestone, type MilestoneCreatePayload, userApi, type User } from "@/lib/api";
 import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -29,7 +28,10 @@ import {
   SelectLabel,
 } from "@/components/ui/select";
 import { toast } from "sonner";
+import { SearchableUserSelect } from "@/components/ui/searchable-select";
 import { Plus, Loader2, Target, Calendar, Users, FileQuestion, FileText, ClipboardCheck, GraduationCap, CheckCircle, XCircle, Clock, Edit3 } from "lucide-react";
+import { SectionHeader } from "@/components/admin/section-header";
+import { StatPill } from "@/components/admin/stat-pill";
 
 type TargetType = "questions" | "exams" | "quizzes" | "students";
 type MilestoneStatus = "active" | "completed" | "failed";
@@ -64,6 +66,7 @@ export default function AdminMilestonesPage() {
 
   // Create milestone dialog state
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [encodersLoading, setEncodersLoading] = useState(true);
   const [isCreating, setIsCreating] = useState(false);
   const [newMilestone, setNewMilestone] = useState<MilestoneCreatePayload & { encoder_name?: string; encoder_email?: string }>({
     encoder_id: "",
@@ -78,6 +81,22 @@ export default function AdminMilestonesPage() {
     encoder_name: "",
     encoder_email: "",
   });
+
+  // Workload: active milestone count + max progress per user
+  const encoderWorkload = useMemo(() => {
+    const map = new Map<string, { active_count: number; top_progress: number }>();
+    milestones.forEach((m) => {
+      if (!m.encoder_id) return;
+      if (m.status !== "active") return;
+      const key = String(m.encoder_id);
+      const entry = map.get(key) || { active_count: 0, top_progress: 0 };
+      entry.active_count++;
+      const progress = m.target_count > 0 ? Math.min(100, Math.round((m.current_count / m.target_count) * 100)) : 0;
+      if (progress > entry.top_progress) entry.top_progress = progress;
+      map.set(key, entry);
+    });
+    return map;
+  }, [milestones]);
 
   // Edit milestone dialog state
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
@@ -99,19 +118,21 @@ export default function AdminMilestonesPage() {
   };
 
   const fetchEncoders = async (milestonesData?: Milestone[]) => {
+    setEncodersLoading(true);
     try {
       const users = await userApi.getEncoders();
-      if (users.length > 0) { setEncoders(users); return; }
+      if (users.length > 0) { setEncoders(users); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     try {
       const all = await userApi.getAllNoPagination();
       const filtered = all.filter((u) => u.role === "encoder");
-      if (filtered.length > 0) { setEncoders(filtered); return; }
+      if (filtered.length > 0) { setEncoders(filtered); setEncodersLoading(false); return; }
     } catch { /* fall through */ }
     if (milestonesData && milestonesData.length > 0) {
       const extracted = fetchUsersFromMilestones(milestonesData);
-      if (extracted.length > 0) { setEncoders(extracted); return; }
+      if (extracted.length > 0) { setEncoders(extracted); setEncodersLoading(false); return; }
     }
+    setEncodersLoading(false);
   };
 
   const fetchTeachers = async (milestonesData?: Milestone[]) => {
@@ -153,10 +174,21 @@ export default function AdminMilestonesPage() {
   };
 
   useEffect(() => {
+    // Fire milestones + encoder/teacher list fetches concurrently instead of a
+    // sequential waterfall (3 round trips → max of the 3). The milestone payload is
+    // only needed as a last-resort fallback for the user lists, applied afterward.
     (async () => {
-      const data = await fetchMilestones();
-      fetchEncoders(data);
-      fetchTeachers(data);
+      // NOTE: fetchEncoders/fetchTeachers are intentionally called WITHOUT the milestones
+      // payload here (their internal milestone fallback branch is skipped) — the last-resort
+      // hydration from milestone-derived users happens below via guarded functional updates.
+      const [data] = await Promise.all([fetchMilestones(), fetchEncoders(), fetchTeachers()]);
+      if (data && data.length > 0) {
+        const extracted = fetchUsersFromMilestones(data);
+        if (extracted.length > 0) {
+          setEncoders((prev) => (prev.length > 0 ? prev : extracted));
+          setTeachers((prev) => (prev.length > 0 ? prev : extracted));
+        }
+      }
     })();
   }, []);
 
@@ -432,18 +464,19 @@ export default function AdminMilestonesPage() {
 
   return (
     <>
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Milestones</h1>
-          <p className="text-slate-500">Set and track performance goals for encoders</p>
-        </div>
-        <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
-              <Plus className="mr-2 h-4 w-4" />
-              Create Milestone
-            </Button>
-          </DialogTrigger>
+      <SectionHeader
+        icon={Target}
+        iconClassName="bg-[#594fb6]/10 text-[#594fb6]"
+        title="Milestones"
+        description="Set and track performance goals for encoders"
+        action={
+          <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-[#594fb6] hover:bg-[#594fb6]/90">
+                <Plus className="mr-2 h-4 w-4" />
+                Create Milestone
+              </Button>
+            </DialogTrigger>
           <DialogContent className="sm:max-w-md">
             <DialogHeader>
               <DialogTitle>Create New Milestone</DialogTitle>
@@ -455,59 +488,17 @@ export default function AdminMilestonesPage() {
               <div className="grid gap-4 py-4">
                 <div className="grid gap-2">
                   <Label>Assign To</Label>
-                  {encoders.length === 0 && teachers.length === 0 ? (
-                    <div className="space-y-2">
-                      <Input
-                        placeholder="Encoder name..."
-                        value={newMilestone.encoder_name || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_name: e.target.value, encoder_id: e.target.value })}
-                      />
-                      <Input
-                        placeholder="Encoder email (optional)"
-                        value={newMilestone.encoder_email || ""}
-                        onChange={(e) => setNewMilestone({ ...newMilestone, encoder_email: e.target.value })}
-                      />
-                    </div>
-                  ) : (
-                    <Select
-                        value={newMilestone.encoder_id || undefined}
-                        onValueChange={(value) => {
-                          const selected = [...encoders, ...teachers].find(u => String(u.id) === value);
-                          setNewMilestone({
-                            ...newMilestone,
-                            encoder_id: value,
-                            encoder_name: selected?.name || "",
-                            encoder_email: selected?.email || "",
-                          });
-                        }}
-                    >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select a user..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {encoders.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Encoders</SelectLabel>
-                        {encoders.map((encoder) => (
-                          <SelectItem key={encoder.id} value={String(encoder.id)}>
-                            {encoder.name} ({encoder.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      )}
-                      {teachers.length > 0 && (
-                      <SelectGroup>
-                        <SelectLabel>Teachers</SelectLabel>
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={String(teacher.id)}>
-                            {teacher.name} ({teacher.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      )}
-                    </SelectContent>
-                  </Select>
-                  )}
+                  <SearchableUserSelect
+                    encoders={encoders}
+                    teachers={teachers}
+                    workload={encoderWorkload}
+                    value={newMilestone.encoder_id}
+                    onSelect={(id, name, email) =>
+                      setNewMilestone({ ...newMilestone, encoder_id: id, encoder_name: name, encoder_email: email })
+                    }
+                    loading={encodersLoading}
+                    placeholder="Select an encoder..."
+                  />
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="title">Title</Label>
@@ -603,209 +594,137 @@ export default function AdminMilestonesPage() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
+      />
 
-        {/* Edit Milestone Dialog */}
-        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Edit Milestone</DialogTitle>
-              <DialogDescription>
-                Update the milestone details. Changes will take effect immediately.
-              </DialogDescription>
-            </DialogHeader>
-            <form onSubmit={handleUpdateMilestone}>
-              <div className="grid gap-4 py-4">
+      {/* Edit Milestone Dialog */}
+
+      {/* Edit Milestone Dialog */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit Milestone</DialogTitle>
+            <DialogDescription>
+              Update the milestone details. Changes will take effect immediately.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUpdateMilestone}>
+            <div className="grid gap-4 py-4">
+              <div className="grid gap-2">
+                <Label>Assign To</Label>
+                <SearchableUserSelect
+                  encoders={encoders}
+                  teachers={teachers}
+                  workload={encoderWorkload}
+                  value={editForm.encoder_id}
+                  onSelect={(id) =>
+                    setEditForm({ ...editForm, encoder_id: id })
+                  }
+                  placeholder="Select a user..."
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_title">Title</Label>
+                <Input
+                  id="edit_title"
+                  placeholder="e.g., Monthly Question Target"
+                  value={editForm.title || ""}
+                  onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                  required
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="edit_description">Description (Optional)</Label>
+                <Textarea
+                  id="edit_description"
+                  placeholder="Describe the milestone goal..."
+                  value={editForm.description || ""}
+                  onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
+                  rows={2}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
-                  <Label>Assign To</Label>
+                  <Label>Target Type</Label>
                   <Select
-                    value={editForm.encoder_id || undefined}
-                    onValueChange={(value) => setEditForm({ ...editForm, encoder_id: value })}
+                    value={editForm.target_type || "questions"}
+                    onValueChange={(value) =>
+                      setEditForm({ ...editForm, target_type: value as TargetType })
+                    }
                   >
                     <SelectTrigger>
-                      <SelectValue placeholder="Select a user..." />
+                      <SelectValue placeholder="Select target type" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectGroup>
-                        <SelectLabel>Encoders</SelectLabel>
-                        {encoders.length === 0 && (
-                          <SelectItem value="__no_encoders__" disabled>
-                            No encoders available
-                          </SelectItem>
-                        )}
-                        {encoders.map((encoder) => (
-                          <SelectItem key={encoder.id} value={String(encoder.id)}>
-                            {encoder.name} ({encoder.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                      <SelectGroup>
-                        <SelectLabel>Teachers</SelectLabel>
-                        {teachers.length === 0 && (
-                          <SelectItem value="__no_teachers__" disabled>
-                            No teachers available
-                          </SelectItem>
-                        )}
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={String(teacher.id)}>
-                            {teacher.name} ({teacher.email})
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
+                      <SelectItem value="questions">Questions</SelectItem>
+                      <SelectItem value="exams">Exams</SelectItem>
+                      <SelectItem value="quizzes">Quizzes</SelectItem>
+                      <SelectItem value="students">Students</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_title">Title</Label>
+                  <Label htmlFor="edit_target_count">Target Count</Label>
                   <Input
-                    id="edit_title"
-                    placeholder="e.g., Monthly Question Target"
-                    value={editForm.title || ""}
-                    onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                    id="edit_target_count"
+                    type="number"
+                    min="1"
+                    value={editForm.target_count || 0}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, target_count: parseInt(e.target.value) || 0 })
+                    }
+                    required
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="edit_start_date">Start Date</Label>
+                  <Input
+                    id="edit_start_date"
+                    type="date"
+                    value={editForm.start_date || ""}
+                    onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value, period_start: e.target.value })}
                     required
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="edit_description">Description (Optional)</Label>
-                  <Textarea
-                    id="edit_description"
-                    placeholder="Describe the milestone goal..."
-                    value={editForm.description || ""}
-                    onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
-                    rows={2}
+                  <Label htmlFor="edit_end_date">End Date</Label>
+                  <Input
+                    id="edit_end_date"
+                    type="date"
+                    value={editForm.end_date || ""}
+                    onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value, period_end: e.target.value })}
+                    required
                   />
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label>Target Type</Label>
-                    <Select
-                      value={editForm.target_type || "questions"}
-                      onValueChange={(value) =>
-                        setEditForm({ ...editForm, target_type: value as TargetType })
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select target type" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="questions">Questions</SelectItem>
-                        <SelectItem value="exams">Exams</SelectItem>
-                        <SelectItem value="quizzes">Quizzes</SelectItem>
-                        <SelectItem value="students">Students</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_target_count">Target Count</Label>
-                    <Input
-                      id="edit_target_count"
-                      type="number"
-                      min="1"
-                      value={editForm.target_count || 0}
-                      onChange={(e) =>
-                        setEditForm({ ...editForm, target_count: parseInt(e.target.value) || 0 })
-                      }
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_start_date">Start Date</Label>
-                    <Input
-                      id="edit_start_date"
-                      type="date"
-                      value={editForm.start_date || ""}
-                      onChange={(e) => setEditForm({ ...editForm, start_date: e.target.value, period_start: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label htmlFor="edit_end_date">End Date</Label>
-                    <Input
-                      id="edit_end_date"
-                      type="date"
-                      value={editForm.end_date || ""}
-                      onChange={(e) => setEditForm({ ...editForm, end_date: e.target.value, period_end: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
               </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isEditing} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
-                  {isEditing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
-                    </>
-                  ) : (
-                    "Save Changes"
-                  )}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
-      </div>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={isEditing} className="bg-[#594fb6] hover:bg-[#594fb6]/90">
+                {isEditing ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Saving...
+                  </>
+                ) : (
+                  "Save Changes"
+                )}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Active</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.active}</p>
-              </div>
-              <div className="p-2 bg-blue-100 rounded-xl">
-                <Clock className="h-5 w-5 text-blue-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Completed</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.completed}</p>
-              </div>
-              <div className="p-2 bg-green-100 rounded-xl">
-                <CheckCircle className="h-5 w-5 text-green-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Failed</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.failed}</p>
-              </div>
-              <div className="p-2 bg-red-100 rounded-xl">
-                <XCircle className="h-5 w-5 text-red-600" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-0 shadow-sm rounded-2xl">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-slate-500">Total</p>
-                <p className="text-2xl font-bold text-slate-900">{stats.total}</p>
-              </div>
-              <div className="p-2 bg-[#594fb6]/10 rounded-xl">
-                <Target className="h-5 w-5 text-[#594fb6]" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      {/* Stats Strip */}
+      <div className="flex flex-wrap items-center gap-3 mb-6">
+        <StatPill label="Active" value={stats.active} color="blue" />
+        <StatPill label="Completed" value={stats.completed} color="emerald" />
+        <StatPill label="Failed" value={stats.failed} color="amber" />
+        <StatPill label="Total" value={stats.total} color="violet" />
       </div>
 
       {/* Search */}

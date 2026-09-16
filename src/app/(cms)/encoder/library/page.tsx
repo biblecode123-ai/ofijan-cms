@@ -36,11 +36,10 @@ export default function EncoderLibraryPage() {
       try {
         setLoading(true);
         
-        const [questions, exams, quizzes, posts, categoriesData] = await Promise.all([
+        const [questions, exams, quizzes, categoriesData] = await Promise.all([
           contentApi.getQuestions(),
           contentApi.getExams(),
           contentApi.getDailyQuizzes(),
-          contentApi.getQuestions(), // Using questions as posts placeholder
           categoryApi.getAll().catch(() => []),
         ]);
 
@@ -48,7 +47,7 @@ export default function EncoderLibraryPage() {
           questions: (questions as any[])?.length || 0,
           exams: (exams as any[])?.length || 0,
           quizzes: (quizzes as any[])?.length || 0,
-          posts: (posts as any[])?.length || 0,
+          posts: 0, // Posts endpoint not available
         });
 
         // Calculate category counts from real data

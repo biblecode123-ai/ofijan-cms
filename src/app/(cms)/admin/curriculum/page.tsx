@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { AdminDataTable, type Column } from "@/components/admin/admin-data-table";
+import React, { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { departmentApi, courseApi, chapterApi, topicApi, subtopicApi, categoryApi } from "@/lib/api";
+import type { ExamCategory } from "@/lib/api";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -11,513 +13,1264 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Badge } from "@/components/ui/badge";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { toast } from "sonner";
-import { BookOpen, GraduationCap, Layers } from "lucide-react";
-import { curriculumApi, departmentApi, type Curriculum } from "@/lib/api";
-import { safeRender } from "@/lib/utils/safe-render";
+import { cn } from "@/lib/utils";
+import {
+  Building2,
+  BookOpen,
+  FileText,
+  Plus,
+  Loader2,
+  Search,
+  Edit3,
+  Trash2,
+  ChevronRight,
+  ChevronLeft,
+  Layers,
+  BookMarked,
+  ArrowLeft,
+  Hash,
+  Clock,
+  CheckCircle2,
+  AlertTriangle,
+  RefreshCw,
+  Check,
+  Sparkles,
+  Tag,
+  X,
+} from "lucide-react";
 
-interface Department {
+// ─── Constants ──────────────────────────────────────────
+
+type LevelType = "department" | "course" | "chapter" | "topic" | "subtopic";
+
+// Ordered hierarchy — index 0 is the root. Used for the level rail and for
+// computing which level a given breadcrumb path points at.
+const LEVEL_ORDER: LevelType[] = ["department", "course", "chapter", "topic", "subtopic"];
+
+const LEVEL_META: Record<LevelType, { icon: any; label: string; plural: string; description: string }> = {
+  department: { icon: Building2, label: "Department", plural: "Departments", description: "Academic departments organizing the curriculum" },
+  course: { icon: BookOpen, label: "Course", plural: "Courses", description: "Courses within the selected department" },
+  chapter: { icon: FileText, label: "Chapter", plural: "Chapters", description: "Chapters organizing the course content" },
+  topic: { icon: Layers, label: "Topic", plural: "Topics", description: "Topics covered within each chapter" },
+  subtopic: { icon: BookMarked, label: "Subtopic", plural: "Subtopics", description: "Detailed subtopics under each topic" },
+};
+
+// The level shown when a path node of this level is the last one selected.
+const NEXT_LEVEL: Record<LevelType, LevelType> = {
+  department: "course",
+  course: "chapter",
+  chapter: "topic",
+  topic: "subtopic",
+  subtopic: "subtopic",
+};
+
+// Accent styles per level (icon tiles, badges, hover hints).
+const LEVEL_ACCENTS: Record<LevelType, string> = {
+  department: "bg-violet-100 text-violet-600",
+  course: "bg-blue-100 text-blue-600",
+  chapter: "bg-amber-100 text-amber-600",
+  topic: "bg-emerald-100 text-emerald-600",
+  subtopic: "bg-cyan-100 text-cyan-600",
+};
+
+// ─── Caching & API ─────────────────────────────────────
+
+let cachedDepartments: any[] | null = null;
+let cachedExamCategories: ExamCategory[] | null = null;
+
+const ROUTE_FETCHERS: Record<
+  string,
+  (parentId: number, page: number) => Promise<{ items: any[]; total: number }>
+> = {
+  department: async () => {
+    if (cachedDepartments) return { items: cachedDepartments, total: cachedDepartments.length };
+    const res = await departmentApi.getAll();
+    const items = Array.isArray(res) ? res : [];
+    cachedDepartments = items;
+    return { items, total: items.length };
+  },
+  course: async (parentId, page) => {
+    const res = await courseApi.getAll({ department_id: parentId, per_page: 20 });
+    const data = res?.data || res || [];
+    return {
+      items: Array.isArray(data) ? data : [],
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+    };
+  },
+  chapter: async (parentId, page) => {
+    const res = await chapterApi.getAll({ course_id: parentId, per_page: 20 });
+    const data = res?.data || res || [];
+    return {
+      items: Array.isArray(data) ? data : [],
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+    };
+  },
+  topic: async (parentId, page) => {
+    const res = await topicApi.getAll({ chapter_id: parentId, per_page: 20 });
+    const data = res?.data || res || [];
+    return {
+      items: Array.isArray(data) ? data : [],
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+    };
+  },
+  subtopic: async (parentId, page) => {
+    const res = await subtopicApi.getAll({ topic_id: parentId, per_page: 20 });
+    const data = res?.data || res || [];
+    return {
+      items: Array.isArray(data) ? data : [],
+      total: res?.meta?.pagination?.total || res?.meta?.total || res?.total || 0,
+    };
+  },
+};
+
+// ─── Types ──────────────────────────────────────────────
+
+interface CrudDialog {
+  open: boolean;
+  mode: "create" | "edit";
+  level: LevelType;
+  parentId?: number;
+  parentName?: string;
+  item?: any;
+}
+
+interface PathNode {
+  level: LevelType;
   id: number;
   name: string;
 }
 
-export default function AdminCurriculumPage() {
-  const [departments, setDepartments] = useState<Department[]>([]);
-  const [selectedDepartmentId, setSelectedDepartmentId] = useState<number | null>(null);
-  const [curricula, setCurricula] = useState<Curriculum[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+// ─── Helpers ────────────────────────────────────────────
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [isEditOpen, setIsEditOpen] = useState(false);
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+// The level a given breadcrumb path points at: the child of the last node.
+const levelForPath = (p: PathNode[]): LevelType => {
+  if (p.length === 0) return "department";
+  return NEXT_LEVEL[p[p.length - 1].level] || "department";
+};
 
-  const [selectedCurriculum, setSelectedCurriculum] = useState<Curriculum | null>(null);
+const COURSE_STATUS_STYLES: Record<string, string> = {
+  active: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  inactive: "bg-rose-50 text-rose-700 border-rose-200",
+  draft: "bg-stone-100/60 text-[#57534E] border-stone-200",
+};
 
-  const [formData, setFormData] = useState({
-    name: "",
-    version: "",
-    academic_year: "",
-    description: "",
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
+// ─── Sub-components ────────────────────────────────────
 
-  const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
-  const [searchQuery, setSearchQuery] = useState("");
+function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
+  return (
+    <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
+      <div className="divide-y divide-stone-200">
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="flex items-center gap-6 px-6 py-4">
+            {Array.from({ length: cols }).map((__, j) => (
+              <Skeleton key={j} className={cn("h-4", j === 0 ? "w-1/3" : "w-20")} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
-  const PAGE_SIZE = 10;
-
-  useEffect(() => {
-    loadDepartments();
-  }, []);
-
-  const loadDepartments = async () => {
-    try {
-      const res = await departmentApi.getAllSimple();
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
-      const deps = extractArray(res);
-      setDepartments(deps);
-    } catch (err) {
-      console.error("Failed to load departments:", err);
-    }
+function StatBadge({ icon: Icon, label, value, color = "slate" }: { icon: any; label: string; value: string | number; color?: string }) {
+  const colorMap: Record<string, string> = {
+    purple: "bg-purple-50 text-purple-700 border-purple-200",
+    blue: "bg-blue-50 text-blue-700 border-blue-200",
+    emerald: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    amber: "bg-amber-50 text-amber-700 border-amber-200",
+    slate: "bg-stone-100/60 text-[#57534E] border-stone-200",
+    rose: "bg-rose-50 text-rose-700 border-rose-200",
+    cyan: "bg-cyan-50 text-cyan-700 border-cyan-200",
   };
+  return (
+    <div className={cn("flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold", colorMap[color] || colorMap.slate)}>
+      <Icon className="h-3 w-3" />
+      <span>{value}</span>
+      {label && <span className="font-normal opacity-70">{label}</span>}
+    </div>
+  );
+}
 
-  const loadCurricula = async (departmentId: number, query = "") => {
-    try {
+// ─── Main Page ──────────────────────────────────────────
+
+export default function CurriculumPage() {
+  const [level, setLevel] = useState<LevelType>("department");
+  const [items, setItems] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
+  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
+
+  const canBrowse = true;
+
+  const [path, setPath] = useState<PathNode[]>([]);
+
+  const [dialog, setDialog] = useState<CrudDialog>({ open: false, mode: "create", level: "department" });
+  const [form, setForm] = useState<Record<string, any>>({});
+  const [clientPage, setClientPage] = useState(1);
+
+  // Backfilled course counts for departments whose list payload omits
+  // `courses_count`/`total_courses`, so "No courses" labels are accurate.
+  const [deptCourseCounts, setDeptCourseCounts] = useState<Record<number, number>>({});
+  const deptCountsFetchedRef = useRef<Set<number>>(new Set());
+
+  const parentName = path.length > 0 ? path[path.length - 1]?.name : "";
+  const currentParentId = path.length > 0 ? path[path.length - 1]?.id : undefined;
+
+  const ITEMS_PER_PAGE = level === "department" ? 12 : level === "course" ? 8 : 10;
+
+  const fetchItems = useCallback(
+    async (lvl: LevelType, parentId?: number, pg = 1) => {
       setLoading(true);
       setError(null);
-      const res = await curriculumApi.getCurricula(departmentId);
-      const extractArray = (res: any) => {
-        if (!res) return [];
-        if (Array.isArray(res)) return res;
-        if (res.data && Array.isArray(res.data)) return res.data;
-        if (res.data?.data && Array.isArray(res.data.data)) return res.data.data;
-        return [];
-      };
-      let list = extractArray(res);
-
-      if (query) {
-        list = list.filter((c: Curriculum) =>
-          (c.name || "").toLowerCase().includes(query.toLowerCase()) ||
-          (c.version || "").toLowerCase().includes(query.toLowerCase())
-        );
+      try {
+        const fetcher = ROUTE_FETCHERS[lvl];
+        if (!fetcher) return;
+        const { items: data, total: t } = parentId
+          ? await fetcher(parentId, pg)
+          : await fetcher(0, pg);
+        setItems(data);
+        setTotal(t);
+        setPage(pg);
+      } catch (err: any) {
+        // Surface the real backend error in an error panel (with retry) —
+        // never pretend a failed load is an empty database.
+        const msg = err?.message || `Failed to load ${LEVEL_META[lvl].plural.toLowerCase()}`;
+        console.error(`[Curriculum] Failed to load ${lvl}s:`, err);
+        setError(msg);
+        setItems([]);
+        setTotal(0);
+      } finally {
+        setLoading(false);
       }
-
-      setCurricula(list);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: list.length, totalPages: Math.ceil(list.length / PAGE_SIZE) });
-    } catch (err: any) {
-      console.error("Failed to load curricula:", err);
-      setError("Failed to load curricula. Please check your connection or try again.");
-      toast.error("Failed to load curricula.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDepartmentChange = (deptId: string) => {
-    const id = parseInt(deptId);
-    setSelectedDepartmentId(id);
-    setSearchQuery("");
-    loadCurricula(id);
-  };
-
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-    if (selectedDepartmentId) {
-      loadCurricula(selectedDepartmentId, query);
-    }
-  };
-
-  const handlePageChange = (newPage: number) => {
-    setPagination((prev) => ({ ...prev, page: newPage }));
-  };
-
-  const paginatedCurricula = curricula.slice(
-    (pagination.page - 1) * pagination.limit,
-    pagination.page * pagination.limit
+    },
+    []
   );
 
-  const handleCreate = async () => {
-    if (!formData.name.trim()) {
-      toast.error("Curriculum name is required");
-      return;
-    }
-    if (!selectedDepartmentId) {
-      toast.error("Please select a department");
-      return;
-    }
-    
-    // Check for duplicate curriculum name in the same department
-    const duplicateExists = curricula.some(
-      (c) => c.name?.toLowerCase() === formData.name.toLowerCase()
-    );
-    if (duplicateExists) {
-      toast.error("A curriculum with this name already exists for this department");
-      return;
-    }
-    
-    try {
-      setIsSubmitting(true);
-      const payload = {
-        department_id: selectedDepartmentId,
-        name: formData.name,
-        version: formData.version || undefined,
-        academic_year: formData.academic_year || undefined,
-        description: formData.description || undefined,
-      };
-      
-      // Optimistically add to local state for instant feedback
-      const tempCurriculum: Curriculum = {
-        id: Date.now(), // Temporary ID
-        name: formData.name,
-        version: formData.version || undefined,
-        academic_year: formData.academic_year || undefined,
-        description: formData.description || undefined,
-        department_id: selectedDepartmentId,
-        courses_count: 0,
-        is_active: true,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      setCurricula(prev => [tempCurriculum, ...prev]);
-      
-      const response = await curriculumApi.createCurriculum(payload);
-      
-      // Replace temporary curriculum with real one from API
-      const newCurriculum = (response as any)?.data || response;
-      setCurricula(prev => prev.map(c => c.id === tempCurriculum.id ? newCurriculum : c));
-      
-      toast.success("Curriculum created successfully");
-      setIsCreateOpen(false);
-      resetForm();
-    } catch (error: any) {
-      if (error.status === 405) {
-        toast.error("Create failed: The API endpoint doesn't support POST requests.");
-      } else if (error.status === 403) {
-        toast.error("Create failed: You don't have permission to create curricula.");
-      } else if (error.status === 409) {
-        toast.error("A curriculum with this name already exists for this department");
-      } else {
-        toast.error(error.message || "Failed to create curriculum");
+  useEffect(() => {
+    const parentId = path.length > 0 ? path[path.length - 1].id : undefined;
+    fetchItems(level, parentId, 1);
+  }, [level, path, fetchItems]);
+
+  useEffect(() => {
+    setClientPage(1);
+  }, [search, level, path, activeCategoryId]);
+
+  // Fetch the exam categories once so the department-level tab bar can
+  // filter departments by their exam_category_id.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        if (!cachedExamCategories) cachedExamCategories = await categoryApi.getAll();
+        if (!cancelled) setExamCategories(cachedExamCategories || []);
+      } catch (err) {
+        console.error("[Curriculum] Failed to load exam categories:", err);
+        if (!cancelled) setExamCategories([]);
       }
-    } finally {
-      setIsSubmitting(false);
-    }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, []);
+
+  // Backfill course counts for departments at the root level when the list
+  // response doesn't include a count field.
+  useEffect(() => {
+    if (level !== "department" || items.length === 0) return;
+    let cancelled = false;
+    const pendingIds = items
+      .map((d: any) => d.id)
+      .filter((id: number) => {
+        const d = items.find((x: any) => x.id === id);
+        if (d.courses_count != null || d.total_courses != null) return false;
+        if (deptCountsFetchedRef.current.has(id)) return false;
+        deptCountsFetchedRef.current.add(id);
+        return true;
+      });
+    const CONCURRENCY = 4;
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < pendingIds.length && !cancelled) {
+        const id = pendingIds[cursor++];
+        try {
+          const res: any = await courseApi.getByDepartment(id);
+          const data = res?.data ?? res;
+          const count = Array.isArray(data) ? data.length : 0;
+          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: count }));
+        } catch {
+          if (!cancelled) setDeptCourseCounts((prev) => ({ ...prev, [id]: 0 }));
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    };
+    void Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingIds.length) }, worker));
+    return () => { cancelled = true; };
+  }, [level, items]);
+
+  const drillDown = (item: any) => {
+    const nl = NEXT_LEVEL[level];
+    if (!nl) return;
+
+    setPath((prev) => [...prev, { level, id: item.id, name: item.name || item.topic_name || item.title }]);
+    setLevel(nl);
+    setSearch("");
+    setError(null);
   };
 
-  const handleEdit = async () => {
-    if (!selectedCurriculum) return;
-    if (!formData.name.trim()) {
-      toast.error("Curriculum name is required");
+  const navigateTo = (targetPath: PathNode[], targetLevel: LevelType) => {
+    setPath(targetPath);
+    setLevel(targetLevel);
+    setSearch("");
+    setError(null);
+  };
+
+  const goBack = () => {
+    if (path.length === 0) return;
+    const newPath = [...path];
+    newPath.pop();
+    setPath(newPath);
+    // The level after popping is the CHILD of the last remaining node —
+    // not the level of that node itself.
+    setLevel(levelForPath(newPath));
+    setSearch("");
+    setError(null);
+  };
+
+  const retry = () => {
+    // Invalidate the module-level cache so a retry re-fetches from the backend.
+    if (level === "department") cachedDepartments = null;
+    fetchItems(level, currentParentId, 1);
+  };
+
+  const openCreate = () => {
+    if (level === "department") {
+      toast.error("Departments can only be created from Academic Structure page");
       return;
     }
+    const defaults: Record<string, any> = {};
+    if (level === "course" && currentParentId) defaults.department_ids = [currentParentId];
+    if (level === "chapter" && currentParentId) defaults.course_id = currentParentId;
+    if (level === "topic" && currentParentId) defaults.chapter_id = currentParentId;
+    if (level === "subtopic" && currentParentId) defaults.topic_id = currentParentId;
+    setForm(defaults);
+    setDialog({ open: true, mode: "create", level, parentId: currentParentId, parentName });
+  };
+
+  const openEdit = (item: any) => {
+    setForm({ ...item });
+    setDialog({ open: true, mode: "edit", level, item });
+  };
+
+  const handleSave = async () => {
     try {
-      setIsSubmitting(true);
-      const payload = {
-        name: formData.name,
-        version: formData.version || undefined,
-        academic_year: formData.academic_year || undefined,
-        description: formData.description || undefined,
-      };
-      await curriculumApi.updateCurriculum(selectedCurriculum.id, payload);
-      toast.success("Curriculum updated successfully");
-      setIsEditOpen(false);
-      resetForm();
-      if (selectedDepartmentId) loadCurricula(selectedDepartmentId);
-    } catch (error: any) {
-      if (error.status === 405) {
-        toast.error("Update failed: The API endpoint doesn't support PUT requests.");
-      } else if (error.status === 403) {
-        toast.error("Update failed: You don't have permission to update curricula.");
-      } else {
-        toast.error(error.message || "Failed to update curriculum");
+      const isEdit = dialog.mode === "edit" && dialog.item;
+      switch (level) {
+        case "course": {
+          if (isEdit) {
+            await courseApi.update(dialog.item.id, form);
+            toast.success("Course updated");
+          } else {
+            await courseApi.create({ ...form, department_id: Number(currentParentId) });
+            toast.success("Course created");
+          }
+          break;
+        }
+        case "chapter": {
+          if (isEdit) {
+            await chapterApi.update(dialog.item.id, form);
+            toast.success("Chapter updated");
+          } else {
+            await chapterApi.create({ ...form, course_id: Number(currentParentId) });
+            toast.success("Chapter created");
+          }
+          break;
+        }
+        case "topic": {
+          // The backend topic endpoints expect `topic_name` (required) — sending
+          // `name` is silently ignored and creates empty-named topics.
+          const topicData = isEdit
+            ? { topic_name: form.topic_name || form.name, description: form.description }
+            : { topic_name: form.name || form.topic_name, chapter_id: Number(currentParentId), description: form.description };
+          if (isEdit) {
+            await topicApi.update(dialog.item.id, topicData);
+            toast.success("Topic updated");
+          } else {
+            await topicApi.create(topicData);
+            toast.success("Topic created");
+          }
+          break;
+        }
+        case "subtopic": {
+          const subData = isEdit
+            ? { title: form.title || form.name, content: form.content }
+            : { title: form.name || form.title, topic_id: Number(currentParentId), content: form.content };
+          if (isEdit) {
+            await subtopicApi.update(dialog.item.id, subData);
+            toast.success("Subtopic updated");
+          } else {
+            await subtopicApi.create(subData);
+            toast.success("Subtopic created");
+          }
+          break;
+        }
       }
-    } finally {
-      setIsSubmitting(false);
+      setDialog({ open: false, mode: "create", level: "department" });
+      fetchItems(level, currentParentId, 1);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to save");
     }
   };
 
-  const handleDelete = async () => {
-    if (!selectedCurriculum) return;
+  const handleDelete = async (item: any) => {
+    if (!confirm(`Delete this ${level}? This cannot be undone.`)) return;
     try {
-      setIsSubmitting(true);
-      await curriculumApi.deleteCurriculum(selectedCurriculum.id);
-      toast.success("Curriculum deleted successfully");
-      setIsDeleteOpen(false);
-      if (selectedDepartmentId) loadCurricula(selectedDepartmentId);
-    } catch (error: any) {
-      if (error.status === 405) {
-        toast.error("Delete failed: The API endpoint doesn't support DELETE requests.");
-      } else if (error.status === 403) {
-        toast.error("Delete failed: You don't have permission to delete curricula.");
-      } else if (error.status === 409) {
-        toast.error("Delete failed: This curriculum has courses and cannot be deleted.");
-      } else {
-        toast.error(error.message || "Failed to delete curriculum");
+      switch (level) {
+        case "course":
+          await courseApi.delete(item.id);
+          break;
+        case "chapter":
+          await chapterApi.delete(item.id);
+          break;
+        case "topic":
+          await topicApi.delete(item.id);
+          break;
+        case "subtopic":
+          await subtopicApi.delete(item.id);
+          break;
       }
-    } finally {
-      setIsSubmitting(false);
+      toast.success(`${LEVEL_META[level].label} deleted`);
+      fetchItems(level, currentParentId, 1);
+    } catch (err: any) {
+      toast.error("Failed to delete");
     }
   };
 
-  const resetForm = () => {
-    setFormData({ name: "", version: "", academic_year: "", description: "" });
-    setSelectedCurriculum(null);
-  };
+  const meta = LEVEL_META[level];
+  const currentLevelIndex = LEVEL_ORDER.indexOf(level);
+  const canAdd = level !== "department";
+  const canDrill = level !== "subtopic";
 
-  const openCreateDialog = () => {
-    resetForm();
-    setIsCreateOpen(true);
-  };
+  // ─── Filtering & Pagination ──────────────────────────
 
-  const openEditDialog = (curriculum: Curriculum) => {
-    setSelectedCurriculum(curriculum);
-    setFormData({
-      name: curriculum.name || "",
-      version: curriculum.version || "",
-      academic_year: curriculum.academic_year || "",
-      description: curriculum.description || "",
+  // Departments with courses first (leaning on courses_count / total_courses
+  // from the payload or the backfilled deptCourseCounts), then alphabetically.
+  const sortedItems = useMemo(() => {
+    if (level !== "department") return items;
+    const hasCourses = (d: any) => {
+      const c = d.courses_count ?? d.total_courses ?? deptCourseCounts[d.id];
+      return typeof c === "number" && c > 0;
+    };
+    return [...items].sort((a: any, b: any) => {
+      const ac = hasCourses(a) ? 1 : 0;
+      const bc = hasCourses(b) ? 1 : 0;
+      if (ac !== bc) return bc - ac;
+      return String(a.name || "").localeCompare(String(b.name || ""));
     });
-    setIsEditOpen(true);
+  }, [items, level, deptCourseCounts]);
+
+  const filteredItems = useMemo(() => {
+    let list = sortedItems;
+    if (level === "department" && activeCategoryId !== null) {
+      // The backend links departments to exam categories via exam_category_id
+      // (category_id is a deprecated alias some payloads still carry).
+      list = sortedItems.filter((d: any) => (d.exam_category_id ?? d.category_id) === activeCategoryId);
+    }
+    if (!search) return list;
+    const s = search.toLowerCase();
+    return list.filter((item) => {
+      const name = (item.name || item.topic_name || item.title || "").toLowerCase();
+      const code = (item.code || "").toLowerCase();
+      return name.includes(s) || code.includes(s);
+    });
+  }, [sortedItems, search, activeCategoryId, level]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / ITEMS_PER_PAGE));
+  const safeClientPage = Math.min(clientPage, totalPages);
+  const paginatedItems = filteredItems.slice(
+    (safeClientPage - 1) * ITEMS_PER_PAGE,
+    safeClientPage * ITEMS_PER_PAGE
+  );
+
+  // ─── Pagination window ───────────────────────────────
+
+  const pagesToShow = useMemo(() => {
+    const maxVisible = 5;
+    const start = Math.max(1, Math.min(safeClientPage - 2, totalPages - maxVisible + 1));
+    return Array.from({ length: Math.min(maxVisible, totalPages) }, (_, i) => start + i);
+  }, [safeClientPage, totalPages]);
+
+  const countLabel = !loading
+    ? `${filteredItems.length} ${filteredItems.length === 1 ? "item" : "items"}${total > 0 && !search && total !== filteredItems.length ? ` of ${total}` : ""}`
+    : "";
+
+  // ─── Table columns & rows (per level) ─────────────────
+
+  const tableColumns = useMemo(() => {
+    switch (level) {
+      case "department":
+        return [
+          { header: "Department", headClassName: "" },
+          { header: "Description", headClassName: "hidden lg:table-cell" },
+          { header: "Courses", headClassName: "" },
+          { header: "Status", headClassName: "" },
+          { header: "", headClassName: "text-right pr-6" },
+        ];
+      case "course":
+        return [
+          { header: "Course", headClassName: "" },
+          { header: "Status", headClassName: "" },
+          { header: "Credit Hours", headClassName: "hidden md:table-cell" },
+          { header: "Chapters", headClassName: "hidden sm:table-cell" },
+          { header: "Actions", headClassName: "text-right pr-6" },
+        ];
+      case "chapter":
+        return [
+          { header: "#", headClassName: "w-12" },
+          { header: "Chapter", headClassName: "" },
+          { header: "Order", headClassName: "hidden sm:table-cell" },
+          { header: "Description", headClassName: "hidden lg:table-cell" },
+          { header: "Actions", headClassName: "text-right pr-6" },
+        ];
+      case "topic":
+        return [
+          { header: "#", headClassName: "w-12" },
+          { header: "Topic", headClassName: "" },
+          { header: "Difficulty", headClassName: "hidden sm:table-cell" },
+          { header: "Description", headClassName: "hidden lg:table-cell" },
+          { header: "Actions", headClassName: "text-right pr-6" },
+        ];
+      case "subtopic":
+        return [
+          { header: "#", headClassName: "w-12" },
+          { header: "Subtopic", headClassName: "" },
+          { header: "Content", headClassName: "hidden lg:table-cell" },
+          { header: "Actions", headClassName: "text-right pr-6" },
+        ];
+    }
+    return [];
+  }, [level]);
+
+  const renderRowCells = (item: any, idx: number): React.ReactNode => {
+    const rank = (safeClientPage - 1) * ITEMS_PER_PAGE + idx + 1;
+    const name = item.name || item.topic_name || item.title || "";
+    const description = item.description || item.content || "";
+
+    const nameTile = (
+      <div className={cn("h-9 w-9 rounded-lg flex items-center justify-center shrink-0", LEVEL_ACCENTS[level])}>
+        <meta.icon className="h-4 w-4" />
+      </div>
+    );
+
+    const actions = (
+      <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => openEdit(item)}
+          className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-amber-600 hover:bg-amber-50"
+        >
+          <Edit3 className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => handleDelete(item)}
+          className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-red-500 hover:bg-red-50"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    );
+
+    switch (level) {
+      case "department": {
+        const knownCount = item.courses_count ?? item.total_courses ?? deptCourseCounts[item.id];
+        const hasKnownCount = typeof knownCount === "number";
+        const desc = item.description || item.department_description || "Academic department";
+        return (
+          <>
+            <TableCell>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-9 w-9 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
+                  <Building2 className="h-4 w-4" />
+                </div>
+                <p className="font-bold text-sm text-census-ink truncate">{item.name}</p>
+              </div>
+            </TableCell>
+            <TableCell className="hidden lg:table-cell max-w-[280px]">
+              <p className="text-sm text-[#78716C] truncate">{desc}</p>
+            </TableCell>
+            <TableCell>
+              {hasKnownCount && knownCount > 0 && (
+                <StatBadge icon={BookOpen} label="courses" value={knownCount} color="blue" />
+              )}
+              {hasKnownCount && knownCount === 0 && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600">
+                  <AlertTriangle className="h-3 w-3" />
+                  No courses
+                </span>
+              )}
+              {!hasKnownCount && <span className="text-xs text-[#D6D3D1]">—</span>}
+            </TableCell>
+            <TableCell>
+              {item.is_active !== false ? (
+                <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />
+              ) : (
+                <span className="text-xs text-[#A8A29E]">Inactive</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right pr-6">
+              <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
+            </TableCell>
+          </>
+        );
+      }
+      case "course": {
+        const status = item.is_active === false ? "inactive" : "active";
+        return (
+          <>
+            <TableCell>
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <BookOpen className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-census-ink truncate">{item.name}</p>
+                  {item.code && (
+                    <p className="text-xs font-mono text-[#A8A29E] mt-0.5">{item.code}</p>
+                  )}
+                </div>
+              </div>
+            </TableCell>
+            <TableCell>
+              <span className={cn(
+                "rounded-md border px-1.5 py-0.5 text-[10px] font-semibold",
+                COURSE_STATUS_STYLES[status] || COURSE_STATUS_STYLES.active
+              )}>
+                {status === "active" ? "Active" : "Inactive"}
+              </span>
+            </TableCell>
+            <TableCell className="hidden md:table-cell">
+              {item.credit_hours != null ? (
+                <StatBadge icon={Clock} label="hrs" value={item.credit_hours} color="purple" />
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="hidden sm:table-cell">
+              {item.chapters_count > 0 ? (
+                <StatBadge icon={FileText} label="chapters" value={item.chapters_count} color="blue" />
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right pr-6">{actions}</TableCell>
+          </>
+        );
+      }
+      case "chapter": {
+        return (
+          <>
+            <TableCell className="w-12">
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
+            </TableCell>
+            <TableCell>
+              <div className="flex items-center gap-3 min-w-0">
+                {nameTile}
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
+              </div>
+            </TableCell>
+            <TableCell className="hidden sm:table-cell">
+              {item.order_index != null ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-stone-200/60 px-1.5 py-0.5 text-[10px] font-bold text-[#57534E]">
+                  <Hash className="h-2.5 w-2.5" />
+                  Order {item.order_index}
+                </span>
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="hidden lg:table-cell max-w-[320px]">
+              {description ? (
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right pr-6">{actions}</TableCell>
+          </>
+        );
+      }
+      case "topic": {
+        const difficulty = item.difficulty || item.difficulty_level;
+        return (
+          <>
+            <TableCell className="w-12">
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
+            </TableCell>
+            <TableCell>
+              <div className="flex items-center gap-3 min-w-0">
+                {nameTile}
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
+              </div>
+            </TableCell>
+            <TableCell className="hidden sm:table-cell">
+              {difficulty ? (
+                <span className={cn(
+                  "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+                  difficulty === "easy" || difficulty === "beginner"
+                    ? "bg-emerald-50 text-emerald-700"
+                    : difficulty === "medium" || difficulty === "intermediate"
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-rose-50 text-rose-700"
+                )}>
+                  {difficulty}
+                </span>
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="hidden lg:table-cell max-w-[320px]">
+              {description ? (
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right pr-6">{actions}</TableCell>
+          </>
+        );
+      }
+      case "subtopic": {
+        return (
+          <>
+            <TableCell className="w-12">
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
+            </TableCell>
+            <TableCell>
+              <div className="flex items-center gap-3 min-w-0">
+                {nameTile}
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
+              </div>
+            </TableCell>
+            <TableCell className="hidden lg:table-cell max-w-[360px]">
+              {description ? (
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
+              ) : (
+                <span className="text-xs text-[#D6D3D1]">—</span>
+              )}
+            </TableCell>
+            <TableCell className="text-right pr-6">{actions}</TableCell>
+          </>
+        );
+      }
+      default:
+        return null;
+    }
   };
 
-  const openDeleteDialog = (curriculum: Curriculum) => {
-    setSelectedCurriculum(curriculum);
-    setIsDeleteOpen(true);
-  };
-
-  const columns: Column<Curriculum>[] = [
-    {
-      key: "id",
-      header: "ID",
-      render: (item) => <span className="text-slate-500 font-mono text-xs">#{item.id}</span>
-    },
-    {
-      key: "name",
-      header: "Name",
-      render: (item) => (
-        <div className="flex items-center gap-2">
-          <GraduationCap className="h-4 w-4 text-indigo-500 shrink-0" />
-          <span className="font-medium text-slate-900">{safeRender(item.name)}</span>
-        </div>
-      ),
-    },
-    {
-      key: "version",
-      header: "Version",
-      render: (item) => (
-        <span className="text-slate-600 text-sm">{item.version || "-"}</span>
-      ),
-    },
-    {
-      key: "academic_year",
-      header: "Academic Year",
-      render: (item) => (
-        <span className="text-slate-600 text-sm">{item.academic_year || "-"}</span>
-      ),
-    },
-    {
-      key: "courses_count",
-      header: "Courses",
-      render: (item) => (
-        <div className="flex items-center gap-2">
-          <BookOpen className="h-4 w-4 text-blue-500" />
-          <span className="font-semibold text-slate-900">{item.courses_count ?? 0}</span>
-        </div>
-      ),
-    },
-    {
-      key: "is_active",
-      header: "Status",
-      render: (item) => (
-        item.is_active
-          ? <Badge variant="default" className="bg-emerald-100 text-emerald-700 hover:bg-emerald-100">Active</Badge>
-          : <Badge variant="secondary">Inactive</Badge>
-      ),
-    },
-    {
-      key: "created_at",
-      header: "Created",
-      render: (item) => (
-        <span className="text-slate-500 text-sm">
-          {item.created_at ? new Date(item.created_at).toLocaleDateString() : "-"}
-        </span>
-      ),
-    },
-  ];
+  // ─── Render ───────────────────────────────────────────
 
   return (
-    <div className="space-y-6">
-      <AdminDataTable
-        title="Curricula"
-        description="Manage academic curricula by department."
-        data={paginatedCurricula}
-        columns={columns}
-        loading={loading}
-        error={!selectedDepartmentId ? null : error}
-        pagination={pagination}
-        onPageChange={handlePageChange}
-        onRetry={() => selectedDepartmentId && loadCurricula(selectedDepartmentId)}
-        onSearch={handleSearch}
-        onAdd={selectedDepartmentId ? openCreateDialog : undefined}
-        addLabel="Create Curriculum"
-        emptyMessage={
-          selectedDepartmentId
-            ? "No curricula found for this department. Create one to get started."
-            : "Select a department above to view its curricula."
-        }
-        filters={
-          <div className="w-full sm:w-64">
-            <Select
-              value={selectedDepartmentId?.toString() || ""}
-              onValueChange={handleDepartmentChange}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Select a department..." />
-              </SelectTrigger>
-              <SelectContent>
-                {departments.map((dept) => (
-                  <SelectItem key={dept.id} value={dept.id.toString()}>
-                    {dept.name}
-                  </SelectItem>
+    <div className="min-h-screen pb-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+
+        {/* ─── Main Curriculum Browser ─────────────────── */}
+        {canBrowse && (
+          <>
+
+            {/* ── Back button (deeper than root) ───────── */}
+            {path.length > 0 && (
+              <div className="mt-6">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={goBack}
+                  className="h-8 px-2.5 rounded-lg text-xs font-bold text-[#78716C] hover:text-census-ink hover:bg-stone-200/60"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5 mr-1" />
+                  Back to {LEVEL_META[levelForPath(path.slice(0, path.length - 1))].plural}
+                </Button>
+              </div>
+            )}
+
+            {/* ── Hero header ──────────────────────────── */}
+            <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-700 p-6 sm:p-8 text-white shadow-xl shadow-indigo-900/10 mt-4">
+              <div className="absolute -top-24 -right-16 h-64 w-64 rounded-full bg-white/10 blur-2xl" />
+              <div className="absolute -bottom-28 -left-10 h-64 w-64 rounded-full bg-violet-400/20 blur-3xl" />
+
+              <div className="relative flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="h-14 w-14 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0 border border-white/20 shadow-inner">
+                    <meta.icon className="h-7 w-7" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-census-ink">{meta.plural}</h1>
+                      {countLabel && (
+                        <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tabular-nums whitespace-nowrap">
+                          {countLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-indigo-100 text-sm mt-1 truncate">
+                      {path.length > 0 ? `Showing ${meta.plural.toLowerCase()} under "${parentName}"` : meta.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-white/50 pointer-events-none" />
+                    <Input
+                      placeholder={`Search ${meta.plural.toLowerCase()}...`}
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="pl-9 h-10 w-56 lg:w-64 rounded-xl bg-white/10 border-white/20 text-white placeholder:text-white/50 focus-visible:ring-white/40 focus-visible:border-white/30 backdrop-blur"
+                    />
+                    {search && (
+                      <button
+                        onClick={() => setSearch("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-md hover:bg-white/15 flex items-center justify-center text-white/60"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {canAdd && (
+                    <Button
+                      onClick={openCreate}
+                      className="h-10 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 font-bold shadow-lg shadow-indigo-900/20 text-sm"
+                    >
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      Add {meta.label}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
+            <div className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
+              <div className="flex items-center gap-1 min-w-max">
+                {LEVEL_ORDER.map((lvl, i) => {
+                  const reached = i <= currentLevelIndex;
+                  const isCurrent = i === currentLevelIndex;
+                  const LevelIcon = LEVEL_META[lvl].icon;
+                  return (
+                    <React.Fragment key={lvl}>
+                      {i > 0 && <ChevronRight className="h-4 w-4 text-[#D6D3D1] shrink-0 mx-0.5" />}
+                      <button
+                        disabled={!reached}
+                        onClick={() => reached && !isCurrent && navigateTo(path.slice(0, i), lvl)}
+                        title={reached && !isCurrent ? `Jump to ${LEVEL_META[lvl].plural}` : LEVEL_META[lvl].plural}
+                        className={cn(
+                          "flex items-center gap-2 px-3 py-1.5 rounded-xl text-sm font-semibold transition-all whitespace-nowrap",
+                          isCurrent
+                            ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
+                            : reached
+                            ? "text-[#57534E] hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+                            : "text-[#D6D3D1] cursor-not-allowed"
+                        )}
+                      >
+                        <LevelIcon className="h-4 w-4" />
+                        {LEVEL_META[lvl].plural}
+                        {reached && !isCurrent && (
+                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        )}
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* ── Exam Category tabs (department level) ── */}
+            {level === "department" && examCategories.length > 0 && (
+              <div className="mt-4 px-4 py-3 bg-white rounded-2xl border border-stone-200 shadow-sm flex items-center gap-2 overflow-x-auto">
+                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#A8A29E] pr-1 shrink-0">
+                  <Tag className="h-3.5 w-3.5" />
+                  Exam Category
+                </span>
+                <button
+                  onClick={() => setActiveCategoryId(null)}
+                  className={cn(
+                    "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
+                    activeCategoryId === null
+                      ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                      : "bg-white border border-stone-200 text-[#57534E] hover:border-indigo-300 hover:text-indigo-700"
+                  )}
+                >
+                  All Departments
+                </button>
+                {examCategories.map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setActiveCategoryId(c.id)}
+                    className={cn(
+                      "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
+                      activeCategoryId === c.id
+                        ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
+                        : "bg-white border border-stone-200 text-[#57534E] hover:border-indigo-300 hover:text-indigo-700"
+                    )}
+                  >
+                    {c.name || c.category_name || `Category #${c.id}`}
+                  </button>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-        }
-      />
+              </div>
+            )}
 
-      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="sm:max-w-[550px]">
+            {/* ── Error panel ───────────────────────────── */}
+            {error && !loading && (
+              <div className="mt-5 rounded-2xl border border-red-200 bg-red-50/70 p-6">
+                <div className="flex items-start gap-4">
+                  <div className="h-11 w-11 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
+                    <AlertTriangle className="h-5 w-5 text-red-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-bold text-red-800">Couldn't load {meta.plural.toLowerCase()}</h3>
+                    <p className="text-sm text-red-600/90 mt-1 break-words">{error}</p>
+                    <Button
+                      onClick={retry}
+                      className="mt-4 h-9 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
+                      Try again
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ── Content ──────────────────────────────── */}
+
+            {!error && (loading ? (
+              <SkeletonTable rows={6} />
+            ) : filteredItems.length === 0 ? (
+              /* ── Empty State ────────────────────────── */
+              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-stone-200/70 shadow-sm mt-5">
+                <div className="h-20 w-20 rounded-2xl bg-stone-100/60 flex items-center justify-center mb-5">
+                  <meta.icon className="h-10 w-10 text-[#D6D3D1]" />
+                </div>
+                <h3 className="text-lg font-bold text-[#44403C] mb-1">
+                  {search ? "No results found" : `No ${meta.plural.toLowerCase()} yet`}
+                </h3>
+                <p className="text-sm text-[#A8A29E] mb-6 max-w-sm text-center">
+                  {search
+                    ? `No ${meta.plural.toLowerCase()} match "${search}". Try a different search term.`
+                    : level === "department"
+                    ? "Departments are managed from the Academic Structure page, so there's nothing to create here. Browse or edit the courses they contain."
+                    : canAdd
+                    ? `Get started by creating the first ${meta.label.toLowerCase()} for this section.`
+                    : `No ${meta.plural.toLowerCase()} are available in this section.`}
+                </p>
+                {!search && canAdd && (
+                  <Button onClick={openCreate} className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50">
+                    <Plus className="mr-1.5 h-4 w-4" />
+                    Create First {meta.label}
+                  </Button>
+                )}
+                {search && (
+                  <Button variant="outline" onClick={() => setSearch("")} className="rounded-xl font-bold">
+                    <X className="mr-1.5 h-4 w-4" />
+                    Clear Search
+                  </Button>
+                )}
+              </div>
+            ) : (
+              /* ══════ TABULAR VIEW (all levels) ══════ */
+              <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
+                <Table>
+                  <TableHeader className="bg-stone-100/60/60">
+                    <TableRow className="hover:bg-transparent">
+                      {tableColumns.map((col, i) => (
+                        <TableHead
+                          key={i}
+                          className={cn(
+                            "text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4",
+                            col.headClassName
+                          )}
+                        >
+                          {col.header}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedItems.map((item: any, idx: number) => (
+                      <TableRow
+                        key={item.id}
+                        onClick={() => canDrill && drillDown(item)}
+                        className={cn(canDrill && "cursor-pointer")}
+                      >
+                        {renderRowCells(item, idx)}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            ))}
+
+            {/* ── Pagination ───────────────────────────── */}
+            {!error && filteredItems.length > ITEMS_PER_PAGE && (
+              <div className="flex items-center justify-between mt-5 px-1">
+                <p className="text-xs text-[#A8A29E] font-medium">
+                  Showing {(safeClientPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safeClientPage * ITEMS_PER_PAGE, filteredItems.length)} of{" "}
+                  <span className="font-semibold text-[#78716C]">{filteredItems.length}</span>{" "}
+                  {filteredItems.length === 1 ? meta.label.toLowerCase() : meta.plural.toLowerCase()}
+                </p>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setClientPage(Math.max(1, safeClientPage - 1))}
+                    disabled={safeClientPage <= 1}
+                    className="h-8 rounded-lg text-xs font-semibold border-stone-200"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5 mr-1" />
+                    Previous
+                  </Button>
+
+                  {pagesToShow[0] > 1 && (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setClientPage(1)}
+                        className="h-8 w-8 rounded-lg text-xs font-semibold border-stone-200 p-0"
+                      >
+                        1
+                      </Button>
+                      {pagesToShow[0] > 2 && (
+                        <span className="text-xs text-[#D6D3D1] px-1">…</span>
+                      )}
+                    </>
+                  )}
+
+                  {pagesToShow.map((p) => (
+                    <Button
+                      key={p}
+                      variant={p === safeClientPage ? "default" : "outline"}
+                      size="sm"
+                      onClick={() => setClientPage(p)}
+                      className={cn(
+                        "h-8 w-8 rounded-lg text-xs font-bold p-0",
+                        p === safeClientPage
+                          ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200"
+                          : "border-stone-200 text-[#57534E] hover:bg-stone-100/60"
+                      )}
+                    >
+                      {p}
+                    </Button>
+                  ))}
+
+                  {pagesToShow[pagesToShow.length - 1] < totalPages && (
+                    <>
+                      {pagesToShow[pagesToShow.length - 1] < totalPages - 1 && (
+                        <span className="text-xs text-[#D6D3D1] px-1">…</span>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setClientPage(totalPages)}
+                        className="h-8 w-8 rounded-lg text-xs font-semibold border-stone-200 p-0"
+                      >
+                        {totalPages}
+                      </Button>
+                    </>
+                  )}
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setClientPage(Math.min(totalPages, safeClientPage + 1))}
+                    disabled={safeClientPage >= totalPages}
+                    className="h-8 rounded-lg text-xs font-semibold border-stone-200"
+                  >
+                    Next
+                    <ChevronRight className="h-3.5 w-3.5 ml-1" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* ─── Create/Edit Dialog ────────────────────────── */}
+      <Dialog
+        open={dialog.open}
+        onOpenChange={(open) => !open && setDialog({ open: false, mode: "create", level: "department" })}
+      >
+        <DialogContent className="sm:max-w-lg rounded-2xl">
           <DialogHeader>
-            <DialogTitle className="text-xl font-semibold">Create Curriculum</DialogTitle>
-            <DialogDescription className="text-base">
-              Add a new curriculum for the selected department.
+            <DialogTitle className="text-xl font-black flex items-center gap-2">
+              <div className="h-8 w-8 rounded-lg bg-indigo-50 flex items-center justify-center">
+                <meta.icon className="h-4 w-4 text-indigo-600" />
+              </div>
+              {dialog.mode === "create" ? `Create ${LEVEL_META[level].label}` : `Edit ${LEVEL_META[level].label}`}
+            </DialogTitle>
+            {parentName && (
+              <p className="text-sm text-[#A8A29E] font-medium flex items-center gap-1.5">
+                Under: <span className="font-bold text-[#57534E]">{parentName}</span>
+              </p>
+            )}
+            <DialogDescription className="sr-only">
+              {dialog.mode === "create" ? "Fill in the details to create a new item" : "Update the details of this item"}
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-5 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="create-name" className="text-sm font-medium">Name <span className="text-destructive">*</span></Label>
-              <Input
-                id="create-name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Bachelor of Science in Computer Science"
-                className="h-11 text-base"
-              />
-              <p className="text-xs text-slate-500">Enter a unique name for this curriculum</p>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-2">
-                <Label htmlFor="create-version" className="text-sm font-medium">Version</Label>
-                <Input
-                  id="create-version"
-                  value={formData.version}
-                  onChange={(e) => setFormData({ ...formData, version: e.target.value })}
-                  placeholder="e.g. 2024"
-                  className="h-11 text-base"
-                />
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor="create-academic-year" className="text-sm font-medium">Academic Year</Label>
-                <Input
-                  id="create-academic-year"
-                  value={formData.academic_year}
-                  onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
-                  placeholder="e.g. 2024/2025"
-                  className="h-11 text-base"
-                />
-              </div>
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="create-desc" className="text-sm font-medium">Description</Label>
-              <Textarea
-                id="create-desc"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                placeholder="Optional description..."
-                className="resize-none h-24 text-base"
-              />
-              <p className="text-xs text-slate-500">Provide additional details about this curriculum (optional)</p>
-            </div>
+
+          <div className="space-y-5 py-2">
+            {level === "course" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Course Name *</Label>
+                  <Input
+                    value={form.name || ""}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    placeholder="e.g. Introduction to Computer Science"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Code</Label>
+                    <Input
+                      value={form.code || ""}
+                      onChange={(e) => setForm({ ...form, code: e.target.value })}
+                      className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                      placeholder="e.g. CS101"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Credit Hours</Label>
+                    <Input
+                      type="number"
+                      value={form.credit_hours || ""}
+                      onChange={(e) => setForm({ ...form, credit_hours: Number(e.target.value) })}
+                      className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
+                  <Textarea
+                    value={form.description || ""}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
+                    rows={3}
+                  />
+                </div>
+              </>
+            )}
+            {level === "chapter" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Chapter Name *</Label>
+                  <Input
+                    value={form.name || ""}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    placeholder="e.g. Data Types & Variables"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Order Index</Label>
+                  <Input
+                    type="number"
+                    value={form.order_index ?? ""}
+                    onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })}
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    placeholder="0"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
+                  <Textarea
+                    value={form.description || ""}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
+                    rows={3}
+                  />
+                </div>
+              </>
+            )}
+            {level === "topic" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Topic Name *</Label>
+                  <Input
+                    value={form.name || form.topic_name || ""}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    placeholder="e.g. Primitive Data Types"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
+                  <Textarea
+                    value={form.description || ""}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
+                    rows={3}
+                  />
+                </div>
+              </>
+            )}
+            {level === "subtopic" && (
+              <>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Subtopic Title *</Label>
+                  <Input
+                    value={form.title || form.name || ""}
+                    onChange={(e) => setForm({ ...form, name: e.target.value, title: e.target.value })}
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
+                    placeholder="e.g. Integer Types in Java"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Content</Label>
+                  <Textarea
+                    value={form.content || ""}
+                    onChange={(e) => setForm({ ...form, content: e.target.value })}
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
+                    rows={4}
+                  />
+                </div>
+              </>
+            )}
           </div>
+
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting} className="h-10 px-6">
+            <Button
+              variant="outline"
+              onClick={() => setDialog({ open: false, mode: "create", level: "department" })}
+              className="rounded-xl font-bold border-stone-200"
+            >
               Cancel
             </Button>
-            <Button onClick={handleCreate} disabled={isSubmitting} className="h-10 px-6">
-              {isSubmitting ? "Creating..." : "Create Curriculum"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle>Edit Curriculum</DialogTitle>
-            <DialogDescription>
-              Update the details of the selected curriculum.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-name">Name <span className="text-destructive">*</span></Label>
-              <Input
-                id="edit-name"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-version">Version</Label>
-              <Input
-                id="edit-version"
-                value={formData.version}
-                onChange={(e) => setFormData({ ...formData, version: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-academic-year">Academic Year</Label>
-              <Input
-                id="edit-academic-year"
-                value={formData.academic_year}
-                onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
-              />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="edit-desc">Description</Label>
-              <Textarea
-                id="edit-desc"
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                className="resize-none h-20"
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsEditOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleEdit} disabled={isSubmitting}>
-              {isSubmitting ? "Saving..." : "Save Changes"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle className="text-destructive">Delete Curriculum</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete the curriculum <strong>{safeRender(selectedCurriculum?.name)}</strong>?
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <Button variant="outline" onClick={() => setIsDeleteOpen(false)} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={handleDelete} disabled={isSubmitting}>
-              {isSubmitting ? "Deleting..." : "Delete Curriculum"}
+            <Button
+              onClick={handleSave}
+              className="rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold shadow-lg shadow-indigo-200/50"
+            >
+              <Sparkles className="mr-1.5 h-4 w-4" />
+              {dialog.mode === "create" ? "Create" : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>

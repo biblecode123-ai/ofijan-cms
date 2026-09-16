@@ -65,7 +65,7 @@ export default function StudyPlanSettingsPage() {
       setSettings(fetchedSettings);
     } catch (err) {
       console.error("[StudyPlanSettings] Error:", err);
-      toast.error("Failed to load settings");
+      toast.error((err as Error)?.message || "Failed to load settings");
     } finally {
       setIsLoading(false);
     }

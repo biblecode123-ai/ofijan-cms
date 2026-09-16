@@ -132,7 +132,7 @@ export default function EditCoursePage() {
       }
     } catch (err) {
       console.error("Error fetching course:", err);
-      setError("Failed to load course. Please try again.");
+      setError((err as Error)?.message || "Failed to load course. Please try again.");
     } finally {
       setLoading(false);
     }

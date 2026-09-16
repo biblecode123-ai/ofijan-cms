@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
@@ -63,10 +64,66 @@ export default function AdminQuizzesPage() {
       setLoading(true);
       setError(null);
       
-      // Fetch specifically all exams marked as daily_quizzes
-      const data = await examApi.getDailyQuizzes();
-      let allQuizzes = Array.isArray(data) ? data : (Array.isArray((data as any)?.data) ? (data as any).data : []);
-      if (!Array.isArray(allQuizzes)) allQuizzes = [];
+      // Fetch categories and all exams in parallel to get quiz exam category exams
+      const [categoriesRes, examsRes] = await Promise.allSettled([
+        categoryApi.getAll(),
+        examApi.getAllNoPagination(true),
+      ]);
+
+      let cats: ExamCategory[] = [];
+      if (categoriesRes.status === "fulfilled") {
+        cats = Array.isArray(categoriesRes.value) 
+          ? categoriesRes.value 
+          : (Array.isArray((categoriesRes.value as any)?.data) ? (categoriesRes.value as any).data : []);
+        setCategories(cats);
+      }
+
+      // Identify quiz category IDs from exam categories
+      const quizCategoryIds = cats
+        .filter((c: any) => {
+          const name = (c.name || c.category_name || "").toLowerCase();
+          const slug = (c.slug || "").toLowerCase();
+          return name.includes("quiz") || slug.includes("quiz") || name.includes("challenge") || slug.includes("challenge") || name.includes("daily") || slug.includes("daily") || name.includes("weekly") || slug.includes("weekly") || name.includes("monthly") || slug.includes("monthly");
+        })
+        .map((c: any) => c.id);
+
+      // Fetch exams by category for each quiz category ID
+      const categoryExamPromises = quizCategoryIds.map((catId) => examApi.getByCategory(catId).catch(() => []));
+      const categoryExamsResults = await Promise.allSettled(categoryExamPromises);
+
+      let categoryExams: Exam[] = [];
+      categoryExamsResults.forEach((res) => {
+        if (res.status === "fulfilled" && Array.isArray(res.value)) {
+          categoryExams.push(...res.value);
+        }
+      });
+
+      let allExams = examsRes.status === "fulfilled" ? (Array.isArray(examsRes.value) ? examsRes.value : (Array.isArray((examsRes.value as any)?.data) ? (examsRes.value as any).data : [])) : [];
+
+      // Combine general exams and category-specific exams, deduplicating by ID
+      const examMap = new Map<number, Exam>();
+      [...allExams, ...categoryExams].forEach((e: any) => {
+        if (e && e.id) examMap.set(e.id, e);
+      });
+
+      let allQuizzes = Array.from(examMap.values());
+
+      // Filter to quiz exams: matching quiz category IDs, is_daily_quiz, or quiz slugs/names
+      allQuizzes = allQuizzes.filter((q: any) => {
+        const catId = q?.category_id || q?.category?.id;
+        const cat = q?.category as any;
+        const catSlug = typeof cat === 'object' ? (cat?.slug || "").toLowerCase() : "";
+        const catName = typeof cat === 'object' ? (cat?.name || cat?.category_name || "").toLowerCase() : "";
+        
+        const isQuizCategory = (catId && quizCategoryIds.includes(catId)) ||
+          catSlug.includes("quiz") || catName.includes("quiz") ||
+          catSlug.includes("challenge") || catName.includes("challenge") ||
+          catSlug.includes("daily") || catName.includes("daily") ||
+          catSlug.includes("weekly") || catName.includes("weekly") ||
+          catSlug.includes("monthly") || catName.includes("monthly");
+
+        return isQuizCategory || q?.is_daily_quiz === true;
+      });
       
       // Apply search filter
       if (search) {
@@ -103,7 +160,7 @@ export default function AdminQuizzesPage() {
       const details = await examApi.getQuestions(quiz.id);
       setPreviewQuiz(details as any);
     } catch (err) {
-      toast.error("Failed to load quiz details");
+      toast.error((err as Error)?.message || "Failed to load quiz details");
       setIsPreviewDialogOpen(false);
     } finally {
       setIsPreviewLoading(false);
@@ -143,8 +200,7 @@ export default function AdminQuizzesPage() {
   const fetchPremiumUsers = async () => {
     try {
       setIsUsersLoading(true);
-      const usersResponse = await userApi.getAll();
-      const users: any[] = Array.isArray(usersResponse) ? usersResponse : (usersResponse as any)?.data || [];
+      const users = await userApi.getAll();
       
       const filtered = users.filter((u: any) => 
         u.role === 'student' &&
@@ -152,10 +208,10 @@ export default function AdminQuizzesPage() {
       );
       
       setAllUsers(filtered);
-      setSelectedUserIds(filtered.map((u: { id: number }) => String(u.id)));
+      setSelectedUserIds(filtered.map((u: { id: number }) => u.id));
     } catch (err) {
       console.error("Failed to fetch users:", err);
-      toast.error("Failed to load recipient list");
+      toast.error((err as Error)?.message || "Failed to load recipient list");
     } finally {
       setIsUsersLoading(false);
     }
@@ -173,8 +229,7 @@ export default function AdminQuizzesPage() {
   const handleSendToAllPremium = async (quiz: Exam) => {
     try {
       toast.loading("Sending to all premium users...", { id: "broadcast-all" });
-      const usersResponse = await userApi.getAll();
-      const users: any[] = Array.isArray(usersResponse) ? usersResponse : (usersResponse as any)?.data || [];
+      const users = await userApi.getAll();
       const premiumUsers = users.filter((u: any) =>
         u.is_premium && 
         u.role === 'student' &&
@@ -325,7 +380,8 @@ export default function AdminQuizzesPage() {
       
       {/* Preview Dialog */}
       <Dialog open={isPreviewDialogOpen} onOpenChange={setIsPreviewDialogOpen}>
-        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl">
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl" aria-describedby="quiz-preview-desc">
+          <DialogDescription id="quiz-preview-desc" className="sr-only">Preview of the quiz with all questions and details</DialogDescription>
           <div className="bg-slate-900 p-6 text-white shrink-0 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl opacity-50" />
             
@@ -415,7 +471,8 @@ export default function AdminQuizzesPage() {
 
       {/* Broadcast Selection Dialog */}
       <Dialog open={isBroadcastDialogOpen} onOpenChange={setIsBroadcastDialogOpen}>
-        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl">
+        <DialogContent className="sm:max-w-xl max-h-[85vh] flex flex-col p-0 overflow-hidden rounded-2xl border-none shadow-2xl" aria-describedby="quiz-broadcast-desc">
+          <DialogDescription id="quiz-broadcast-desc" className="sr-only">Select premium students to receive a targeted broadcast for this quiz</DialogDescription>
           <div className="bg-primary p-6 text-white shrink-0 relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-2xl opacity-50" />
             

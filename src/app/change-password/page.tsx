@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/store/auth-store";
+import { useAuthStore, markPasswordChanged } from "@/store/auth-store";
 import { userApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,8 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { toast } from "sonner";
 import { GraduationCap, Loader2, Eye, EyeOff, Lock } from "lucide-react";
 import { validate, sanitize } from "@/lib/security";
+import { getRobustRoleSlug } from "@/lib/utils";
+import { getRedirectPath } from "@/lib/auth-check";
 
 export default function ChangePasswordPage() {
   const router = useRouter();
@@ -64,20 +66,17 @@ export default function ChangePasswordPage() {
       });
 
       toast.success("Password changed successfully!");
-      
+
+      // Remember this account has completed a password change so a stale
+      // backend flag (must_change_password re-sent on /user) shows the
+      // dashboard warning banner instead of a redirect loop.
+      markPasswordChanged(user!.id);
+
       // Update user state to remove must_change_password flag
       login({ ...user!, must_change_password: false });
       
-      // Redirect based on role
-      if (user?.role === "admin") {
-        router.push("/admin/dashboard");
-      } else if (user?.role === "encoder") {
-        router.push("/encoder/dashboard");
-      } else if (user?.role === "teacher") {
-        router.push("/teacher/dashboard");
-      } else {
-        router.push("/");
-      }
+      // Redirect based on role (handles promoter → /promoter/dashboard too)
+      router.push(getRedirectPath(getRobustRoleSlug(user)));
     } catch (error: any) {
       console.error("Password change error:", error);
       toast.error(error.message || "Failed to change password. Please try again.");

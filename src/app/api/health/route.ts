@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getBackendBaseUrl } from "@/lib/backend-url";
 
-const LARAVEL_API_URL = (process.env.APP_URL || process.env.API_URL || process.env.NEXT_PUBLIC_API_URL || 
-  'https://ofijan.barakaagroplc.com').replace(/\/api\/?$/, '');
+const LARAVEL_API_URL = getBackendBaseUrl();
 
 /**
  * Health check endpoint to test backend connectivity
@@ -25,14 +25,19 @@ export async function GET(request: NextRequest) {
   // Test backend connection
   const startTime = Date.now();
   try {
-    const response = await fetch(`${LARAVEL_API_URL}/api/health`, {
+    let response = await fetch(`${LARAVEL_API_URL.replace(/\/api\/?$/, '')}/api/v1/health`, {
       method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      },
-      // Short timeout to avoid hanging
+      headers: { 'Accept': 'application/json' },
       signal: AbortSignal.timeout(5000),
     });
+
+    if (!response.ok && response.status === 404) {
+      response = await fetch(`${LARAVEL_API_URL.replace(/\/api\/?$/, '')}/api/health`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      });
+    }
     
     checks.backend.responseTime = Date.now() - startTime;
     
