@@ -119,21 +119,20 @@ const [examStats, setExamStats] = useState<any>(null);
   const [editAcademicYearDate, setEditAcademicYearDate] = useState("");
 
   // Replace the year token inside an exam title: "Exit Exam 2026" ->
-  // "Exit Exam 2018". Only the LAST standalone numeric token (2-4 digits,
-  // optional leading apostrophe) is treated as the year so question counts
-  // ("100 Questions") are never touched. Titles without a year return null.
+  // "Exit Exam 2018". Only the LAST plausible 4-digit year (1900-2099) is
+  // treated as the year, so question counts ("100 Questions") and part
+  // numbering ("Part 2") are never rewritten. No year found -> null.
   const applyYearToTitle = (title: string, year: string): string | null => {
-    if (!title || !year.trim() || !/d/.test(title)) return null;
-    const tokenRe = /'?d{2,4}(?=s|$|[^d])/g;
+    if (!title || !year.trim()) return null;
+    const tokenRe = /'?(\d{4})(?=\s|$|[^\d])/g;
     let last: { index: number; length: number } | null = null;
     for (const m of title.matchAll(tokenRe)) {
-      const digits = m[0].replace(/'/g, "");
-      if (digits.length >= 2 && digits.length <= 4) last = { index: m.index ?? 0, length: m[0].length };
+      const n = Number(m[1]);
+      if (n >= 1900 && n <= 2099) last = { index: m.index ?? 0, length: m[0].length };
     }
     if (!last) return null;
     return title.slice(0, last.index) + year + title.slice(last.index + last.length);
   };
-
   // Per-row audience toggle (public <-> premium) — optimistic flip with
   // rollback handled by refetch on failure.
   const toggleAudience = async (exam: Exam) => {
@@ -721,7 +720,7 @@ const [examStats, setExamStats] = useState<any>(null);
   const handleEdit = (exam: Exam) => {
     setEditingExam(exam);
     const ay = exam.academic_year ? String(exam.academic_year).split("/")[0] : "";
-    setEditAcademicYearDate(ay && /^d{4}$/.test(ay) ? `${ay}-09-01` : "");
+    setEditAcademicYearDate(ay && /^\d{4}$/.test(ay) ? `${ay}-09-01` : "");
     setIsEditDialogOpen(true);
   };
 

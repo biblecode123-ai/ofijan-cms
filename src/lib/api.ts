@@ -442,7 +442,8 @@ const DEFAULT_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Fetch all pages of a paginated endpoint with retry logic.
- * The backend ignores per_page param, so we must fetch each page sequentially.
+ * Pages are requested with per_page=100 (the backend cap) to cut the number of
+ * round-trips; endpoints that ignore per_page simply return their default page.
  * Returns a flat array of all items across all pages.
  * @param cacheTTL - Cache TTL in ms. Set to 0 to disable caching.
  */
@@ -473,7 +474,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   const fetchPromise = (async () => {
     const fetchRaw = async (pageNum: number): Promise<any> => {
       const sep = endpoint.includes('?') ? '&' : '?';
-      const url = `${API_URL}${endpoint}${sep}page=${pageNum}`;
+      const url = `${API_URL}${endpoint}${sep}page=${pageNum}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
       const response = await fetch(url, { headers });
       if (!response.ok) {
         // Include the backend's error message (e.g. "A database error occurred")
@@ -532,7 +533,7 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
           await delay(1000);
 
           const sep = endpoint.includes('?') ? '&' : '?';
-          const url = `${API_URL}${endpoint}${sep}page=${page}`;
+          const url = `${API_URL}${endpoint}${sep}page=${page}${endpoint.includes('per_page=') ? '' : '&per_page=100'}`;
           const resp = await fetch(url, { headers });
           if (!resp.ok) {
             // On 429, abort the page crawl entirely — the rate limit will
@@ -566,6 +567,23 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   _fetchAllPagesInflight.set(endpoint, fetchPromise);
   fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
   return fetchPromise;
+}
+
+/**
+ * Drop cached fetchAllPages results so the next read sees a fresh list.
+ * Call after a mutation: without it, a just-edited row can keep rendering
+ * its pre-edit state for the whole cache TTL.
+ * @param match - only clear endpoints containing this substring (e.g. "/exams");
+ *                omit to clear everything.
+ */
+export function invalidateFetchAllPagesCache(match?: string): void {
+  if (!match) {
+    _fetchAllPagesCache.clear();
+    return;
+  }
+  for (const key of Array.from(_fetchAllPagesCache.keys())) {
+    if (key.includes(match)) _fetchAllPagesCache.delete(key);
+  }
 }
 
 // ============ AUTHENTICATION ============
@@ -1835,11 +1853,21 @@ export const examApi = {
     }
   },
   getById: (id: number) => fetchApi<Exam>(`/exams/${id}`),
-  create: (data: Partial<Exam>) =>
-    fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) }),
-  update: (id: number, data: Partial<Exam>) =>
-    fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) }),
-  delete: (id: number) => fetchApi<void>(`/exams/${id}`, { method: "DELETE" }),
+  create: async (data: Partial<Exam>) => {
+    const created = await fetchApi<Exam>("/exams", { method: "POST", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return created;
+  },
+  update: async (id: number, data: Partial<Exam>) => {
+    const updated = await fetchApi<Exam>(`/exams/${id}`, { method: "PUT", body: JSON.stringify(data) });
+    invalidateFetchAllPagesCache("/exams");
+    return updated;
+  },
+  delete: async (id: number) => {
+    const res = await fetchApi<void>(`/exams/${id}`, { method: "DELETE" });
+    invalidateFetchAllPagesCache("/exams");
+    return res;
+  },
 
   // ============ QUERY & FILTER ============
   getStatistics: () => fetchApi<any>("/admin/dashboard"),
