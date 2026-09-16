@@ -80,7 +80,7 @@ const CHART_COLORS = ["#6366F1", "#10B981", "#F59E0B", "#8B5CF6", "#EC4899", "#0
 // ─── Skeleton sub-components ─────────────────────────────
 function SkeletonRow({ cells }: { cells: number[] }) {
   return (
-    <tr className="border-b border-slate-100">
+    <tr className="border-b border-stone-200/70">
       {cells.map((w, i) => (
         <td key={i} className="px-4 py-3">
           <Skeleton className={`h-4 ${w > 0 ? `w-${w}` : 'w-full'} rounded`} style={w <= 0 ? { width: '100%' } : { width: `${w}px` }} />
@@ -92,18 +92,18 @@ function SkeletonRow({ cells }: { cells: number[] }) {
 
 function SkeletonCourseTable() {
   return (
-    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm mb-4">
+    <div className="border border-stone-200 rounded-xl overflow-hidden shadow-sm mb-4">
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-slate-50/80">
+          <tr className="bg-stone-100/60/80">
             {['Course Name', 'Cr.Hr', 'Weight', 'Total', 'Cog', 'Att', 'Psy', 'Actions'].map((h, i) => (
               <th key={i} className="px-3 py-3"><Skeleton className="h-3 w-12 rounded" /></th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+        <tbody className="divide-y divide-stone-200">
           {Array.from({ length: 3 }).map((_, i) => (
-            <tr key={i} className="hover:bg-slate-50/70">
+            <tr key={i} className="hover:bg-stone-100/60/70">
               <td className="px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
@@ -130,7 +130,7 @@ function SkeletonCourseTable() {
 
 function SkeletonThemeItem() {
   return (
-    <div className="border-b border-slate-100">
+    <div className="border-b border-stone-200/70">
       {/* Theme header */}
       <div className="flex items-center justify-between px-6 py-3">
         <div className="flex items-center gap-2.5">
@@ -170,7 +170,7 @@ function SkeletonThemeItem() {
 
 function SkeletonBlueprintCard() {
   return (
-    <div className="overflow-hidden border-2 border-slate-100 rounded-xl shadow-sm animate-pulse">
+    <div className="overflow-hidden border-2 border-stone-200/70 rounded-xl shadow-sm animate-pulse">
       {/* Blueprint header */}
       <div className="flex items-center justify-between px-6 py-4">
         <div className="flex items-center gap-3 min-w-0">
@@ -200,14 +200,14 @@ function SkeletonBlueprintCard() {
       </div>
 
       {/* Expanded content area */}
-      <div className="border-t border-slate-100">
+      <div className="border-t border-stone-200/70">
         {/* Search bar */}
-        <div className="px-6 py-3 border-b border-slate-100">
+        <div className="px-6 py-3 border-b border-stone-200/70">
           <Skeleton className="h-9 w-full rounded-xl" />
         </div>
 
         {/* Theme list header */}
-        <div className="px-6 py-3 bg-slate-50/80 flex items-center justify-between">
+        <div className="px-6 py-3 bg-stone-100/60/80 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Skeleton className="h-4 w-4 rounded" />
             <Skeleton className="h-4 w-16 rounded" />
@@ -217,7 +217,7 @@ function SkeletonBlueprintCard() {
         </div>
 
         {/* Weight distribution bars */}
-        <div className="px-6 py-4 border-b border-slate-100 bg-white">
+        <div className="px-6 py-4 border-b border-stone-200/70 bg-white">
           <div className="flex items-center justify-between mb-2.5">
             <Skeleton className="h-3 w-48 rounded" />
             <Skeleton className="h-4 w-20 rounded-full" />
@@ -238,7 +238,7 @@ function SkeletonBlueprintCard() {
         <SkeletonThemeItem />
 
         {/* Grand total footer */}
-        <div className="px-6 py-3.5 bg-gradient-to-r from-indigo-50/80 to-transparent border-t border-slate-100">
+        <div className="px-6 py-3.5 bg-gradient-to-r from-indigo-50/80 to-transparent border-t border-stone-200/70">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Skeleton className="h-4 w-4 rounded" />
@@ -276,12 +276,12 @@ function EmptyState({ icon: Icon, title, description, action }: {
   return (
     <Card>
       <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-        <div className="p-4 rounded-2xl bg-slate-100">
-          <Icon className="h-10 w-10 text-slate-400" />
+        <div className="p-4 rounded-2xl bg-stone-200/60">
+          <Icon className="h-10 w-10 text-[#A8A29E]" />
         </div>
         <div className="text-center max-w-sm">
-          <p className="text-slate-900 font-bold text-lg">{title}</p>
-          <p className="text-slate-500 text-sm mt-1">{description}</p>
+          <p className="text-census-ink font-bold text-lg">{title}</p>
+          <p className="text-[#78716C] text-sm mt-1">{description}</p>
         </div>
         {action}
       </CardContent>
@@ -926,17 +926,17 @@ export default function AdminBlueprintsPage() {
         {/* Search + College Filter + Count bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
             <Input
               value={deptSearch}
               onChange={(e) => setDeptSearch(e.target.value)}
               placeholder="Search departments..."
-              className="pl-10 h-11 text-base rounded-xl border-2 border-slate-200 focus:border-indigo-400 focus:ring-indigo-200"
+              className="pl-10 h-11 text-base rounded-xl border-2 border-stone-200 focus:border-indigo-400 focus:ring-indigo-200"
             />
             {deptSearch && (
               <button
                 onClick={() => setDeptSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-white px-1"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#A8A29E] hover:text-[#57534E] bg-white px-1"
               >
                 Clear
               </button>
@@ -945,15 +945,15 @@ export default function AdminBlueprintsPage() {
 
           {/* College Filter Dropdown */}
           <div className="relative w-full sm:w-56">
-            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 pointer-events-none" />
+            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E] pointer-events-none" />
             <Select
               value={collegeFilter !== null ? String(collegeFilter) : "all"}
               onValueChange={(val) => setCollegeFilter(val === "all" ? null : Number(val))}
             >
-              <SelectTrigger className="h-11 text-sm rounded-xl border-2 border-slate-200 focus:border-indigo-400 focus:ring-indigo-200 pl-10">
+              <SelectTrigger className="h-11 text-sm rounded-xl border-2 border-stone-200 focus:border-indigo-400 focus:ring-indigo-200 pl-10">
                 <SelectValue placeholder="All Colleges" />
               </SelectTrigger>
-              <SelectContent className="rounded-xl border-slate-200">
+              <SelectContent className="rounded-xl border-stone-200">
                 <SelectItem value="all" className="text-sm font-medium">All Colleges</SelectItem>
                 {colleges.map((col) => (
                   <SelectItem key={col.id} value={String(col.id)} className="text-sm">
@@ -965,7 +965,7 @@ export default function AdminBlueprintsPage() {
             {collegeFilter !== null && (
               <button
                 onClick={() => setCollegeFilter(null)}
-                className="absolute right-9 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                className="absolute right-9 top-1/2 -translate-y-1/2 text-[#A8A29E] hover:text-[#57534E]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -980,7 +980,7 @@ export default function AdminBlueprintsPage() {
                 "flex items-center gap-1.5 px-3 h-9 rounded-xl border-2 text-xs font-semibold transition-all duration-200",
                 showDeleted
                   ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
-                  : "border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-600"
+                  : "border-stone-200 bg-white text-[#A8A29E] hover:border-stone-300 hover:text-[#57534E]"
               )}
             >
               <Archive className="h-3.5 w-3.5" />
@@ -988,7 +988,7 @@ export default function AdminBlueprintsPage() {
               {deletedCount > 0 && (
                 <span className={cn(
                   "ml-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold",
-                  showDeleted ? "bg-amber-200/70 text-amber-800" : "bg-slate-200 text-slate-500"
+                  showDeleted ? "bg-amber-200/70 text-amber-800" : "bg-stone-200 text-[#78716C]"
                 )}>
                   {deletedCount}
                 </span>
@@ -997,7 +997,7 @@ export default function AdminBlueprintsPage() {
           </div>
 
           <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
-            <div className="text-sm text-slate-400 font-medium">
+            <div className="text-sm text-[#A8A29E] font-medium">
               {deptTotal > 0
                 ? deptSearch.trim() || collegeFilter !== null || showDeleted
                   ? `${filteredDeps.length} of ${deptTotal}`
@@ -1017,20 +1017,20 @@ export default function AdminBlueprintsPage() {
 
         {/* Table or empty state */}
         {deptLoading ? (
-          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="border border-stone-200 rounded-xl overflow-hidden shadow-sm">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-100">
-                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
-                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400">Department</th>
-                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48">College</th>
-                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Created</th>
-                  <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
+                <tr className="bg-stone-100/60 border-b border-stone-200/70">
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-12">#</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E]">Department</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-48">College</th>
+                  <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-36">Created</th>
+                  <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-36">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-stone-200">
                 {Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i} className="border-b border-slate-100">
+                  <tr key={i} className="border-b border-stone-200/70">
                     <td className="px-5 py-4"><Skeleton className="h-4 w-6 rounded" /></td>
                     <td className="px-5 py-4"><Skeleton className="h-4 w-40 rounded" /></td>
                     <td className="px-5 py-4"><Skeleton className="h-4 w-32 rounded" /></td>
@@ -1044,14 +1044,14 @@ export default function AdminBlueprintsPage() {
         ) : filteredDeps.length === 0 ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-              <div className="p-4 rounded-2xl bg-slate-100">
-                <Library className="h-10 w-10 text-slate-400" />
+              <div className="p-4 rounded-2xl bg-stone-200/60">
+                <Library className="h-10 w-10 text-[#A8A29E]" />
               </div>
               <div className="text-center max-w-sm">
-                <p className="text-slate-900 font-bold text-lg">
+                <p className="text-census-ink font-bold text-lg">
                   {deptSearch || collegeFilter !== null || showDeleted ? "No departments match your filters" : "No departments found"}
                 </p>
-                <p className="text-slate-500 text-sm mt-1">
+                <p className="text-[#78716C] text-sm mt-1">
                   {deptSearch || collegeFilter !== null || showDeleted ? "Try adjusting your search or filter criteria." : "Departments will appear here once added."}
                 </p>
                 {(deptSearch || collegeFilter !== null || showDeleted) && (
@@ -1065,13 +1065,13 @@ export default function AdminBlueprintsPage() {
           </Card>
         ) : (
           <>
-          <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+          <div className="border border-stone-200 rounded-xl overflow-hidden shadow-sm">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100">
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-12">#</th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-56 cursor-pointer select-none" onClick={() => toggleSort('name')}>
+                  <tr className="bg-stone-100/60 border-b border-stone-200/70">
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-12">#</th>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-56 cursor-pointer select-none" onClick={() => toggleSort('name')}>
                       <div className="flex items-center gap-2 group">
                         <GraduationCap className="h-3.5 w-3.5 text-indigo-400" />
                         <span className={cn(sortField === 'name' && 'text-indigo-600')}>Department</span>
@@ -1079,7 +1079,7 @@ export default function AdminBlueprintsPage() {
                           "h-3 w-3 transition-all",
                           sortField === 'name'
                             ? "text-indigo-500"
-                            : "text-slate-300 group-hover:text-slate-500"
+                            : "text-[#D6D3D1] group-hover:text-[#78716C]"
                         )} />
                         {sortField === 'name' && (
                           <span className="text-[9px] font-mono text-indigo-400">
@@ -1088,15 +1088,15 @@ export default function AdminBlueprintsPage() {
                         )}
                       </div>
                     </th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-48 cursor-pointer select-none" onClick={() => toggleSort('college')}>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-48 cursor-pointer select-none" onClick={() => toggleSort('college')}>
                       <div className="flex items-center gap-2 group">
-                        <Building2 className="h-3.5 w-3.5 text-slate-400" />
+                        <Building2 className="h-3.5 w-3.5 text-[#A8A29E]" />
                         <span className={cn(sortField === 'college' && 'text-indigo-600')}>College</span>
                         <ArrowUpDown className={cn(
                           "h-3 w-3 transition-all",
                           sortField === 'college'
                             ? "text-indigo-500"
-                            : "text-slate-300 group-hover:text-slate-500"
+                            : "text-[#D6D3D1] group-hover:text-[#78716C]"
                         )} />
                         {sortField === 'college' && (
                           <span className="text-[9px] font-mono text-indigo-400">
@@ -1105,15 +1105,15 @@ export default function AdminBlueprintsPage() {
                         )}
                       </div>
                     </th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-32 cursor-pointer select-none" onClick={() => toggleSort('blueprint')}>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-32 cursor-pointer select-none" onClick={() => toggleSort('blueprint')}>
                       <div className="flex items-center gap-2 group">
-                        <Layers className="h-3 w-3 text-slate-400" />
+                        <Layers className="h-3 w-3 text-[#A8A29E]" />
                         <span className={cn(sortField === 'blueprint' && 'text-indigo-600')}>Blueprint</span>
                         <ArrowUpDown className={cn(
                           "h-3 w-3 transition-all",
                           sortField === 'blueprint'
                             ? "text-indigo-500"
-                            : "text-slate-300 group-hover:text-slate-500"
+                            : "text-[#D6D3D1] group-hover:text-[#78716C]"
                         )} />
                         {sortField === 'blueprint' && (
                           <span className="text-[9px] font-mono text-indigo-400">
@@ -1122,15 +1122,15 @@ export default function AdminBlueprintsPage() {
                         )}
                       </div>
                     </th>
-                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36 cursor-pointer select-none" onClick={() => toggleSort('created_at')}>
+                    <th className="text-left px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-36 cursor-pointer select-none" onClick={() => toggleSort('created_at')}>
                       <div className="flex items-center gap-2 group">
-                        <CalendarDays className="h-3 w-3 text-slate-400" />
+                        <CalendarDays className="h-3 w-3 text-[#A8A29E]" />
                         <span className={cn(sortField === 'created_at' && 'text-indigo-600')}>Created</span>
                         <ArrowUpDown className={cn(
                           "h-3 w-3 transition-all",
                           sortField === 'created_at'
                             ? "text-indigo-500"
-                            : "text-slate-300 group-hover:text-slate-500"
+                            : "text-[#D6D3D1] group-hover:text-[#78716C]"
                         )} />
                         {sortField === 'created_at' && (
                           <span className="text-[9px] font-mono text-indigo-400">
@@ -1139,10 +1139,10 @@ export default function AdminBlueprintsPage() {
                         )}
                       </div>
                     </th>
-                    <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-36">Action</th>
+                    <th className="text-right px-5 py-3.5 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-36">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-stone-200">
                   {paginatedDeps.map((dept, idx) => {
                     const isExpanded = expandedDeptId === dept.id;
                     return (
@@ -1154,11 +1154,11 @@ export default function AdminBlueprintsPage() {
                           )}
                           onClick={() => setExpandedDeptId(isExpanded ? null : dept.id)}
                         >
-                          <td className="px-5 py-4 text-slate-400 text-xs font-mono">
+                          <td className="px-5 py-4 text-[#A8A29E] text-xs font-mono">
                             <div className="flex items-center gap-2">
                               <ChevronRight
                                 className={cn(
-                                  "h-3 w-3 text-slate-300 transition-transform duration-200",
+                                  "h-3 w-3 text-[#D6D3D1] transition-transform duration-200",
                                   isExpanded && "rotate-90 text-indigo-400"
                                 )}
                               />
@@ -1169,16 +1169,16 @@ export default function AdminBlueprintsPage() {
                             <div className="flex items-center gap-3">
                               <div className={cn(
                                 "p-1.5 rounded-lg shrink-0 transition-transform group-hover:scale-110 duration-200",
-                                isDeleted(dept) ? "bg-slate-300" : "bg-gradient-to-br from-indigo-500 to-indigo-600"
+                                isDeleted(dept) ? "bg-stone-300" : "bg-gradient-to-br from-indigo-500 to-indigo-600"
                               )}>
                                 <GraduationCap className={cn(
                                   "h-4 w-4",
-                                  isDeleted(dept) ? "text-slate-500" : "text-white"
+                                  isDeleted(dept) ? "text-[#78716C]" : "text-white"
                                 )} />
                               </div>
                               <span className={cn(
                                 "font-semibold transition-colors",
-                                isDeleted(dept) ? "text-slate-400 line-through" : "text-slate-800 group-hover:text-indigo-700"
+                                isDeleted(dept) ? "text-[#A8A29E] line-through" : "text-census-ink group-hover:text-indigo-700"
                               )}>
                                 {safeRender(dept.name)}
                               </span>
@@ -1198,15 +1198,15 @@ export default function AdminBlueprintsPage() {
                               }}
                               className="flex items-center gap-2 group/col"
                             >
-                              <Building2 className="h-3.5 w-3.5 text-slate-300 shrink-0 group-hover/col:text-indigo-500 transition-colors" />
-                              <span className="text-sm text-slate-500 group-hover/col:text-indigo-600 group-hover/col:font-medium transition-all">
+                              <Building2 className="h-3.5 w-3.5 text-[#D6D3D1] shrink-0 group-hover/col:text-indigo-500 transition-colors" />
+                              <span className="text-sm text-[#78716C] group-hover/col:text-indigo-600 group-hover/col:font-medium transition-all">
                                 {safeRender(getCollegeName(dept))}
                               </span>
                             </button>
                           </td>
                           <td className="px-5 py-4">
                             {isDeleted(dept) ? (
-                              <span className="text-sm text-slate-300">—</span>
+                              <span className="text-sm text-[#D6D3D1]">—</span>
                             ) : deptBlueprintLoading[dept.id] || deptBlueprintCounts[dept.id] === undefined ? (
                               <Skeleton className="h-5 w-24 rounded-full" />
                             ) : (deptBlueprintCounts[dept.id] ?? 0) > 0 ? (
@@ -1224,8 +1224,8 @@ export default function AdminBlueprintsPage() {
                           </td>
                           <td className="px-5 py-4">
                             <div className="flex items-center gap-2">
-                              <CalendarDays className="h-3 w-3 text-slate-300 shrink-0" />
-                              <span className="text-sm text-slate-500">
+                              <CalendarDays className="h-3 w-3 text-[#D6D3D1] shrink-0" />
+                              <span className="text-sm text-[#78716C]">
                                 {dept.created_at
                                   ? new Date(dept.created_at).toLocaleDateString("en-US", {
                                       month: "short",
@@ -1251,7 +1251,7 @@ export default function AdminBlueprintsPage() {
 
                         {/* Expanded Detail Row */}
                         {isExpanded && (
-                          <tr className="bg-slate-50/60">
+                          <tr className="bg-stone-100/60/60">
                             <td colSpan={6} className="px-5 py-0">
                               <div className="animate-in slide-in-from-top-1 duration-200 overflow-hidden">
                                 <div className="py-4 border-t border-indigo-100">
@@ -1263,18 +1263,18 @@ export default function AdminBlueprintsPage() {
                                         setExpandedDeptId(null);
                                         setCollegeFilter(dept.college_id);
                                       }}
-                                      className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm hover:border-indigo-300 hover:shadow-md transition-all text-left w-full group/col"
+                                      className="flex items-start gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-sm hover:border-indigo-300 hover:shadow-md transition-all text-left w-full group/col"
                                     >
                                       <div className="p-2 rounded-lg bg-indigo-100/60 shrink-0 group-hover/col:bg-indigo-200 transition-colors">
                                         <Building2 className="h-4 w-4 text-indigo-600" />
                                       </div>
                                       <div className="min-w-0">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">College</p>
-                                        <p className="text-sm font-semibold text-slate-800 truncate group-hover/col:text-indigo-700 transition-colors">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] mb-0.5">College</p>
+                                        <p className="text-sm font-semibold text-census-ink truncate group-hover/col:text-indigo-700 transition-colors">
                                           {safeRender(getCollegeName(dept))}
                                         </p>
                                         {dept.college?.abbreviation && (
-                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                          <p className="text-[10px] text-[#A8A29E] mt-0.5">
                                             {dept.college.abbreviation}
                                           </p>
                                         )}
@@ -1282,13 +1282,13 @@ export default function AdminBlueprintsPage() {
                                     </button>
 
                                     {/* Created Date */}
-                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
                                       <div className="p-2 rounded-lg bg-emerald-100/60 shrink-0">
                                         <CalendarDays className="h-4 w-4 text-emerald-600" />
                                       </div>
                                       <div className="min-w-0">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Created</p>
-                                        <p className="text-sm font-semibold text-slate-800">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] mb-0.5">Created</p>
+                                        <p className="text-sm font-semibold text-census-ink">
                                           {dept.created_at
                                             ? new Date(dept.created_at).toLocaleDateString("en-US", {
                                                 year: "numeric",
@@ -1298,7 +1298,7 @@ export default function AdminBlueprintsPage() {
                                             : "N/A"}
                                         </p>
                                         {dept.created_at && (
-                                          <p className="text-[10px] text-slate-400 mt-0.5">
+                                          <p className="text-[10px] text-[#A8A29E] mt-0.5">
                                             {new Date(dept.created_at).toLocaleTimeString("en-US", {
                                               hour: "2-digit",
                                               minute: "2-digit",
@@ -1309,39 +1309,39 @@ export default function AdminBlueprintsPage() {
                                     </div>
 
                                     {/* Category */}
-                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
                                       <div className="p-2 rounded-lg bg-violet-100/60 shrink-0">
                                         <Tags className="h-4 w-4 text-violet-600" />
                                       </div>
                                       <div className="min-w-0">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Category</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] mb-0.5">Category</p>
                                         {dept.exam_category?.name || dept.exam_category?.category_name || dept.category?.name || dept.category?.category_name ? (
                                           <>
-                                            <p className="text-sm font-semibold text-slate-800 truncate">
+                                            <p className="text-sm font-semibold text-census-ink truncate">
                                               {safeRender(dept.exam_category?.name ?? dept.exam_category?.category_name ?? dept.category?.name ?? dept.category?.category_name ?? "")}
                                             </p>
                                           </>
                                         ) : (
-                                          <p className="text-sm text-slate-400 italic">No category</p>
+                                          <p className="text-sm text-[#A8A29E] italic">No category</p>
                                         )}
                                       </div>
                                     </div>
 
                                     {/* Total Courses */}
-                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
+                                    <div className="flex items-start gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
                                       <div className="p-2 rounded-lg bg-amber-100/60 shrink-0">
                                         <BookOpen className="h-4 w-4 text-amber-600" />
                                       </div>
                                       <div className="min-w-0">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Courses</p>
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] mb-0.5">Courses</p>
                                         {deptCountsLoading[dept.id] ? (
                                           <Skeleton className="h-5 w-12 rounded" />
                                         ) : (
                                           <>
-                                            <p className="text-sm font-semibold text-slate-800">
+                                            <p className="text-sm font-semibold text-census-ink">
                                               {deptCourseCounts[dept.id] ?? 0} course{deptCourseCounts[dept.id] !== 1 ? "s" : ""}
                                             </p>
-                                            <p className="text-[10px] text-slate-400 mt-0.5">
+                                            <p className="text-[10px] text-[#A8A29E] mt-0.5">
                                               ID: #{dept.id}
                                             </p>
                                           </>
@@ -1352,13 +1352,13 @@ export default function AdminBlueprintsPage() {
 
                                   {/* Description (if any) */}
                                   {dept.description && (
-                                    <div className="flex items-start gap-3 p-3 mt-3 rounded-xl bg-white border border-slate-200/60 shadow-sm">
-                                      <div className="p-2 rounded-lg bg-slate-100 shrink-0">
-                                        <AlignLeft className="h-4 w-4 text-slate-500" />
+                                    <div className="flex items-start gap-3 p-3 mt-3 rounded-xl bg-white border border-stone-200 shadow-sm">
+                                      <div className="p-2 rounded-lg bg-stone-200/60 shrink-0">
+                                        <AlignLeft className="h-4 w-4 text-[#78716C]" />
                                       </div>
                                       <div className="min-w-0 flex-1">
-                                        <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mb-0.5">Description</p>
-                                        <p className="text-sm text-slate-700 leading-relaxed">
+                                        <p className="text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] mb-0.5">Description</p>
+                                        <p className="text-sm text-[#44403C] leading-relaxed">
                                           {safeRender(dept.description)}
                                         </p>
                                       </div>
@@ -1380,7 +1380,7 @@ export default function AdminBlueprintsPage() {
           {/* Pagination Controls */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between pt-4">
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-[#78716C]">
                 Showing {(safePage - 1) * PER_PAGE + 1}&ndash;{Math.min(safePage * PER_PAGE, sortedDeps.length)} of {sortedDeps.length} departments
               </p>
               <div className="flex items-center gap-1.5">
@@ -1389,7 +1389,7 @@ export default function AdminBlueprintsPage() {
                   size="sm"
                   disabled={safePage <= 1}
                   onClick={() => { setDeptPage((p) => Math.max(1, p - 1)); setExpandedDeptId(null); }}
-                  className="rounded-lg h-8 border-slate-200 text-xs"
+                  className="rounded-lg h-8 border-stone-200 text-xs"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 mr-1" />
                   Previous
@@ -1408,7 +1408,7 @@ export default function AdminBlueprintsPage() {
                         onClick={() => { setDeptPage(pageNum); setExpandedDeptId(null); }}
                         className={cn(
                           "rounded-lg h-8 w-8 text-xs",
-                          isActive ? "bg-indigo-600 hover:bg-indigo-700" : "border-slate-200"
+                          isActive ? "bg-indigo-600 hover:bg-indigo-700" : "border-stone-200"
                         )}
                       >
                         {pageNum}
@@ -1421,7 +1421,7 @@ export default function AdminBlueprintsPage() {
                   size="sm"
                   disabled={safePage >= totalPages}
                   onClick={() => { setDeptPage((p) => Math.min(totalPages, p + 1)); setExpandedDeptId(null); }}
-                  className="rounded-lg h-8 border-slate-200 text-xs"
+                  className="rounded-lg h-8 border-stone-200 text-xs"
                 >
                   Next
                   <ArrowLeft className="h-3.5 w-3.5 ml-1 rotate-180" />
@@ -1450,9 +1450,9 @@ export default function AdminBlueprintsPage() {
             variant="ghost"
             size="icon"
             onClick={() => { setSelectedDeptId(null); setBlueprints([]); }}
-            className="rounded-xl hover:bg-slate-100 shrink-0"
+            className="rounded-xl hover:bg-stone-200/60 shrink-0"
           >
-            <ArrowLeft className="h-5 w-5 text-slate-500" />
+            <ArrowLeft className="h-5 w-5 text-[#78716C]" />
           </Button>
           <div>
             <div className="flex items-center gap-2.5">
@@ -1461,21 +1461,21 @@ export default function AdminBlueprintsPage() {
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-extrabold text-slate-900">Blueprints</h1>
-                  <Badge variant="outline" className="text-xs text-slate-400 font-normal border-slate-200">
+                  <h1 className="text-2xl font-bold tracking-tight text-census-ink">Blueprints</h1>
+                  <Badge variant="outline" className="text-xs text-[#A8A29E] font-normal border-stone-200">
                     {safeRender(deptName)}
                   </Badge>
                 </div>
-                <p className="text-sm text-slate-500">Manage exam blueprint themes, courses, and item distribution.</p>
+                <p className="text-sm text-[#78716C]">Manage exam blueprint themes, courses, and item distribution.</p>
               </div>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100/80 text-[10px] text-slate-400 font-medium tracking-wide">
-            <span>↑↓</span><span className="text-slate-300">|</span><span>←→</span><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">N</kbd><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">E</kbd><span className="text-slate-300">|</span><kbd className="px-1 rounded bg-white border border-slate-200 text-slate-500">Del</kbd>
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-200/60/80 text-[10px] text-[#A8A29E] font-medium tracking-wide">
+            <span>↑↓</span><span className="text-[#D6D3D1]">|</span><span>←→</span><span className="text-[#D6D3D1]">|</span><kbd className="px-1 rounded bg-white border border-stone-200 text-[#78716C]">N</kbd><span className="text-[#D6D3D1]">|</span><kbd className="px-1 rounded bg-white border border-stone-200 text-[#78716C]">E</kbd><span className="text-[#D6D3D1]">|</span><kbd className="px-1 rounded bg-white border border-stone-200 text-[#78716C]">Del</kbd>
           </div>
-          <Button variant="outline" size="sm" onClick={loadBlueprints} className="h-9 rounded-xl border-slate-200">
+          <Button variant="outline" size="sm" onClick={loadBlueprints} className="h-9 rounded-xl border-stone-200">
             <RefreshCw className="h-4 w-4 mr-1.5" />
             Refresh
           </Button>
@@ -1523,7 +1523,7 @@ export default function AdminBlueprintsPage() {
               <Card
                 className={cn(
                   "overflow-hidden border-2 transition-all duration-200",
-                  isExpanded ? "border-indigo-200 shadow-md" : "border-slate-100 hover:border-slate-200 shadow-sm",
+                  isExpanded ? "border-indigo-200 shadow-md" : "border-stone-200/70 hover:border-stone-200 shadow-sm",
                   isBpFocused && !isExpanded && "ring-2 ring-indigo-400/50 ring-offset-2",
                   isBpFocused && isExpanded && "ring-2 ring-indigo-400"
                 )}
@@ -1537,27 +1537,27 @@ export default function AdminBlueprintsPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <div className={cn(
                       "p-2 rounded-xl transition-transform duration-200 shrink-0",
-                      isExpanded ? "bg-indigo-100 scale-110" : "bg-slate-100",
+                      isExpanded ? "bg-indigo-100 scale-110" : "bg-stone-200/60",
                     )}>
                       {isExpanded
                         ? <ChevronDown className="h-4 w-4 text-indigo-600" />
-                        : <ChevronRight className="h-4 w-4 text-slate-500" />
+                        : <ChevronRight className="h-4 w-4 text-[#78716C]" />
                       }
                     </div>
-                    <Layers className={cn("h-5 w-5 shrink-0", isExpanded ? "text-indigo-600" : "text-slate-400")} />
+                    <Layers className={cn("h-5 w-5 shrink-0", isExpanded ? "text-indigo-600" : "text-[#A8A29E]")} />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className={cn("font-bold", isExpanded ? "text-indigo-900" : "text-slate-900")}>
+                        <span className={cn("font-bold", isExpanded ? "text-indigo-900" : "text-census-ink")}>
                           {safeRender(bp.academic_year_ec)}
                         </span>
                         {bp.published_date && (
-                          <Badge variant="outline" className="text-[10px] text-slate-400 border-slate-200 font-normal">
+                          <Badge variant="outline" className="text-[10px] text-[#A8A29E] border-stone-200 font-normal">
                             {bp.published_date}
                           </Badge>
                         )}
                       </div>
                       {bp.compiled_by && (
-                        <p className="text-xs text-slate-400 mt-0.5">Compiled by {bp.compiled_by}</p>
+                        <p className="text-xs text-[#A8A29E] mt-0.5">Compiled by {bp.compiled_by}</p>
                       )}
                     </div>
                   </div>
@@ -1570,7 +1570,7 @@ export default function AdminBlueprintsPage() {
                       <Sigma className="h-3 w-3 mr-1" />
                       {tTotal.toFixed(0)}%
                     </Badge>
-                    <Badge variant="outline" className="text-xs font-semibold text-slate-600 border-slate-200 bg-slate-50">
+                    <Badge variant="outline" className="text-xs font-semibold text-[#57534E] border-stone-200 bg-stone-100/60">
                       {grandTotalItems(bp)} items
                     </Badge>
                     {!isExpanded && (
@@ -1584,7 +1584,7 @@ export default function AdminBlueprintsPage() {
                           />
                         ))}
                         {bpThemes.length > 3 && (
-                          <span className="text-[10px] text-slate-400 font-bold">+{bpThemes.length - 3}</span>
+                          <span className="text-[10px] text-[#A8A29E] font-bold">+{bpThemes.length - 3}</span>
                         )}
                       </div>
                     )}
@@ -1594,14 +1594,14 @@ export default function AdminBlueprintsPage() {
                         className="p-1.5 hover:bg-indigo-50 rounded-lg transition-colors"
                         title="Edit blueprint"
                       >
-                        <Pencil className="h-3.5 w-3.5 text-slate-400 hover:text-indigo-600" />
+                        <Pencil className="h-3.5 w-3.5 text-[#A8A29E] hover:text-indigo-600" />
                       </button>
                       <button
                         onClick={() => { setSelectedBp(bp); setIsDeleteBpOpen(true); }}
                         className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
                         title="Delete blueprint"
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-slate-400 hover:text-red-500" />
+                        <Trash2 className="h-3.5 w-3.5 text-[#A8A29E] hover:text-red-500" />
                       </button>
                     </div>
                   </div>
@@ -1609,21 +1609,21 @@ export default function AdminBlueprintsPage() {
 
                 {/* Expanded Content */}
                 {isExpanded && (
-                  <div className="border-t border-slate-100 animate-in slide-in-from-top-1 duration-200">
+                  <div className="border-t border-stone-200/70 animate-in slide-in-from-top-1 duration-200">
                     {/* Course Search */}
-                    <div className="px-6 py-3 border-b border-slate-100">
+                    <div className="px-6 py-3 border-b border-stone-200/70">
                       <div className="relative">
-                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
                         <Input
                           value={courseSearchQuery}
                           onChange={(e) => setCourseSearchQuery(e.target.value)}
                           placeholder="Search courses across all themes…"
-                          className="pl-9 h-9 text-sm rounded-xl border-slate-200 bg-white focus:border-indigo-400 focus:ring-indigo-200"
+                          className="pl-9 h-9 text-sm rounded-xl border-stone-200 bg-white focus:border-indigo-400 focus:ring-indigo-200"
                         />
                         {courseSearchQuery && (
                           <button
                             onClick={() => setCourseSearchQuery("")}
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-white px-1"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#A8A29E] hover:text-[#57534E] bg-white px-1"
                           >
                             Clear
                           </button>
@@ -1632,10 +1632,10 @@ export default function AdminBlueprintsPage() {
                     </div>
 
                     {/* Theme List Header */}
-                    <div className="px-6 py-3 bg-slate-50/80 flex items-center justify-between">
+                    <div className="px-6 py-3 bg-stone-100/60/80 flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Target className="h-4 w-4 text-emerald-600" />
-                        <span className="text-sm font-bold text-slate-700">Themes</span>
+                        <span className="text-sm font-bold text-[#44403C]">Themes</span>
                         <Badge variant="secondary" className="text-[10px] font-normal">{bpThemes.length}</Badge>
                       </div>
                       <Button
@@ -1650,15 +1650,15 @@ export default function AdminBlueprintsPage() {
 
                     {bpThemes.length === 0 ? (
                       <div className="px-6 py-8 text-center">
-                        <Target className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-                        <p className="text-sm text-slate-400">No themes yet. Add your first theme to start building the blueprint.</p>
+                        <Target className="h-8 w-8 text-[#D6D3D1] mx-auto mb-2" />
+                        <p className="text-sm text-[#A8A29E]">No themes yet. Add your first theme to start building the blueprint.</p>
                       </div>
                     ) : (
                       <>
                         {/* Weight Distribution Visual */}
-                        <div className="px-6 py-4 border-b border-slate-100 bg-white">
+                        <div className="px-6 py-4 border-b border-stone-200/70 bg-white">
                           <div className="flex items-center justify-between mb-2.5">
-                            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Theme Weight Distribution</span>
+                            <span className="text-xs font-bold text-[#78716C] uppercase tracking-wider">Theme Weight Distribution</span>
                             <Badge variant={pctValid ? "default" : "destructive"} className={cn("text-[10px]", pctValid ? "bg-emerald-500" : "")}>
                               {pctValid ? "Balanced" : `${(100 - tTotal).toFixed(1)}% off`}
                             </Badge>
@@ -1676,7 +1676,7 @@ export default function AdminBlueprintsPage() {
                         </div>
 
                         {/* Theme Items */}
-                        <div className="divide-y divide-slate-100">
+                        <div className="divide-y divide-stone-200">
                           {bpThemes.map((theme, themeIdx) => {
                             const isThemeExpanded = expandedTheme === theme.id;
                             const tCred = themeCredits(theme);
@@ -1700,15 +1700,15 @@ export default function AdminBlueprintsPage() {
                                   <div className="flex items-center gap-2.5">
                                     <div className={cn(
                                       "p-1.5 rounded-lg transition-colors",
-                                      isThemeExpanded ? "bg-emerald-100" : "bg-slate-100"
+                                      isThemeExpanded ? "bg-emerald-100" : "bg-stone-200/60"
                                     )}>
                                       {isThemeExpanded
                                         ? <ChevronDown className="h-3.5 w-3.5 text-emerald-600" />
-                                        : <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                                        : <ChevronRight className="h-3.5 w-3.5 text-[#A8A29E]" />
                                       }
                                     </div>
-                                    <Target className={cn("h-4 w-4", isThemeExpanded ? "text-emerald-600" : "text-slate-400")} />
-                                    <span className={cn("text-sm font-semibold", isThemeExpanded ? "text-emerald-900" : "text-slate-700")}>
+                                    <Target className={cn("h-4 w-4", isThemeExpanded ? "text-emerald-600" : "text-[#A8A29E]")} />
+                                    <span className={cn("text-sm font-semibold", isThemeExpanded ? "text-emerald-900" : "text-[#44403C]")}>
                                       {safeRender(theme.name)}
                                     </span>
                                     <Badge className="text-[10px] font-bold bg-indigo-500/10 text-indigo-700 border-0">
@@ -1717,8 +1717,8 @@ export default function AdminBlueprintsPage() {
                                   </div>
 
                                   <div className="flex items-center gap-2.5">
-                                    <Badge variant="outline" className="text-[10px] text-slate-500 border-slate-200">{tCred} cr</Badge>
-                                    <Badge variant="outline" className="text-[10px] text-slate-500 border-slate-200 bg-slate-50">{tItems} items</Badge>
+                                    <Badge variant="outline" className="text-[10px] text-[#78716C] border-stone-200">{tCred} cr</Badge>
+                                    <Badge variant="outline" className="text-[10px] text-[#78716C] border-stone-200 bg-stone-100/60">{tItems} items</Badge>
                                     <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                                       <DomainBadge domain="cognitive" count={tCog} />
                                       <DomainBadge domain="attitude" count={tAtt} />
@@ -1729,13 +1729,13 @@ export default function AdminBlueprintsPage() {
                                         onClick={() => { setSelectedTheme(theme); setThemeForm({ name: theme.name, theme_share_percentage: String(theme.theme_share_percentage) }); setIsEditThemeOpen(true); }}
                                         className="p-1 hover:bg-emerald-50 rounded transition-colors"
                                       >
-                                        <Pencil className="h-3 w-3 text-slate-400 hover:text-emerald-600" />
+                                        <Pencil className="h-3 w-3 text-[#A8A29E] hover:text-emerald-600" />
                                       </button>
                                       <button
                                         onClick={() => { setSelectedTheme(theme); setIsDeleteThemeOpen(true); }}
                                         className="p-1 hover:bg-red-50 rounded transition-colors"
                                       >
-                                        <Trash2 className="h-3 w-3 text-slate-400 hover:text-red-500" />
+                                        <Trash2 className="h-3 w-3 text-[#A8A29E] hover:text-red-500" />
                                       </button>
                                     </div>
                                   </div>
@@ -1747,7 +1747,7 @@ export default function AdminBlueprintsPage() {
                                     <div className="flex items-center justify-between mb-3 mt-1">
                                       <div className="flex items-center gap-2">
                                         <BookOpen className="h-3.5 w-3.5 text-violet-500" />
-                                        <span className="text-xs font-bold text-slate-600 uppercase tracking-wider">Courses</span>
+                                        <span className="text-xs font-bold text-[#57534E] uppercase tracking-wider">Courses</span>
                                         <Badge variant="secondary" className="text-[10px] font-normal">{(theme.courses || []).length}</Badge>
                                       </div>
                                       <Button
@@ -1776,12 +1776,12 @@ export default function AdminBlueprintsPage() {
                                           <p className="text-xs text-amber-500 font-medium">No courses match &ldquo;{q}&rdquo;</p>
                                         </div>
                                       ) : filteredCourses.length === 0 ? (
-                                        <div className="border border-dashed border-slate-200 rounded-xl py-6 text-center">
-                                          <BookOpen className="h-6 w-6 text-slate-300 mx-auto mb-1" />
-                                          <p className="text-xs text-slate-400">No courses mapped to this theme yet.</p>
+                                        <div className="border border-dashed border-stone-200 rounded-xl py-6 text-center">
+                                          <BookOpen className="h-6 w-6 text-[#D6D3D1] mx-auto mb-1" />
+                                          <p className="text-xs text-[#A8A29E]">No courses mapped to this theme yet.</p>
                                         </div>
                                       ) : (
-                                        <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                                        <div className="border border-stone-200 rounded-xl overflow-hidden shadow-sm">
                                           {q && (
                                             <div className="px-4 py-2 bg-indigo-50/50 border-b border-indigo-100 text-xs text-indigo-600 font-medium">
                                               Showing {filteredCourses.length} of {allCourses.length} course{allCourses.length !== 1 ? "s" : ""}
@@ -1790,44 +1790,44 @@ export default function AdminBlueprintsPage() {
                                           <div className="overflow-x-auto">
                                             <table className="w-full text-sm">
                                               <thead>
-                                                <tr className="bg-slate-50 border-b border-slate-100">
-                                                  <th className="text-left px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400">Course Name</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-16">Cr.Hr</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-20">Weight</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Total</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Cog</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Att</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-14">Psy</th>
-                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-slate-400 w-28">Actions</th>
+                                                <tr className="bg-stone-100/60 border-b border-stone-200/70">
+                                                  <th className="text-left px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E]">Course Name</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-16">Cr.Hr</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-20">Weight</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-14">Total</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-14">Cog</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-14">Att</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-14">Psy</th>
+                                                  <th className="text-center px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-[#A8A29E] w-28">Actions</th>
                                                 </tr>
                                               </thead>
-                                              <tbody className="divide-y divide-slate-100">
+                                              <tbody className="divide-y divide-stone-200">
                                                 {filteredCourses.map((bc) => {
                                                 const dist = bc.item_distribution;
                                                 const proportion = tCred > 0 ? ((bc.course?.credit_hours ?? 3) / tCred) : 0;
                                                 const propPct = (proportion * Number(theme.theme_share_percentage)).toFixed(1);
                                                 return (
-                                                  <tr key={bc.id} className="hover:bg-slate-50/70 transition-colors group">
+                                                  <tr key={bc.id} className="hover:bg-stone-100/60/70 transition-colors group">
                                                     <td className="px-4 py-3">
                                                       <div className="flex items-center gap-2">
                                                         <div className="p-1.5 rounded-lg bg-violet-100/50 shrink-0">
                                                           <BookOpen className="h-3 w-3 text-violet-500" />
                                                         </div>
                                                         <div>
-                                                          <span className="font-semibold text-slate-800 text-sm">
+                                                          <span className="font-semibold text-census-ink text-sm">
                                                             {safeRender(bc.course?.name ?? `Course #${bc.course_id}`)}
                                                           </span>
                                                           {bc.general_objective && (
-                                                            <p className="text-[10px] text-slate-400 leading-tight mt-0.5 line-clamp-1">{bc.general_objective}</p>
+                                                            <p className="text-[10px] text-[#A8A29E] leading-tight mt-0.5 line-clamp-1">{bc.general_objective}</p>
                                                           )}
                                                         </div>
                                                       </div>
                                                     </td>
-                                                    <td className="text-center px-3 py-3 font-medium text-slate-700">{bc.course?.credit_hours ?? 3}</td>
+                                                    <td className="text-center px-3 py-3 font-medium text-[#44403C]">{bc.course?.credit_hours ?? 3}</td>
                                                     <td className="text-center px-3 py-3">
                                                       <span className="text-xs font-bold text-indigo-600">{propPct}%</span>
                                                     </td>
-                                                    <td className="text-center px-3 py-3 font-bold text-slate-800">{dist?.total_items ?? 0}</td>
+                                                    <td className="text-center px-3 py-3 font-bold text-census-ink">{dist?.total_items ?? 0}</td>
                                                     <td className="text-center px-3 py-3">
                                                       <Badge className="text-[10px] font-semibold bg-blue-100 text-blue-700 border-0">{dist?.cognitive_items ?? 0}</Badge>
                                                     </td>
@@ -1857,13 +1857,13 @@ export default function AdminBlueprintsPage() {
                                                           onClick={() => { setSelectedCourse(bc); setCourseForm({ course_id: String(bc.course_id), weight_percentage: String(bc.weight_percentage) }); setSelectedTheme(theme); setIsEditCourseOpen(true); }}
                                                           className="p-1.5 hover:bg-violet-50 rounded-lg transition-colors"
                                                         >
-                                                          <Pencil className="h-3.5 w-3.5 text-slate-400 hover:text-violet-600" />
+                                                          <Pencil className="h-3.5 w-3.5 text-[#A8A29E] hover:text-violet-600" />
                                                         </button>
                                                         <button
                                                           onClick={() => { setSelectedCourse(bc); setIsDeleteCourseOpen(true); }}
                                                           className="p-1.5 hover:bg-red-50 rounded-lg transition-colors"
                                                         >
-                                                          <Trash2 className="h-3.5 w-3.5 text-slate-400 hover:text-red-500" />
+                                                          <Trash2 className="h-3.5 w-3.5 text-[#A8A29E] hover:text-red-500" />
                                                         </button>
                                                       </div>
                                                     </td>
@@ -1872,11 +1872,11 @@ export default function AdminBlueprintsPage() {
                                               })}
                                             </tbody>
                                             <tfoot>
-                                              <tr className="bg-slate-50/80 border-t-2 border-slate-200">
-                                                <td className="px-4 py-3 font-bold text-slate-700 text-sm">Theme Total</td>
-                                                <td className="text-center px-3 py-3 font-bold text-slate-700">{tCred}</td>
+                                              <tr className="bg-stone-100/60/80 border-t-2 border-stone-200">
+                                                <td className="px-4 py-3 font-bold text-[#44403C] text-sm">Theme Total</td>
+                                                <td className="text-center px-3 py-3 font-bold text-[#44403C]">{tCred}</td>
                                                 <td className="text-center px-3 py-3 font-bold text-indigo-700">{Number(theme.theme_share_percentage)}%</td>
-                                                <td className="text-center px-3 py-3 font-bold text-slate-800">{tItems}</td>
+                                                <td className="text-center px-3 py-3 font-bold text-census-ink">{tItems}</td>
                                                 <td className="text-center px-3 py-3 font-bold text-blue-700">{tCog}</td>
                                                 <td className="text-center px-3 py-3 font-bold text-amber-700">{tAtt}</td>
                                                 <td className="text-center px-3 py-3 font-bold text-purple-700">{tPsy}</td>
@@ -1896,7 +1896,7 @@ export default function AdminBlueprintsPage() {
                         </div>
 
                         {/* Grand Total Footer */}
-                        <div className="px-6 py-3.5 bg-gradient-to-r from-indigo-50/80 via-indigo-50/50 to-transparent border-t border-slate-100">
+                        <div className="px-6 py-3.5 bg-gradient-to-r from-indigo-50/80 via-indigo-50/50 to-transparent border-t border-stone-200/70">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
                               <LayoutDashboard className="h-4 w-4 text-indigo-600" />
@@ -1941,9 +1941,9 @@ export default function AdminBlueprintsPage() {
             <DialogDescription>Set up a new exam blueprint for {safeRender(deptName)}.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="grid gap-1.5"><Label>Academic Year (E.C.) *</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} placeholder="e.g. 2018 E.C." className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} placeholder="e.g. January, 2026" className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} placeholder="e.g. Dr. John Doe" className="rounded-xl border-slate-200" /></div>
+            <div className="grid gap-1.5"><Label>Academic Year (E.C.) *</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} placeholder="e.g. 2018 E.C." className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} placeholder="e.g. January, 2026" className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} placeholder="e.g. Dr. John Doe" className="rounded-xl border-stone-200" /></div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsCreateBpOpen(false)} className="rounded-xl">Cancel</Button>
@@ -1965,9 +1965,9 @@ export default function AdminBlueprintsPage() {
             <DialogDescription>Update blueprint metadata.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="grid gap-1.5"><Label>Academic Year (E.C.)</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} className="rounded-xl border-slate-200" /></div>
+            <div className="grid gap-1.5"><Label>Academic Year (E.C.)</Label><Input value={bpForm.academic_year_ec} onChange={(e) => setBpForm({ ...bpForm, academic_year_ec: e.target.value })} className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Published Date</Label><Input value={bpForm.published_date} onChange={(e) => setBpForm({ ...bpForm, published_date: e.target.value })} className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Compiled By</Label><Input value={bpForm.compiled_by} onChange={(e) => setBpForm({ ...bpForm, compiled_by: e.target.value })} className="rounded-xl border-stone-200" /></div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsEditBpOpen(false)} className="rounded-xl">Cancel</Button>
@@ -2004,8 +2004,8 @@ export default function AdminBlueprintsPage() {
             <DialogDescription>Add a new theme to the blueprint with its share percentage.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="grid gap-1.5"><Label>Name *</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} placeholder="e.g. Analysis" className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Share Percentage *</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} placeholder="e.g. 37" className="rounded-xl border-slate-200" /></div>
+            <div className="grid gap-1.5"><Label>Name *</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} placeholder="e.g. Analysis" className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Share Percentage *</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} placeholder="e.g. 37" className="rounded-xl border-stone-200" /></div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsCreateThemeOpen(false)} className="rounded-xl">Cancel</Button>
@@ -2024,8 +2024,8 @@ export default function AdminBlueprintsPage() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <div className="grid gap-1.5"><Label>Name</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} className="rounded-xl border-slate-200" /></div>
-            <div className="grid gap-1.5"><Label>Share %</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} className="rounded-xl border-slate-200" /></div>
+            <div className="grid gap-1.5"><Label>Name</Label><Input value={themeForm.name} onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} className="rounded-xl border-stone-200" /></div>
+            <div className="grid gap-1.5"><Label>Share %</Label><Input type="number" min="0" max="100" value={themeForm.theme_share_percentage} onChange={(e) => setThemeForm({ ...themeForm, theme_share_percentage: e.target.value })} className="rounded-xl border-stone-200" /></div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setIsEditThemeOpen(false)} className="rounded-xl">Cancel</Button>
@@ -2065,14 +2065,14 @@ export default function AdminBlueprintsPage() {
             <div className="grid gap-1.5">
               <Label>Course *</Label>
               <Select value={courseForm.course_id} onValueChange={(v) => setCourseForm({ ...courseForm, course_id: v })}>
-                <SelectTrigger className="rounded-xl border-slate-200"><SelectValue placeholder="Select course..." /></SelectTrigger>
+                <SelectTrigger className="rounded-xl border-stone-200"><SelectValue placeholder="Select course..." /></SelectTrigger>
                 <SelectContent>
                   {courses.map((c) => (<SelectItem key={c.id} value={String(c.id)}>{safeRender(c.code ? `${c.code} - ${c.name}` : c.name)}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5"><Label>Weight % *</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} placeholder="e.g. 25" className="rounded-xl border-slate-200" /></div>
+              <div className="grid gap-1.5"><Label>Weight % *</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} placeholder="e.g. 25" className="rounded-xl border-stone-200" /></div>
             </div>
           </div>
           <DialogFooter className="gap-2">
@@ -2095,14 +2095,14 @@ export default function AdminBlueprintsPage() {
             <div className="grid gap-1.5">
               <Label>Course</Label>
               <Select value={courseForm.course_id} onValueChange={(v) => setCourseForm({ ...courseForm, course_id: v })}>
-                <SelectTrigger className="rounded-xl border-slate-200"><SelectValue placeholder="Select course..." /></SelectTrigger>
+                <SelectTrigger className="rounded-xl border-stone-200"><SelectValue placeholder="Select course..." /></SelectTrigger>
                 <SelectContent>
                   {courses.map((c) => (<SelectItem key={c.id} value={String(c.id)}>{safeRender(c.code ? `${c.code} - ${c.name}` : c.name)}</SelectItem>))}
                 </SelectContent>
               </Select>
             </div>
             <div className="grid grid-cols-2 gap-4">
-              <div className="grid gap-1.5"><Label>Weight %</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} className="rounded-xl border-slate-200" /></div>
+              <div className="grid gap-1.5"><Label>Weight %</Label><Input type="number" min="0" max="100" value={courseForm.weight_percentage} onChange={(e) => setCourseForm({ ...courseForm, weight_percentage: e.target.value })} className="rounded-xl border-stone-200" /></div>
             </div>
           </div>
           <DialogFooter className="gap-2">
@@ -2142,21 +2142,21 @@ export default function AdminBlueprintsPage() {
           <div className="space-y-4 py-2">
             <div className="grid gap-1.5">
               <Label className="flex items-center gap-2"><div className="w-2.5 h-2.5 rounded-full bg-blue-500" /> Cognitive Items</Label>
-              <Input type="number" min="0" value={distForm.cognitive_items} onChange={(e) => setDistForm({ ...distForm, cognitive_items: e.target.value })} placeholder="e.g. 6" className="rounded-xl border-slate-200" />
+              <Input type="number" min="0" value={distForm.cognitive_items} onChange={(e) => setDistForm({ ...distForm, cognitive_items: e.target.value })} placeholder="e.g. 6" className="rounded-xl border-stone-200" />
             </div>
             <div className="grid gap-1.5">
               <Label className="flex items-center gap-2"><div className="w-2.5 h-2.5 rounded-full bg-amber-500" /> Attitude Items</Label>
-              <Input type="number" min="0" value={distForm.attitude_items} onChange={(e) => setDistForm({ ...distForm, attitude_items: e.target.value })} placeholder="e.g. 1" className="rounded-xl border-slate-200" />
+              <Input type="number" min="0" value={distForm.attitude_items} onChange={(e) => setDistForm({ ...distForm, attitude_items: e.target.value })} placeholder="e.g. 1" className="rounded-xl border-stone-200" />
             </div>
             <div className="grid gap-1.5">
               <Label className="flex items-center gap-2"><div className="w-2.5 h-2.5 rounded-full bg-purple-500" /> Psychomotor Items</Label>
-              <Input type="number" min="0" value={distForm.psychomotor_items} onChange={(e) => setDistForm({ ...distForm, psychomotor_items: e.target.value })} placeholder="e.g. 2" className="rounded-xl border-slate-200" />
+              <Input type="number" min="0" value={distForm.psychomotor_items} onChange={(e) => setDistForm({ ...distForm, psychomotor_items: e.target.value })} placeholder="e.g. 2" className="rounded-xl border-stone-200" />
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-              <span className="text-sm font-semibold text-slate-600">Total Items</span>
+            <div className="flex items-center justify-between pt-2 border-t border-stone-200/70">
+              <span className="text-sm font-semibold text-[#57534E]">Total Items</span>
               <span className={cn(
                 "text-lg font-extrabold",
-                distTotal > 0 ? "text-indigo-600" : "text-slate-400"
+                distTotal > 0 ? "text-indigo-600" : "text-[#A8A29E]"
               )}>{distTotal}</span>
             </div>
           </div>
@@ -2180,34 +2180,34 @@ export default function AdminBlueprintsPage() {
           <div className="space-y-4 py-2">
             <div className="grid gap-1.5">
               <Label>General Objective</Label>
-              <Textarea value={objectivesForm.general_objective} onChange={(e) => setObjectivesForm({ ...objectivesForm, general_objective: e.target.value })} placeholder="e.g. To introduce the basic concepts of limit, continuity, differentiation..." rows={3} className="rounded-xl border-slate-200" />
+              <Textarea value={objectivesForm.general_objective} onChange={(e) => setObjectivesForm({ ...objectivesForm, general_objective: e.target.value })} placeholder="e.g. To introduce the basic concepts of limit, continuity, differentiation..." rows={3} className="rounded-xl border-stone-200" />
             </div>
             <div className="grid gap-1.5">
-              <Label>Specific Objectives <span className="text-slate-400 font-normal text-xs">(one per line)</span></Label>
+              <Label>Specific Objectives <span className="text-[#A8A29E] font-normal text-xs">(one per line)</span></Label>
               <Textarea value={objectivesForm.specific_objectives} onChange={(e) => setObjectivesForm({ ...objectivesForm, specific_objectives: e.target.value })} placeholder={`
 understanding the formal definition of limit and continuity
 evaluating limits of functions
-determining points of discontinuity`} rows={6} className="rounded-xl border-slate-200 font-mono text-sm" />
+determining points of discontinuity`} rows={6} className="rounded-xl border-stone-200 font-mono text-sm" />
             </div>
             {structuredObjectives.length > 0 && (
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <div className="bg-slate-50 px-4 py-2 border-b border-slate-200">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Structured Objectives</span>
+              <div className="border border-stone-200 rounded-xl overflow-hidden">
+                <div className="bg-stone-100/60 px-4 py-2 border-b border-stone-200">
+                  <span className="text-xs font-bold text-[#78716C] uppercase tracking-wider">Structured Objectives</span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="bg-slate-50/50">
-                        <th className="text-left px-4 py-2 font-medium text-slate-500">Content</th>
-                        <th className="text-left px-4 py-2 font-medium text-slate-500">Outcome</th>
-                        <th className="text-center px-3 py-2 font-medium text-slate-500 w-20">Weight</th>
+                      <tr className="bg-stone-100/60">
+                        <th className="text-left px-4 py-2 font-medium text-[#78716C]">Content</th>
+                        <th className="text-left px-4 py-2 font-medium text-[#78716C]">Outcome</th>
+                        <th className="text-center px-3 py-2 font-medium text-[#78716C] w-20">Weight</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-stone-200">
                       {structuredObjectives.map((obj, i) => (
-                        <tr key={i} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-2.5 font-medium text-slate-800">{obj.content}</td>
-                          <td className="px-4 py-2.5 text-slate-500">{obj.outcome}</td>
+                        <tr key={i} className="hover:bg-stone-100/60">
+                          <td className="px-4 py-2.5 font-medium text-census-ink">{obj.content}</td>
+                          <td className="px-4 py-2.5 text-[#78716C]">{obj.outcome}</td>
                           <td className="text-center px-3 py-2.5">
                             <Badge variant="secondary" className="text-[10px]">{obj.share}%</Badge>
                           </td>

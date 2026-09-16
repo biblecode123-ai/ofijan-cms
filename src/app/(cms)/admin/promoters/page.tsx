@@ -198,7 +198,7 @@ const getStatusColor = (status: string) => {
     approved: "bg-emerald-50 text-emerald-700 border-emerald-100",
     paid: "bg-blue-50 text-blue-700 border-blue-100",
   };
-  return colors[status] || "bg-slate-50 text-slate-700 border-slate-100";
+  return colors[status] || "bg-stone-100/60 text-[#44403C] border-stone-200/70";
 };
 
 const getStatusDot = (status: string) => {
@@ -210,7 +210,7 @@ const getStatusDot = (status: string) => {
     approved: "bg-emerald-500",
     paid: "bg-blue-500",
   };
-  return dots[status] || "bg-slate-400";
+  return dots[status] || "bg-stone-400";
 };
 
 const getCommissionTypeIcon = (type: string) => {
@@ -229,7 +229,7 @@ const getCommissionTypeColor = (type: string) => {
     case "premium": return "text-amber-600 bg-amber-50";
     case "ad_revenue": return "text-violet-600 bg-violet-50";
     case "bonus": return "text-emerald-600 bg-emerald-50";
-    default: return "text-slate-600 bg-slate-50";
+    default: return "text-[#57534E] bg-stone-100/60";
   }
 };
 
@@ -294,7 +294,7 @@ const timeAgo = (dateStr: string) => {
 const KPISkeleton = () => (
   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
     {Array.from({ length: 4 }).map((_, i) => (
-      <div key={i} className="bg-white border border-slate-100 rounded-xl p-4 shadow-sm">
+      <div key={i} className="bg-white border border-stone-200/70 rounded-xl p-4 shadow-sm">
         <Skeleton className="h-3 w-24 mb-3" />
         <Skeleton className="h-8 w-16 mb-2" />
         <Skeleton className="h-3 w-20" />
@@ -351,8 +351,8 @@ const KpiCard = memo(({
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div className="space-y-1.5">
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{title}</p>
-            <p className="text-2xl font-extrabold text-slate-900">{value}</p>
+            <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest">{title}</p>
+            <p className="text-2xl font-extrabold text-census-ink">{value}</p>
             {trend && trendValue !== undefined && (
               <div className="flex items-center gap-1 text-xs">
                 {trend === "up" ? (
@@ -363,11 +363,11 @@ const KpiCard = memo(({
                 <span className={trend === "up" ? "text-emerald-600 font-semibold" : "text-red-600 font-semibold"}>
                   {trendValue}%
                 </span>
-                {subtitle && <span className="text-slate-400 ml-1">{subtitle}</span>}
+                {subtitle && <span className="text-[#A8A29E] ml-1">{subtitle}</span>}
               </div>
             )}
             {subtitle && !trend && (
-              <p className="text-xs text-slate-400">{subtitle}</p>
+              <p className="text-xs text-[#A8A29E]">{subtitle}</p>
             )}
           </div>
           <div className={cn("p-2.5 rounded-xl shrink-0 transition-transform duration-200 group-hover:scale-110", colorClasses[color])}>
@@ -394,26 +394,26 @@ const PromoterRow = memo(({
   const isActive = status === "active";
 
   return (
-    <TableRow className="group hover:bg-slate-50/50 transition-colors">
+    <TableRow className="group hover:bg-stone-100/60 transition-colors">
       <TableCell className="py-3 px-4">
         <div className="flex items-center gap-3">
-          <Avatar className="h-9 w-9 border border-slate-100">
+          <Avatar className="h-9 w-9 border border-stone-200/70">
             <AvatarFallback className="bg-[#594fb6]/10 text-[#594fb6] font-semibold text-xs">
               {promoter.user?.name?.charAt(0).toUpperCase() || "?"}
             </AvatarFallback>
           </Avatar>
           <div className="flex flex-col min-w-0">
-            <span className="font-semibold text-slate-900 leading-none mb-0.5 truncate">
+            <span className="font-semibold text-census-ink leading-none mb-0.5 truncate">
               {safeRender(promoter.user?.name)}
             </span>
-            <span className="text-xs text-slate-500 leading-none truncate">
+            <span className="text-xs text-[#78716C] leading-none truncate">
               {promoter.user?.email || "—"}
             </span>
           </div>
         </div>
       </TableCell>
       <TableCell className="py-3 px-4">
-        <code className="text-xs font-mono bg-slate-50 text-slate-600 px-2 py-1 rounded-md border border-slate-100">
+        <code className="text-xs font-mono bg-stone-100/60 text-[#57534E] px-2 py-1 rounded-md border border-stone-200/70">
           {promoter.referral_code}
         </code>
       </TableCell>
@@ -423,13 +423,13 @@ const PromoterRow = memo(({
           {status}
         </Badge>
       </TableCell>
-      <TableCell className="py-3 px-4">          <span className="font-semibold text-slate-900 text-sm">
+      <TableCell className="py-3 px-4">          <span className="font-semibold text-census-ink text-sm">
             {formatCurrency(promoter.total_earned)}
           </span>
         </TableCell>
         <TableCell className="py-3 px-4">
           <div className="flex flex-col">
-            <span className="text-sm font-medium text-slate-700">{promoter.total_referrals ?? 0}</span>
+            <span className="text-sm font-medium text-[#44403C]">{promoter.total_referrals ?? 0}</span>
           {promoter.premium_referrals && promoter.premium_referrals > 0 && (
             <span className="text-[10px] text-amber-600 font-medium flex items-center gap-0.5">
               <Crown className="h-2.5 w-2.5" /> {promoter.premium_referrals} premium
@@ -441,10 +441,10 @@ const PromoterRow = memo(({
         <div className="flex flex-col gap-0.5">
           <span className="text-xs">
             <span className="text-amber-600 font-medium">{formatCurrency(promoter.commission_balance?.pending)}</span>
-            <span className="text-slate-400 mx-1">·</span>
+            <span className="text-[#A8A29E] mx-1">·</span>
             <span className="text-emerald-600 font-medium">{formatCurrency(promoter.commission_balance?.approved)}</span>
           </span>
-          <span className="text-[10px] text-slate-400">pending · approved</span>
+          <span className="text-[10px] text-[#A8A29E]">pending · approved</span>
         </div>
       </TableCell>
       <TableCell className="py-3 px-4 text-right">
@@ -475,17 +475,17 @@ const PromoterRow = memo(({
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-44 rounded-xl shadow-lg border-slate-200">
-              <DropdownMenuLabel className="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-3 py-2">
+            <DropdownMenuContent align="end" className="w-44 rounded-xl shadow-lg border-stone-200">
+              <DropdownMenuLabel className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-widest px-3 py-2">
                 Actions
               </DropdownMenuLabel>
-              <DropdownMenuItem className="cursor-pointer focus:bg-slate-50" onClick={() => onViewDetail(promoter)}>
-                <Eye className="mr-2 h-4 w-4 text-slate-400" /> View Details
+              <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60" onClick={() => onViewDetail(promoter)}>
+                <Eye className="mr-2 h-4 w-4 text-[#A8A29E]" /> View Details
               </DropdownMenuItem>
-              <DropdownMenuItem className="cursor-pointer focus:bg-slate-50">
-                <Mail className="mr-2 h-4 w-4 text-slate-400" /> Send Message
+              <DropdownMenuItem className="cursor-pointer focus:bg-stone-100/60">
+                <Mail className="mr-2 h-4 w-4 text-[#A8A29E]" /> Send Message
               </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-slate-100" />
+              <DropdownMenuSeparator className="bg-stone-200/60" />
               {isActive && onToggleStatus && (
                 <DropdownMenuItem
                   className="text-red-600 focus:text-red-600 cursor-pointer focus:bg-red-50"
@@ -580,21 +580,21 @@ function PromoterDetailModal({
           {/* Stats Grid */}
           {promoter.stats && (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <div className="bg-slate-50 rounded-xl p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Total Earned</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">{formatCurrency(promoter.stats.total_commission_earned)}</p>
+              <div className="bg-stone-100/60 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Total Earned</p>
+                <p className="text-lg font-bold text-census-ink mt-0.5">{formatCurrency(promoter.stats.total_commission_earned)}</p>
               </div>
-              <div className="bg-slate-50 rounded-xl p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Monthly</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">{formatCurrency(promoter.stats.monthly_earnings)}</p>
+              <div className="bg-stone-100/60 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Monthly</p>
+                <p className="text-lg font-bold text-census-ink mt-0.5">{formatCurrency(promoter.stats.monthly_earnings)}</p>
               </div>
-              <div className="bg-slate-50 rounded-xl p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">CTR</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">{promoter.stats.click_through_rate}</p>
+              <div className="bg-stone-100/60 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">CTR</p>
+                <p className="text-lg font-bold text-census-ink mt-0.5">{promoter.stats.click_through_rate}</p>
               </div>
-              <div className="bg-slate-50 rounded-xl p-3">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Conversion</p>
-                <p className="text-lg font-bold text-slate-900 mt-0.5">{promoter.stats.conversion_rate}</p>
+              <div className="bg-stone-100/60 rounded-xl p-3">
+                <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Conversion</p>
+                <p className="text-lg font-bold text-census-ink mt-0.5">{promoter.stats.conversion_rate}</p>
               </div>
             </div>
           )}
@@ -610,20 +610,20 @@ function PromoterDetailModal({
               <CardContent>
                 <div className="grid grid-cols-4 gap-4">
                   <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Pending</p>
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Pending</p>
                     <p className="text-lg font-bold text-amber-600">{formatCurrency(promoter.wallet_balance.pending)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Approved</p>
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Approved</p>
                     <p className="text-lg font-bold text-emerald-600">{formatCurrency(promoter.wallet_balance.approved)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Paid</p>
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Paid</p>
                     <p className="text-lg font-bold text-blue-600">{formatCurrency(promoter.wallet_balance.paid)}</p>
                   </div>
                   <div>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Lifetime Paid</p>
-                    <p className="text-lg font-bold text-slate-900">{formatCurrency(promoter.wallet_balance.lifetime_paid)}</p>
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider">Lifetime Paid</p>
+                    <p className="text-lg font-bold text-census-ink">{formatCurrency(promoter.wallet_balance.lifetime_paid)}</p>
                   </div>
                 </div>
               </CardContent>
@@ -640,30 +640,30 @@ function PromoterDetailModal({
               </CardHeader>
               <CardContent className="text-sm space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Method</span>
+                  <span className="text-[#78716C]">Method</span>
                   <span className="font-medium capitalize">{promoter.payout_method || promoter.payment_method || "N/A"}</span>
                 </div>
                 {promoter.payment_email && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Email</span>
+                    <span className="text-[#78716C]">Email</span>
                     <span className="font-medium">{promoter.payment_email}</span>
                   </div>
                 )}
                 {promoter.payment_phone && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Phone</span>
+                    <span className="text-[#78716C]">Phone</span>
                     <span className="font-medium">{promoter.payment_phone}</span>
                   </div>
                 )}
                 {promoter.payout_details?.account_name && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Account</span>
+                    <span className="text-[#78716C]">Account</span>
                     <span className="font-medium">{promoter.payout_details.account_name}</span>
                   </div>
                 )}
                 {promoter.payout_details?.bank && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Bank</span>
+                    <span className="text-[#78716C]">Bank</span>
                     <span className="font-medium">{promoter.payout_details.bank}</span>
                   </div>
                 )}
@@ -678,18 +678,18 @@ function PromoterDetailModal({
               </CardHeader>
               <CardContent className="text-sm space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Applied</span>
+                  <span className="text-[#78716C]">Applied</span>
                   <span className="font-medium">{formatDateTime(promoter.created_at)}</span>
                 </div>
                 {promoter.approved_at && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Approved</span>
+                    <span className="text-[#78716C]">Approved</span>
                     <span className="font-medium">{formatDateTime(promoter.approved_at)}</span>
                   </div>
                 )}
                 {promoter.approver && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Approved By</span>
+                    <span className="text-[#78716C]">Approved By</span>
                     <span className="font-medium">{promoter.approver.name}</span>
                   </div>
                 )}
@@ -701,8 +701,8 @@ function PromoterDetailModal({
                 )}
                 {promoter.notes && (
                   <div className="mt-2">
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">Notes</p>
-                    <p className="text-xs text-slate-600">{promoter.notes}</p>
+                    <p className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider mb-0.5">Notes</p>
+                    <p className="text-xs text-[#57534E]">{promoter.notes}</p>
                   </div>
                 )}
               </CardContent>
@@ -720,18 +720,18 @@ function PromoterDetailModal({
               <CardContent>
                 <div className="space-y-2">
                   {promoter.recent_commissions.slice(0, 5).map((c) => (
-                    <div key={c.id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50">
+                    <div key={c.id} className="flex items-center justify-between p-2.5 rounded-lg bg-stone-100/60">
                       <div className="flex items-center gap-3">
                         <div className={cn("p-1.5 rounded-lg", getCommissionTypeColor(c.type))}>
                           {React.createElement(getCommissionTypeIcon(c.type), { className: "h-3.5 w-3.5" })}
                         </div>
                         <div>
-                          <p className="text-xs font-medium text-slate-900 capitalize">{getCommissionTypeLabel(c.type)}</p>
-                          <p className="text-[10px] text-slate-400">{timeAgo(c.created_at)}</p>
+                          <p className="text-xs font-medium text-census-ink capitalize">{getCommissionTypeLabel(c.type)}</p>
+                          <p className="text-[10px] text-[#A8A29E]">{timeAgo(c.created_at)}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-bold text-slate-900">{formatCurrency(c.amount)}</p>
+                        <p className="text-sm font-bold text-census-ink">{formatCurrency(c.amount)}</p>
                         <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0 mt-0.5", getStatusColor(c.status))}>
                           {c.status}
                         </Badge>
@@ -754,18 +754,18 @@ function PromoterDetailModal({
               <CardContent>
                 <div className="space-y-2">
                   {promoter.recent_withdrawals.slice(0, 5).map((w) => (
-                    <div key={w.id} className="flex items-center justify-between p-2.5 rounded-lg bg-slate-50">
+                    <div key={w.id} className="flex items-center justify-between p-2.5 rounded-lg bg-stone-100/60">
                       <div className="flex items-center gap-3">
-                        <div className="p-1.5 rounded-lg bg-slate-100 text-slate-500">
+                        <div className="p-1.5 rounded-lg bg-stone-200/60 text-[#78716C]">
                           {React.createElement(getWithdrawalMethodIcon(w.method), { className: "h-3.5 w-3.5" })}
                         </div>
                         <div>
-                          <p className="text-xs font-medium text-slate-900 capitalize">{w.method.replace("_", " ")}</p>
-                          <p className="text-[10px] text-slate-400">{timeAgo(w.created_at)}</p>
+                          <p className="text-xs font-medium text-census-ink capitalize">{w.method.replace("_", " ")}</p>
+                          <p className="text-[10px] text-[#A8A29E]">{timeAgo(w.created_at)}</p>
                         </div>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm font-bold text-slate-900">{formatCurrency(w.amount)}</p>
+                        <p className="text-sm font-bold text-census-ink">{formatCurrency(w.amount)}</p>
                         <Badge variant="outline" className={cn("text-[10px] px-1.5 py-0 mt-0.5", getStatusColor(w.status))}>
                           {w.status}
                         </Badge>
@@ -778,9 +778,9 @@ function PromoterDetailModal({
           )}
 
           {/* Promoter Metadata */}
-          <div className="flex items-center justify-between text-xs text-slate-400 border-t border-slate-100 pt-4">
-            <span>Referral Code: <code className="font-mono font-medium text-slate-600">{promoter.referral_code}</code></span>
-            <span>Total Referrals: <span className="font-semibold text-slate-700">{promoter.total_referrals}</span></span>
+          <div className="flex items-center justify-between text-xs text-[#A8A29E] border-t border-stone-200/70 pt-4">
+            <span>Referral Code: <code className="font-mono font-medium text-[#57534E]">{promoter.referral_code}</code></span>
+            <span>Total Referrals: <span className="font-semibold text-[#44403C]">{promoter.total_referrals}</span></span>
           </div>
         </div>
       </DialogContent>
@@ -829,20 +829,20 @@ function RejectionDialog({
           </div>
         </DialogHeader>
         <div className="space-y-3">
-          <Label htmlFor="rejection_reason" className="text-xs font-bold text-slate-700">Reason for Rejection</Label>
+          <Label htmlFor="rejection_reason" className="text-xs font-bold text-[#44403C]">Reason for Rejection</Label>
           <Textarea
             id="rejection_reason"
             placeholder="Provide a reason for rejecting this application..."
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className="rounded-lg border-slate-200 min-h-[100px] resize-none"
+            className="rounded-lg border-stone-200 min-h-[100px] resize-none"
           />
           {reason.length > 0 && (
-            <p className="text-xs text-slate-400">{reason.length}/500 characters</p>
+            <p className="text-xs text-[#A8A29E]">{reason.length}/500 characters</p>
           )}
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => { onClose(); setReason(""); }} className="rounded-lg h-10 px-6 font-bold text-slate-400">
+          <Button variant="ghost" onClick={() => { onClose(); setReason(""); }} className="rounded-lg h-10 px-6 font-bold text-[#A8A29E]">
             Cancel
           </Button>
           <Button
@@ -1153,8 +1153,8 @@ export default function PromotersWorkspacePage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-1">
         <div>
-          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight">Promoters Workspace</h1>
-          <p className="text-slate-500 font-medium text-sm mt-0.5">
+          <h1 className="text-3xl font-bold tracking-tight text-census-ink">Promoters Workspace</h1>
+          <p className="text-[#78716C] font-medium text-sm mt-0.5">
             Manage affiliate promoters, commissions, payouts, and approvals
           </p>
         </div>
@@ -1164,7 +1164,7 @@ export default function PromotersWorkspacePage() {
             size="sm"
             onClick={handleRefresh}
             disabled={isFetching}
-            className="border-slate-200 text-slate-600 bg-white h-9 px-4 rounded-lg font-semibold hover:bg-slate-50"
+            className="border-stone-200 text-[#57534E] bg-white h-9 px-4 rounded-lg font-semibold hover:bg-stone-100/60"
           >
             <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
             Refresh
@@ -1226,12 +1226,12 @@ export default function PromotersWorkspacePage() {
       {/* Distribution Chips */}
       {analytics?.commission_distribution && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">Commission Distribution:</span>
+          <span className="text-[10px] font-bold text-[#A8A29E] uppercase tracking-wider mr-1">Commission Distribution:</span>
           {Object.entries(analytics.commission_distribution).map(([key, val]) => (
-            <div key={key} className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 rounded-full text-xs font-medium">
-              {React.createElement(getCommissionTypeIcon(key), { className: "h-3 w-3 text-slate-500" })}
-              <span className="text-slate-700 capitalize">{getCommissionTypeLabel(key)}</span>
-              <span className="text-slate-400">{val.count}</span>
+            <div key={key} className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-stone-200 rounded-full text-xs font-medium">
+              {React.createElement(getCommissionTypeIcon(key), { className: "h-3 w-3 text-[#78716C]" })}
+              <span className="text-[#44403C] capitalize">{getCommissionTypeLabel(key)}</span>
+              <span className="text-[#A8A29E]">{val.count}</span>
               <span className="text-[#594fb6] font-bold">{formatCurrency(val.total)}</span>
             </div>
           ))}
@@ -1240,16 +1240,16 @@ export default function PromotersWorkspacePage() {
 
       {/* Main Tabs */}
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-4">
-        <TabsList className="bg-white border border-slate-200 rounded-xl p-1 shadow-sm overflow-x-auto">
+        <TabsList className="bg-white border border-stone-200 rounded-xl p-1 shadow-sm overflow-x-auto">
           <TabsTrigger
             value="overview"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <Activity className="h-3.5 w-3.5 mr-1.5" /> Overview
           </TabsTrigger>
           <TabsTrigger
             value="pending"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <Clock className="h-3.5 w-3.5 mr-1.5" /> Pending Approvals
             {analytics?.pending_approvals && analytics.pending_approvals > 0 && (
@@ -1260,13 +1260,13 @@ export default function PromotersWorkspacePage() {
           </TabsTrigger>
           <TabsTrigger
             value="commissions"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <Trophy className="h-3.5 w-3.5 mr-1.5" /> Commissions
           </TabsTrigger>
           <TabsTrigger
             value="withdrawals"
-            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-slate-600 font-semibold text-xs px-4 py-2"
+            className="rounded-lg data-[state=active]:bg-[#594fb6] data-[state=active]:text-white text-[#57534E] font-semibold text-xs px-4 py-2"
           >
             <Send className="h-3.5 w-3.5 mr-1.5" /> Withdrawals
           </TabsTrigger>
@@ -1276,9 +1276,9 @@ export default function PromotersWorkspacePage() {
         <TabsContent value="overview" className="space-y-4 mt-0">
           {/* Filter Bar */}
           <div className="sticky top-0 z-20 bg-[#f9fafb]/90 backdrop-blur-md pt-2 pb-4 -mx-1 px-1">
-            <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
+            <div className="bg-white border border-stone-200 rounded-xl shadow-sm p-2 flex flex-col md:flex-row items-center gap-2">
               <div className="relative flex-1 w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#A8A29E]" />
                 <Input
                   placeholder="Search promoters by name, email, or referral code..."
                   value={searchQuery}
@@ -1286,7 +1286,7 @@ export default function PromotersWorkspacePage() {
                     setSearchQuery(e.target.value);
                     debouncedSetSearch(e.target.value);
                   }}
-                  className="pl-9 h-10 border-transparent bg-slate-50 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
+                  className="pl-9 h-10 border-transparent bg-stone-100/60 focus-visible:bg-white focus-visible:ring-1 focus-visible:ring-[#594fb6]/30 focus-visible:border-[#594fb6]/50 rounded-lg text-sm"
                 />
               </div>
               <div className="flex items-center gap-2 w-full md:w-auto">
@@ -1297,10 +1297,10 @@ export default function PromotersWorkspacePage() {
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-10 w-[150px] border-slate-100 bg-slate-50 rounded-lg text-xs font-medium">
+                  <SelectTrigger className="h-10 w-[150px] border-stone-200/70 bg-stone-100/60 rounded-lg text-xs font-medium">
                     <SelectValue placeholder="Status" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200">
+                  <SelectContent className="rounded-xl border-stone-200">
                     <SelectItem value="all">All Status</SelectItem>
                     <SelectItem value="active">Active</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
@@ -1308,7 +1308,7 @@ export default function PromotersWorkspacePage() {
                     <SelectItem value="rejected">Rejected</SelectItem>
                   </SelectContent>
                 </Select>
-                <div className="h-6 w-px bg-slate-100 mx-1 hidden md:block" />
+                <div className="h-6 w-px bg-stone-200/60 mx-1 hidden md:block" />
                 <PageSizeSelector
                   value={pageSize}
                   onChange={(val) => { setPageSize(val); setCurrentPage(1); }}
@@ -1332,7 +1332,7 @@ export default function PromotersWorkspacePage() {
                     "px-4 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all border",
                     statusFilter === chip.id
                       ? "bg-[#594fb6] text-white border-[#594fb6] shadow-sm"
-                      : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:bg-slate-50"
+                      : "bg-white text-[#57534E] border-stone-200 hover:border-stone-300 hover:bg-stone-100/60"
                   )}
                 >
                   {chip.label}
@@ -1342,18 +1342,18 @@ export default function PromotersWorkspacePage() {
           </div>
 
           {/* Promoters Table */}
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-white border border-stone-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <Table>
-                <TableHeader className="bg-slate-50/50">
-                  <TableRow className="hover:bg-transparent border-b-slate-100">
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Promoter</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Referral Code</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Total Earned</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Referrals</TableHead>
-                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Balances</TableHead>
-                    <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+                <TableHeader className="bg-stone-100/60">
+                  <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Promoter</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Referral Code</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Status</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Total Earned</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Referrals</TableHead>
+                    <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Balances</TableHead>
+                    <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1367,8 +1367,8 @@ export default function PromotersWorkspacePage() {
                             <AlertTriangle className="h-8 w-8 text-red-400" />
                           </div>
                           <div className="space-y-1">
-                            <p className="text-slate-900 font-bold">Error loading promoters</p>
-                            <p className="text-slate-500 text-xs">{error}</p>
+                            <p className="text-census-ink font-bold">Error loading promoters</p>
+                            <p className="text-[#78716C] text-xs">{error}</p>
                           </div>
                           <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs" onClick={handleRefresh}>
                             <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Retry
@@ -1380,12 +1380,12 @@ export default function PromotersWorkspacePage() {
                     <TableRow>
                       <TableCell colSpan={7} className="h-64 text-center">
                         <div className="flex flex-col items-center justify-center space-y-3">
-                          <div className="p-4 bg-slate-50 rounded-full">
-                            <Gift className="h-8 w-8 text-slate-300" />
+                          <div className="p-4 bg-stone-100/60 rounded-full">
+                            <Gift className="h-8 w-8 text-[#D6D3D1]" />
                           </div>
                           <div className="space-y-1">
-                            <p className="text-slate-900 font-bold">No promoters found</p>
-                            <p className="text-slate-500 text-xs">Try adjusting your filters or search query.</p>
+                            <p className="text-census-ink font-bold">No promoters found</p>
+                            <p className="text-[#78716C] text-xs">Try adjusting your filters or search query.</p>
                           </div>
                           <Button
                             variant="outline" size="sm" className="h-8 rounded-lg text-xs"
@@ -1414,7 +1414,7 @@ export default function PromotersWorkspacePage() {
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="p-4 border-t border-slate-100">
+              <div className="p-4 border-t border-stone-200/70">
                 <Pagination
                   currentPage={currentPage}
                   totalPages={totalPages}
@@ -1441,8 +1441,8 @@ export default function PromotersWorkspacePage() {
                       <div className="p-4 bg-emerald-50 rounded-full">
                         <CheckCircle2 className="h-8 w-8 text-emerald-500" />
                       </div>
-                      <h3 className="font-bold text-slate-900 text-lg">All caught up!</h3>
-                      <p className="text-slate-500 text-sm max-w-md">
+                      <h3 className="font-bold text-census-ink text-lg">All caught up!</h3>
+                      <p className="text-[#78716C] text-sm max-w-md">
                         No pending promoter applications to review. New applications will appear here automatically.
                       </p>
                     </div>
@@ -1457,14 +1457,14 @@ export default function PromotersWorkspacePage() {
                         <CardContent className="p-5">
                           <div className="flex items-start justify-between mb-4">
                             <div className="flex items-center gap-3">
-                              <Avatar className="h-10 w-10 border border-slate-100">
+                              <Avatar className="h-10 w-10 border border-stone-200/70">
                                 <AvatarFallback className="bg-amber-50 text-amber-700 font-bold">
                                   {promoter.user?.name?.charAt(0).toUpperCase() || "?"}
                                 </AvatarFallback>
                               </Avatar>
                               <div>
-                                <p className="font-semibold text-slate-900">{safeRender(promoter.user?.name)}</p>
-                                <p className="text-xs text-slate-500">{promoter.user?.email || "—"}</p>
+                                <p className="font-semibold text-census-ink">{safeRender(promoter.user?.name)}</p>
+                                <p className="text-xs text-[#78716C]">{promoter.user?.email || "—"}</p>
                               </div>
                             </div>
                             <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-100 font-medium capitalize">
@@ -1474,25 +1474,25 @@ export default function PromotersWorkspacePage() {
 
                           <div className="space-y-2 text-xs mb-4">
                             <div className="flex justify-between">
-                              <span className="text-slate-500">Applied</span>
-                              <span className="font-medium text-slate-700">{timeAgo(promoter.created_at)}</span>
+                              <span className="text-[#78716C]">Applied</span>
+                              <span className="font-medium text-[#44403C]">{timeAgo(promoter.created_at)}</span>
                             </div>
                             {promoter.payment_method && (
                               <div className="flex justify-between">
-                                <span className="text-slate-500">Payout Method</span>
-                                <span className="font-medium capitalize text-slate-700">{promoter.payment_method.replace("_", " ")}</span>
+                                <span className="text-[#78716C]">Payout Method</span>
+                                <span className="font-medium capitalize text-[#44403C]">{promoter.payment_method.replace("_", " ")}</span>
                               </div>
                             )}
                             {promoter.payment_email && (
                               <div className="flex justify-between">
-                                <span className="text-slate-500">Payment Email</span>
-                                <span className="font-medium text-slate-700">{promoter.payment_email}</span>
+                                <span className="text-[#78716C]">Payment Email</span>
+                                <span className="font-medium text-[#44403C]">{promoter.payment_email}</span>
                               </div>
                             )}
                             {promoter.notes && (
-                              <div className="mt-2 p-2 bg-slate-50 rounded-lg">
-                                <p className="text-slate-500 text-[10px]">Notes</p>
-                                <p className="text-slate-700">{promoter.notes}</p>
+                              <div className="mt-2 p-2 bg-stone-100/60 rounded-lg">
+                                <p className="text-[#78716C] text-[10px]">Notes</p>
+                                <p className="text-[#44403C]">{promoter.notes}</p>
                               </div>
                             )}
                           </div>
@@ -1530,14 +1530,14 @@ export default function PromotersWorkspacePage() {
               <CardTitle className="flex items-center gap-2 text-base font-bold">
                 <Trophy className="h-5 w-5 text-[#594fb6]" />
                 Commission Transactions
-                <span className="text-xs font-normal text-slate-400 ml-1">({commissions.length} total)</span>
+                <span className="text-xs font-normal text-[#A8A29E] ml-1">({commissions.length} total)</span>
               </CardTitle>
               <div className="flex items-center gap-2">
                 <Select defaultValue="all" onValueChange={(val) => fetchCommissions(val !== "all" ? val : undefined)}>
-                  <SelectTrigger className="h-8 w-[130px] border-slate-200 rounded-lg text-xs">
+                  <SelectTrigger className="h-8 w-[130px] border-stone-200 rounded-lg text-xs">
                     <SelectValue placeholder="Filter status" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200">
+                  <SelectContent className="rounded-xl border-stone-200">
                     <SelectItem value="all">All Status</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="approved">Approved</SelectItem>
@@ -1553,14 +1553,14 @@ export default function PromotersWorkspacePage() {
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50/50">
-                    <TableRow className="hover:bg-transparent border-b-slate-100">
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Promoter</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Type</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Amount</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Date</TableHead>
-                      <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+                  <TableHeader className="bg-stone-100/60">
+                    <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Promoter</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Type</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Amount</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Status</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Date</TableHead>
+                      <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1568,27 +1568,27 @@ export default function PromotersWorkspacePage() {
                       <TableRow>
                         <TableCell colSpan={6} className="h-32 text-center">
                           <div className="flex flex-col items-center justify-center">
-                            <Trophy className="h-6 w-6 text-slate-300 mb-2" />
-                            <p className="text-slate-500 text-sm">No commission transactions found</p>
+                            <Trophy className="h-6 w-6 text-[#D6D3D1] mb-2" />
+                            <p className="text-[#78716C] text-sm">No commission transactions found</p>
                           </div>
                         </TableCell>
                       </TableRow>
                     ) : (
                       commissions.map((c) => (
-                        <TableRow key={c.id} className="group hover:bg-slate-50/50 transition-colors">
+                        <TableRow key={c.id} className="group hover:bg-stone-100/60 transition-colors">
                           <TableCell className="py-3 px-4">
-                            <span className="font-medium text-slate-900 text-sm">{c.promoter?.name || "N/A"}</span>
+                            <span className="font-medium text-census-ink text-sm">{c.promoter?.name || "N/A"}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4">
                             <div className="flex items-center gap-2">
                               <div className={cn("p-1 rounded-md", getCommissionTypeColor(c.type))}>
                                 {React.createElement(getCommissionTypeIcon(c.type), { className: "h-3 w-3" })}
                               </div>
-                              <span className="text-xs font-medium text-slate-700 capitalize">{getCommissionTypeLabel(c.type)}</span>
+                              <span className="text-xs font-medium text-[#44403C] capitalize">{getCommissionTypeLabel(c.type)}</span>
                             </div>
                           </TableCell>
                           <TableCell className="py-3 px-4">
-                            <span className="font-bold text-slate-900">{formatCurrency(c.amount)}</span>
+                            <span className="font-bold text-census-ink">{formatCurrency(c.amount)}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4">
                             <Badge variant="outline" className={cn("font-medium capitalize px-2 py-0", getStatusColor(c.status))}>
@@ -1597,7 +1597,7 @@ export default function PromotersWorkspacePage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="py-3 px-4">
-                            <span className="text-xs text-slate-500">{timeAgo(c.created_at)}</span>
+                            <span className="text-xs text-[#78716C]">{timeAgo(c.created_at)}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -1659,14 +1659,14 @@ export default function PromotersWorkspacePage() {
               <CardTitle className="flex items-center gap-2 text-base font-bold">
                 <Send className="h-5 w-5 text-[#594fb6]" />
                 Withdrawal Requests
-                <span className="text-xs font-normal text-slate-400 ml-1">({withdrawals.length} total)</span>
+                <span className="text-xs font-normal text-[#A8A29E] ml-1">({withdrawals.length} total)</span>
               </CardTitle>
               <div className="flex items-center gap-2">
                 <Select defaultValue="all" onValueChange={(val) => fetchWithdrawals(val !== "all" ? val : undefined)}>
-                  <SelectTrigger className="h-8 w-[130px] border-slate-200 rounded-lg text-xs">
+                  <SelectTrigger className="h-8 w-[130px] border-stone-200 rounded-lg text-xs">
                     <SelectValue placeholder="Filter status" />
                   </SelectTrigger>
-                  <SelectContent className="rounded-xl border-slate-200">
+                  <SelectContent className="rounded-xl border-stone-200">
                     <SelectItem value="all">All Status</SelectItem>
                     <SelectItem value="pending">Pending</SelectItem>
                     <SelectItem value="approved">Approved</SelectItem>
@@ -1682,15 +1682,15 @@ export default function PromotersWorkspacePage() {
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader className="bg-slate-50/50">
-                    <TableRow className="hover:bg-transparent border-b-slate-100">
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Promoter</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Method</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Amount</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Fee</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Status</TableHead>
-                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Date</TableHead>
-                      <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4">Actions</TableHead>
+                  <TableHeader className="bg-stone-100/60">
+                    <TableRow className="hover:bg-transparent border-b-stone-200/70">
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Promoter</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Method</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Amount</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Fee</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Status</TableHead>
+                      <TableHead className="text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Date</TableHead>
+                      <TableHead className="text-right text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1698,31 +1698,31 @@ export default function PromotersWorkspacePage() {
                       <TableRow>
                         <TableCell colSpan={7} className="h-32 text-center">
                           <div className="flex flex-col items-center justify-center">
-                            <Send className="h-6 w-6 text-slate-300 mb-2" />
-                            <p className="text-slate-500 text-sm">No withdrawal requests found</p>
+                            <Send className="h-6 w-6 text-[#D6D3D1] mb-2" />
+                            <p className="text-[#78716C] text-sm">No withdrawal requests found</p>
                           </div>
                         </TableCell>
                       </TableRow>
                     ) : (
                       withdrawals.map((w) => (
-                        <TableRow key={w.id} className="group hover:bg-slate-50/50 transition-colors">
+                        <TableRow key={w.id} className="group hover:bg-stone-100/60 transition-colors">
                           <TableCell className="py-3 px-4">
-                            <span className="font-medium text-slate-900 text-sm">{w.promoter?.name || "N/A"}</span>
+                            <span className="font-medium text-census-ink text-sm">{w.promoter?.name || "N/A"}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              {React.createElement(getWithdrawalMethodIcon(w.method), { className: "h-3.5 w-3.5 text-slate-500" })}
-                              <span className="text-xs text-slate-700 capitalize">{w.method.replace("_", " ")}</span>
+                              {React.createElement(getWithdrawalMethodIcon(w.method), { className: "h-3.5 w-3.5 text-[#78716C]" })}
+                              <span className="text-xs text-[#44403C] capitalize">{w.method.replace("_", " ")}</span>
                             </div>
                           </TableCell>
                           <TableCell className="py-3 px-4">
-                            <span className="font-bold text-slate-900">{formatCurrency(w.amount)}</span>
+                            <span className="font-bold text-census-ink">{formatCurrency(w.amount)}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4">
                             {w.fee ? (
-                              <span className="text-xs text-slate-500">{formatCurrency(w.fee)}</span>
+                              <span className="text-xs text-[#78716C]">{formatCurrency(w.fee)}</span>
                             ) : (
-                              <span className="text-xs text-slate-400">—</span>
+                              <span className="text-xs text-[#A8A29E]">—</span>
                             )}
                           </TableCell>
                           <TableCell className="py-3 px-4">
@@ -1732,7 +1732,7 @@ export default function PromotersWorkspacePage() {
                             </Badge>
                           </TableCell>
                           <TableCell className="py-3 px-4">
-                            <span className="text-xs text-slate-500">{timeAgo(w.created_at)}</span>
+                            <span className="text-xs text-[#78716C]">{timeAgo(w.created_at)}</span>
                           </TableCell>
                           <TableCell className="py-3 px-4 text-right">
                             <div className="flex items-center justify-end gap-1 opacity-0 group-hover:opacity-100 transition-opacity">

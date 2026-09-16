@@ -163,15 +163,15 @@ const levelForPath = (p: PathNode[]): LevelType => {
 const COURSE_STATUS_STYLES: Record<string, string> = {
   active: "bg-emerald-50 text-emerald-700 border-emerald-200",
   inactive: "bg-rose-50 text-rose-700 border-rose-200",
-  draft: "bg-slate-50 text-slate-600 border-slate-200",
+  draft: "bg-stone-100/60 text-[#57534E] border-stone-200",
 };
 
 // ─── Sub-components ────────────────────────────────────
 
 function SkeletonTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="mt-5 rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
-      <div className="divide-y divide-slate-50">
+    <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
+      <div className="divide-y divide-stone-200">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex items-center gap-6 px-6 py-4">
             {Array.from({ length: cols }).map((__, j) => (
@@ -190,7 +190,7 @@ function StatBadge({ icon: Icon, label, value, color = "slate" }: { icon: any; l
     blue: "bg-blue-50 text-blue-700 border-blue-200",
     emerald: "bg-emerald-50 text-emerald-700 border-emerald-200",
     amber: "bg-amber-50 text-amber-700 border-amber-200",
-    slate: "bg-slate-50 text-slate-600 border-slate-200",
+    slate: "bg-stone-100/60 text-[#57534E] border-stone-200",
     rose: "bg-rose-50 text-rose-700 border-rose-200",
     cyan: "bg-cyan-50 text-cyan-700 border-cyan-200",
   };
@@ -582,7 +582,7 @@ export default function CurriculumPage() {
           variant="ghost"
           size="icon"
           onClick={() => openEdit(item)}
-          className="h-8 w-8 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50"
+          className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-amber-600 hover:bg-amber-50"
         >
           <Edit3 className="h-3.5 w-3.5" />
         </Button>
@@ -590,7 +590,7 @@ export default function CurriculumPage() {
           variant="ghost"
           size="icon"
           onClick={() => handleDelete(item)}
-          className="h-8 w-8 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50"
+          className="h-8 w-8 rounded-lg text-[#A8A29E] hover:text-red-500 hover:bg-red-50"
         >
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
@@ -609,11 +609,11 @@ export default function CurriculumPage() {
                 <div className="h-9 w-9 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center shrink-0">
                   <Building2 className="h-4 w-4" />
                 </div>
-                <p className="font-bold text-sm text-slate-800 truncate">{item.name}</p>
+                <p className="font-bold text-sm text-census-ink truncate">{item.name}</p>
               </div>
             </TableCell>
             <TableCell className="hidden lg:table-cell max-w-[280px]">
-              <p className="text-sm text-slate-500 truncate">{desc}</p>
+              <p className="text-sm text-[#78716C] truncate">{desc}</p>
             </TableCell>
             <TableCell>
               {hasKnownCount && knownCount > 0 && (
@@ -625,17 +625,17 @@ export default function CurriculumPage() {
                   No courses
                 </span>
               )}
-              {!hasKnownCount && <span className="text-xs text-slate-300">—</span>}
+              {!hasKnownCount && <span className="text-xs text-[#D6D3D1]">—</span>}
             </TableCell>
             <TableCell>
               {item.is_active !== false ? (
                 <StatBadge icon={CheckCircle2} label="active" value="" color="emerald" />
               ) : (
-                <span className="text-xs text-slate-400">Inactive</span>
+                <span className="text-xs text-[#A8A29E]">Inactive</span>
               )}
             </TableCell>
             <TableCell className="text-right pr-6">
-              <ChevronRight className="h-4 w-4 text-slate-300 inline" />
+              <ChevronRight className="h-4 w-4 text-[#D6D3D1] inline" />
             </TableCell>
           </>
         );
@@ -650,9 +650,9 @@ export default function CurriculumPage() {
                   <BookOpen className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
-                  <p className="font-bold text-sm text-slate-800 truncate">{item.name}</p>
+                  <p className="font-bold text-sm text-census-ink truncate">{item.name}</p>
                   {item.code && (
-                    <p className="text-xs font-mono text-slate-400 mt-0.5">{item.code}</p>
+                    <p className="text-xs font-mono text-[#A8A29E] mt-0.5">{item.code}</p>
                   )}
                 </div>
               </div>
@@ -669,14 +669,14 @@ export default function CurriculumPage() {
               {item.credit_hours != null ? (
                 <StatBadge icon={Clock} label="hrs" value={item.credit_hours} color="purple" />
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="hidden sm:table-cell">
               {item.chapters_count > 0 ? (
                 <StatBadge icon={FileText} label="chapters" value={item.chapters_count} color="blue" />
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="text-right pr-6">{actions}</TableCell>
@@ -687,29 +687,29 @@ export default function CurriculumPage() {
         return (
           <>
             <TableCell className="w-12">
-              <span className="text-xs font-bold text-slate-400 tabular-nums">{rank}</span>
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
             </TableCell>
             <TableCell>
               <div className="flex items-center gap-3 min-w-0">
                 {nameTile}
-                <span className="font-bold text-sm text-slate-800 truncate">{name}</span>
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
               </div>
             </TableCell>
             <TableCell className="hidden sm:table-cell">
               {item.order_index != null ? (
-                <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                <span className="inline-flex items-center gap-1 rounded-md bg-stone-200/60 px-1.5 py-0.5 text-[10px] font-bold text-[#57534E]">
                   <Hash className="h-2.5 w-2.5" />
                   Order {item.order_index}
                 </span>
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="hidden lg:table-cell max-w-[320px]">
               {description ? (
-                <p className="text-sm text-slate-500 truncate">{description}</p>
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="text-right pr-6">{actions}</TableCell>
@@ -721,12 +721,12 @@ export default function CurriculumPage() {
         return (
           <>
             <TableCell className="w-12">
-              <span className="text-xs font-bold text-slate-400 tabular-nums">{rank}</span>
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
             </TableCell>
             <TableCell>
               <div className="flex items-center gap-3 min-w-0">
                 {nameTile}
-                <span className="font-bold text-sm text-slate-800 truncate">{name}</span>
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
               </div>
             </TableCell>
             <TableCell className="hidden sm:table-cell">
@@ -742,14 +742,14 @@ export default function CurriculumPage() {
                   {difficulty}
                 </span>
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="hidden lg:table-cell max-w-[320px]">
               {description ? (
-                <p className="text-sm text-slate-500 truncate">{description}</p>
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="text-right pr-6">{actions}</TableCell>
@@ -760,19 +760,19 @@ export default function CurriculumPage() {
         return (
           <>
             <TableCell className="w-12">
-              <span className="text-xs font-bold text-slate-400 tabular-nums">{rank}</span>
+              <span className="text-xs font-bold text-[#A8A29E] tabular-nums">{rank}</span>
             </TableCell>
             <TableCell>
               <div className="flex items-center gap-3 min-w-0">
                 {nameTile}
-                <span className="font-bold text-sm text-slate-800 truncate">{name}</span>
+                <span className="font-bold text-sm text-census-ink truncate">{name}</span>
               </div>
             </TableCell>
             <TableCell className="hidden lg:table-cell max-w-[360px]">
               {description ? (
-                <p className="text-sm text-slate-500 truncate">{description}</p>
+                <p className="text-sm text-[#78716C] truncate">{description}</p>
               ) : (
-                <span className="text-xs text-slate-300">—</span>
+                <span className="text-xs text-[#D6D3D1]">—</span>
               )}
             </TableCell>
             <TableCell className="text-right pr-6">{actions}</TableCell>
@@ -801,7 +801,7 @@ export default function CurriculumPage() {
                   variant="ghost"
                   size="sm"
                   onClick={goBack}
-                  className="h-8 px-2.5 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100"
+                  className="h-8 px-2.5 rounded-lg text-xs font-bold text-[#78716C] hover:text-census-ink hover:bg-stone-200/60"
                 >
                   <ArrowLeft className="h-3.5 w-3.5 mr-1" />
                   Back to {LEVEL_META[levelForPath(path.slice(0, path.length - 1))].plural}
@@ -821,7 +821,7 @@ export default function CurriculumPage() {
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{meta.plural}</h1>
+                      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-census-ink">{meta.plural}</h1>
                       {countLabel && (
                         <span className="px-2.5 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tabular-nums whitespace-nowrap">
                           {countLabel}
@@ -866,7 +866,7 @@ export default function CurriculumPage() {
             </div>
 
             {/* ── Hierarchy rail (Department → … → Subtopic) ── */}
-            <div className="bg-white rounded-2xl border border-slate-200/70 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
+            <div className="bg-white rounded-2xl border border-stone-200 shadow-sm px-4 py-3 mt-4 overflow-x-auto">
               <div className="flex items-center gap-1 min-w-max">
                 {LEVEL_ORDER.map((lvl, i) => {
                   const reached = i <= currentLevelIndex;
@@ -874,7 +874,7 @@ export default function CurriculumPage() {
                   const LevelIcon = LEVEL_META[lvl].icon;
                   return (
                     <React.Fragment key={lvl}>
-                      {i > 0 && <ChevronRight className="h-4 w-4 text-slate-300 shrink-0 mx-0.5" />}
+                      {i > 0 && <ChevronRight className="h-4 w-4 text-[#D6D3D1] shrink-0 mx-0.5" />}
                       <button
                         disabled={!reached}
                         onClick={() => reached && !isCurrent && navigateTo(path.slice(0, i), lvl)}
@@ -884,8 +884,8 @@ export default function CurriculumPage() {
                           isCurrent
                             ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/30"
                             : reached
-                            ? "text-slate-600 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
-                            : "text-slate-300 cursor-not-allowed"
+                            ? "text-[#57534E] hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+                            : "text-[#D6D3D1] cursor-not-allowed"
                         )}
                       >
                         <LevelIcon className="h-4 w-4" />
@@ -902,8 +902,8 @@ export default function CurriculumPage() {
 
             {/* ── Exam Category tabs (department level) ── */}
             {level === "department" && examCategories.length > 0 && (
-              <div className="mt-4 px-4 py-3 bg-white rounded-2xl border border-slate-200/70 shadow-sm flex items-center gap-2 overflow-x-auto">
-                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-400 pr-1 shrink-0">
+              <div className="mt-4 px-4 py-3 bg-white rounded-2xl border border-stone-200 shadow-sm flex items-center gap-2 overflow-x-auto">
+                <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-[#A8A29E] pr-1 shrink-0">
                   <Tag className="h-3.5 w-3.5" />
                   Exam Category
                 </span>
@@ -913,7 +913,7 @@ export default function CurriculumPage() {
                     "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
                     activeCategoryId === null
                       ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
-                      : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                      : "bg-white border border-stone-200 text-[#57534E] hover:border-indigo-300 hover:text-indigo-700"
                   )}
                 >
                   All Departments
@@ -926,7 +926,7 @@ export default function CurriculumPage() {
                       "shrink-0 rounded-xl px-3.5 py-1.5 text-sm font-semibold transition-all whitespace-nowrap",
                       activeCategoryId === c.id
                         ? "bg-indigo-600 text-white shadow-md shadow-indigo-600/25"
-                        : "bg-white border border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-700"
+                        : "bg-white border border-stone-200 text-[#57534E] hover:border-indigo-300 hover:text-indigo-700"
                     )}
                   >
                     {c.name || c.category_name || `Category #${c.id}`}
@@ -963,14 +963,14 @@ export default function CurriculumPage() {
               <SkeletonTable rows={6} />
             ) : filteredItems.length === 0 ? (
               /* ── Empty State ────────────────────────── */
-              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-slate-100 shadow-sm mt-5">
-                <div className="h-20 w-20 rounded-2xl bg-slate-50 flex items-center justify-center mb-5">
-                  <meta.icon className="h-10 w-10 text-slate-300" />
+              <div className="flex flex-col items-center justify-center py-24 bg-white rounded-2xl border border-stone-200/70 shadow-sm mt-5">
+                <div className="h-20 w-20 rounded-2xl bg-stone-100/60 flex items-center justify-center mb-5">
+                  <meta.icon className="h-10 w-10 text-[#D6D3D1]" />
                 </div>
-                <h3 className="text-lg font-bold text-slate-700 mb-1">
+                <h3 className="text-lg font-bold text-[#44403C] mb-1">
                   {search ? "No results found" : `No ${meta.plural.toLowerCase()} yet`}
                 </h3>
-                <p className="text-sm text-slate-400 mb-6 max-w-sm text-center">
+                <p className="text-sm text-[#A8A29E] mb-6 max-w-sm text-center">
                   {search
                     ? `No ${meta.plural.toLowerCase()} match "${search}". Try a different search term.`
                     : level === "department"
@@ -994,15 +994,15 @@ export default function CurriculumPage() {
               </div>
             ) : (
               /* ══════ TABULAR VIEW (all levels) ══════ */
-              <div className="mt-5 rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
+              <div className="mt-5 rounded-2xl border border-stone-200/70 bg-white shadow-sm overflow-hidden">
                 <Table>
-                  <TableHeader className="bg-slate-50/60">
+                  <TableHeader className="bg-stone-100/60/60">
                     <TableRow className="hover:bg-transparent">
                       {tableColumns.map((col, i) => (
                         <TableHead
                           key={i}
                           className={cn(
-                            "text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3 px-4",
+                            "text-[10px] uppercase tracking-widest font-bold text-[#A8A29E] py-3 px-4",
                             col.headClassName
                           )}
                         >
@@ -1029,9 +1029,9 @@ export default function CurriculumPage() {
             {/* ── Pagination ───────────────────────────── */}
             {!error && filteredItems.length > ITEMS_PER_PAGE && (
               <div className="flex items-center justify-between mt-5 px-1">
-                <p className="text-xs text-slate-400 font-medium">
+                <p className="text-xs text-[#A8A29E] font-medium">
                   Showing {(safeClientPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(safeClientPage * ITEMS_PER_PAGE, filteredItems.length)} of{" "}
-                  <span className="font-semibold text-slate-500">{filteredItems.length}</span>{" "}
+                  <span className="font-semibold text-[#78716C]">{filteredItems.length}</span>{" "}
                   {filteredItems.length === 1 ? meta.label.toLowerCase() : meta.plural.toLowerCase()}
                 </p>
 
@@ -1041,7 +1041,7 @@ export default function CurriculumPage() {
                     size="sm"
                     onClick={() => setClientPage(Math.max(1, safeClientPage - 1))}
                     disabled={safeClientPage <= 1}
-                    className="h-8 rounded-lg text-xs font-semibold border-slate-200"
+                    className="h-8 rounded-lg text-xs font-semibold border-stone-200"
                   >
                     <ChevronLeft className="h-3.5 w-3.5 mr-1" />
                     Previous
@@ -1053,12 +1053,12 @@ export default function CurriculumPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => setClientPage(1)}
-                        className="h-8 w-8 rounded-lg text-xs font-semibold border-slate-200 p-0"
+                        className="h-8 w-8 rounded-lg text-xs font-semibold border-stone-200 p-0"
                       >
                         1
                       </Button>
                       {pagesToShow[0] > 2 && (
-                        <span className="text-xs text-slate-300 px-1">…</span>
+                        <span className="text-xs text-[#D6D3D1] px-1">…</span>
                       )}
                     </>
                   )}
@@ -1073,7 +1073,7 @@ export default function CurriculumPage() {
                         "h-8 w-8 rounded-lg text-xs font-bold p-0",
                         p === safeClientPage
                           ? "bg-indigo-600 hover:bg-indigo-700 text-white shadow-md shadow-indigo-200"
-                          : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                          : "border-stone-200 text-[#57534E] hover:bg-stone-100/60"
                       )}
                     >
                       {p}
@@ -1083,13 +1083,13 @@ export default function CurriculumPage() {
                   {pagesToShow[pagesToShow.length - 1] < totalPages && (
                     <>
                       {pagesToShow[pagesToShow.length - 1] < totalPages - 1 && (
-                        <span className="text-xs text-slate-300 px-1">…</span>
+                        <span className="text-xs text-[#D6D3D1] px-1">…</span>
                       )}
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => setClientPage(totalPages)}
-                        className="h-8 w-8 rounded-lg text-xs font-semibold border-slate-200 p-0"
+                        className="h-8 w-8 rounded-lg text-xs font-semibold border-stone-200 p-0"
                       >
                         {totalPages}
                       </Button>
@@ -1101,7 +1101,7 @@ export default function CurriculumPage() {
                     size="sm"
                     onClick={() => setClientPage(Math.min(totalPages, safeClientPage + 1))}
                     disabled={safeClientPage >= totalPages}
-                    className="h-8 rounded-lg text-xs font-semibold border-slate-200"
+                    className="h-8 rounded-lg text-xs font-semibold border-stone-200"
                   >
                     Next
                     <ChevronRight className="h-3.5 w-3.5 ml-1" />
@@ -1127,8 +1127,8 @@ export default function CurriculumPage() {
               {dialog.mode === "create" ? `Create ${LEVEL_META[level].label}` : `Edit ${LEVEL_META[level].label}`}
             </DialogTitle>
             {parentName && (
-              <p className="text-sm text-slate-400 font-medium flex items-center gap-1.5">
-                Under: <span className="font-bold text-slate-600">{parentName}</span>
+              <p className="text-sm text-[#A8A29E] font-medium flex items-center gap-1.5">
+                Under: <span className="font-bold text-[#57534E]">{parentName}</span>
               </p>
             )}
             <DialogDescription className="sr-only">
@@ -1140,40 +1140,40 @@ export default function CurriculumPage() {
             {level === "course" && (
               <>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Course Name *</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Course Name *</Label>
                   <Input
                     value={form.name || ""}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     placeholder="e.g. Introduction to Computer Science"
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1.5">
-                    <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Code</Label>
+                    <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Code</Label>
                     <Input
                       value={form.code || ""}
                       onChange={(e) => setForm({ ...form, code: e.target.value })}
-                      className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                      className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                       placeholder="e.g. CS101"
                     />
                   </div>
                   <div className="space-y-1.5">
-                    <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Credit Hours</Label>
+                    <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Credit Hours</Label>
                     <Input
                       type="number"
                       value={form.credit_hours || ""}
                       onChange={(e) => setForm({ ...form, credit_hours: Number(e.target.value) })}
-                      className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                      className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     />
                   </div>
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Description</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
                   <Textarea
                     value={form.description || ""}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    className="rounded-xl border-slate-200 resize-none focus-visible:ring-indigo-400"
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
                     rows={3}
                   />
                 </div>
@@ -1182,30 +1182,30 @@ export default function CurriculumPage() {
             {level === "chapter" && (
               <>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Chapter Name *</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Chapter Name *</Label>
                   <Input
                     value={form.name || ""}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     placeholder="e.g. Data Types & Variables"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Order Index</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Order Index</Label>
                   <Input
                     type="number"
                     value={form.order_index ?? ""}
                     onChange={(e) => setForm({ ...form, order_index: Number(e.target.value) })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     placeholder="0"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Description</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
                   <Textarea
                     value={form.description || ""}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    className="rounded-xl border-slate-200 resize-none focus-visible:ring-indigo-400"
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
                     rows={3}
                   />
                 </div>
@@ -1214,20 +1214,20 @@ export default function CurriculumPage() {
             {level === "topic" && (
               <>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Topic Name *</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Topic Name *</Label>
                   <Input
                     value={form.name || form.topic_name || ""}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     placeholder="e.g. Primitive Data Types"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Description</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Description</Label>
                   <Textarea
                     value={form.description || ""}
                     onChange={(e) => setForm({ ...form, description: e.target.value })}
-                    className="rounded-xl border-slate-200 resize-none focus-visible:ring-indigo-400"
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
                     rows={3}
                   />
                 </div>
@@ -1236,20 +1236,20 @@ export default function CurriculumPage() {
             {level === "subtopic" && (
               <>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Subtopic Title *</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Subtopic Title *</Label>
                   <Input
                     value={form.title || form.name || ""}
                     onChange={(e) => setForm({ ...form, name: e.target.value, title: e.target.value })}
-                    className="h-11 rounded-xl border-slate-200 focus-visible:ring-indigo-400"
+                    className="h-11 rounded-xl border-stone-200 focus-visible:ring-indigo-400"
                     placeholder="e.g. Integer Types in Java"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="font-bold text-xs text-slate-700 uppercase tracking-wide">Content</Label>
+                  <Label className="font-bold text-xs text-[#44403C] uppercase tracking-wide">Content</Label>
                   <Textarea
                     value={form.content || ""}
                     onChange={(e) => setForm({ ...form, content: e.target.value })}
-                    className="rounded-xl border-slate-200 resize-none focus-visible:ring-indigo-400"
+                    className="rounded-xl border-stone-200 resize-none focus-visible:ring-indigo-400"
                     rows={4}
                   />
                 </div>
@@ -1261,7 +1261,7 @@ export default function CurriculumPage() {
             <Button
               variant="outline"
               onClick={() => setDialog({ open: false, mode: "create", level: "department" })}
-              className="rounded-xl font-bold border-slate-200"
+              className="rounded-xl font-bold border-stone-200"
             >
               Cancel
             </Button>
