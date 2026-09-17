@@ -394,31 +394,6 @@ export default function AdminShortNotesPage() {
     }
   };
 
-  const flatColumns: Column<ShortNoteItem>[] = [
-    ...noteColumns.slice(0, 1),
-    {
-      key: "department",
-      header: "Department",
-      render: (item) => (
-        <div className="flex items-center gap-1.5">
-          <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-sm text-slate-700">{item.department?.name || "-"}</span>
-        </div>
-      ),
-    },
-    {
-      key: "course",
-      header: "Course",
-      render: (item) => (
-        <div className="flex items-center gap-1.5">
-          <BookOpen className="h-3.5 w-3.5 text-slate-400" />
-          <span className="text-sm text-slate-700">{item.course?.name || "-"}</span>
-        </div>
-      ),
-    },
-    ...noteColumns.slice(1),
-  ];
-
   // Departments sorted: those with notes first
   const sortedDepartments = useMemo(() => {
     return [...departments].sort((a, b) => (deptCounts[b.id] ?? 0) - (deptCounts[a.id] ?? 0) || a.name.localeCompare(b.name));
