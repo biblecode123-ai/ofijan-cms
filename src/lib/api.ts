@@ -1784,6 +1784,12 @@ export interface Exam {
   audience?: 'public' | 'premium' | 'tutorial';
   passing_percentage?: number;
   points_per_question?: number;
+  /** League attached to quiz-category exams (backend exams.league_id, nullable). */
+  league_id?: number | null;
+  /** Availability window start (quiz-category exams); null = always available. */
+  active_from?: string | null;
+  /** Availability window end (quiz-category exams); null = always available. */
+  active_until?: string | null;
   created_at: string;
   exam_questions?: ExamQuestionReference[];
   total_questions?: number; // Dynamically returned from API
