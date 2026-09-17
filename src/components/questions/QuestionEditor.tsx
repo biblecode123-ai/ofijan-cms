@@ -92,6 +92,7 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
     const [expectedAnswer, setExpectedAnswer] = useState("");
     const [showInstructions, setShowInstructions] = useState(false);
     const [showPassage, setShowPassage] = useState(false);
+    const [groupId, setGroupId] = useState<number | null>(null); // Added this
     const [showExplanation, setShowExplanation] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1151,53 +1152,63 @@ export default function QuestionEditor({ examId: propExamId, questionId: propQue
                             </CardHeader>
                             {showInstructions && (
                             <CardContent className="pt-4 space-y-6">
-                                <Tabs defaultValue="exam">
-                                    <TabsList className="grid grid-cols-3 w-full bg-slate-100">
-                                        <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
-                                        <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
-                                        <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
-                                    </TabsList>
-                                    
-                                    <TabsContent value="exam" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown for <strong>ALL</strong> questions in this exam.
-                                            </div>
+                                <TabsList className="grid grid-cols-4 w-full bg-slate-100">
+                                    <TabsTrigger value="exam" className="text-xs">Exam</TabsTrigger>
+                                    <TabsTrigger value="passage" disabled={!isPassageBased || typeof selectedPassageId !== 'number'} className="text-xs">Passage</TabsTrigger>
+                                    <TabsTrigger value="group" disabled={!groupId} className="text-xs">Group</TabsTrigger>
+                                    <TabsTrigger value="question" disabled={!isEditMode} className="text-xs">Question</TabsTrigger>
+                                </TabsList>
+                                
+                                <TabsContent value="exam" className="mt-4">
+                                    <div className="space-y-3">
+                                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                            Instructions shown for <strong>ALL</strong> questions in this exam.
+                                        </div>
+                                        <InstructionManager 
+                                            contextType="exam" 
+                                            contextId={examId as number} 
+                                        />
+                                    </div>
+                                </TabsContent>
+                                <TabsContent value="passage" className="mt-4">
+                                    <div className="space-y-3">
+                                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                            Instructions shown <strong>ONLY</strong> for questions linked to this passage.
+                                        </div>
+                                        {isPassageBased && typeof selectedPassageId === 'number' && (
                                             <InstructionManager 
-                                                contextType="exam" 
-                                                contextId={examId as number} 
+                                                contextType="passage" 
+                                                contextId={selectedPassageId} 
                                             />
+                                        )}
+                                    </div>
+                                </TabsContent>
+                                <TabsContent value="group" className="mt-4">
+                                    <div className="space-y-3">
+                                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                            Instructions shown <strong>ONLY</strong> for questions linked to this question group.
                                         </div>
-                                    </TabsContent>
-                                    
-                                    <TabsContent value="passage" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown <strong>ONLY</strong> for questions linked to this passage.
-                                            </div>
-                                            {isPassageBased && typeof selectedPassageId === 'number' && (
-                                                <InstructionManager 
-                                                    contextType="passage" 
-                                                    contextId={selectedPassageId} 
-                                                />
-                                            )}
+                                        {groupId && (
+                                            <InstructionManager 
+                                                contextType="group" 
+                                                contextId={groupId || undefined} 
+                                            />
+                                        )}
+                                    </div>
+                                </TabsContent>
+                                <TabsContent value="question" className="mt-4">
+                                    <div className="space-y-3">
+                                        <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
+                                            Instructions shown <strong>ONLY</strong> for this specific question.
                                         </div>
-                                    </TabsContent>
-                                    
-                                    <TabsContent value="question" className="mt-4">
-                                        <div className="space-y-3">
-                                            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-500">
-                                                Instructions shown <strong>ONLY</strong> for this specific question.
-                                            </div>
-                                            {isEditMode && questionId && (
-                                                <InstructionManager 
-                                                    contextType="question" 
-                                                    contextId={questionId} 
-                                                />
-                                            )}
-                                        </div>
-                                    </TabsContent>
-                                </Tabs>
+                                        {isEditMode && questionId && (
+                                            <InstructionManager 
+                                                contextType="question" 
+                                                contextId={questionId} 
+                                            />
+                                        )}
+                                    </div>
+                                </TabsContent>
                             </CardContent>
                             )}
                         </Card>
