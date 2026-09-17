@@ -324,10 +324,9 @@ const [examStats, setExamStats] = useState<any>(null);
   // per-exam question-metadata breakdown (explanation, answer, topic, …).
   useEffect(() => {
     questionApi
-      .getAll()
+      .getAllNoPagination()
       .then((data) => {
-        const list = Array.isArray(data) ? data : (data as any)?.data ?? [];
-        setQuestions(Array.isArray(list) ? list : []);
+        setQuestions(Array.isArray(data) ? data : []);
       })
       .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
   }, []);
@@ -1320,7 +1319,7 @@ const [examStats, setExamStats] = useState<any>(null);
 
       {groupByDepartment ? (
         <ExamsByDepartment
-          exams={exams}
+          exams={filteredExams}
           departments={departments}
           categories={Array.isArray(categories) ? categories : []}
           activeCategoryId={activeTab === "all" ? null : Number(activeTab)}

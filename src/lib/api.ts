@@ -1577,6 +1577,14 @@ export const questionApi = {
       return [];
     }
   },
+  getAllNoPagination: async (): Promise<Question[]> => {
+    try {
+      return await fetchAllPages<Question>("/questions");
+    } catch (error) {
+      console.error("[API] questionApi.getAllNoPagination error:", error);
+      return [];
+    }
+  },
   getById: (id: number) => fetchApi<Question>(`/questions/${id}`),
   create: (data: Partial<Question>) =>
     fetchApi<Question>("/questions", { method: "POST", body: JSON.stringify(data) }),
