@@ -1058,20 +1058,6 @@ const [examStats, setExamStats] = useState<any>(null);
       ),
     },
     {
-      key: "academic_year",
-      header: "Year",
-      render: (e) => {
-        const label = e.academic_year;
-        return label ? (
-          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
-            {label}
-          </span>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        );
-      },
-    },
-    {
       key: "questions",
       header: "Questions",
       render: (e) => {        const count = getQuestionCount(e);
