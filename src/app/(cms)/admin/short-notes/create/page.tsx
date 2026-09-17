@@ -219,6 +219,9 @@ export default function CreateShortNotePage() {
     setChapters([]);
     setTopics([]);
     setSubTopics([]);
+    if (selectedCourseId && (value === "chapter" || value === "topic" || value === "sub_topic")) {
+      loadChapters(selectedCourseId);
+    }
   };
 
   const handleCourseChange = (value: string) => {
@@ -229,7 +232,7 @@ export default function CreateShortNotePage() {
     setChapters([]);
     setTopics([]);
     setSubTopics([]);
-    if (value && (level === "chapter" || level === "topic" || level === "sub_topic")) {
+    if (value) {
       loadChapters(value);
     }
     if (errors.course_id) setErrors((prev) => ({ ...prev, course_id: "" }));
