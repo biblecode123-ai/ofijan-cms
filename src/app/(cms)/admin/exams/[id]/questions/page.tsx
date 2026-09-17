@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { fetchApi, examApi, questionApi, examQuestionApi, topicApi, teacherApi, questionOptionApi, examShuffleApi, aiContentReadinessApi, visualizationApi, departmentApi, courseApi, chapterApi, subtopicApi, type ExamWithQuestions, type ExamQuestionReference, type Question, type Topic, type QuestionOption } from "@/lib/api";
 import dynamic from "next/dynamic";
@@ -491,8 +491,8 @@ export default function ExamQuestionsViewPage() {
 
   // Fill all missing data using AI
   const handleFillAllMissing = async () => {
-    const incompleteQuestionIds = Object.entries(qualityMap)
-      .filter(([_, q]) => !q.is_complete)
+    const incompleteQuestionIds = Object.entries(effectiveQualityMap)
+      .filter(([, q]) => !q.is_complete)
       .map(([qId]) => Number(qId));
 
     if (incompleteQuestionIds.length === 0) {
@@ -513,7 +513,7 @@ export default function ExamQuestionsViewPage() {
 
       try {
         // Determine what's missing for this question
-        const qLabels = qualityMap[qId]?.labels || [];
+        const qLabels = effectiveQualityMap[qId]?.labels || [];
         const generate: string[] = [];
 
         for (const label of qLabels) {
@@ -1186,6 +1186,32 @@ export default function ExamQuestionsViewPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  // Seed quality labels locally so "Missing Explanation" etc. render
+  // immediately — the async AI readiness analysis (qualityAnalysisIds effect)
+  // refines the same map afterward, and manual re-analysis still overrides.
+  const localQualityMap = useMemo(() => {
+    const map: Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }> = {};
+    for (const eq of sortedQuestions) {
+      const qId = eq.question_id || eq.question?.id;
+      const q = eq.question;
+      if (!qId || !q) continue;
+      const labels: { type: string; label: string }[] = [];
+      const hasCorrectAnswer = Array.isArray(q.options) ? q.options.some((o: any) => o?.is_correct) : !!q.answer;
+      const hasExplanation = !!q.explanation && String(q.explanation).trim().length > 0;
+      if (!hasCorrectAnswer) labels.push({ type: "missing_correct_answer", label: "Missing Answer" });
+      if (!hasExplanation) labels.push({ type: "missing_explanation", label: "Missing Explanation" });
+      map[qId] = { is_complete: labels.length === 0, labels };
+    }
+    return map;
+  }, [sortedQuestions]);
+
+  // Effective quality view: local seed as base, async AI-readiness results
+  // override per question once they arrive (richer label set).
+  const effectiveQualityMap = useMemo(
+    () => ({ ...localQualityMap, ...(qualityMap as Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }> | {} as Record<number, never>) }),
+    [localQualityMap, qualityMap]
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -1248,12 +1274,12 @@ export default function ExamQuestionsViewPage() {
             )}
             Analyze Quality
           </Button>
-          {Object.keys(qualityMap).length > 0 && (
+          {Object.keys(effectiveQualityMap).length > 0 && (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={handleFillAllMissing}
-                disabled={fillingMissing || Object.values(qualityMap).every((q) => q.is_complete)}
+                disabled={fillingMissing || Object.values(effectiveQualityMap).every((q) => q.is_complete)}
                 className="h-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
               >
                 {fillingMissing ? (
@@ -1261,7 +1287,7 @@ export default function ExamQuestionsViewPage() {
                 ) : (
                   <Sparkles className="mr-1.5 h-3.5 w-3.5" />
                 )}
-                Fill All Missing ({Object.values(qualityMap).filter((q) => !q.is_complete).length})
+                Fill All Missing ({Object.values(effectiveQualityMap).filter((q) => !q.is_complete).length})
               </Button>
             )}
           {/* Inherit curriculum from exam */}
@@ -1388,7 +1414,7 @@ export default function ExamQuestionsViewPage() {
                                   <p className="text-sm text-census-ink"><MathText>{question.question_text}</MathText></p>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
-                                  {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                  {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                     <Button variant="ghost" size="icon" className="h-6 w-6 text-purple-600 hover:text-purple-700 hover:bg-purple-50" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
                                       {fillingQuestionId === qId ? <Loader2 className="h-3 w-3 animate-spin" /> : <Sparkles className="h-3 w-3" />}
                                     </Button>
@@ -1404,9 +1430,9 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               )}
                                {/* Quality labels for matching */}
-                               {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                               {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                  <div className="ml-7 flex flex-wrap items-center gap-1 mt-1">
-                                   {qualityMap[qId].labels.map((label) => (
+                                   {effectiveQualityMap[qId].labels.map((label) => (
                                      <Badge
                                        key={label.type}
                                        variant="outline"
@@ -1515,9 +1541,9 @@ export default function ExamQuestionsViewPage() {
                                     {diffConfig && (<Badge variant="outline" className={cn("text-[10px] capitalize py-0 h-5", diffConfig.color)}><BarChart3 className="h-2.5 w-2.5 mr-0.5" />{diffConfig.label}{correctRate !== null && <span className="ml-0.5 opacity-70">({correctRate}%)</span>}</Badge>)}
 
                                     {/* Quality labels */}
-                                    {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                    {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                       <div className="flex flex-wrap items-center gap-1 ml-1">
-                                        {qualityMap[qId].labels.map((label) => (
+                                        {effectiveQualityMap[qId].labels.map((label) => (
                                           <Badge
                                             key={label.type}
                                             variant="outline"
@@ -1536,7 +1562,7 @@ export default function ExamQuestionsViewPage() {
                                         ))}
                                       </div>
                                     )}
-                                    {qualityMap[qId] && qualityMap[qId].is_complete && (
+                                    {effectiveQualityMap[qId] && effectiveQualityMap[qId].is_complete && (
                                       <Badge variant="outline" className="text-[10px] py-0 h-4 font-medium text-emerald-600 bg-emerald-50 border-emerald-200">
                                         <CheckCircle2 className="h-2.5 w-2.5 mr-0.5" /> Complete
                                       </Badge>
@@ -1565,7 +1591,7 @@ export default function ExamQuestionsViewPage() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-1 flex-shrink-0">
-                                {qualityMap[qId] && !qualityMap[qId].is_complete && (
+                                {effectiveQualityMap[qId] && !effectiveQualityMap[qId].is_complete && (
                                   <Button variant="outline" size="sm" className="h-8 px-2.5 text-purple-600 hover:text-purple-700 hover:bg-purple-50 border-purple-200" onClick={() => handleFillSingle(qId)} disabled={fillingQuestionId === qId}>
                                     {fillingQuestionId === qId ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Sparkles className="h-3.5 w-3.5 mr-1" />}
                                     {fillingQuestionId === qId ? "Filling..." : "Fill"}

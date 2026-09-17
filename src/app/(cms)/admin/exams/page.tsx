@@ -721,7 +721,7 @@ const [examStats, setExamStats] = useState<any>(null);
       label: "Academic Year",
       keepValue: "keep",
       keepLabel: "Don't change",
-      options: yearOptions.map((y) => ({ value: y, label: y })),
+      options: yearFilterOptions.map((y) => ({ value: y.value, label: y.label })),
     },
     {
       key: "passing_percentage",
@@ -1208,8 +1208,7 @@ const [examStats, setExamStats] = useState<any>(null);
           value={yearFilter}
           onChange={(e) => setYearFilter(e.target.value)}
         >
-          <option value="">All Years</option>
-          <option value="__none__">No year set</option>
+          <option value="">All Years ({exams.length})</option>
           {yearFilterOptions.map((y) => (
             <option key={y.value} value={y.value}>{y.label}</option>
           ))}

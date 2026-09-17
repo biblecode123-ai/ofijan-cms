@@ -148,7 +148,15 @@ export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, Qu
   const byExam: Record<number, any[]> = {};
   console.log("[Debug] Building stats for", allQuestions.length, "questions");
   for (const q of allQuestions ?? []) {
-    const examId = Number(q?.exam_id);
+    // Questions link to exams via the exam_questions pivot, so list payloads
+    // expose the exam as an eager-loaded relation (`exam` array or object)
+    // rather than an `exam_id` column. Resolve both shapes before giving up.
+    let examId = Number(q?.exam_id);
+    if (!examId || Number.isNaN(examId)) {
+      const rel = q?.exam;
+      const relExam = Array.isArray(rel) ? rel[0] : rel;
+      examId = Number(relExam?.id);
+    }
     if (!examId || Number.isNaN(examId)) {
         // Maybe log a few samples of questions that don't have exam_id?
         continue;
