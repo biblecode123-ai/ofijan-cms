@@ -326,6 +326,8 @@ const [examStats, setExamStats] = useState<any>(null);
     questionApi
       .getAllNoPagination()
       .then((data) => {
+        console.log("[Debug] Fetched questions:", data.length);
+        if (data.length > 0) console.log("[Debug] Sample question:", data[0]);
         setQuestions(Array.isArray(data) ? data : []);
       })
       .catch((err) => console.warn("Failed to fetch questions for department clustering", err));
