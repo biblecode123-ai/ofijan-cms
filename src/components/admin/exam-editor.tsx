@@ -401,7 +401,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
         exam_title: formData.exam_title,
         description: formData.description,
         category_id: Number(formData.category_id),
-        department_id: Number(formData.department_id),
+        department_id: formData.department_id && formData.department_id > 0 ? Number(formData.department_id) : undefined,
         password: formData.password || undefined,
         total_time: formData.total_time,
         academic_year: formData.academic_year || undefined,
