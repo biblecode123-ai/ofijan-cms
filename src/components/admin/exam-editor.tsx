@@ -201,7 +201,7 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
           }
         }
         const filtered = departmentsData.filter((d: Department) =>
-          d.category_id && Number(d.category_id) === Number(formData.category_id)
+          d.exam_category_id && Number(d.exam_category_id) === Number(formData.category_id)
         );
         setAllDepartments(filtered);
       } catch (err: any) {
