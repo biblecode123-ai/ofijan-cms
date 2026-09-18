@@ -249,7 +249,15 @@ export default function ExamQuestionsViewPage() {
       const questionsValue = await questionsPromise;
 
       // Render the list as soon as the critical data lands — analytics fills in the badges after.
-      setExam(questionsValue || { ...examData, exam_questions: [] });
+      // Sanitize exam object to ensure no objects are rendered directly
+      const sanitizedExam = {
+        ... (questionsValue || { ...examData, exam_questions: [] }),
+        exam_title: typeof (questionsValue || examData).exam_title === 'string' ? (questionsValue || examData).exam_title : String((questionsValue || examData).exam_title || ""),
+      };
+      setExam(sanitizedExam);
+      console.log("EXAM DATA:", sanitizedExam);
+
+
 
       analyticsPromise.then((analyticsData) => {
         if (analyticsData?.questions) {
@@ -1222,7 +1230,7 @@ export default function ExamQuestionsViewPage() {
               <ChevronLeft className="h-4 w-4" />
             </Button>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{exam.exam_title}</h1>
+              <h1 className="text-2xl font-bold tracking-tight text-census-ink">{typeof exam.exam_title === 'string' ? exam.exam_title : String(exam.exam_title || "")}</h1>
               <p className="text-[#78716C]">Manage questions for this exam</p>
             </div>
           </div>
@@ -1239,7 +1247,7 @@ export default function ExamQuestionsViewPage() {
               <Plus className="mr-2 h-4 w-4" />
               Add Question
             </Button>
-            <Badge variant="outline" className="capitalize">{exam.exam_mode?.name || "Exam"}</Badge>
+            <Badge variant="outline" className="capitalize">{typeof exam.exam_mode?.name === 'string' ? exam.exam_mode.name : (exam.exam_mode?.name ? String(exam.exam_mode.name) : "Exam")}</Badge>
             <Badge variant="secondary">{questions.length} Questions</Badge>
           </div>
         </div>
