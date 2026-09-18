@@ -338,10 +338,9 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
   // Form completion progress
   const formProgress = useMemo(() => {
     let filled = 0;
-    let total = 4;
+    let total = 3;
     if (formData.exam_title.trim()) filled++;
     if (formData.category_id) filled++;
-    if (formData.department_id && formData.department_id > 0) filled++;
     if (formData.total_time > 0) filled++;
     return Math.round((filled / total) * 100);
   }, [formData]);
@@ -377,7 +376,6 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
     e.preventDefault();
     if (!formData.exam_title.trim()) { toast.error("Please enter an exam title"); return; }
     if (!formData.category_id) { toast.error("Please select an exam category"); return; }
-    if (!formData.department_id || formData.department_id === 0) { toast.error("Please select a department"); return; }
     const timeLimit = Number(formData.total_time);
     if (!timeLimit || timeLimit < 1) { toast.error("Time limit must be at least 1 minute"); return; }
     const passingMark = Number(formData.passing_percentage);
@@ -698,11 +696,10 @@ export function ExamEditor({ role, initialData, isEditing = false }: ExamEditorP
 
                   {/* Department */}
                   <div className="space-y-2">
-                    <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                      <GraduationCap className="h-4 w-4 text-indigo-500" />
-                      Department
-                      <span className="text-red-400">*</span>
-                    </Label>
+                      <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                        <GraduationCap className="h-4 w-4 text-indigo-500" />
+                        Department
+                      </Label>
                     <Select
                       value={formData.department_id ? String(formData.department_id) : ""}
                       onValueChange={(val) => handleInputChange("department_id", Number(val))}
