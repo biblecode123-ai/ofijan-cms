@@ -14,7 +14,7 @@
  *  - always falls back to the real production backend
  */
 
-const PRODUCTION_BACKEND = "https://ofijan.barakaagroplc.com";
+const PRODUCTION_BACKEND = "https://2019api.ofijan.com";
 
 function stripApiSuffix(url: string): string {
   return url.replace(/\/api\/?$/, "");
