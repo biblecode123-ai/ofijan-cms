@@ -5,18 +5,33 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
-import { RefreshCw, Save, Send, BookOpen, Clock, AlertCircle } from "lucide-react";
+import { RefreshCw, Save, Send, Pencil } from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 export default function TelegramSettingsPage() {
   const { settings, saving, saveSettings, updateSetting } = useAdminSettings();
   const [departments, setDepartments] = useState<any[]>([]);
   const [posts, setPosts] = useState<any[]>([]);
+  const [editingDept, setEditingDept] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState<any>({});
 
-  useEffect(() => {
+  const fetchData = async () => {
     telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
+  };
+
+  useEffect(() => {
+    fetchData();
   }, []);
 
   const handleTest = async (deptId: string) => {
@@ -25,6 +40,17 @@ export default function TelegramSettingsPage() {
       alert(res.ok ? "✅ Test successful" : "❌ Test failed");
     } catch (e) {
       alert("❌ Test failed");
+    }
+  };
+
+  const handleSaveDept = async () => {
+    try {
+      await telegramApi.updateSettings(editingDept.department_id, editForm);
+      toast.success("Department settings updated");
+      setEditingDept(null);
+      fetchData();
+    } catch (e) {
+      toast.error("Failed to update settings");
     }
   };
 
@@ -61,7 +87,6 @@ export default function TelegramSettingsPage() {
         <CardContent className="p-6 space-y-4">
           <div className="flex justify-between items-center">
             <h2 className="text-lg font-bold">Daily Department Quiz</h2>
-            <Button variant="outline" size="sm">Manage Department Groups</Button>
           </div>
           
           <table className="w-full text-sm">
@@ -81,7 +106,10 @@ export default function TelegramSettingsPage() {
                   <td className="p-2 font-mono text-xs">{d.chat_id}</td>
                   <td className="p-2">{d.questions_per_day || 5}</td>
                   <td className="p-2">{d.enabled ? '✅' : '❌'}</td>
-                  <td className="p-2"><Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button></td>
+                  <td className="p-2 flex gap-1">
+                    <Button variant="ghost" size="sm" onClick={() => { setEditingDept(d); setEditForm(d); }}><Pencil className="h-4 w-4" /></Button>
+                    <Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -112,6 +140,31 @@ export default function TelegramSettingsPage() {
           </table>
         </CardContent>
       </Card>
+
+      <Dialog open={!!editingDept} onOpenChange={() => setEditingDept(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Department Settings</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label>Chat ID</Label>
+              <Input value={editForm.chat_id || ""} onChange={(e) => setEditForm({...editForm, chat_id: e.target.value})} />
+            </div>
+            <div className="space-y-2">
+              <Label>Questions Per Day</Label>
+              <Input type="number" value={editForm.questions_per_day || 5} onChange={(e) => setEditForm({...editForm, questions_per_day: parseInt(e.target.value)})} />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label>Enabled</Label>
+              <Switch checked={editForm.enabled} onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleSaveDept}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
