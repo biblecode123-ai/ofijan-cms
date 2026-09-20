@@ -2144,6 +2144,7 @@ export const examAttemptApi = {
   getExamStatistics: (examId: number) => fetchApi<any>(`/exam-attempts/statistics/${examId}`),
   getStudentPerformance: (studentId: number) => fetchApi<any>(`/exam-attempts/performance/${studentId}`),
   getByDayOfWeek: () => fetchApi<{ day: string; attempts: number }[]>("/exam-attempts/by-day-of-week"),
+  getEvents: (id: number) => fetchApi<{ data: any[]; meta: any }>(`/exam-attempts/${id}/events`),
 };
 
 // ============ DAILY QUIZZES ============
