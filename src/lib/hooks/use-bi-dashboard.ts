@@ -1018,8 +1018,8 @@ export function useBiUserDirectory(
     // Eloquent resolves the belongsTo relationship — without this select,
     // those objects would bypass normalization and reach React as-is.
     select: (raw: PaginatedUserDirectory): PaginatedUserDirectory => ({
-      data: raw.data.map((u) => normalizeDirectoryItem(u)),
-      meta: raw.meta,
+      data: Array.isArray(raw?.data) ? raw.data.map((u) => normalizeDirectoryItem(u)) : [],
+      meta: raw.meta || { current_page: 1, per_page: 20, total: 0, last_page: 1 },
     }),
     staleTime: 60 * 1000,
     gcTime: 5 * 60 * 1000,
