@@ -27,22 +27,10 @@ export default function TelegramSettingsPage() {
 
   const [notifications, setNotifications] = useState<any[]>([]);
 
-  const [notifications, setNotifications] = useState<any[]>([]);
-
   const fetchData = async () => {
     telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => setNotifications(Array.isArray(data) ? data : (data?.data || [])));
-  };
-
-  const handleRetryNotification = async (notifId: string) => {
-    try {
-      await telegramApi.retryNotification(notifId);
-      toast.success("Retry request sent");
-      fetchData();
-    } catch (e) {
-      toast.error("Failed to retry");
-    }
   };
 
   const handleRetryNotification = async (notifId: string) => {
