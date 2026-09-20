@@ -720,7 +720,7 @@ export default function AdminDashboardPage() {
     top_departments = [],
     user_distribution = {},
     university_statistics = {},
-    revenue = {},
+    revenue = { revenue_by_plan: [] },
     marketing = [],
   } = metrics || ({} as any);
 
