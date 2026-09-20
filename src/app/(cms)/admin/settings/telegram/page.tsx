@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
 import { RefreshCw, Save, Send, Pencil } from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
@@ -17,20 +18,33 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 export default function TelegramSettingsPage() {
   const { settings, saving, saveSettings, updateSetting } = useAdminSettings();
   const [departments, setDepartments] = useState<any[]>([]);
   const [posts, setPosts] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<any[]>([]);
   const [editingDept, setEditingDept] = useState<any | null>(null);
   const [editForm, setEditForm] = useState<any>({});
-
-  const [notifications, setNotifications] = useState<any[]>([]);
 
   const fetchData = async () => {
     telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => setNotifications(Array.isArray(data) ? data : (data?.data || [])));
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const handleTest = async (deptId: string) => {
+    try {
+      const res = await telegramApi.testConnection(deptId);
+      toast.success(res.ok ? "✅ Test successful" : "❌ Test failed");
+    } catch (e) {
+      toast.error("❌ Test failed");
+    }
   };
 
   const handleRetryNotification = async (notifId: string) => {
@@ -40,49 +54,6 @@ export default function TelegramSettingsPage() {
       fetchData();
     } catch (e) {
       toast.error("Failed to retry");
-    }
-  };
-
-  // ... (inside JSX)
-
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">New Question Notifications</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-500 border-b">
-              <tr>
-                <th className="p-2">Question</th>
-                <th className="p-2">Department</th>
-                <th className="p-2">Status</th>
-                <th className="p-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notifications.map((n: any) => (
-                <tr key={n.id} className="border-b">
-                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
-                  <td className="p-2">{n.department?.name}</td>
-                  <td className="p-2">{n.status}</td>
-                  <td className="p-2">
-                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const handleTest = async (deptId: string) => {
-    try {
-      const res = await telegramApi.testConnection(deptId);
-      alert(res.ok ? "✅ Test successful" : "❌ Test failed");
-    } catch (e) {
-      alert("❌ Test failed");
     }
   };
 
@@ -96,6 +67,18 @@ export default function TelegramSettingsPage() {
       toast.error("Failed to update settings");
     }
   };
+
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case 'sent': return "text-emerald-600 bg-emerald-50 border-emerald-200";
+      case 'failed': return "text-rose-600 bg-rose-50 border-rose-200";
+      case 'sending': return "text-amber-600 bg-amber-50 border-amber-200";
+      default: return "text-slate-600 bg-slate-50 border-slate-200";
+    }
+  };
+
+  const configuredCount = departments.filter((d) => d.enabled).length;
+  const totalCount = departments.length;
 
   return (
     <div className="space-y-8 max-w-5xl mx-auto py-8 px-4">
@@ -121,17 +104,20 @@ export default function TelegramSettingsPage() {
                 onChange={(e) => updateSetting("telegram_bot_username", e.target.value)}
               />
             </div>
-            {/* Bot token is omitted for security */}
           </div>
         </CardContent>
       </Card>
 
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="p-4 border-l-4 border-l-sky-500">
+          <p className="text-sm text-slate-500">Configured Departments</p>
+          <p className="text-2xl font-bold">{configuredCount} / {totalCount}</p>
+        </Card>
+      </div>
+
       <Card>
         <CardContent className="p-6 space-y-4">
-          <div className="flex justify-between items-center">
-            <h2 className="text-lg font-bold">Daily Department Quiz</h2>
-          </div>
-          
+          <h2 className="text-lg font-bold">Daily Department Quiz</h2>
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500 border-b">
               <tr>
@@ -146,9 +132,13 @@ export default function TelegramSettingsPage() {
               {departments.map((d: any) => (
                 <tr key={d.id} className="border-b">
                   <td className="p-2">{d.department?.name}</td>
-                  <td className="p-2 font-mono text-xs">{d.chat_id}</td>
+                  <td className="p-2 font-mono text-xs text-slate-500">{d.chat_id || "Not set"}</td>
                   <td className="p-2">{d.questions_per_day || 5}</td>
-                  <td className="p-2">{d.enabled ? '✅' : '❌'}</td>
+                  <td className="p-2">
+                    <Badge variant="outline" className={d.enabled ? "text-emerald-700 bg-emerald-50" : "text-slate-500 bg-slate-50"}>
+                      {d.enabled ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </td>
                   <td className="p-2 flex gap-1">
                     <Button variant="ghost" size="sm" onClick={() => { setEditingDept(d); setEditForm(d); }}><Pencil className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="sm" onClick={() => handleTest(d.department_id)}>Test</Button>
@@ -162,21 +152,27 @@ export default function TelegramSettingsPage() {
 
       <Card>
         <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">Delivery History</h2>
+          <h2 className="text-lg font-bold">New Question Notifications</h2>
           <table className="w-full text-sm">
             <thead className="text-left text-slate-500 border-b">
               <tr>
+                <th className="p-2">Question</th>
                 <th className="p-2">Department</th>
-                <th className="p-2">Date</th>
                 <th className="p-2">Status</th>
+                <th className="p-2">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {posts.slice(0, 5).map((p: any) => (
-                <tr key={p.id} className="border-b">
-                  <td className="p-2">{p.department?.name}</td>
-                  <td className="p-2">{new Date(p.scheduled_for).toLocaleDateString()}</td>
-                  <td className="p-2">{p.status}</td>
+              {notifications.map((n: any) => (
+                <tr key={n.id} className="border-b">
+                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
+                  <td className="p-2">{n.department?.name}</td>
+                  <td className="p-2">
+                    <Badge variant="outline" className={getStatusColor(n.status)}>{n.status}</Badge>
+                  </td>
+                  <td className="p-2">
+                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -208,33 +204,6 @@ export default function TelegramSettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Card>
-        <CardContent className="p-6 space-y-4">
-          <h2 className="text-lg font-bold">New Question Notifications</h2>
-          <table className="w-full text-sm">
-            <thead className="text-left text-slate-500 border-b">
-              <tr>
-                <th className="p-2">Question</th>
-                <th className="p-2">Department</th>
-                <th className="p-2">Status</th>
-                <th className="p-2">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {notifications.map((n: any) => (
-                <tr key={n.id} className="border-b">
-                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
-                  <td className="p-2">{n.department?.name}</td>
-                  <td className="p-2">{n.status}</td>
-                  <td className="p-2">
-                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
     </div>
   );
 }
