@@ -713,15 +713,14 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const metricsData = metrics || {};
+  const metricsData = (metrics || {}) as any;
   const summary = metricsData.summary || {};
   const top_exams = metricsData.top_exams || [];
   const top_categories = metricsData.top_categories || [];
   const top_departments = metricsData.top_departments || [];
   const user_distribution = metricsData.user_distribution || {};
   const university_statistics = metricsData.university_statistics || {};
-  const revenue = metricsData.revenue || {};
-  if (!revenue.revenue_by_plan) revenue.revenue_by_plan = [];
+  const revenue = metricsData.revenue || { revenue_by_plan: [] };
   const marketing = metricsData.marketing || [];
 
   return (
