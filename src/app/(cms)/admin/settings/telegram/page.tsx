@@ -124,6 +124,7 @@ export default function TelegramSettingsPage() {
                 <th className="p-2">Department</th>
                 <th className="p-2">Chat ID</th>
                 <th className="p-2">Questions/Day</th>
+                <th className="p-2">Send Time</th>
                 <th className="p-2">Status</th>
                 <th className="p-2">Actions</th>
               </tr>
@@ -134,6 +135,7 @@ export default function TelegramSettingsPage() {
                   <td className="p-2">{d.department?.name}</td>
                   <td className="p-2 font-mono text-xs text-slate-500">{d.chat_id || "Not set"}</td>
                   <td className="p-2">{d.questions_per_day || 5}</td>
+                  <td className="p-2 font-mono text-xs text-slate-500">{d.send_time || "N/A"}</td>
                   <td className="p-2">
                     <Badge variant="outline" className={d.enabled ? "text-emerald-700 bg-emerald-50" : "text-slate-500 bg-slate-50"}>
                       {d.enabled ? 'Active' : 'Inactive'}
@@ -185,20 +187,38 @@ export default function TelegramSettingsPage() {
           <DialogHeader>
             <DialogTitle>Edit Department Settings</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label>Chat ID</Label>
-              <Input value={editForm.chat_id || ""} onChange={(e) => setEditForm({...editForm, chat_id: e.target.value})} />
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label>Chat ID</Label>
+                <Input value={editForm.chat_id || ""} onChange={(e) => setEditForm({...editForm, chat_id: e.target.value})} />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Questions Per Day</Label>
+                  <Input type="number" value={editForm.questions_per_day || 5} onChange={(e) => setEditForm({...editForm, questions_per_day: parseInt(e.target.value)})} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Send Time</Label>
+                  <Input type="time" value={editForm.send_time || ""} onChange={(e) => setEditForm({...editForm, send_time: e.target.value})} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Timezone</Label>
+                <Input value={editForm.timezone || "Africa/Addis_Ababa"} onChange={(e) => setEditForm({...editForm, timezone: e.target.value})} />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label>Daily Quiz Enabled</Label>
+                <Switch checked={editForm.daily_quiz_enabled} onCheckedChange={(checked) => setEditForm({...editForm, daily_quiz_enabled: checked})} />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label>New Question Notifications Enabled</Label>
+                <Switch checked={editForm.new_question_notifications_enabled} onCheckedChange={(checked) => setEditForm({...editForm, new_question_notifications_enabled: checked})} />
+              </div>
+              <div className="flex items-center justify-between">
+                <Label>Department Configuration Enabled</Label>
+                <Switch checked={editForm.enabled} onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} />
+              </div>
             </div>
-            <div className="space-y-2">
-              <Label>Questions Per Day</Label>
-              <Input type="number" value={editForm.questions_per_day || 5} onChange={(e) => setEditForm({...editForm, questions_per_day: parseInt(e.target.value)})} />
-            </div>
-            <div className="flex items-center justify-between">
-              <Label>Enabled</Label>
-              <Switch checked={editForm.enabled} onCheckedChange={(checked) => setEditForm({...editForm, enabled: checked})} />
-            </div>
-          </div>
           <DialogFooter>
             <Button onClick={handleSaveDept}>Save</Button>
           </DialogFooter>

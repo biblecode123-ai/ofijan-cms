@@ -195,6 +195,10 @@ export default function AdminDepartmentsPage() {
         questionApi.getAll(),
       ]);
 
+      console.log("[Departments Debug] Deps:", depsResult.status === 'fulfilled' ? (Array.isArray(depsResult.value) ? depsResult.value.length : depsResult.value?.data?.length) : 'Failed');
+      console.log("[Departments Debug] Exams:", examsResult.status === 'fulfilled' ? (Array.isArray(examsResult.value) ? examsResult.value.length : examsResult.value?.data?.length) : 'Failed');
+      console.log("[Departments Debug] Questions:", questionsResult.status === 'fulfilled' ? (Array.isArray(questionsResult.value) ? questionsResult.value.length : questionsResult.value?.data?.length) : 'Failed');
+
       if (depsResult.status === "fulfilled") {
         const deps = extractArray(depsResult.value);
         setDepartments(deps);
