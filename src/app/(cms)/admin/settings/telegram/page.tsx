@@ -15,8 +15,8 @@ export default function TelegramSettingsPage() {
   const [posts, setPosts] = useState<any[]>([]);
 
   useEffect(() => {
-    telegramApi.getDepartments().then(setDepartments);
-    telegramApi.getPosts().then((data) => setPosts(data.data || []));
+    telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
+    telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
   }, []);
 
   const handleTest = async (deptId: string) => {
