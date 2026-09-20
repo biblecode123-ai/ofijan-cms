@@ -25,10 +25,65 @@ export default function TelegramSettingsPage() {
   const [editingDept, setEditingDept] = useState<any | null>(null);
   const [editForm, setEditForm] = useState<any>({});
 
+  const [notifications, setNotifications] = useState<any[]>([]);
+
+  const [notifications, setNotifications] = useState<any[]>([]);
+
   const fetchData = async () => {
     telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
     telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
+    telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => setNotifications(Array.isArray(data) ? data : (data?.data || [])));
   };
+
+  const handleRetryNotification = async (notifId: string) => {
+    try {
+      await telegramApi.retryNotification(notifId);
+      toast.success("Retry request sent");
+      fetchData();
+    } catch (e) {
+      toast.error("Failed to retry");
+    }
+  };
+
+  const handleRetryNotification = async (notifId: string) => {
+    try {
+      await telegramApi.retryNotification(notifId);
+      toast.success("Retry request sent");
+      fetchData();
+    } catch (e) {
+      toast.error("Failed to retry");
+    }
+  };
+
+  // ... (inside JSX)
+
+      <Card>
+        <CardContent className="p-6 space-y-4">
+          <h2 className="text-lg font-bold">New Question Notifications</h2>
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500 border-b">
+              <tr>
+                <th className="p-2">Question</th>
+                <th className="p-2">Department</th>
+                <th className="p-2">Status</th>
+                <th className="p-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notifications.map((n: any) => (
+                <tr key={n.id} className="border-b">
+                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
+                  <td className="p-2">{n.department?.name}</td>
+                  <td className="p-2">{n.status}</td>
+                  <td className="p-2">
+                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
 
   useEffect(() => {
     fetchData();
@@ -165,6 +220,33 @@ export default function TelegramSettingsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Card>
+        <CardContent className="p-6 space-y-4">
+          <h2 className="text-lg font-bold">New Question Notifications</h2>
+          <table className="w-full text-sm">
+            <thead className="text-left text-slate-500 border-b">
+              <tr>
+                <th className="p-2">Question</th>
+                <th className="p-2">Department</th>
+                <th className="p-2">Status</th>
+                <th className="p-2">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notifications.map((n: any) => (
+                <tr key={n.id} className="border-b">
+                  <td className="p-2 truncate max-w-[150px]">{n.question?.question_text || "..."}</td>
+                  <td className="p-2">{n.department?.name}</td>
+                  <td className="p-2">{n.status}</td>
+                  <td className="p-2">
+                    {n.status === 'failed' && <Button variant="ghost" size="sm" onClick={() => handleRetryNotification(n.id)}>Retry</Button>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
     </div>
   );
 }

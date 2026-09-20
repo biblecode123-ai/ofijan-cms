@@ -27,4 +27,15 @@ export const telegramApi = {
     method: 'POST',
     headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
   }).then(res => res.json()),
+  getNotificationHistory: (params: { page?: number; per_page?: number }) => {
+    const query = new URLSearchParams(params as any).toString();
+    return fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/notifications?${query}`, {
+      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+    }).then(res => res.json());
+  },
+
+  retryNotification: (notificationId: string) => fetch(`${getBackendBaseUrl()}/api/v1/admin/telegram/notifications/${notificationId}/retry`, {
+    method: 'POST',
+    headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
+  }).then(res => res.json()),
 };
