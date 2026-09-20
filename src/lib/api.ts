@@ -1966,8 +1966,23 @@ export const examApi = {
     question_shuffle_seed?: number | null;
     // Real-exam protection subset (merged server-side over stored config).
     real_exam_settings?: {
+      attempt_limit?: number;
+      violation_threshold?: number;
+      auto_submit_on_threshold?: boolean;
+      randomize_questions?: boolean;
+      randomize_options?: boolean;
+      fullscreen_required?: boolean;
+      tab_switch_detection?: boolean;
+      copy_paste_detection?: boolean;
+      right_click_detection?: boolean;
+      multiple_tab_detection?: boolean;
+      network_disconnect_policy?: string;
+      result_visibility?: string;
+      escalation_warn_at?: number;
+      escalation_lock_at?: number;
       watermark_enabled?: boolean;
       watermark_text?: string;
+      violation_weights?: Record<string, number>;
     };
   }) => fetchApi<any>(`/exams/${id}/settings`, { 
     method: "PATCH", 
