@@ -713,16 +713,16 @@ export default function AdminDashboardPage() {
     );
   }
 
-  const {
-    summary = {},
-    top_exams = [],
-    top_categories = [],
-    top_departments = [],
-    user_distribution = {},
-    university_statistics = {},
-    revenue = { revenue_by_plan: [] },
-    marketing = [],
-  } = metrics || ({} as any);
+  const metricsData = metrics || {};
+  const summary = metricsData.summary || {};
+  const top_exams = metricsData.top_exams || [];
+  const top_categories = metricsData.top_categories || [];
+  const top_departments = metricsData.top_departments || [];
+  const user_distribution = metricsData.user_distribution || {};
+  const university_statistics = metricsData.university_statistics || {};
+  const revenue = metricsData.revenue || {};
+  if (!revenue.revenue_by_plan) revenue.revenue_by_plan = [];
+  const marketing = metricsData.marketing || [];
 
   return (
     <div className="space-y-6 max-w-[1600px] mx-auto pb-10">
