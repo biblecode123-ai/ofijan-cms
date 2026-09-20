@@ -714,14 +714,14 @@ export default function AdminDashboardPage() {
   }
 
   const {
-    summary,
-    top_exams,
-    top_categories,
-    top_departments,
-    user_distribution,
-    university_statistics,
-    revenue,
-    marketing,
+    summary = {},
+    top_exams = [],
+    top_categories = [],
+    top_departments = [],
+    user_distribution = {},
+    university_statistics = {},
+    revenue = {},
+    marketing = [],
   } = metrics || ({} as any);
 
   return (
