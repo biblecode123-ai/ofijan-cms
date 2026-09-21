@@ -1579,7 +1579,10 @@ export const questionApi = {
   },
   getAllNoPagination: async (): Promise<Question[]> => {
     try {
-      return await fetchAllPages<Question>("/questions");
+      // maxPages must cover the whole corpus (15k+ questions ÷ per_page=100
+      // ≈ 160 pages); the default of 50 silently truncated the stats the
+      // departments/exams pages compute from this list.
+      return await fetchAllPages<Question>("/questions", 200);
     } catch (error) {
       console.error("[API] questionApi.getAllNoPagination error:", error);
       return [];

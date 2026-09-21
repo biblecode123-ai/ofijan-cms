@@ -146,7 +146,6 @@ export function resolveExamDepartmentId(exam: any): number | null {
 // summarize each exam's question metadata without N+1 requests.
 export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, QuestionStats> {
   const byExam: Record<number, any[]> = {};
-  console.log("[Debug] Building stats for", allQuestions.length, "questions");
   for (const q of allQuestions ?? []) {
     // Questions link to exams via the exam_questions pivot, so list payloads
     // expose the exam as an eager-loaded relation (`exam` array or object)
@@ -164,7 +163,6 @@ export function buildQuestionStatsByExam(allQuestions: any[]): Record<number, Qu
     if (!byExam[examId]) byExam[examId] = [];
     byExam[examId].push(q);
   }
-  console.log("[Debug] Questions grouped by exam:", Object.keys(byExam).length, "exams found");
   const out: Record<number, QuestionStats> = {};
   for (const [examId, qs] of Object.entries(byExam)) {
     out[Number(examId)] = summarizeQuestions(qs);
