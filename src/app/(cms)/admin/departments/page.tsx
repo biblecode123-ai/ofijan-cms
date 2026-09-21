@@ -195,9 +195,9 @@ export default function AdminDepartmentsPage() {
         questionApi.getAll(),
       ]);
 
-      console.log("[Departments Debug] Deps:", depsResult.status === 'fulfilled' ? (Array.isArray(depsResult.value) ? depsResult.value.length : depsResult.value?.data?.length) : 'Failed');
-      console.log("[Departments Debug] Exams:", examsResult.status === 'fulfilled' ? (Array.isArray(examsResult.value) ? examsResult.value.length : examsResult.value?.data?.length) : 'Failed');
-      console.log("[Departments Debug] Questions:", questionsResult.status === 'fulfilled' ? (Array.isArray(questionsResult.value) ? questionsResult.value.length : questionsResult.value?.data?.length) : 'Failed');
+      console.log("[Departments Debug] Deps:", depsResult.status === 'fulfilled' ? (Array.isArray((depsResult as any).value) ? (depsResult as any).value.length : (depsResult as any).value?.data?.length) : 'Failed');
+      console.log("[Departments Debug] Exams:", examsResult.status === 'fulfilled' ? (Array.isArray((examsResult as any).value) ? (examsResult as any).value.length : (examsResult as any).value?.data?.length) : 'Failed');
+      console.log("[Departments Debug] Questions:", questionsResult.status === 'fulfilled' ? (Array.isArray((questionsResult as any).value) ? (questionsResult as any).value.length : (questionsResult as any).value?.data?.length) : 'Failed');
 
       if (depsResult.status === "fulfilled") {
         const deps = extractArray(depsResult.value);
@@ -257,6 +257,14 @@ export default function AdminDepartmentsPage() {
     setPagination((prev) => ({ ...prev, page: newPage }));
   };
 
+  // Per-department question-metadata summary, derived once from the full exam
+  // + question corpus so each expanded detail panel is a pure lookup.
+  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
+  const departmentSummaries = useMemo(
+    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
+    [departments, exams, questionsByExam]
+  );
+
   const paginatedDepartments = useMemo(() => {
     const sorted = [...departments].sort((a, b) => {
       const summaryA = departmentSummaries[a.id];
@@ -274,13 +282,6 @@ export default function AdminDepartmentsPage() {
     );
   }, [departments, departmentSummaries, pagination.page, pagination.limit]);
 
-  // Per-department question-metadata summary, derived once from the full exam
-  // + question corpus so each expanded detail panel is a pure lookup.
-  const questionsByExam = useMemo(() => buildQuestionStatsByExam(questions), [questions]);
-  const departmentSummaries = useMemo(
-    () => buildDepartmentQuestionSummaries(departments, exams, questionsByExam),
-    [departments, exams, questionsByExam]
-  );
   // Only trust corpus-derived counts when the exam corpus actually loaded;
   // otherwise fall back to whatever the /departments list reported.
   const useCorpus = exams.length > 0;
