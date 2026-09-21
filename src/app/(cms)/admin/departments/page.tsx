@@ -107,6 +107,7 @@ export default function AdminDepartmentsPage() {
 
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 0 });
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedCategoryFilter, setSelectedCategoryFilter] = useState("all");
 
   const PAGE_SIZE = 10;
 
@@ -199,7 +200,6 @@ export default function AdminDepartmentsPage() {
       if (depsResult.status === "fulfilled") {
         const deps = extractArray(depsResult.value);
         setDepartments(deps);
-        setPagination({ page: 1, limit: PAGE_SIZE, total: deps.length, totalPages: Math.ceil(deps.length / PAGE_SIZE) });
       } else {
         setDepartments([]);
         const detail = depsResult.reason?.message || "Please check your connection or try again.";
@@ -220,22 +220,11 @@ export default function AdminDepartmentsPage() {
     }
   };
 
-  const fetchDepartments = async (page = 1, query = "") => {
+  const fetchDepartments = async () => {
     try {
       setLoading(true);
       const response = await departmentApi.getAll();
-
-      let filtered = extractArray(response);
-
-      if (query) {
-        filtered = filtered.filter((d: Department) =>
-          (d.name || "").toLowerCase().includes(query.toLowerCase()) ||
-          (d.college?.name || "").toLowerCase().includes(query.toLowerCase())
-        );
-      }
-
-      setDepartments(filtered);
-      setPagination({ page: 1, limit: PAGE_SIZE, total: filtered.length, totalPages: Math.ceil(filtered.length / PAGE_SIZE) });
+      setDepartments(extractArray(response));
     } catch (err: any) {
       console.error("Failed to fetch departments:", err);
       const detail = err?.message || "Please check your connection or try again.";
@@ -247,7 +236,6 @@ export default function AdminDepartmentsPage() {
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
-    fetchDepartments(1, query);
   };
 
   const handlePageChange = (newPage: number) => {
@@ -262,8 +250,34 @@ export default function AdminDepartmentsPage() {
     [departments, exams, questionsByExam]
   );
 
+  const filteredDepartments = useMemo(() => {
+    let filtered = [...departments];
+    if (searchQuery) {
+        filtered = filtered.filter((d: Department) =>
+          (d.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
+          (d.college?.name || "").toLowerCase().includes(searchQuery.toLowerCase())
+        );
+    }
+    if (selectedCategoryFilter !== "all") {
+        filtered = filtered.filter(d => 
+            d.exam_category_id?.toString() === selectedCategoryFilter || 
+            d.category_id?.toString() === selectedCategoryFilter
+        );
+    }
+    return filtered;
+  }, [departments, searchQuery, selectedCategoryFilter]);
+
+  useEffect(() => {
+    setPagination({ 
+        page: 1, 
+        limit: PAGE_SIZE, 
+        total: filteredDepartments.length, 
+        totalPages: Math.ceil(filteredDepartments.length / PAGE_SIZE) 
+    });
+  }, [filteredDepartments]);
+
   const paginatedDepartments = useMemo(() => {
-    const sorted = [...departments].sort((a, b) => {
+    const sorted = [...filteredDepartments].sort((a, b) => {
       const summaryA = departmentSummaries[a.id];
       const summaryB = departmentSummaries[b.id];
       
@@ -277,7 +291,7 @@ export default function AdminDepartmentsPage() {
       (pagination.page - 1) * pagination.limit,
       pagination.page * pagination.limit
     );
-  }, [departments, departmentSummaries, pagination.page, pagination.limit]);
+  }, [filteredDepartments, departmentSummaries, pagination.page, pagination.limit]);
 
   // Only trust corpus-derived counts when the exam corpus actually loaded;
   // otherwise fall back to whatever the /departments list reported.
@@ -523,7 +537,7 @@ export default function AdminDepartmentsPage() {
         </Button>
       </div>
 
-      {/* Search */}
+      {/* Search and Category Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1 w-full sm:max-w-md">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -535,6 +549,21 @@ export default function AdminDepartmentsPage() {
             onKeyDown={(e) => e.key === "Enter" && handleSearch(searchQuery)}
             className="pl-10"
           />
+        </div>
+        <div className="w-full sm:w-[200px]">
+            <Select value={selectedCategoryFilter} onValueChange={setSelectedCategoryFilter}>
+                <SelectTrigger>
+                    <SelectValue placeholder="All Categories" />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {examCategories.map((c) => (
+                        <SelectItem key={c.id} value={c.id.toString()}>
+                            {c.name || c.category_name}
+                        </SelectItem>
+                    ))}
+                </SelectContent>
+            </Select>
         </div>
       </div>
 
