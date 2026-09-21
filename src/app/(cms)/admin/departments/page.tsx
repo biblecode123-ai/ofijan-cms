@@ -257,10 +257,22 @@ export default function AdminDepartmentsPage() {
     setPagination((prev) => ({ ...prev, page: newPage }));
   };
 
-  const paginatedDepartments = departments.slice(
-    (pagination.page - 1) * pagination.limit,
-    pagination.page * pagination.limit
-  );
+  const paginatedDepartments = useMemo(() => {
+    const sorted = [...departments].sort((a, b) => {
+      const summaryA = departmentSummaries[a.id];
+      const summaryB = departmentSummaries[b.id];
+      
+      const countA = (summaryA?.exams_count || 0) + (summaryA?.total_questions || 0);
+      const countB = (summaryB?.exams_count || 0) + (summaryB?.total_questions || 0);
+      
+      return countB - countA;
+    });
+    
+    return sorted.slice(
+      (pagination.page - 1) * pagination.limit,
+      pagination.page * pagination.limit
+    );
+  }, [departments, departmentSummaries, pagination.page, pagination.limit]);
 
   // Per-department question-metadata summary, derived once from the full exam
   // + question corpus so each expanded detail panel is a pure lookup.
