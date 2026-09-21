@@ -251,8 +251,10 @@ export default function ExamQuestionsViewPage() {
       // Render the list as soon as the critical data lands — analytics fills in the badges after.
       // Sanitize exam object to ensure no objects are rendered directly
       const sanitizedExam = {
-        ... (questionsValue || { ...examData, exam_questions: [] }),
-        exam_title: typeof (questionsValue || examData).exam_title === 'string' ? (questionsValue || examData).exam_title : String((questionsValue || examData).exam_title || ""),
+        ...(questionsValue || { ...examData, exam_questions: [] }),
+        exam_title: typeof (questionsValue?.exam_title || examData?.exam_title) === 'string' 
+          ? (questionsValue?.exam_title || examData?.exam_title) 
+          : String((questionsValue?.exam_title || examData?.exam_title) || ""),
       };
       setExam(sanitizedExam);
       console.log("EXAM DATA:", sanitizedExam);
