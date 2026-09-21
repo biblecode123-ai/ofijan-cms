@@ -185,19 +185,16 @@ export default function AdminDepartmentsPage() {
       setExamCategories([]);
     }
 
-    // Departments table — slower crawl, loaded independently. Exams and the
-    // question corpus are fetched in parallel so the detail panels can compute
-    // per-department question metadata (explanation / answer / topic / etc.).
-    try {
-      const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
-        departmentApi.getAll(),
-        examApi.getAllNoPagination(),
-        questionApi.getAll(),
-      ]);
+      // Departments table — slower crawl, loaded independently. Exams and the
+      // question corpus are fetched in parallel so the detail panels can compute
+      // per-department question metadata (explanation / answer / topic / etc.).
+      try {
+        const [depsResult, examsResult, questionsResult] = await Promise.allSettled([
+          departmentApi.getAll(),
+          examApi.getAllNoPagination(),
+          questionApi.getAllNoPagination(),
+        ]);
 
-      console.log("[Departments Debug] Deps:", depsResult.status === 'fulfilled' ? (Array.isArray((depsResult as any).value) ? (depsResult as any).value.length : (depsResult as any).value?.data?.length) : 'Failed');
-      console.log("[Departments Debug] Exams:", examsResult.status === 'fulfilled' ? (Array.isArray((examsResult as any).value) ? (examsResult as any).value.length : (examsResult as any).value?.data?.length) : 'Failed');
-      console.log("[Departments Debug] Questions:", questionsResult.status === 'fulfilled' ? (Array.isArray((questionsResult as any).value) ? (questionsResult as any).value.length : (questionsResult as any).value?.data?.length) : 'Failed');
 
       if (depsResult.status === "fulfilled") {
         const deps = extractArray(depsResult.value);
