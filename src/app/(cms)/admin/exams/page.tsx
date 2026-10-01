@@ -119,6 +119,9 @@ const [examStats, setExamStats] = useState<any>(null);
   const [bulkPointsPerQ, setBulkPointsPerQ] = useState<string>("keep");
   const [bulkShuffle, setBulkShuffle] = useState<"keep" | "true" | "false">("keep");
   const [isBulkUpdating, setIsBulkUpdating] = useState(false);
+  // Bulk delete runs off the same selection as the bulk editor, but has its own
+  // busy flag so a slow delete can never be mistaken for an in-flight update.
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
 
   // Per-row quick actions: audience toggle + Academic Year quick edit.
   const [togglingAudienceId, setTogglingAudienceId] = useState<number | null>(null);
@@ -660,6 +663,41 @@ const [examStats, setExamStats] = useState<any>(null);
     setBulkPassingPct("keep");
     setBulkPointsPerQ("keep");
     setBulkShuffle("keep");
+  };
+
+  // Bulk delete — same lifecycle as the bulk editor: stale selections are
+  // dropped first (they'd otherwise resolve as fake successes), each delete is
+  // settled independently so one locked exam can't hide the rest, and the
+  // selection is only cleared once the refetch is on its way.
+  const handleBulkDelete = async () => {
+    if (selectedIds.size === 0 || isBulkDeleting) return;
+
+    const ids = Array.from(selectedIds).filter((id) => exams.some((e) => e.id === id));
+    if (ids.length === 0) {
+      toast.error("No selected exams are available");
+      resetBulkFields();
+      return;
+    }
+
+    setIsBulkDeleting(true);
+    try {
+      const results = await Promise.allSettled(ids.map((id) => examApi.delete(id)));
+
+      let successCount = 0;
+      let failCount = 0;
+      results.forEach((r) => {
+        if (r.status === "fulfilled") successCount++;
+        else failCount++;
+      });
+
+      if (successCount > 0) toast.success(`Deleted ${successCount} exam(s)`);
+      if (failCount > 0) toast.error(`Failed to delete ${failCount} exam(s)`);
+
+      resetBulkFields();
+      if (successCount > 0) refetch(); // Refresh context data after deletion
+    } finally {
+      setIsBulkDeleting(false);
+    }
   };
 
   // Field config for the shared BulkSelectionBar.
@@ -1269,6 +1307,9 @@ const [examStats, setExamStats] = useState<any>(null);
         onApply={handleBulkUpdate}
         onClear={resetBulkFields}
         isApplying={isBulkUpdating}
+        onDelete={handleBulkDelete}
+        isDeleting={isBulkDeleting}
+        deleteLabel="Delete selected"
       />
 
       {/* Free-text inputs for the Description/Password "Set…" options — they

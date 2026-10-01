@@ -312,17 +312,27 @@ export async function fetchApi<T>(
         handleAuthError(endpoint);
         throw new Error(errorData.message || "Authentication required. Please log in again.");
 
+      // 403/404/405 are thrown as ApiError (not plain Error) so the `status`
+      // survives to the caller — admin pages branch on it to show a specific
+      // message ("endpoint not found", "no permission", "POST not supported")
+      // instead of a generic failure toast.
       case 403:
-        throw new Error(errorData.message || "You don't have permission to access this resource.");
+        throw new ApiError(
+          errorData.message || "You don't have permission to access this resource.",
+          { status: 403 }
+        );
 
       case 404:
-        throw new Error(errorData.message || `Resource not found: ${endpoint}`);
+        throw new ApiError(errorData.message || `Resource not found: ${endpoint}`, {
+          status: 404,
+        });
 
       case 405:
         // Method Not Allowed - backend doesn't support this HTTP method
-        throw new Error(
-          errorData.message || 
-          `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`
+        throw new ApiError(
+          errorData.message ||
+          `Method not allowed: The API endpoint doesn't support this operation. Please check backend configuration.`,
+          { status: 405 }
         );
 
       case 422:
@@ -397,6 +407,13 @@ export async function fetchApi<T>(
           `Request failed (${response.status}): ${response.statusText} (Backend: ${backendUsed})`
         );
     }
+  }
+
+  // No Content (204/205): the request SUCCEEDED but there is no body to parse
+  // — department creation answers this way. Return early so response.json()
+  // doesn't throw and log a misleading "Non-JSON response" warning.
+  if (response.status === 204 || response.status === 205) {
+    return {} as T;
   }
 
   // Parse successful response
@@ -565,7 +582,14 @@ export async function fetchAllPages<T>(endpoint: string, maxPages: number = 50, 
   })();
 
   _fetchAllPagesInflight.set(endpoint, fetchPromise);
-  fetchPromise.finally(() => _fetchAllPagesInflight.delete(endpoint));
+  // `.finally()` re-throws the original rejection into a NEW promise that
+  // nobody awaits — without this catch every list-load failure also surfaces
+  // as an unhandled rejection (browser console noise / test failures).
+  // Callers still receive `fetchPromise` unchanged, so errors propagate as
+  // before; only the bookkeeping branch swallows its own copy.
+  fetchPromise
+    .finally(() => _fetchAllPagesInflight.delete(endpoint))
+    .catch(() => {});
   return fetchPromise;
 }
 
@@ -1131,6 +1155,24 @@ export const collegeApi = {
   delete: (id: number) => fetchApi<void>(`/colleges/${id}`, { method: "DELETE" }),
 };
 
+/**
+ * Error for the "try several endpoint shapes, then give up" helpers.
+ *
+ * Keeps the LAST attempt's message and HTTP status so callers keep their
+ * specific handling (`error.status === 404|405|403` branches) and the toast
+ * shows the real cause. The bare "All ... endpoints failed" made every
+ * failure look the same — including a backend that answered 204/502.
+ */
+function endpointsFailedError(fallbackMessage: string, lastError: unknown): Error {
+  const last = lastError as (Error & { status?: number }) | null;
+  const message = last?.message
+    ? `${fallbackMessage} — ${last.message}`
+    : fallbackMessage;
+  const error = new Error(message) as Error & { status?: number };
+  if (typeof last?.status === "number") error.status = last.status;
+  return error;
+}
+
 export const departmentApi = {
   getAll: () => fetchAllPages<Department>("/departments"),
   getAllSimple: () => fetchAllPages<Department>("/departments"),
@@ -1142,25 +1184,33 @@ export const departmentApi = {
   getByCollege: (collegeId: number) => fetchApi<Department[]>(`/colleges/${collegeId}/departments`),
   create: async (data: Partial<Department>) => {
     const endpoints = ["/departments", "/admin/departments", "/departments/create"];
+    let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
         return await fetchApi<Department>(ep, { method: "POST", body: JSON.stringify(data) });
-      } catch { /* try next */ }
+      } catch (err) {
+        // Keep the real cause — dropping it made every failure (404, 405, a
+        // backend 204/502) look identical in the toast.
+        lastError = err;
+      }
     }
-    throw new Error("All department creation endpoints failed");
+    throw endpointsFailedError("All department creation endpoints failed", lastError);
   },
   update: async (id: number, data: Partial<Department>) => {
     const endpoints = [`/departments/${id}`, `/admin/departments/${id}`];
+    let lastError: unknown = null;
     for (const ep of endpoints) {
       try {
         return await fetchApi<Department>(ep, { method: "PUT", body: JSON.stringify(data) });
-      } catch {
+      } catch (putErr) {
         try {
           return await fetchApi<Department>(ep, { method: "PATCH", body: JSON.stringify(data) });
-        } catch { /* try next endpoint */ }
+        } catch (patchErr) {
+          lastError = patchErr ?? putErr;
+        }
       }
     }
-    throw new Error("All department update endpoints failed");
+    throw endpointsFailedError("All department update endpoints failed", lastError);
   },
   delete: (id: number) => fetchApi<void>(`/departments/${id}`, { method: "DELETE" }),
 };

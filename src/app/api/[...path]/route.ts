@@ -231,6 +231,23 @@ function isJsonResponse(response: Response): boolean {
 }
 
 /**
+ * True for a SUCCESSFUL backend answer that carries no body to parse:
+ * 204/205 No Content. Several write endpoints answer this way — POST
+ * /departments returns 204 on success. An empty success is not a missing
+ * endpoint, so it must clear the "must be JSON" checks below; otherwise the
+ * proxy converts a successful create into a 502 and the client ends up
+ * reporting "All department creation endpoints failed".
+ */
+function isNoContentSuccess(response: Response): boolean {
+  return response.ok && (response.status === 204 || response.status === 205);
+}
+
+/** A response the proxy may forward as-is: JSON, or an empty success. */
+function isAcceptableResponse(response: Response): boolean {
+  return isNoContentSuccess(response) || (response.ok && isJsonResponse(response));
+}
+
+/**
  * Try to fetch from primary backend, fallback to production if needed
  */
 async function fetchWithFallback(
@@ -242,7 +259,7 @@ async function fetchWithFallback(
   // Try primary backend first
   try {
     const response = await fetch(primaryUrl, options);
-    if (response.ok && isJsonResponse(response)) {
+    if (isAcceptableResponse(response)) {
       return { response, backend: 'primary' };
     }
     console.warn(`[API Proxy] Primary backend failed (${response.status}, ${response.headers.get("content-type") || "no content-type"}), trying fallback...`);
@@ -253,7 +270,7 @@ async function fetchWithFallback(
   // Try fallback backend
   try {
     const response = await fetch(fallbackUrl, options);
-    if (response.ok && isJsonResponse(response)) {
+    if (isAcceptableResponse(response)) {
       console.log(`[API Proxy] Using fallback backend for ${path}`);
       return { response, backend: 'fallback' };
     }
@@ -633,6 +650,15 @@ async function proxyRequest(request: NextRequest, path: string[]) {
     // Log which backend was used
     if (process.env.NODE_ENV === 'development') {
       console.log(`[API Proxy] Using ${backendUsed} backend for ${fullPath}`);
+    }
+
+    // Empty success (204/205 No Content) — nothing to parse, forward the
+    // status untouched. Falling through to the JSON checks below used to turn
+    // a successful write (department creation returns 204) into a 502, which
+    // the client retried three times per endpoint and finally reported as
+    // "All department creation endpoints failed".
+    if (isNoContentSuccess(response)) {
+      return new NextResponse(null, { status: response.status });
     }
 
     // Handle non-success responses

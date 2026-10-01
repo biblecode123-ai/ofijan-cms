@@ -1135,33 +1135,15 @@ export default function ExamQuestionsViewPage() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
-  }
-
-  if (error || !exam) {
-    return (
-      <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
-        <div className="rounded-full bg-red-50 p-3 text-red-600">
-          <AlertCircle className="h-6 w-6" />
-        </div>
-        <div className="text-center">
-          <h3 className="text-lg font-semibold">Error Loading Exam</h3>
-          <p className="text-[#78716C]">{error || "Exam not found"}</p>
-        </div>
-        <Button onClick={() => router.back()}>Go Back</Button>
-      </div>
-    );
-  }
+  // Loading / error render guards live at the BOTTOM of the hook section,
+  // right before the JSX return — see the comment there before moving them.
 
   // Helper to safely render text
   const safeStr = (val: any) => (typeof val === 'string' ? val : val !== null && val !== undefined ? String(val) : "");
 
-  const questionsRaw = exam.exam_questions || (exam as any).examQuestions || (exam as any).questions || [];
+  // exam is null while loading or after a failed fetch (the render guards now
+  // sit below the hooks), so every derivation here has to be null-safe.
+  const questionsRaw = exam?.exam_questions || (exam as any)?.examQuestions || (exam as any)?.questions || [];
   // Determine if questionsRaw is a plain Question array (no pivot metadata)
   const firstRaw = (questionsRaw as any[])[0];
   const isPlainQuestionArray = questionsRaw.length > 0 &&
@@ -1223,6 +1205,36 @@ export default function ExamQuestionsViewPage() {
     () => ({ ...localQualityMap, ...(qualityMap as Record<number, { is_complete: boolean; labels: { type: string; label: string }[] }> | {} as Record<number, never>) }),
     [localQualityMap, qualityMap]
   );
+
+  // ── Render guards ──────────────────────────────────────────────────────────────────────
+  // These MUST stay below every hook in this component. They used to sit above
+  // the two useMemo()s above, so the first render (loading=true) returned early
+  // with N hooks and the very next render ran N+2 — React threw #310 ("Rendered
+  // more hooks than during the previous render") and the route error boundary
+  // replaced the whole page with "Something Went Wrong".
+
+  if (loading) {
+    return (
+      <div className="flex h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !exam) {
+    return (
+      <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
+        <div className="rounded-full bg-red-50 p-3 text-red-600">
+          <AlertCircle className="h-6 w-6" />
+        </div>
+        <div className="text-center">
+          <h3 className="text-lg font-semibold">Error Loading Exam</h3>
+          <p className="text-[#78716C]">{error || "Exam not found"}</p>
+        </div>
+        <Button onClick={() => router.back()}>Go Back</Button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

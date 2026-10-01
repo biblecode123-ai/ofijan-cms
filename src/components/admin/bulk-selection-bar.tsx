@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
 
 export interface BulkFieldOption {
   value: string;
@@ -52,6 +52,16 @@ export interface BulkSelectionBarProps {
   /** Clears the selection and resets all fields to keepValue. */
   onClear: () => void;
   isApplying?: boolean;
+  /**
+   * When provided, a destructive "Delete" button is rendered next to Apply.
+   * It opens its own confirmation dialog (deletion is irreversible, so it is
+   * deliberately kept separate from the Apply gate) and calls this handler
+   * once the admin confirms.
+   */
+  onDelete?: () => void;
+  isDeleting?: boolean;
+  /** Label for the destructive button — defaults to "Delete selected". */
+  deleteLabel?: string;
   /** Visual accent — matches the page's bulk-bar color. */
   tone?: "indigo" | "purple";
   applyLabel?: string;
@@ -111,11 +121,15 @@ export function BulkSelectionBar({
   onApply,
   onClear,
   isApplying = false,
+  onDelete,
+  isDeleting = false,
+  deleteLabel = "Delete selected",
   tone = "indigo",
   applyLabel = "Apply Changes",
   valueDisplay,
 }: BulkSelectionBarProps) {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false);
   const t = TONES[tone];
 
   const hasChanges = useMemo(
@@ -216,8 +230,74 @@ export function BulkSelectionBar({
           <Button size="sm" variant="outline" onClick={onClear}>
             Clear
           </Button>
+          {onDelete && (
+            <Button
+              size="sm"
+              variant="destructive"
+              onClick={() => setIsDeleteConfirmOpen(true)}
+              disabled={isApplying || isDeleting}
+            >
+              {isDeleting ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Deleting...
+                </>
+              ) : (
+                <>
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  {deleteLabel}
+                </>
+              )}
+            </Button>
+          )}
         </div>
       </div>
+
+      {/* Destructive gate — bulk delete is irreversible, so it gets its own
+          confirmation and never shares the Apply dialog. */}
+      {onDelete && (
+        <Dialog open={isDeleteConfirmOpen} onOpenChange={setIsDeleteConfirmOpen}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5 text-red-500" />
+                Delete {selectedCount} {noun}(s)?
+              </DialogTitle>
+              <DialogDescription>
+                This permanently deletes {selectedCount} {noun}(s) — including their questions and
+                attempts where the backend cascades. This cannot be undone.
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setIsDeleteConfirmOpen(false)}
+                disabled={isDeleting}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={isDeleting}
+                onClick={() => {
+                  setIsDeleteConfirmOpen(false);
+                  onDelete();
+                }}
+              >
+                {isDeleting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  `Delete ${selectedCount} ${noun}(s)`
+                )}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Confirmation gate — undo safeguard against mis-clicks */}
       <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
