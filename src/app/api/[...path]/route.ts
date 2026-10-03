@@ -92,6 +92,7 @@ const ADMIN_ALLOWLIST = [
   '/admin/leaderboard',
   '/admin/ads',
   '/admin/referrals',
+  '/admin/telegram',
   '/admin/notifications',
   '/admin/settings',
   '/admin/feature-settings',
