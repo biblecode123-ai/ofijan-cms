@@ -290,6 +290,21 @@ export const requestReUpload = (id: number, admin_note: string) =>
   });
 
 /**
+ * Admin: List payment accounts
+ */
+export const getAdminPaymentAccounts = () =>
+  fetchApi<PaymentAccount[]>("/admin/payment-accounts");
+
+/**
+ * Admin: Update payment account
+ */
+export const updatePaymentAccount = (id: number, data: Partial<PaymentAccount>) =>
+  fetchApi<PaymentAccount>(`/admin/payment-accounts/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
+
+/**
  * GET /api/v1/admin/reports — Revenue reports & stats
  */
 export const getPaymentReports = () =>

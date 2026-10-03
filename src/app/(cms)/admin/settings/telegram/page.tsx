@@ -29,9 +29,18 @@ export default function TelegramSettingsPage() {
   const [editForm, setEditForm] = useState<any>({});
 
   const fetchData = async () => {
-    telegramApi.getDepartments().then((data) => setDepartments(Array.isArray(data) ? data : (data?.data || [])));
-    telegramApi.getPosts().then((data) => setPosts(Array.isArray(data) ? data : (data?.data || [])));
-    telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => setNotifications(Array.isArray(data) ? data : (data?.data || [])));
+    telegramApi.getDepartments().then((data) => {
+      const arr = Array.isArray(data) ? data : (data?.data ?? []);
+      setDepartments(Array.isArray(arr) ? arr : []);
+    });
+    telegramApi.getPosts().then((data) => {
+      const arr = Array.isArray(data) ? data : (data?.data ?? []);
+      setPosts(Array.isArray(arr) ? arr : []);
+    });
+    telegramApi.getNotificationHistory({ per_page: 5 }).then((data) => {
+      const arr = Array.isArray(data) ? data : (data?.data ?? []);
+      setNotifications(Array.isArray(arr) ? arr : []);
+    });
   };
 
   useEffect(() => {

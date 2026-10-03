@@ -22,11 +22,16 @@ import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import {
   getAdminPayments,
   getPaymentReports,
+  getAdminPaymentAccounts,
+  updatePaymentAccount,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUS_COLORS,
   type StudentPayment,
   type PaymentStats,
+  type PaymentAccount,
 } from "@/lib/payment-api";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 
 const formatCurrency = (val: number | undefined | null): string =>
   new Intl.NumberFormat("en-ET", {
@@ -51,42 +56,51 @@ export default function AdminPaymentsPage() {
   const [isRefetching, setIsRefetching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("pending");
+  const [statusFilter, setStatusFilter] = useState<string | "accounts">("pending");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(15);
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [accounts, setAccounts] = useState<PaymentAccount[]>([]);
+  const [editingAccount, setEditingAccount] = useState<PaymentAccount | null>(null);
+  const [editForm, setEditForm] = useState<Partial<PaymentAccount>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setIsRefetching(true);
     else if (payments.length === 0) setIsLoading(true);
 
     try {
-      const [reqResult, reports] = await Promise.all([
-        getAdminPayments({
-          page: currentPage,
-          status: statusFilter,
-        }),
-        getPaymentReports().catch(() => null),
-      ]);
+      if (statusFilter === "accounts") {
+        const accs = await getAdminPaymentAccounts();
+        setAccounts(accs);
+      } else {
+        const [reqResult, reports] = await Promise.all([
+          getAdminPayments({
+            page: currentPage,
+            status: statusFilter,
+          }),
+          getPaymentReports().catch(() => null),
+        ]);
 
-      const list = Array.isArray(reqResult)
-        ? reqResult
-        : reqResult?.data || [];
-      const meta = (reqResult as any)?.meta?.pagination || reqResult || {};
+        const list = Array.isArray(reqResult)
+          ? reqResult
+          : reqResult?.data || [];
+        const meta = (reqResult as any)?.meta?.pagination || reqResult || {};
 
-      setPayments(list);
-      setTotalItems(meta.total || list.length);
-      setTotalPages(meta.total_pages || meta.last_page || Math.ceil((meta.total || list.length) / pageSize) || 1);
-      if (reports) setStats(reports);
+        setPayments(list);
+        setTotalItems(meta.total || list.length);
+        setTotalPages(meta.total_pages || meta.last_page || Math.ceil((meta.total || list.length) / pageSize) || 1);
+        if (reports) setStats(reports);
+      }
     } catch (err: any) {
       console.error("[Payments] Fetch error:", err);
-      toast.error(err.message || "Failed to load payment requests");
+      toast.error(err.message || "Failed to load data");
     } finally {
       setIsLoading(false);
       setIsRefetching(false);
     }
-  }, [currentPage, pageSize, statusFilter, debouncedSearch]);
+  }, [currentPage, pageSize, statusFilter, payments.length]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -200,7 +214,7 @@ export default function AdminPaymentsPage() {
           />
         </div>
         <div className="flex items-center gap-1 overflow-x-auto">
-          {(["all", "pending", "approved", "rejected", "re_upload_requested"] as const).map((status) => (
+          {(["all", "pending", "approved", "rejected", "re_upload_requested", "accounts"] as const).map((status) => (
             <button
               key={status}
               onClick={() => { setStatusFilter(status); setCurrentPage(1); }}
@@ -211,7 +225,7 @@ export default function AdminPaymentsPage() {
                   : "bg-white text-slate-600 border-slate-200 hover:border-slate-300"
               )}
             >
-              {status === "all" ? "All" : PAYMENT_STATUS_LABELS[status]}
+              {status === "all" ? "All" : status === "accounts" ? "Accounts" : PAYMENT_STATUS_LABELS[status]}
             </button>
           ))}
         </div>
@@ -224,25 +238,49 @@ export default function AdminPaymentsPage() {
           <table className="w-full">
             <thead className="bg-slate-50/60">
               <tr className="border-b border-slate-100">
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">ID</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Plan</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Amount</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Method</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Status</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Date</th>
-                <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-right">Action</th>
+                {statusFilter === "accounts" ? (
+                    <>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Name</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Account Number</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Bank</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-right">Action</th>
+                    </>
+                ) : (
+                    <>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">ID</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Plan</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Amount</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Method</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left">Status</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-left hidden md:table-cell">Date</th>
+                        <th className="text-[10px] uppercase tracking-widest font-bold text-slate-400 py-3.5 px-4 text-right">Action</th>
+                    </>
+                )}
               </tr>
             </thead>
             <tbody>
               {isLoading ? (
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i} className="border-b border-slate-50">
-                    {Array.from({ length: 7 }).map((_, j) => (
+                    {Array.from({ length: statusFilter === "accounts" ? 4 : 7 }).map((_, j) => (
                       <td key={j} className="py-3 px-4">
                         <Skeleton className="h-5 w-full rounded" />
                       </td>
                     ))}
                   </tr>
+                ))
+              ) : statusFilter === "accounts" ? (
+                accounts.map((acc) => (
+                    <tr key={acc.id} className="border-b border-slate-50 hover:bg-slate-50/50">
+                        <td className="py-3 px-4 text-sm">{acc.name}</td>
+                        <td className="py-3 px-4 text-sm font-mono">{acc.account_number}</td>
+                        <td className="py-3 px-4 text-sm">{acc.bank_name}</td>
+                        <td className="py-3 px-4 text-right">
+                          <Button variant="ghost" size="sm" onClick={() => { setEditingAccount(acc); setEditForm(acc); }}>
+                            Edit
+                          </Button>
+                        </td>
+                    </tr>
                 ))
               ) : payments.length === 0 ? (
                 <tr>
@@ -320,6 +358,45 @@ export default function AdminPaymentsPage() {
           </div>
         )}
       </Card>
+      <Dialog open={!!editingAccount} onOpenChange={() => setEditingAccount(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Payment Account</DialogTitle>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="space-y-2">
+              <Label>Account Name</Label>
+              <Input value={editForm.name || ""} onChange={(e) => setEditForm({...editForm, name: e.target.value})} />
+            </div>
+            <div className="space-y-2">
+              <Label>Account Number</Label>
+              <Input value={editForm.account_number || ""} onChange={(e) => setEditForm({...editForm, account_number: e.target.value})} />
+            </div>
+            <div className="space-y-2">
+              <Label>Bank Name</Label>
+              <Input value={editForm.bank_name || ""} onChange={(e) => setEditForm({...editForm, bank_name: e.target.value})} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={async () => {
+              if(!editingAccount) return;
+              setIsSubmitting(true);
+              try {
+                await updatePaymentAccount(editingAccount.id, editForm);
+                toast.success("Account updated");
+                setEditingAccount(null);
+                fetchData(true);
+              } catch(e) {
+                toast.error("Failed to update");
+              } finally {
+                setIsSubmitting(false);
+              }
+            }} disabled={isSubmitting}>
+              {isSubmitting ? "Saving..." : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
