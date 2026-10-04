@@ -116,6 +116,55 @@ function getDifficultyConfig(classification: string) {
   }
 }
 
+/**
+ * Robustly check if a question option is the correct answer.
+ * Handles:
+ * - is_correct flag (boolean, number 1, or string "1"/"true")
+ * - fallback matching against question.answer / question.correct_answer (letter or text)
+ */
+function isOptionCorrect(opt: any, optIdx: number, question: any): boolean {
+  if (!opt) return false;
+  // 1. Direct boolean / truthy flag
+  if (opt.is_correct === true || opt.is_correct === 1 || opt.is_correct === "1" || String(opt.is_correct).toLowerCase() === "true") {
+    return true;
+  }
+  // 2. Fallback to question.answer or question.correct_answer matching this option
+  const answerKey = String(question?.answer || question?.correct_answer || "").trim();
+  if (!answerKey) return false;
+
+  const letter = String.fromCharCode(65 + optIdx).toUpperCase(); // 'A', 'B', 'C', 'D'...
+  const upperKey = answerKey.toUpperCase();
+
+  // If answerKey is bare letter: "A", "B", etc.
+  if (upperKey === letter) return true;
+
+  // If answerKey starts with letter prefix: "B. ...", "B) ...", "(B) ..."
+  const letterPrefixMatch = upperKey.match(/^(?:OPTION\s*)?\(?([A-J])\)?(?:[\s.):\-]|$)/);
+  if (letterPrefixMatch && letterPrefixMatch[1] === letter) return true;
+
+  // If answerKey matches option text directly
+  const optText = String(opt.option_text || "").trim().toLowerCase();
+  const ansText = answerKey.toLowerCase();
+  if (optText && (optText === ansText || ansText.includes(optText) || optText.includes(ansText))) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Determine whether a question has a valid correct answer or answer key.
+ */
+function checkHasCorrectAnswer(question: any): boolean {
+  if (!question) return false;
+  if (Array.isArray(question.options) && question.options.length > 0) {
+    if (question.options.some((o: any, idx: number) => isOptionCorrect(o, idx, question))) {
+      return true;
+    }
+  }
+  return !!(question.answer || question.correct_answer);
+}
+
 export default function ExamQuestionsViewPage() {
   const params = useParams();
   const router = useRouter();
@@ -215,10 +264,23 @@ export default function ExamQuestionsViewPage() {
       // parallel too, but deliberately kept OFF the critical path (it only fills in badges).
       const analyticsPromise = examApi.getQuestionAnalytics(examId).catch(() => null);
       const questionsPromise = (async () => {
+        // Priority 1: dedicated endpoint /exams/question/by-exam/{id}
+        // which includes full questions with options, is_correct, explanation, and answer key.
+        try {
+          const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
+          const list = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
+          if (Array.isArray(list) && list.length > 0) {
+            return { exam_questions: list };
+          }
+        } catch (e) {
+          console.warn("Failed to fetch questions from /exams/question/by-exam, falling back:", e);
+        }
+
         const isAdminPath = typeof window !== 'undefined' && window.location.pathname.includes('/admin');
         if (isAdminPath) {
           try {
-            return await fetchApi<any>(`/exams/${examId}/questions`);
+            const res = await fetchApi<any>(`/exams/${examId}/questions`);
+            return Array.isArray(res) ? { exam_questions: res } : res;
           } catch {
             return null;
           }
@@ -232,7 +294,8 @@ export default function ExamQuestionsViewPage() {
           return null;
         } catch {
           try {
-            return await fetchApi<any>(`/exams/${examId}/questions`);
+            const res = await fetchApi<any>(`/exams/${examId}/questions`);
+            return Array.isArray(res) ? { exam_questions: res } : res;
           } catch {
             return null;
           }
@@ -248,10 +311,17 @@ export default function ExamQuestionsViewPage() {
 
       const questionsValue = await questionsPromise;
 
+      // Extract raw questions list from questionsValue
+      const extractedQuestions = Array.isArray(questionsValue)
+        ? questionsValue
+        : questionsValue?.exam_questions || questionsValue?.questions || [];
+
       // Render the list as soon as the critical data lands — analytics fills in the badges after.
       // Sanitize exam object to ensure no objects are rendered directly
       const sanitizedExam = {
-        ...(questionsValue || { ...examData, exam_questions: [] }),
+        ...examData,
+        ...(typeof questionsValue === 'object' && !Array.isArray(questionsValue) ? questionsValue : {}),
+        exam_questions: extractedQuestions,
         exam_title: typeof (questionsValue?.exam_title || examData?.exam_title) === 'string' 
           ? (questionsValue?.exam_title || examData?.exam_title) 
           : String((questionsValue?.exam_title || examData?.exam_title) || ""),
