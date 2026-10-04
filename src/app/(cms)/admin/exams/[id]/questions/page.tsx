@@ -519,8 +519,8 @@ export default function ExamQuestionsViewPage() {
             if (!q) return { qId, analysis: null };
 
             const labels: { type: string; label: string }[] = [];
-            const hasCorrectAnswer = q.options?.some((o) => o.is_correct) || !!q.answer;
-            const hasExplanation = !!q.explanation;
+            const hasCorrectAnswer = checkHasCorrectAnswer(q);
+            const hasExplanation = !!q.explanation && String(q.explanation).trim().length > 0;
             const hasTopic = !!q.topic_id;
             const hasSubtopic = !!(q as any).sub_topic_id;
             const hasKnowledgeDomain = !!(q as any).knowledge_domain;
@@ -1227,8 +1227,8 @@ export default function ExamQuestionsViewPage() {
         question: q,
         question_id: q.id,
         id: q.pivot?.id || q.id,
-        order_number: q.pivot?.order_number ?? 0,
-        points: q.pivot?.points ?? 0,
+        order_number: q.pivot?.order_number ?? q.order_number ?? 0,
+        points: q.pivot?.points ?? q.points ?? 0,
       }))
     : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
 
@@ -1260,7 +1260,7 @@ export default function ExamQuestionsViewPage() {
       const q = eq.question;
       if (!qId || !q) continue;
       const labels: { type: string; label: string }[] = [];
-      const hasCorrectAnswer = Array.isArray(q.options) ? q.options.some((o: any) => o?.is_correct) : !!q.answer;
+      const hasCorrectAnswer = checkHasCorrectAnswer(q);
       const hasExplanation = !!q.explanation && String(q.explanation).trim().length > 0;
       if (!hasCorrectAnswer) labels.push({ type: "missing_correct_answer", label: "Missing Answer" });
       if (!hasExplanation) labels.push({ type: "missing_explanation", label: "Missing Explanation" });
@@ -1495,7 +1495,7 @@ export default function ExamQuestionsViewPage() {
                           const qId = eq.question_id || question.id || 0;
                           const isDeleting = deletingId === eq.id;
                           const globalIndex = questionIndexMap.get(eq.question_id || question.id || 0) ?? 0;
-                          const correctOption = question.options?.find(o => o.is_correct);
+                          const correctOption = question.options?.find((o, optIdx) => isOptionCorrect(o, optIdx, question));
 
                           return (
                             <div key={eq.id} className={cn("flex flex-col gap-2 p-3 rounded-lg border border-stone-200/70 bg-stone-100/60 transition-colors hover:border-stone-300", isDeleting && "opacity-50 pointer-events-none")}>
@@ -1702,16 +1702,26 @@ export default function ExamQuestionsViewPage() {
                             {question.question_image && (<div className="px-4 pb-2"><div className="relative aspect-video w-full max-w-[280px] overflow-hidden rounded-md border border-stone-200"><img src={question.question_image} alt="Question" className="h-full w-full object-contain" /></div></div>)}
                             {question.options && question.options.length > 0 && (
                               <div className="px-4 pb-3"><div className="space-y-1.5">
-                                {question.options.map((opt: QuestionOption, optIdx: number) => (
-                                  <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", opt.is_correct ? "bg-green-50 border border-green-200" : "bg-stone-100/60 border border-transparent")}>
-                                    {opt.is_correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-stone-300 text-[10px] font-medium text-[#A8A29E]">{String.fromCharCode(65 + optIdx)}</span>}
-                                    <span className={cn(opt.is_correct ? "text-green-800 font-medium" : "text-[#57534E]")}><MathText>{opt.option_text}</MathText></span>
-                                    {opt.is_correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
-                                  </div>
-                                ))}
+                                {question.options.map((opt: QuestionOption, optIdx: number) => {
+                                  const correct = isOptionCorrect(opt, optIdx, question);
+                                  return (
+                                    <div key={opt.id} className={cn("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm", correct ? "bg-green-50 border border-green-200" : "bg-stone-100/60 border border-transparent")}>
+                                      {correct ? <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /> : <span className="flex h-4 w-4 items-center justify-center shrink-0 rounded-full border border-stone-300 text-[10px] font-medium text-[#A8A29E]">{String.fromCharCode(65 + optIdx)}</span>}
+                                      <span className={cn(correct ? "text-green-800 font-medium" : "text-[#57534E]")}><MathText>{opt.option_text}</MathText></span>
+                                      {correct && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wider text-green-600">&#10003; Correct</span>}
+                                    </div>
+                                  );
+                                })}
                               </div></div>
                             )}
-                            {(!question.options || question.options.length === 0) && question.answer && (<div className="px-4 pb-3"><div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm"><CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" /><span className="text-green-800 font-medium">Answer: {question.answer}</span></div></div>)}
+                            {question.answer && (!question.options || question.options.length === 0 || !question.options.some((o, optIdx) => isOptionCorrect(o, optIdx, question))) && (
+                              <div className="px-4 pb-3">
+                                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-sm">
+                                  <CheckCircle2 className="h-4 w-4 shrink-0 text-green-600" />
+                                  <span className="text-green-800 font-medium">Answer Key: {question.answer}</span>
+                                </div>
+                              </div>
+                            )}
                             {question.explanation && (<div className="px-4 pb-3"><div className="flex gap-2 rounded-lg bg-blue-50/60 border border-blue-100 px-3 py-2 text-sm text-[#57534E]"><HelpCircle className="h-4 w-4 shrink-0 text-blue-400 mt-0.5" /><span>{question.explanation}</span></div></div>)}
                             <div className="px-4 pb-3">
                               <VisualizationPanel

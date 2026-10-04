@@ -1954,6 +1954,7 @@ export const examApi = {
 
   // ============ EXAM QUESTIONS ============
   getQuestions: (id: number) => fetchApi<ExamWithQuestions>(`/exams/${id}/questions`),
+  getByExam: (id: number) => fetchApi<Question[]>(`/exams/question/by-exam/${id}`),
   getQuestionsByTopic: (examId: number, topicId: number) =>
     fetchApi<any>(`/exams/${examId}/questions/by-topic?topic_id=${topicId}`),
   getPerformanceStats: (id: number) => fetchApi<any>(`/exams/${id}/statistics`),
