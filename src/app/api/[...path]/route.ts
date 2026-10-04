@@ -263,8 +263,27 @@ async function fetchWithFallback(
     if (isAcceptableResponse(response)) {
       return { response, backend: 'primary' };
     }
+    // If the endpoint failed (e.g. returned HTML because it's not under /api/v1), try without /v1/
+    if (primaryUrl.includes('/api/v1/')) {
+      const nonV1Primary = primaryUrl.replace('/api/v1/', '/api/');
+      try {
+        const nonV1Res = await fetch(nonV1Primary, options);
+        if (isAcceptableResponse(nonV1Res)) {
+          return { response: nonV1Res, backend: 'primary' };
+        }
+      } catch {}
+    }
     console.warn(`[API Proxy] Primary backend failed (${response.status}, ${response.headers.get("content-type") || "no content-type"}), trying fallback...`);
   } catch (error: any) {
+    if (primaryUrl.includes('/api/v1/')) {
+      const nonV1Primary = primaryUrl.replace('/api/v1/', '/api/');
+      try {
+        const nonV1Res = await fetch(nonV1Primary, options);
+        if (isAcceptableResponse(nonV1Res)) {
+          return { response: nonV1Res, backend: 'primary' };
+        }
+      } catch {}
+    }
     console.warn(`[API Proxy] Primary backend unreachable, trying fallback:`, error.message);
   }
 
@@ -275,8 +294,26 @@ async function fetchWithFallback(
       console.log(`[API Proxy] Using fallback backend for ${path}`);
       return { response, backend: 'fallback' };
     }
+    if (fallbackUrl.includes('/api/v1/')) {
+      const nonV1Fallback = fallbackUrl.replace('/api/v1/', '/api/');
+      try {
+        const nonV1Res = await fetch(nonV1Fallback, options);
+        if (isAcceptableResponse(nonV1Res)) {
+          return { response: nonV1Res, backend: 'fallback' };
+        }
+      } catch {}
+    }
     throw new Error(`Fallback backend returned ${response.status} (${response.headers.get("content-type") || "no content-type"})`);
   } catch (error: any) {
+    if (fallbackUrl.includes('/api/v1/')) {
+      const nonV1Fallback = fallbackUrl.replace('/api/v1/', '/api/');
+      try {
+        const nonV1Res = await fetch(nonV1Fallback, options);
+        if (isAcceptableResponse(nonV1Res)) {
+          return { response: nonV1Res, backend: 'fallback' };
+        }
+      } catch {}
+    }
     console.error(`[API Proxy] Both backends failed for ${path}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
   }
@@ -645,6 +682,20 @@ async function proxyRequest(request: NextRequest, path: string[]) {
         body: body,
         credentials: "include"
       });
+      if (!isAcceptableResponse(response) && pathString.startsWith('v1/')) {
+        const nonV1Url = `${backendUrl.replace(/\/api\/?$/, '')}/api/${normalizedPath.replace(/^\//, '')}${queryString}`;
+        try {
+          const nonV1Res = await fetch(nonV1Url, {
+            method: request.method,
+            headers,
+            body: body,
+            credentials: "include"
+          });
+          if (isAcceptableResponse(nonV1Res)) {
+            response = nonV1Res;
+          }
+        } catch {}
+      }
       backendUsed = 'primary';
     }
 

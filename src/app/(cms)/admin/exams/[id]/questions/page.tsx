@@ -329,7 +329,126 @@ export default function ExamQuestionsViewPage() {
       setExam(sanitizedExam);
       console.log("EXAM DATA:", sanitizedExam);
 
+      // ── Background option and answer enrichment ─────────────────────────────
+      // Some endpoints (e.g. /exams/{id}/questions) strip is_correct from options.
+      // If any question is missing a marked correct answer or options, fetch the
+      // full questions from /exams/question/by-exam/{id} to enrich state.
+      (async () => {
+        try {
+          const rawList: any[] = extractedQuestions;
+          const needsEnrichment = rawList.some((item: any) => {
+            const q = item.question || item;
+            const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+            const hasCorrect = hasOptions && q.options.some((o: any, idx: number) => isOptionCorrect(o, idx, q));
+            return (!hasOptions || !hasCorrect) && !q.answer && !q.correct_answer;
+          });
 
+          if (!needsEnrichment) return; // all good
+
+          // Priority: fetch all questions with is_correct options from by-exam endpoint
+          try {
+            const byExamRes = await fetchApi<any>(`/exams/question/by-exam/${examId}`);
+            const byExamList = Array.isArray(byExamRes) ? byExamRes : byExamRes?.data;
+            if (Array.isArray(byExamList) && byExamList.length > 0) {
+              const byExamMap = new Map<number, any>();
+              for (const bq of byExamList) {
+                if (bq.id) byExamMap.set(Number(bq.id), bq);
+              }
+
+              setExam((prev) => {
+                if (!prev) return prev;
+                const patchedQuestions = (prev.exam_questions ?? []).map((item: any) => {
+                  const q = item.question || item;
+                  const qId = Number(q.id ?? item.question_id);
+                  const bq = byExamMap.get(qId);
+                  if (bq) {
+                    const opts = (Array.isArray(bq.options) && bq.options.length > 0) ? bq.options : q.options;
+                    const ans = bq.answer ?? q.answer ?? bq.correct_answer ?? q.correct_answer;
+                    const exp = bq.explanation ?? q.explanation;
+                    if (item.question) {
+                      return {
+                        ...item,
+                        question: {
+                          ...item.question,
+                          options: opts,
+                          answer: ans,
+                          explanation: exp,
+                        }
+                      };
+                    } else {
+                      return {
+                        ...item,
+                        options: opts,
+                        answer: ans,
+                        explanation: exp,
+                      };
+                    }
+                  }
+                  return item;
+                });
+                return { ...prev, exam_questions: patchedQuestions };
+              });
+              return; // Enriched successfully
+            }
+          } catch (byExamErr) {
+            console.warn("by-exam enrichment failed, falling back to option-level enrichment:", byExamErr);
+          }
+
+          // Fallback: collect question IDs that are missing options/answers
+          const missingOptionIds: number[] = [];
+          for (const item of rawList) {
+            const q = item.question || item;
+            const qId: number = q.id ?? item.question_id;
+            const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+            const hasCorrect = hasOptions && q.options.some((o: any, idx: number) => isOptionCorrect(o, idx, q));
+            if ((!hasOptions || !hasCorrect) && !q.answer && !q.correct_answer && qId) {
+              missingOptionIds.push(qId);
+            }
+          }
+
+          if (missingOptionIds.length === 0) return;
+
+          // Fetch options for missing questions in parallel (cap at 10 concurrent)
+          const CONCURRENCY = 10;
+          const optionsMap: Record<number, any[]> = {};
+          for (let i = 0; i < missingOptionIds.length; i += CONCURRENCY) {
+            const batch = missingOptionIds.slice(i, i + CONCURRENCY);
+            const results = await Promise.allSettled(
+              batch.map(async (qId) => {
+                const opts = await questionOptionApi.getByQuestion(qId);
+                return { qId, opts: Array.isArray(opts) ? opts : (opts as any)?.data ?? [] };
+              })
+            );
+            for (const r of results) {
+              if (r.status === "fulfilled" && r.value.opts.length > 0) {
+                optionsMap[r.value.qId] = r.value.opts;
+              }
+            }
+          }
+
+          if (Object.keys(optionsMap).length === 0) return;
+
+          // Patch the exam state: inject fetched options into the question records
+          setExam((prev) => {
+            if (!prev) return prev;
+            const patchedQuestions = (prev.exam_questions ?? []).map((item: any) => {
+              const q = item.question || item;
+              const qId: number = q.id ?? item.question_id;
+              if (optionsMap[qId] && optionsMap[qId].length > 0) {
+                if (item.question) {
+                  return { ...item, question: { ...item.question, options: optionsMap[qId] } };
+                } else {
+                  return { ...item, options: optionsMap[qId] };
+                }
+              }
+              return item;
+            });
+            return { ...prev, exam_questions: patchedQuestions };
+          });
+        } catch (enrichErr) {
+          console.warn("Option enrichment failed (non-critical):", enrichErr);
+        }
+      })();
 
       analyticsPromise.then((analyticsData) => {
         if (analyticsData?.questions) {
@@ -1217,9 +1336,9 @@ export default function ExamQuestionsViewPage() {
   // Determine if questionsRaw is a plain Question array (no pivot metadata)
   const firstRaw = (questionsRaw as any[])[0];
   const isPlainQuestionArray = questionsRaw.length > 0 &&
-    firstRaw && 
-    firstRaw.question_id === undefined && 
-    firstRaw.id !== undefined && 
+    firstRaw &&
+    firstRaw.question_id === undefined &&
+    firstRaw.id !== undefined &&
     firstRaw.question_text !== undefined;
   // Ensure each item has order_number for sorting; map plain questions to pivot-like shape
   const questions: Array<ExamQuestionReference & { question: Question }> = isPlainQuestionArray
@@ -1230,7 +1349,21 @@ export default function ExamQuestionsViewPage() {
         order_number: q.pivot?.order_number ?? q.order_number ?? 0,
         points: q.pivot?.points ?? q.points ?? 0,
       }))
-    : (questionsRaw as Array<ExamQuestionReference & { question: Question }>);
+    : (questionsRaw as any[]).map((item: any) => {
+        // Some API responses embed the question fields directly on the pivot item
+        // instead of nesting them inside a `.question` property. Detect and fix that.
+        let q = item.question;
+        if (!q && item.question_text) {
+          // question fields are flat on the item — lift them into .question
+          const { id, question_id, order_number, points, exam_id: _eid, ...rest } = item;
+          q = { id: question_id ?? id, ...rest };
+        }
+        // If question exists but options are at the top level (some APIs return this)
+        if (q && (!Array.isArray(q.options) || q.options.length === 0) && Array.isArray(item.options) && item.options.length > 0) {
+          q = { ...q, options: item.options };
+        }
+        return { ...item, question: q };
+      }) as Array<ExamQuestionReference & { question: Question }>;
 
   // Sorting and Pagination logic
   const sortedQuestions = [...questions].sort((a, b) => (a.order_number || 0) - (b.order_number || 0));

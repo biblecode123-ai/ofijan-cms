@@ -47,8 +47,20 @@ async function fetchWithFallback(
     if (response.ok) {
       return { response, backend: 'primary' };
     }
+    if (primaryUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(primaryUrl.replace('/api/v1/', '/api/'), options, 3000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'primary' };
+      } catch {}
+    }
     console.warn(`[API] Primary backend failed (${response.status}), trying fallback...`);
   } catch (error: any) {
+    if (primaryUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(primaryUrl.replace('/api/v1/', '/api/'), options, 3000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'primary' };
+      } catch {}
+    }
     console.warn(`[API] Primary backend unreachable, trying fallback:`, error.message);
   }
 
@@ -58,8 +70,20 @@ async function fetchWithFallback(
     if (response.ok) {
       return { response, backend: 'fallback' };
     }
+    if (fallbackUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(fallbackUrl.replace('/api/v1/', '/api/'), options, 5000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'fallback' };
+      } catch {}
+    }
     throw new Error(`Fallback backend returned ${response.status}`);
   } catch (error: any) {
+    if (fallbackUrl.includes('/api/v1/')) {
+      try {
+        const nonV1Res = await fetchWithTimeout(fallbackUrl.replace('/api/v1/', '/api/'), options, 5000);
+        if (nonV1Res.ok) return { response: nonV1Res, backend: 'fallback' };
+      } catch {}
+    }
     console.error(`[API] Both backends failed for ${endpoint}:`, error);
     throw new Error(`Both primary and fallback backends failed: ${error.message}`);
   }
