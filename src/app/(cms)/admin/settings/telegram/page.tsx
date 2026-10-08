@@ -37,7 +37,7 @@ export default function TelegramSettingsPage() {
   const fetchData = async (page: number = 1, categoryId: string = "all") => {
     // Fetch categories first
     categoryApi.getAll().then((data) => {
-      const sorted = Array.isArray(data) ? [...data].sort((a, b) => a.name.localeCompare(b.name)) : [];
+      const sorted = Array.isArray(data) ? [...data].sort((a, b) => (a.name || "").localeCompare(b.name || "")) : [];
       setExamCategories(sorted);
     });
 
