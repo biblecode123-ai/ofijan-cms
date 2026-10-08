@@ -37,21 +37,20 @@ export default function TelegramSettingsPage() {
   const fetchData = async (page: number = 1, categoryId: string = "all") => {
     // Fetch categories first
     categoryApi.getAll().then((data) => {
-      setExamCategories(Array.isArray(data) ? data : []);
+      const sorted = Array.isArray(data) ? [...data].sort((a, b) => a.name.localeCompare(b.name)) : [];
+      setExamCategories(sorted);
     });
 
-    // Fetch departments
-    telegramApi.getDepartments({ page, per_page: 10 }).then((data) => {
+    // Fetch departments, passing category_id if not "all"
+    const params: any = { page, per_page: 10 };
+    if (categoryId !== "all") {
+      params.category_id = categoryId;
+    }
+
+    telegramApi.getDepartments(params).then((data) => {
+      // The backend should return already filtered results if it supports category_id
       const arr = Array.isArray(data) ? data : (data?.data ?? []);
-      
-      // Client-side filter if categoryId is set, though API filtering would be better.
-      // Since pagination is involved, client-side filtering here will be incorrect for pages > 1.
-      // The API should ideally support filtering by category.
-      const filtered = categoryId === "all" 
-        ? arr 
-        : arr.filter((d: any) => d.department?.exam_category_id?.toString() === categoryId);
-        
-      setDepartments(filtered);
+      setDepartments(Array.isArray(arr) ? arr : []);
       setTotalPages(data?.meta?.last_page ?? 1);
     });
     
