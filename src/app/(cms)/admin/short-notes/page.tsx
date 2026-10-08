@@ -16,17 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import {
-  Bookmark,
-  Plus,
-  Trash2,
-  GraduationCap,
-  BookOpen,
-  ChevronRight,
-  Layers,
-  List,
-  LayoutGrid,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Layers, List, LayoutGrid, Bookmark, Plus, Trash2, GraduationCap, BookOpen } from "lucide-react";
 import { shortNoteApi, departmentApi, courseApi } from "@/lib/api";
 import { safeRender } from "@/lib/utils/safe-render";
 
@@ -267,24 +257,31 @@ export default function AdminShortNotesPage() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch departments paginated (5 per page)
-      const res = await departmentApi.getAll({ page, per_page: 5 });
-      const deps = extractArray(res);
-      setDepartments(deps);
+       // 1. Fetch departments paginated (5 per page)
+       const res = await departmentApi.getPaginated(page, 5);
+       const deps = extractArray(res);
+       setDepartments(deps);
+ 
+        // Pagination setup for departments
+        const p = res;
+        setDeptPagination({
+          page: p.current_page ?? page,
+          limit: 5,
+          total: p.total ?? 0,
+          totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
+        });
 
-       // Pagination setup for departments
-       const p = res?.meta?.pagination ?? res;
-       setDeptPagination({
-         page: p.current_page ?? page,
-         limit: p.per_page ?? 5,
-         total: p.total ?? 0,
-         totalPages: p.last_page ?? Math.ceil((p.total ?? 0) / 5),
-       });
 
 
       // 2. Count notes per department (as before)
       const counts: Record<number, number> = {};
       // ... (rest of the counting logic)
+    } catch (err: any) {
+      setError(err?.message || "Failed to load departments");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     fetchDepartments();
