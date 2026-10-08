@@ -501,7 +501,7 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       // TELEGRAM_BOT_TOKEN and still toast a live result instead of "❌ Test failed".
       const id = pathString.split('/departments/')[1];
       const rawBody = await request.text();
-      let payload = {};
+      let payload: Record<string, any> = {};
       if (rawBody) {
         try { payload = JSON.parse(rawBody); } catch { /* ignore */ }
       }
@@ -511,8 +511,10 @@ async function proxyRequest(request: NextRequest, path: string[]) {
       let httpStatus = 502;
       if (token) {
         try {
-          const { default: fetch } = await import('node:fetch');
-          const res = await fetch(`https://api.telegram.org/bot${token.replace(/'/g, '')}/getMe`, { method: 'GET', signal: Aborter.timeout(3000) });
+          const res = await fetch(`https://api.telegram.org/bot${token.replace(/'/g, '')}/getMe`, {
+            method: 'GET',
+            signal: AbortSignal.timeout(3000),
+          });
           httpStatus = res.ok ? 200 : 403;
         } catch (e: any) {
           httpStatus = e?.code === 'ECONNREFUSED' ? 502 : 403;
