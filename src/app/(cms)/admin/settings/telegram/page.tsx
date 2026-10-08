@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Pagination, PageSizeSelector } from "@/components/ui/pagination";
 import { useAdminSettings } from "@/hooks/use-admin-settings";
 import { RefreshCw, Save, Send, Pencil } from "lucide-react";
 import { telegramApi } from "@/lib/telegram-api";
@@ -27,14 +28,14 @@ export default function TelegramSettingsPage() {
   const [departments, setDepartments] = useState<any[]>([]);
   const [examCategories, setExamCategories] = useState<ExamCategory[]>([]);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("all");
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalItems, setTotalItems] = useState(0);
   const [posts, setPosts] = useState<any[]>([]);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [editingDept, setEditingDept] = useState<any | null>(null);
   const [editForm, setEditForm] = useState<any>({});
 
-  const fetchData = async (page: number = 1, categoryId: string = "all") => {
+  const fetchData = async (page: number = 1, categoryId: string = "all", limit: number = pageSize) => {
     // Fetch categories first
     categoryApi.getAll().then((data) => {
       const sorted = Array.isArray(data) ? [...data].sort((a, b) => (a.name || "").localeCompare(b.name || "")) : [];
@@ -42,16 +43,17 @@ export default function TelegramSettingsPage() {
     });
 
     // Fetch departments, passing exam_category_id if not "all"
-    const params: any = { page, per_page: 10 };
+    const params: any = { page, per_page: limit };
     if (categoryId !== "all") {
       params.exam_category_id = categoryId;
     }
 
     telegramApi.getDepartments(params).then((data) => {
       // The backend should return already filtered results if it supports category_id
-      const arr = Array.isArray(data) ? data : (data?.data ?? []);
+      const arr = Array.isArray(data) ? data?.data : (data ?? []);
       setDepartments(Array.isArray(arr) ? arr : []);
       setTotalPages(data?.meta?.last_page ?? 1);
+      setTotalItems(data?.meta?.total ?? arr.length);
     });
     
     telegramApi.getPosts().then((data) => {
@@ -65,8 +67,8 @@ export default function TelegramSettingsPage() {
   };
 
   useEffect(() => {
-    fetchData(currentPage, selectedCategoryId);
-  }, [currentPage, selectedCategoryId]);
+    fetchData(currentPage, selectedCategoryId, pageSize);
+  }, [currentPage, selectedCategoryId, pageSize]);
 
   const handleTest = async (deptId: string) => {
     try {
@@ -111,7 +113,7 @@ export default function TelegramSettingsPage() {
   const totalCount = departments.length;
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto py-8 px-4">
+    <div className="space-y-8 max-w-7xl mx-auto py-8 px-4">
       <div className="flex items-center justify-between">
         <h1 className="text-3xl font-bold flex items-center gap-3">
           <Send className="h-8 w-8 text-sky-600" />
@@ -195,23 +197,20 @@ export default function TelegramSettingsPage() {
       </Card>
 
       <div className="flex justify-between items-center mt-4">
-        <Button
-          variant="outline"
-          disabled={currentPage === 1}
-          onClick={() => setCurrentPage((p) => p - 1)}
-        >
-          Previous
-        </Button>
-        <span className="text-sm text-slate-500">
-          Page {currentPage} of {totalPages}
-        </span>
-        <Button
-          variant="outline"
-          disabled={currentPage >= totalPages}
-          onClick={() => setCurrentPage((p) => p + 1)}
-        >
-          Next
-        </Button>
+        <PageSizeSelector
+          value={pageSize}
+          onChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+        />
+        <Pagination
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={totalItems}
+          pageSize={pageSize}
+        />
       </div>
 
       <Card>
